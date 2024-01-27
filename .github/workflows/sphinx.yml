@@ -19,7 +19,8 @@ jobs:
       - name: Checkout out repository
         uses: actions/checkout@v4
         with:
-          ssh-key: ${{ secrets.CI_PUSH_TOKEN }}
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
       - name: Build sphinx documentation from docstrings
         shell: bash
         run: |
@@ -32,24 +33,14 @@ jobs:
           make clean
           make html
           cp -r build _build
-      - name: Push build to repository
-        shell: bash
+      - name: Commit and push documentation files
         run: |
-          eval $(ssh-agent -s)
-          mkdir -p /root/.ssh
-          chmod 700 /root/.ssh
-          ssh-keyscan -t rsa github.com >> /root/.ssh/known_hosts
-          chmod 644 /root/.ssh/known_hosts
-          echo "${{ secrets.CI_PUSH_TOKEN }}" | ssh-add -
-
           cd /github/workspace/
-
           git config --global --add safe.directory $(realpath .)
-          git config --global user.email "${{ github.event.pusher.email }}"
-          git config --global user.name "${{ github.event.pusher.name }}"
-
-          if (($(git ls-remote --heads origin ${{ github.ref_name }} | wc -l) == 1 )); then (git pull origin ${{ github.ref_name }}); fi
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
           git add docs/source/*
           git add docs/_build/html/*
-          git commit -m "Automated docs push: ${{ github.event.head_commit.message }}" --allow-empty
-          git push origin HEAD:refs/heads/${{ github.ref_name }}
+          git pull
+          git commit -m "Automated docs push: ${{ github.event.pull_request.title }}" --allow-empty
+          git push

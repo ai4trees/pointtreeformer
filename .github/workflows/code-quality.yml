@@ -60,7 +60,7 @@ jobs:
           cd /github/workspace/
           python -m pip install --upgrade .'[dev, docs]'
           pylint src --rcfile=.rcfile
-          pylint test --rcfile=.rcfile --disable duplicate-code
+          pylint test --rcfile=.rcfile --disable duplicate-code --disable missing-function-docstring
   test:
     runs-on: ubuntu-latest
     container:
@@ -68,10 +68,13 @@ jobs:
       volumes:
         - ${{ github.workspace }}:/github/workspace
     steps:
+      - name: Clean up potential remnants of past jobs
+        uses: AutoModality/action-clean@v1.1.0
       - name: Checkout out repository
         uses: actions/checkout@v4
         with:
-          ssh-key: ${{ secrets.CI_PUSH_TOKEN }}
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
       - name: Executing tests
         shell: bash
         run: |
@@ -80,24 +83,14 @@ jobs:
           python -m pip install --upgrade .'[dev, docs]'
           coverage run -m unittest discover
           coverage-badge -f -o coverage.svg
-      - name: Push coverage badge to repository
-        shell: bash
+      - name: Commit coverage badge
         if: ${{ inputs.update-coverage-badge == true && !startsWith(github.event.head_commit.message, 'Automated docs push:') && !startsWith(github.event.head_commit.message, 'Automated coverage batch push:')}}
         run: |
-          eval $(ssh-agent -s)
-          mkdir -p /root/.ssh
-          chmod 700 /root/.ssh
-          ssh-keyscan -t rsa github.com >> /root/.ssh/known_hosts
-          chmod 644 /root/.ssh/known_hosts
-          echo "${{ secrets.CI_PUSH_TOKEN }}" | ssh-add -
-
           cd /github/workspace/
-
           git config --global --add safe.directory $(realpath .)
-          git config --global user.email "${{ github.event.pusher.email }}"
-          git config --global user.name "${{ github.event.pusher.name }}"
-
-          if (($(git ls-remote --heads origin ${{ github.ref_name }} | wc -l) == 1 )); then (git pull origin ${{ github.ref_name }}); fi
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
           git add coverage.svg
-          git commit -m "Automated coverage batch push: ${{ github.event.head_commit.message }}" --allow-empty
-          git push origin HEAD:refs/heads/${{ github.ref_name }}
+          git pull
+          git commit -m "Automated coverage badge push: ${{ github.event.pull_request.title }}" --allow-empty
+          git push
