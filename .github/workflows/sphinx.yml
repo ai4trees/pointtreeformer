@@ -27,7 +27,7 @@ jobs:
           source /root/venv/bin/activate
           cd /github/workspace/
           python -m pip install --upgrade .'[dev, docs]'
-          sphinx-apidoc -o ./docs ./src
+          sphinx-apidoc --force --module-first -t ./docs/source/apidoc_templates/ -o ./docs/source ./src
           cd docs
           rm -rf _build
           make clean
