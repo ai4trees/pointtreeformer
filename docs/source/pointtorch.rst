@@ -8,6 +8,7 @@ pointtorch
    pointtorch.core
    pointtorch.io
    pointtorch.losses
+   pointtorch.operations
 
 .. automodule:: pointtorch
    :members:
