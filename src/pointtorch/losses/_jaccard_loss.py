@@ -112,9 +112,9 @@ class JaccardLoss(SegmentationLoss):
             Loss value.
 
         Shape:
-            - Prediction: :math:`(N, C)`
-            - Target: :math:`(N)`
-            - Point weight: :math:`(N)`
+            - :attr:`prediction`: :math:`(N, C)`
+            - :attr:`target`: :math:`(N)`
+            - :attr:`point_weight`: :math:`(N)`
             - Output: :math:`(C)` if :attr:`self.reduction` is `"none"` and :attr:`self.generalized` is `False`.
               Otherwise, scalar.
 

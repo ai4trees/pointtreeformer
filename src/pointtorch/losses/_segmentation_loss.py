@@ -63,7 +63,7 @@ class SegmentationLoss(abc.ABC, torch.nn.Module):
             One-hot-encoded tensor.
 
         Shape:
-            - | Target: :math:`(N, ...)`
+            - | :attr:`target`: :math:`(N, ...)`
             - | Output: :math:`(N, C, ...)`
               |
               | where
@@ -91,7 +91,7 @@ class SegmentationLoss(abc.ABC, torch.nn.Module):
             Smoothed target tensor.
 
         Shape:
-            - | Target: :math:`(N)`
+            - | :attr:`target`: :math:`(N)`
             - | Output: :math:`(N, C)`
               |
               | where
@@ -122,7 +122,7 @@ class SegmentationLoss(abc.ABC, torch.nn.Module):
             Aggregated loss value.
 
         Shape:
-            - | Loss: :math:`(N, C)`
+            - | :attr:`loss`: :math:`(N, C)`
             - | Output: :math:`(N, C)` if :attr:`self.reduction` is `"none"`. Otherwise, scalar.
               |
               | where

@@ -118,7 +118,7 @@
 <span class="sig-prename descclassname"><span class="pre">pointtorch.operations.</span></span><span class="sig-name descname"><span class="pre">max_pooling</span></span><span class="sig-paren">(</span>
 <dl>
 <dd><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
-<dd><em class="sig-param"><span class="n"><span class="pre">batch_indices</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud_indices</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">expand</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>,</dd>
 </dl>
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/operations/_max_pooling.html#max_pooling"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.max_pooling" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.max_pooling'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
@@ -127,7 +127,7 @@
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>x</strong> – Point features to be pooled.</p></li>
-<li><p><strong>batch_indices</strong> – Indices indicating to which point cloud in a batch each point belongs.</p></li>
+<li><p><strong>point_cloud_indices</strong> – Indices indicating to which point cloud in the batch each point belongs.</p></li>
 <li><p><strong>expand</strong> – Whether the max-pooling result should be expanded to the size of the input point clouds by repeating
 the maximum value for each point. Defaults to <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
 </ul>
@@ -139,11 +139,11 @@ the maximum value for each point. Defaults to <code class="docutils literal notr
 <dl>
 <dt>Shape:</dt><dd><ul>
 <li><div class="line-block">
-<div class="line">X: <span class="math notranslate nohighlight">\((N, D)\)</span></div>
+<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">x</span></code>: <span class="math notranslate nohighlight">\((N, D)\)</span></div>
 </div>
 </li>
 <li><div class="line-block">
-<div class="line">Batch indices: <span class="math notranslate nohighlight">\((N)\)</span></div>
+<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_indices</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></div>
 </div>
 </li>
 <li><div class="line-block">
@@ -154,6 +154,57 @@ the maximum value for each point. Defaults to <code class="docutils literal notr
 <div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of points}\)</span></div>
 <div class="line"><span class="math notranslate nohighlight">\(B = \text{ batch size}\)</span></div>
 <div class="line"><span class="math notranslate nohighlight">\(D = \text{ number of feature channels}\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.operations.pack_batch">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.operations.</span></span><span class="sig-name descname"><span class="pre">pack_batch</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">input_batch</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud_sizes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">fill_value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">inf</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">Tensor</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Tensor</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/pointtorch/operations/_pack_batch.html#pack_batch"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.pack_batch" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.pack_batch'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Packs a batch containing point clouds of varying size into a regular batch structure by padding all point clouds to
+the same size.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>input_batch</strong> – Batch to be packed.</p></li>
+<li><p><strong>point_cloud_sizes</strong> – Number of points in each point cloud in the batch.</p></li>
+<li><p><strong>fill_value</strong> – Value to be used to pad point clouds that contain less points than the largest point cloud in the
+batch. Defaults to <code class="docutils literal notranslate"><span class="pre">torch.inf</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Tuple of two tensors. The first tensor is the packed batch. Point clouds containing less than <span class="math notranslate nohighlight">\(N_{max}\)</span>
+points are padded with <code class="xref py py-attr docutils literal notranslate"><span class="pre">fill_value</span></code>. The second tensor is a boolean mask, which is <code class="docutils literal notranslate"><span class="pre">True</span></code> in all positions
+where the packed batch contains valid points and <code class="docutils literal notranslate"><span class="pre">False</span></code> in all positions filled with <code class="xref py py-attr docutils literal notranslate"><span class="pre">fill_value</span></code>.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><div class="line-block">
+<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">input_batch</span></code>: <span class="math notranslate nohighlight">\((N_1 + ... + N_B, D)\)</span></div>
+</div>
+</li>
+<li><div class="line-block">
+<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></div>
+</div>
+</li>
+<li><div class="line-block">
+<div class="line">Output: Tuple of two tensors with shape <span class="math notranslate nohighlight">\((B, N_{max}, D)\)</span> and <span class="math notranslate nohighlight">\((B, N_{max})\)</span>.</div>
+<div class="line"><br/></div>
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(B = \text{ batch size}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(D = \text{ number of feature channels}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N_i = \text{ number of points in the i-th point cloud}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N_{max} = \text{ number of points in the largest point cloud in the batch}\)</span></div>
 </div>
 </li>
 </ul>
@@ -174,6 +225,7 @@ the maximum value for each point. Defaults to <code class="docutils literal notr
 <div class="sticky top-16 -mt-10 max-h-[calc(var(100vh)-5rem)] overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
 <li><a :data-current="activeSection === '#pointtorch.operations.max_pooling'" class="reference internal" href="#pointtorch.operations.max_pooling"><code class="docutils literal notranslate"><span class="pre">max_pooling()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.operations.pack_batch'" class="reference internal" href="#pointtorch.operations.pack_batch"><code class="docutils literal notranslate"><span class="pre">pack_batch()</span></code></a></li>
 </ul>
 </div>
 </aside>
@@ -182,7 +234,7 @@ the maximum value for each point. Defaults to <code class="docutils literal notr
 </div><footer class="py-6 border-t border-border md:py-0">
 <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
 <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Feb 03, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.2.6</a></p>
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Feb 04, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.2.6</a></p>
 </div>
 </div>
 </footer>

@@ -25,7 +25,7 @@ class TestMaxPooling(unittest.TestCase):
             dim=-1,
         )
 
-        batch_indices = torch.tensor([0, 0, 0, 0, 0, 1, 1, 1, 1], dtype=torch.long, device=device)
+        point_cloud_indices = torch.tensor([0, 0, 0, 0, 0, 1, 1, 1, 1], dtype=torch.long, device=device)
 
         if expand:
             expected_result = torch.tensor(
@@ -34,6 +34,6 @@ class TestMaxPooling(unittest.TestCase):
         else:
             expected_result = torch.tensor([[4, 14], [8, 18]], dtype=torch.float)
 
-        max_pooling_result = max_pooling(x, batch_indices, expand=expand)
+        max_pooling_result = max_pooling(x, point_cloud_indices, expand=expand)
 
         numpy.testing.assert_array_equal(expected_result.numpy(), max_pooling_result.cpu().numpy())

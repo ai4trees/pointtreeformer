@@ -90,9 +90,9 @@ class FocalLoss(SegmentationLoss):
             Loss value.
 
         Shape:
-            - | Prediction: :math:`(N, C)`
-            - | Target: :math:`(N)`
-            - | Point Weight: :math:`(N)`
+            - | :attr:`prediction`: :math:`(N, C)`
+            - | :attr:`target`: :math:`(N)`
+            - | :attr:`point_weight`: :math:`(N)`
             - | Output: :math:`(N)` if :attr:`self.reduction` is `"none"`. Otherwise, scalar.
               |
               | where
