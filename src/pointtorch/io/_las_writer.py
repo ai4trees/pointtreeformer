@@ -25,14 +25,14 @@ class LasWriter(BasePointCloudWriter):
         maximum_resolution: Maximum resolution of point coordinates in meter.
     """
 
-    _standard_field_defaults = {
-        "return_number": 1,
-        "number_of_returns": 1,
-    }
+    _standard_field_defaults = {"return_number": 1, "number_of_returns": 1}
 
     _supported_las_formats = list(range(9))
 
-    _supported_extra_dimensions = {"instance": "int64", "distancetodtm": "float32"}
+    _supported_extra_dimensions = {
+        "instance": "int64",
+        "distancetodtm": "float32",
+    }
 
     def __init__(self, maximum_resolution: float = 1e-6) -> None:
         super().__init__()

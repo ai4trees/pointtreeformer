@@ -5,8 +5,6 @@ __all__ = ["BasePointCloudWriter"]
 import abc
 from typing import List, Optional
 
-import pandas
-
 from pointtorch.core import PointCloud
 
 
@@ -38,8 +36,6 @@ class BasePointCloudWriter(abc.ABC):
         if file_format not in self.supported_file_formats():
             raise ValueError(f"The {file_format} format is not supported by the point cloud writer.")
 
-        point_cloud_df = point_cloud.to_pandas()
-
         # pylint: disable=duplicate-code
         if columns is not None:
             columns = columns.copy()
@@ -49,17 +45,17 @@ class BasePointCloudWriter(abc.ABC):
                 if coord not in columns:
                     columns.insert(idx, coord)
 
-            missing_columns = set(columns).difference(set(point_cloud_df.columns))
+            missing_columns = set(columns).difference(set(point_cloud.columns))
             if len(missing_columns) == 1:
                 raise ValueError(f"The point cloud does not contain a column named {list(missing_columns)[0]}.")
             if len(missing_columns) > 1:
                 missing_columns_list = list(missing_columns)
                 missing_columns_str = f"{', '.join(missing_columns_list[:-1])}, and {missing_columns_list[-1]}"
                 raise ValueError(f"The point cloud does not contain columns named {missing_columns_str}.")
-            point_cloud_df = point_cloud_df[columns]
+            point_cloud = point_cloud[columns]  # type: ignore[assignment]
 
         self._write_data(
-            point_cloud_df,
+            point_cloud,
             file_path,
             x_max_resolution=point_cloud.x_max_resolution,
             y_max_resolution=point_cloud.y_max_resolution,
@@ -69,7 +65,7 @@ class BasePointCloudWriter(abc.ABC):
     @abc.abstractmethod
     def _write_data(
         self,
-        point_cloud: pandas.DataFrame,
+        point_cloud: PointCloud,
         file_path: str,
         x_max_resolution: Optional[float] = None,
         y_max_resolution: Optional[float] = None,

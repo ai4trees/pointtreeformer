@@ -55,7 +55,7 @@ class BasePointCloudReader(abc.ABC):
 
         return PointCloud(
             point_cloud_df,
-            file_id,
+            identifier=file_id,
             x_max_resolution=x_max_resolution,
             y_max_resolution=y_max_resolution,
             z_max_resolution=z_max_resolution,
