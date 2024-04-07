@@ -8,8 +8,8 @@ import laspy
 import numpy
 import pandas
 
-from pointtorch.core import PointCloud
 from ._base_point_cloud_writer import BasePointCloudWriter
+from ._point_cloud_io_data import PointCloudIoData
 
 
 class LasWriter(BasePointCloudWriter):
@@ -117,7 +117,7 @@ class LasWriter(BasePointCloudWriter):
 
         las_data.write(file_path)
 
-    def write(self, point_cloud: PointCloud, file_path: str, columns: Optional[List[str]] = None) -> None:
+    def write(self, point_cloud: PointCloudIoData, file_path: str, columns: Optional[List[str]] = None) -> None:
         """
         Writes a point cloud to a file.
 

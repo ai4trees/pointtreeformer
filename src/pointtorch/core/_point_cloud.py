@@ -2,12 +2,12 @@
 
 __all__ = ["PointCloud"]
 
-from typing import Dict, Iterable, Optional, Union
+from typing import Dict, Hashable, Iterable, List, Optional, Union
 
 import numpy
 import pandas
 
-from ._point_cloud_series import PointCloudSeries
+from pointtorch.io import PointCloudIoData, PointCloudWriter
 
 
 class PointCloud(pandas.DataFrame):
@@ -71,3 +71,77 @@ class PointCloud(pandas.DataFrame):
             raise RuntimeError("")
 
         return self[["x", "y", "z"]].to_numpy()
+
+    def to(self, file_path: str, columns: Optional[List[str]] = None) -> None:
+        """
+        Writes the point cloud to a file.
+
+        Args:
+            file_path: Path of the output file.
+            columns: Point cloud columns to be written. The x, y, and z columns are always written.
+
+        Raises:
+            ValueError: If the point cloud format is not supported by the writer or if `columns` contains a column name
+                that is not existing in the point cloud.
+        """
+
+        writer = PointCloudWriter()
+        point_cloud_data = PointCloudIoData(
+            self,
+            identifier=self.identifier,
+            x_max_resolution=self.x_max_resolution,
+            y_max_resolution=self.y_max_resolution,
+            z_max_resolution=self.z_max_resolution,
+        )
+        writer.write(point_cloud_data, file_path, columns=columns)
+
+
+class PointCloudSeries(pandas.Series):
+    """
+    A data series that represents a point cloud column. Subclass of
+    `pandas.Series <https://pandas.pydata.org/pandas-docs/stable/reference/api/pandas.Series.html>`_.
+
+    Args:
+        identifier: Point cloud identifier. Defaults to `None`.
+        x_max_resolution: Maximum resolution of the point cloud's x-coordinates in meter. Defaults to `None`.
+        y_max_resolution: Maximum resolution of the point cloud's y-coordinates in meter. Defaults to `None`.
+        z_max_resolution: Maximum resolution of the point cloud's z-coordinates in meter. Defaults to `None`.
+
+    For a documentation of other parameters, see the documentation of \
+        `pandas.Series <https://pandas.pydata.org/pandas-docs/stable/reference/api/pandas.Series.html>`_.
+
+
+    Attributes:
+        identifier: Point cloud identifier.
+        x_max_resolution: Maximum resolution of the point cloud's x-coordinates in meter.
+        y_max_resolution: Maximum resolution of the point cloud's y-coordinates in meter.
+        z_max_resolution: Maximum resolution of the point cloud's z-coordinates in meter.
+    """
+
+    _metadata = ["identifier", "x_max_resolution", "y_max_resolution", "z_max_resolution"]
+
+    def __init__(
+        self,
+        data: Optional[Union[numpy.ndarray, Iterable, Dict, int, float, str]] = None,
+        index: Optional[Union[pandas.Index, numpy.ndarray]] = None,
+        dtype: Optional[Union[str, numpy.dtype, pandas.api.extensions.ExtensionDtype]] = None,
+        name: Optional[Hashable] = None,
+        copy: Optional[bool] = True,
+        identifier: Optional[str] = None,
+        x_max_resolution: Optional[float] = None,
+        y_max_resolution: Optional[float] = None,
+        z_max_resolution: Optional[float] = None,
+    ) -> None:
+        super().__init__(data=data, index=index, dtype=dtype, name=name, copy=copy)  # type: ignore[call-arg]
+        self.identifier = identifier
+        self.x_max_resolution = x_max_resolution
+        self.y_max_resolution = y_max_resolution
+        self.z_max_resolution = z_max_resolution
+
+    @property
+    def _constructor(self):
+        return PointCloudSeries
+
+    @property
+    def _constructor_expanddim(self):
+        return PointCloud

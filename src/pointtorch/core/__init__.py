@@ -1,6 +1,6 @@
 """ Core data structures for point cloud processing. """
 
-__all__ = ["PointCloud", "PointCloudSeries"]
+__all__ = ["PointCloud", "PointCloudSeries", "read"]
 
-from ._point_cloud import PointCloud
-from ._point_cloud_series import PointCloudSeries
+from ._point_cloud import PointCloud, PointCloudSeries
+from ._read import read

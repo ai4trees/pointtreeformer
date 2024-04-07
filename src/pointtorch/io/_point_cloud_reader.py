@@ -4,9 +4,9 @@ __all__ = ["PointCloudReader"]
 
 from typing import List, Optional
 
-from pointtorch.core import PointCloud
 from ._csv_reader import CsvReader
 from ._las_reader import LasReader
+from ._point_cloud_io_data import PointCloudIoData
 
 
 class PointCloudReader:
@@ -25,7 +25,7 @@ class PointCloudReader:
         """
         return list(self._readers.keys())
 
-    def read(self, file_path: str, columns: Optional[List[str]] = None) -> PointCloud:
+    def read(self, file_path: str, columns: Optional[List[str]] = None) -> PointCloudIoData:
         """
         Reads a point cloud file.
 

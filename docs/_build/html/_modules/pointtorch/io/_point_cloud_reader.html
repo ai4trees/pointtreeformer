@@ -159,9 +159,9 @@
 </span><span id="line-4">
 </span><span id="line-5"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">List</span><span class="p">,</span> <span class="n">Optional</span>
 </span><span id="line-6">
-</span><span id="line-7"><span class="kn">from</span> <span class="nn">pointtorch.core</span> <span class="kn">import</span> <span class="n">PointCloud</span>
-</span><span id="line-8"><span class="kn">from</span> <span class="nn">._csv_reader</span> <span class="kn">import</span> <span class="n">CsvReader</span>
-</span><span id="line-9"><span class="kn">from</span> <span class="nn">._las_reader</span> <span class="kn">import</span> <span class="n">LasReader</span>
+</span><span id="line-7"><span class="kn">from</span> <span class="nn">._csv_reader</span> <span class="kn">import</span> <span class="n">CsvReader</span>
+</span><span id="line-8"><span class="kn">from</span> <span class="nn">._las_reader</span> <span class="kn">import</span> <span class="n">LasReader</span>
+</span><span id="line-9"><span class="kn">from</span> <span class="nn">._point_cloud_io_data</span> <span class="kn">import</span> <span class="n">PointCloudIoData</span>
 </span><span id="line-10">
 </span><span id="line-11">
 <div class="viewcode-block" id="PointCloudReader">
@@ -187,7 +187,7 @@
 </span><span id="line-27">
 <div class="viewcode-block" id="PointCloudReader.read">
 <a class="viewcode-back" href="../../../pointtorch.io.html#pointtorch.io.PointCloudReader.read">[docs]</a>
-</span><span id="line-28">    <span class="k">def</span> <span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">file_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PointCloud</span><span class="p">:</span>
+</span><span id="line-28">    <span class="k">def</span> <span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">file_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PointCloudIoData</span><span class="p">:</span>
 </span><span id="line-29"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="line-30"><span class="sd">        Reads a point cloud file.</span>
 </span><span id="line-31">
@@ -216,7 +216,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Apr 06, 2024.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Apr 07, 2024.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.2.6</a></p>
 </div>

@@ -6,8 +6,8 @@ from typing import List, Optional, Tuple
 
 import pandas
 
-from pointtorch.core import PointCloud
 from ._base_point_cloud_reader import BasePointCloudReader
+from ._point_cloud_io_data import PointCloudIoData
 
 
 class CsvReader(BasePointCloudReader):
@@ -21,7 +21,7 @@ class CsvReader(BasePointCloudReader):
 
         return ["csv", "txt"]
 
-    def read(self, file_path: str, columns: Optional[List[str]] = None) -> PointCloud:
+    def read(self, file_path: str, columns: Optional[List[str]] = None) -> PointCloudIoData:
         """
         Reads a point cloud file.
 

@@ -4,9 +4,9 @@ __all__ = ["PointCloudWriter"]
 
 from typing import List, Optional
 
-from pointtorch.core import PointCloud
 from ._csv_writer import CsvWriter
 from ._las_writer import LasWriter
+from ._point_cloud_io_data import PointCloudIoData
 
 
 class PointCloudWriter:
@@ -25,7 +25,7 @@ class PointCloudWriter:
         """
         return list(self._writers.keys())
 
-    def write(self, point_cloud: PointCloud, file_path: str, columns: Optional[List[str]] = None) -> None:
+    def write(self, point_cloud: PointCloudIoData, file_path: str, columns: Optional[List[str]] = None) -> None:
         """
         Writes a point cloud to a file.
 

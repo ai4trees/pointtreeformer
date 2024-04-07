@@ -5,8 +5,10 @@ __all__ = ["CsvWriter"]
 import math
 from typing import List, Optional
 
-from pointtorch.core import PointCloud
+import pandas
+
 from ._base_point_cloud_writer import BasePointCloudWriter
+from ._point_cloud_io_data import PointCloudIoData
 
 
 class CsvWriter(BasePointCloudWriter):
@@ -20,7 +22,7 @@ class CsvWriter(BasePointCloudWriter):
 
         return ["csv", "txt"]
 
-    def write(self, point_cloud: PointCloud, file_path: str, columns: Optional[List[str]] = None) -> None:
+    def write(self, point_cloud: PointCloudIoData, file_path: str, columns: Optional[List[str]] = None) -> None:
         """
         Writes a point cloud to a file.
 
@@ -39,7 +41,7 @@ class CsvWriter(BasePointCloudWriter):
 
     def _write_data(
         self,
-        point_cloud: PointCloud,
+        point_cloud: pandas.DataFrame,
         file_path: str,
         x_max_resolution: Optional[float] = None,
         y_max_resolution: Optional[float] = None,

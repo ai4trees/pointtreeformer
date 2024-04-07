@@ -3,7 +3,7 @@
 import numpy
 import pytest
 
-from pointtorch.core import PointCloud, PointCloudSeries
+from pointtorch import PointCloud, PointCloudSeries
 
 
 class TestPointCloud:

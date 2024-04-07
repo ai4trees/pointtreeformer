@@ -8,7 +8,7 @@ from typing import List, Optional, Tuple
 
 import pandas
 
-from pointtorch.core import PointCloud
+from ._point_cloud_io_data import PointCloudIoData
 
 
 class BasePointCloudReader(abc.ABC):
@@ -21,7 +21,7 @@ class BasePointCloudReader(abc.ABC):
             File formats supported by the point cloud file reader.
         """
 
-    def read(self, file_path: str, columns: Optional[List[str]] = None) -> PointCloud:
+    def read(self, file_path: str, columns: Optional[List[str]] = None) -> PointCloudIoData:
         """
         Reads a point cloud file.
 
@@ -53,7 +53,7 @@ class BasePointCloudReader(abc.ABC):
         point_cloud_df = self._read_points(file_path, columns=columns)
         (x_max_resolution, y_max_resolution, z_max_resolution) = self._read_max_resolutions(file_path)
 
-        return PointCloud(
+        return PointCloudIoData(
             point_cloud_df,
             identifier=file_id,
             x_max_resolution=x_max_resolution,
