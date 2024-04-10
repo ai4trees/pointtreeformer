@@ -2,12 +2,14 @@
 
 __all__ = ["PointCloudIoData"]
 
-from typing import NamedTuple, Optional
+from dataclasses import dataclass
+from typing import Optional
 
 import pandas
 
 
-class PointCloudIoData(NamedTuple):
+@dataclass
+class PointCloudIoData:
     """Point cloud data structure used ."""
 
     data: pandas.DataFrame
