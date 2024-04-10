@@ -22,7 +22,8 @@ dependencies = [
     "laszip",
     "lightning",
     "numpy",
-    "pandas"
+    "pandas",
+    "tqdm"
 ]
 [project.optional-dependencies]
 dev = [
@@ -34,6 +35,8 @@ dev = [
     "parameterized",
     "pylint",
     "pytest",
+    "pytest-httpserver",
+    "types-tqdm"
 ]
 docs = [
     "sphinx",

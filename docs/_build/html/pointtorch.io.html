@@ -193,6 +193,17 @@
 </dd></dl>
 </dd></dl>
 <dl class="py class">
+<dt class="sig sig-object py" id="pointtorch.io.DownloadProgressBar">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.io.</span></span><span class="sig-name descname"><span class="pre">DownloadProgressBar</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">desc</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/io/_download_file.html#DownloadProgressBar"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.io.DownloadProgressBar" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.io.DownloadProgressBar'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Progress bar showing the progress of file download.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>desc</strong> – Label of the progess bar. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py class">
 <dt class="sig sig-object py" id="pointtorch.io.LasReader">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.io.</span></span><span class="sig-name descname"><span class="pre">LasReader</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ignore_default_columns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/io/_las_reader.html#LasReader"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.io.LasReader" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.io.LasReader'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">BasePointCloudReader</span></code></p>
@@ -392,6 +403,32 @@ resolution. Defaults to <span class="math notranslate nohighlight">\(10^{-6}\)</
 </dl>
 </dd></dl>
 </dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.io.download_file">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.io.</span></span><span class="sig-name descname"><span class="pre">download_file</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">file_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">progress_bar</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">progress_bar_desc</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="_modules/pointtorch/io/_download_file.html#download_file"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.io.download_file" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.io.download_file'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Downloads a file via HTTP.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>url</strong> – The URL of the file to download.</p></li>
+<li><p><strong>file_path</strong> – Path where to save the downloaded file.</p></li>
+<li><p><strong>progress_bar</strong> – Whether a progress bar should be created to show the download progress. Defaults to <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p></li>
+<li><p><strong>progress_bar_desc</strong> – Description of the progress bar. Only used if <code class="xref py py-attr docutils literal notranslate"><span class="pre">progress_bar</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code>. Defaults to
+<code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>RuntimeError</strong> – If the file download fails.</p>
+</dd>
+</dl>
+</dd></dl>
 </section>
 </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
 <div class="mr-auto">
@@ -423,6 +460,7 @@ resolution. Defaults to <span class="math notranslate nohighlight">\(10^{-6}\)</
 <li><a :data-current="activeSection === '#pointtorch.io.CsvWriter.write'" class="reference internal" href="#pointtorch.io.CsvWriter.write"><code class="docutils literal notranslate"><span class="pre">CsvWriter.write()</span></code></a></li>
 </ul>
 </li>
+<li><a :data-current="activeSection === '#pointtorch.io.DownloadProgressBar'" class="reference internal" href="#pointtorch.io.DownloadProgressBar"><code class="docutils literal notranslate"><span class="pre">DownloadProgressBar</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.io.LasReader'" class="reference internal" href="#pointtorch.io.LasReader"><code class="docutils literal notranslate"><span class="pre">LasReader</span></code></a><ul>
 <li><a :data-current="activeSection === '#pointtorch.io.LasReader.read'" class="reference internal" href="#pointtorch.io.LasReader.read"><code class="docutils literal notranslate"><span class="pre">LasReader.read()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.io.LasReader.supported_file_formats'" class="reference internal" href="#pointtorch.io.LasReader.supported_file_formats"><code class="docutils literal notranslate"><span class="pre">LasReader.supported_file_formats()</span></code></a></li>
@@ -451,6 +489,7 @@ resolution. Defaults to <span class="math notranslate nohighlight">\(10^{-6}\)</
 <li><a :data-current="activeSection === '#pointtorch.io.PointCloudWriter.write'" class="reference internal" href="#pointtorch.io.PointCloudWriter.write"><code class="docutils literal notranslate"><span class="pre">PointCloudWriter.write()</span></code></a></li>
 </ul>
 </li>
+<li><a :data-current="activeSection === '#pointtorch.io.download_file'" class="reference internal" href="#pointtorch.io.download_file"><code class="docutils literal notranslate"><span class="pre">download_file()</span></code></a></li>
 </ul>
 </div>
 </aside>
