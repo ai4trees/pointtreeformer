@@ -12,10 +12,10 @@ from sphinxawesome_theme.postprocess import Icons
 
 # -- Project information -----------------------------------------------------
 
-project = 'PointTorch'
-author = 'Josafat-Mattias Burmeister'
+project = "PointTorch"
+author = "Josafat-Mattias Burmeister"
 copyright = f"{author}."
-release = '1.0.0'
+release = "1.0.0"
 
 # -- General configuration ---------------------------------------------------
 
@@ -30,10 +30,10 @@ extensions = [
     "sphinx.ext.viewcode",
     "sphinxawesome_theme.highlighting",
     "sphinx_design",
-    "sphinx_docsearch",
     "sphinx_sitemap",
 ]
 
+autodoc_type_aliases = {"ArrayLike": "ArrayLike"}
 default_role = "literal"
 napoleon_use_ivar = True
 nitpicky = True
@@ -47,7 +47,7 @@ substitutions = [
 rst_prolog = "\n".join(substitutions)
 
 # Add any paths that contain templates here, relative to this directory.
-templates_path = ['apidoc_templates']
+templates_path = ["apidoc_templates"]
 
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
@@ -63,7 +63,7 @@ exclude_patterns = []
 theme_options = ThemeOptions(
     show_prev_next=True,
     awesome_external_links=True,
-    main_nav_links={"Docs": "/index", "About": "/about", "Changelog": "/changelog"},
+    main_nav_links={"Docs": "/index"},  # { "About": "/about", "Changelog": "/changelog"},
     extra_header_link_icons={
         "repository on GitHub": {
             "link": "https://github.com/josafatburmeister/pointtorch",
@@ -111,5 +111,5 @@ html_extra_path = ["robots.txt", "_redirects"]
 # Add any paths that contain custom static files (such as style sheets) here,
 # relative to this directory. They are copied after the builtin static files,
 # so a file named "default.css" will overwrite the builtin "default.css".
-html_static_path = ['_static']
+html_static_path = ["_static"]
 html_css_files = ["autoclass.css"]
