@@ -5,6 +5,7 @@ pointtorch
    :maxdepth: 4
    :titlesonly:
 
+   pointtorch.config
    pointtorch.core
    pointtorch.io
    pointtorch.losses
