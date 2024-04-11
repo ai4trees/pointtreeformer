@@ -10,6 +10,7 @@ __all__ = [
     "PointCloudIoData",
     "PointCloudReader",
     "PointCloudWriter",
+    "unzip",
 ]
 
 from ._csv_reader import CsvReader
@@ -20,3 +21,4 @@ from ._las_writer import LasWriter
 from ._point_cloud_io_data import PointCloudIoData
 from ._point_cloud_reader import PointCloudReader
 from ._point_cloud_writer import PointCloudWriter
+from ._unzip import unzip
