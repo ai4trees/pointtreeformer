@@ -12,9 +12,12 @@ __all__ = [
     "max_pooling",
     "neighbor_search_cdist",
     "pack_batch",
+    "ravel_index",
+    "ravel_multi_index",
 ]
 
 from ._knn_search import knn_search, knn_search_cdist, knn_search_open3d, knn_search_pytorch3d, knn_search_torch_cluster
 from ._max_pooling import max_pooling
 from ._neighbor_search import neighbor_search_cdist
 from ._pack_batch import pack_batch
+from ._ravel_index import ravel_index, ravel_multi_index

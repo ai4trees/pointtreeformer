@@ -569,6 +569,50 @@ where the packed batch contains valid points and <code class="docutils literal n
 </dd>
 </dl>
 </dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.operations.torch.ravel_index">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.operations.torch.</span></span><span class="sig-name descname"><span class="pre">ravel_index</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">index</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">input_tensor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">dim</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/operations/torch/_ravel_index.html#ravel_index"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.torch.ravel_index" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.torch.ravel_index'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Converts index argument of a multi-dimensional
+<a class="reference external" href="https://pytorch.org/docs/stable/generated/torch.gather.html#torch-gather" rel="nofollow noopener">torch.gather()<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a> or
+<a class="reference external" href="https://pytorch.org/docs/stable/generated/torch.scatter_add.html" rel="nofollow noopener">torch.scatter_add()<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a> operation to an index
+that can be used to apply the operation on the flattened input tensor.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>index</strong> – Multi-dimensional index.</p></li>
+<li><p><strong>input_tensor</strong> – Input tensor of the <code class="docutils literal notranslate"><span class="pre">torch.gather()</span></code> or <code class="docutils literal notranslate"><span class="pre">torch.scatter_add()</span></code> operation.</p></li>
+<li><p><strong>dim</strong> – Dimension in which the <code class="docutils literal notranslate"><span class="pre">torch.gather()</span></code> or <code class="docutils literal notranslate"><span class="pre">torch.scatter_add()</span></code> operation is to be applied.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Index for applying <code class="docutils literal notranslate"><span class="pre">torch.gather()</span></code> or <code class="docutils literal notranslate"><span class="pre">torch.scatter_add()</span></code> on the flattened input tensor.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.operations.torch.ravel_multi_index">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.operations.torch.</span></span><span class="sig-name descname"><span class="pre">ravel_multi_index</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">multi_index</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dims</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Size</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/operations/torch/_ravel_index.html#ravel_multi_index"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.torch.ravel_multi_index" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.torch.ravel_multi_index'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>PyTorch implementation of numpy.ravel_multi_index.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>multi_index</strong> – Tensor containing the indices for each dimension. Must have shape <code class="docutils literal notranslate"><span class="pre">(D,</span> <span class="pre">N)</span></code> where
+<code class="docutils literal notranslate"><span class="pre">D</span> <span class="pre">=</span> <span class="pre">number</span> <span class="pre">of</span> <span class="pre">index</span> <span class="pre">dimensions</span></code> and <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">number</span> <span class="pre">of</span> <span class="pre">items</span></code>.</p></li>
+<li><p><strong>dims</strong> – The shape of the tensor into which the indices from <code class="docutils literal notranslate"><span class="pre">multi_index</span></code> apply.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Indices for the flattened version of the tensor, referring to the same elements as referenced by
+<code class="xref py py-attr docutils literal notranslate"><span class="pre">multi_index</span></code> for the non-flattened version of the tensor.</p>
+</dd>
+</dl>
+</dd></dl>
 </section>
 </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
 <div class="mr-auto">
@@ -590,6 +634,8 @@ where the packed batch contains valid points and <code class="docutils literal n
 <li><a :data-current="activeSection === '#pointtorch.operations.torch.max_pooling'" class="reference internal" href="#pointtorch.operations.torch.max_pooling"><code class="docutils literal notranslate"><span class="pre">max_pooling()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.operations.torch.neighbor_search_cdist'" class="reference internal" href="#pointtorch.operations.torch.neighbor_search_cdist"><code class="docutils literal notranslate"><span class="pre">neighbor_search_cdist()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.operations.torch.pack_batch'" class="reference internal" href="#pointtorch.operations.torch.pack_batch"><code class="docutils literal notranslate"><span class="pre">pack_batch()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.operations.torch.ravel_index'" class="reference internal" href="#pointtorch.operations.torch.ravel_index"><code class="docutils literal notranslate"><span class="pre">ravel_index()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.operations.torch.ravel_multi_index'" class="reference internal" href="#pointtorch.operations.torch.ravel_multi_index"><code class="docutils literal notranslate"><span class="pre">ravel_multi_index()</span></code></a></li>
 </ul>
 </div>
 </aside>
