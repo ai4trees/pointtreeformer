@@ -1,33 +1,31 @@
 """Tests for the pointtorch.operations.neighbor_search_cdist function."""
 
 from typing import Optional
-import unittest
 
 import hypothesis
 import numpy
-from parameterized import parameterized
+import pytest
 import torch
 
-from pointtorch.operations import neighbor_search_cdist
+from pointtorch.operations.torch import neighbor_search_cdist
 
 
-class TestNeighorSearch(unittest.TestCase):
+class TestNeighorSearch:
     """Tests for the pointtorch.operations.neighbor_search_cdist function."""
-
-    def setUp(self) -> None:
-        self.cuda_available = torch.cuda.is_available()
 
     @hypothesis.settings(deadline=None)
     @hypothesis.given(
         device=hypothesis.strategies.sampled_from(
-            [torch.device("cpu"), torch.device("cuda:0")] if torch.cuda.is_available() else [torch.device("cpu")]
+            [torch.device("cpu"), torch.device("cuda:0")]
+            if torch.cuda.is_available() and torch.cuda.device_count() > 0
+            else [torch.device("cpu")]
         ),
         return_sorted=hypothesis.strategies.booleans(),
     )
     def test_radius_and_k_none(self, device: torch.device, return_sorted: bool):
         coords = torch.randn((30, 3), device=device, dtype=torch.float)
         point_cloud_sizes = torch.tensor([10, 20], device=device, dtype=torch.long)
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             neighbor_search_cdist(
                 coords, coords, point_cloud_sizes, point_cloud_sizes, radius=None, k=None, return_sorted=return_sorted
             )
@@ -35,7 +33,9 @@ class TestNeighorSearch(unittest.TestCase):
     @hypothesis.settings(deadline=None)
     @hypothesis.given(
         device=hypothesis.strategies.sampled_from(
-            [torch.device("cpu"), torch.device("cuda:0")] if torch.cuda.is_available() else [torch.device("cpu")]
+            [torch.device("cpu"), torch.device("cuda:0")]
+            if torch.cuda.is_available() and torch.cuda.device_count() > 0
+            else [torch.device("cpu")]
         ),
         k=hypothesis.strategies.one_of(
             hypothesis.strategies.none(), hypothesis.strategies.integers(min_value=1, max_value=15)
@@ -48,7 +48,7 @@ class TestNeighorSearch(unittest.TestCase):
         coords = torch.randn((point_cloud_size * 2, 3), device=device, dtype=torch.float)
         point_cloud_sizes = torch.tensor([point_cloud_size, point_cloud_size], device=device, dtype=torch.long)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             neighbor_search_cdist(
                 coords, coords, point_cloud_sizes, point_cloud_sizes, radius=radius, k=k, return_sorted=return_sorted
             )
@@ -56,7 +56,9 @@ class TestNeighorSearch(unittest.TestCase):
     @hypothesis.settings(deadline=None)
     @hypothesis.given(
         device=hypothesis.strategies.sampled_from(
-            [torch.device("cpu"), torch.device("cuda:0")] if torch.cuda.is_available() else [torch.device("cpu")]
+            [torch.device("cpu"), torch.device("cuda:0")]
+            if torch.cuda.is_available() and torch.cuda.device_count() > 0
+            else [torch.device("cpu")]
         ),
         k=hypothesis.strategies.one_of(
             hypothesis.strategies.none(), hypothesis.strategies.integers(min_value=1, max_value=15)
@@ -86,11 +88,13 @@ class TestNeighorSearch(unittest.TestCase):
         numpy.testing.assert_array_equal(expected_neighbor_indices.numpy(), neighbor_indices.cpu().numpy())
         numpy.testing.assert_array_equal(expected_neighbor_distances.numpy(), neighbor_distances.cpu().numpy())
 
-    @parameterized.expand([(5,), (None,)])
+    @pytest.mark.parametrize("radius", [5, None])
     @hypothesis.settings(deadline=None)
     @hypothesis.given(
         device=hypothesis.strategies.sampled_from(
-            [torch.device("cpu"), torch.device("cuda:0")] if torch.cuda.is_available() else [torch.device("cpu")]
+            [torch.device("cpu"), torch.device("cuda:0")]
+            if torch.cuda.is_available() and torch.cuda.device_count() > 0
+            else [torch.device("cpu")]
         ),
         k=hypothesis.strategies.one_of(
             hypothesis.strategies.none(), hypothesis.strategies.integers(min_value=1, max_value=15)
@@ -237,10 +241,10 @@ class TestNeighorSearch(unittest.TestCase):
                 expected_neighbor_indices = expected_neighbor_indices[:, :k]
                 expected_neighbor_distances = expected_neighbor_distances[:, :k]
 
-            self.assertEqual(expected_neighbor_indices.shape, neighbor_indices.shape)
+            assert expected_neighbor_indices.shape == neighbor_indices.shape
             numpy.testing.assert_array_equal(expected_neighbor_indices, neighbor_indices_np)
 
-            self.assertEqual(expected_neighbor_distances.shape, neighbor_distances.shape)
+            assert expected_neighbor_distances.shape == neighbor_distances.shape
             numpy.testing.assert_array_almost_equal(expected_neighbor_distances, neighbor_distances_np)
         else:
             if k is not None:
@@ -249,13 +253,13 @@ class TestNeighorSearch(unittest.TestCase):
                     valid_distances = (numpy.isfinite(neighbor_distances_np[idx])).sum()
                     expected_valid_indices = (row < invalid_neighbor_index).sum()
 
-                    self.assertGreaterEqual(k, len(neighbor_indices_np[idx]))
-                    self.assertTrue(numpy.isin(neighbor_indices_np[idx], row).all())
-                    self.assertTrue(valid_indices == min(k, expected_valid_indices))
-                    self.assertTrue(valid_distances == min(k, expected_valid_indices))
+                    assert k >= len(neighbor_indices_np[idx])
+                    assert numpy.isin(neighbor_indices_np[idx], row).all()
+                    assert valid_indices == min(k, expected_valid_indices)
+                    assert valid_distances == min(k, expected_valid_indices)
             else:
-                self.assertEqual(expected_neighbor_indices.shape, neighbor_indices.shape)
-                self.assertEqual(expected_neighbor_distances.shape, neighbor_distances.shape)
+                assert expected_neighbor_indices.shape == neighbor_indices.shape
+                assert expected_neighbor_distances.shape == neighbor_distances.shape
 
                 sorting_indices_expected = numpy.argsort(expected_neighbor_indices, axis=-1)
                 sorting_indices = numpy.argsort(neighbor_indices_np, axis=-1)

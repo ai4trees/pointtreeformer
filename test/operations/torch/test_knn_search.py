@@ -7,7 +7,7 @@ import numpy
 import pytest
 import torch
 
-from pointtorch.operations import (
+from pointtorch.operations.torch import (
     knn_search,
     knn_search_cdist,
     knn_search_pytorch3d,
@@ -118,7 +118,7 @@ class TestKnnSearch:
             return
 
         if not pytorch3d_available:
-            monkeypatch.setattr("pointtorch.operations._knn_search.pytorch3d_is_available", lambda: False)
+            monkeypatch.setattr("pointtorch.operations.torch._knn_search.pytorch3d_is_available", lambda: False)
 
         if knn_search_implementation == knn_search_open3d and (  # pylint: disable=comparison-with-callable
             not open3d_is_available() or not return_sorted or device == torch.device("cuda:0")

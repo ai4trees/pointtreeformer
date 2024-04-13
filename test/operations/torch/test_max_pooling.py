@@ -1,21 +1,21 @@
 """ Tests for the pointtorch.operations.max_pooling function. """
 
-import unittest
-
 import hypothesis
 import numpy
 import torch
 
-from pointtorch.operations import max_pooling
+from pointtorch.operations.torch import max_pooling
 
 
-class TestMaxPooling(unittest.TestCase):
+class TestMaxPooling:  # pylint: disable=too-few-public-methods
     """Tests for the pointtorch.operations.max_pooling function."""
 
     @hypothesis.settings(deadline=None)
     @hypothesis.given(
         device=hypothesis.strategies.sampled_from(
-            [torch.device("cpu"), torch.device("cuda:0")] if torch.cuda.is_available() else [torch.device("cpu")]
+            [torch.device("cpu"), torch.device("cuda:0")]
+            if torch.cuda.is_available() and torch.cuda.device_count() > 0
+            else [torch.device("cpu")]
         ),
         expand=hypothesis.strategies.booleans(),
     )
