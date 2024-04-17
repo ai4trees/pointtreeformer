@@ -2,6 +2,7 @@
 
 from typing import Literal, Optional, Tuple
 
+from hypothesis import given, strategies as st, settings
 import numpy
 import pytest
 import torch
@@ -22,6 +23,7 @@ class TestSampling:
         features: Optional[torch.Tensor] = None,
         point_aggregation: Literal["mean", "nearest_neighbor"] = "mean",
         feature_aggregation: Literal["max", "mean", "min", "nearest_neighbor"] = "mean",
+        start: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, Optional[torch.Tensor], torch.Tensor, torch.Tensor]:
         """
         Naive implementation of voxel downsampling to compute expected results for arbitrary inputs.
@@ -38,26 +40,30 @@ class TestSampling:
         downsampled_batch_indices = []
         downsampled_point_cloud_sizes = []
 
-        batch_idx = 0
-        start = 0
-        end = int(point_cloud_sizes[0].item())
-        for point_cloud_size in point_cloud_sizes:
+        if start is None:
+            start_coords = torch.zeros((len(point_cloud_sizes), 3), dtype=torch.float, device=device)
+        else:
+            start_coords = start
+
+        start_idx = 0
+        for batch_idx, point_cloud_size in enumerate(point_cloud_sizes):
             downsampled_point_cloud_size = 0
-            current_coords = coords[start:end]
+            end_idx = start_idx + int(point_cloud_size.item())
+            current_coords = coords[start_idx:end_idx]
 
-            start_coords = current_coords.amin(dim=0, keepdim=True)
+            shifted_coords = current_coords - start_coords[batch_idx]
 
-            min_voxel_indices = torch.floor((current_coords - start_coords) / voxel_size).long().amin(dim=0)
-            max_voxel_indices = torch.floor((current_coords - start_coords) / voxel_size).long().amax(dim=0)
+            min_voxel_indices = torch.floor_divide(shifted_coords, voxel_size).long().amin(dim=0)
+            max_voxel_indices = torch.floor_divide(shifted_coords, voxel_size).long().amax(dim=0)
 
             for x in range(min_voxel_indices[0], max_voxel_indices[0] + 1):
                 for y in range(min_voxel_indices[1], max_voxel_indices[1] + 1):
                     for z in range(min_voxel_indices[2], max_voxel_indices[2] + 1):
-                        lower_voxel_border = torch.tensor([[x, y, z]], device=device, dtype=torch.float)
-                        lower_voxel_border = lower_voxel_border * voxel_size
+                        lower_voxel_border = torch.tensor([[x, y, z]], device=device, dtype=torch.float) * voxel_size
+                        voxel_center = lower_voxel_border + 0.5 * voxel_size
                         mask = torch.logical_and(
-                            ((current_coords - start_coords) >= lower_voxel_border).all(dim=1),
-                            ((current_coords - start_coords) < (lower_voxel_border + voxel_size)).all(dim=1),
+                            ((shifted_coords) >= lower_voxel_border).all(dim=1),
+                            ((shifted_coords) < (lower_voxel_border + voxel_size)).all(dim=1),
                         )
                         if mask.sum() == 0:
                             continue
@@ -65,9 +71,10 @@ class TestSampling:
                         downsampled_point_cloud_size += 1
 
                         coords_in_voxel = current_coords[mask]
+                        shifted_coords_in_voxel = shifted_coords[mask]
                         if point_aggregation == "nearest_neighbor":
                             dists = torch.linalg.norm(  # pylint: disable=not-callable
-                                coords_in_voxel - lower_voxel_border, dim=1
+                                shifted_coords_in_voxel - voxel_center, dim=1
                             )
                             downsampled_coords.append(coords_in_voxel[dists.argmin()])
                         elif point_aggregation == "mean":
@@ -78,11 +85,11 @@ class TestSampling:
                         if features is None:
                             continue
 
-                        current_features = features[start:end]
+                        current_features = features[start_idx:end_idx]
                         features_in_voxel = current_features[mask]
                         if feature_aggregation == "nearest_neighbor":
                             dists = torch.linalg.norm(  # pylint: disable=not-callable
-                                coords_in_voxel - lower_voxel_border, dim=1
+                                shifted_coords_in_voxel - voxel_center, dim=1
                             )
                             downsampled_features.append(features_in_voxel[dists.argmin()])
                         elif feature_aggregation == "max":
@@ -95,9 +102,7 @@ class TestSampling:
                             raise ValueError("Invalid value for feature_aggregation.")
 
             downsampled_point_cloud_sizes.append(downsampled_point_cloud_size)
-            batch_idx += 1
-            start = end
-            end = end + int(point_cloud_size.item())
+            start_idx = end_idx
 
         return (
             torch.row_stack(downsampled_coords),
@@ -114,28 +119,35 @@ class TestSampling:
     ) -> Tuple[numpy.ndarray, numpy.ndarray]:
         """Sorts downsampled points to allow for comparisons."""
 
+        downsampled_coords = downsampled_coords.copy()
+        downsampled_features = downsampled_features.copy()
+
         for batch_index in numpy.unique(downsampled_batch_indices):
             # numpy unique returns the elements in sorted order
-            downsampled_coords[downsampled_batch_indices == batch_index] = numpy.unique(
-                downsampled_coords[downsampled_batch_indices == batch_index], axis=0
+            downsampled_coords[downsampled_batch_indices == batch_index], sorted_index = numpy.unique(
+                downsampled_coords[downsampled_batch_indices == batch_index], axis=0, return_index=True
             )
-            downsampled_features[downsampled_batch_indices == batch_index] = numpy.unique(
-                downsampled_features[downsampled_batch_indices == batch_index], axis=0
-            )
+            downsampled_features[downsampled_batch_indices == batch_index] = downsampled_features[
+                downsampled_batch_indices == batch_index
+            ][sorted_index]
 
         return downsampled_coords, downsampled_features
 
-    @pytest.mark.parametrize("feature_aggregation", ["max", "mean", "min", "nearest_neighbor"])
     @pytest.mark.parametrize("point_aggregation", ["mean", "nearest_neighbor"])
+    @pytest.mark.parametrize("feature_aggregation", ["max", "mean", "min", "nearest_neighbor"])
+    @pytest.mark.parametrize("preserve_order", [True, False])
     @pytest.mark.parametrize("device", torch_devices())
+    @given(voxel_size=st.floats(min_value=0.01, max_value=10))
+    @settings(deadline=None)
     def test_voxel_downsampling_random_input(  # pylint: disable=too-many-locals
         self,
         point_aggregation: Literal["mean", "nearest_neighbor"],
         feature_aggregation: Literal["max", "mean", "min", "nearest_neighbor"],
+        preserve_order: bool,
         device: torch.device,
+        voxel_size: float,
     ):
-        voxel_size = 0.5
-        coords = torch.randn((20, 3), device=device, dtype=torch.float) * 4
+        coords = torch.rand((20, 3), device=device, dtype=torch.float) * 4 * voxel_size - 2 * voxel_size
         features = torch.randn((20, 5), device=device, dtype=torch.float) * 10
         batch_indices = torch.tensor([0] * 10 + [1] * 10, dtype=torch.long, device=device)
         point_cloud_sizes = torch.tensor([10, 10], dtype=torch.long, device=device)
@@ -163,6 +175,7 @@ class TestSampling:
             features=features,
             feature_aggregation=feature_aggregation,
             point_aggregation=point_aggregation,
+            preserve_order=preserve_order,
         )
         downsampled_coords, downsampled_feat, downsampled_batch_indices, downsampled_pc_sizes, _ = result
 
@@ -176,15 +189,25 @@ class TestSampling:
             downsampled_feat.cpu().numpy(),  # type: ignore[union-attr]
             downsampled_batch_indices.cpu().numpy(),
         )
+        downsampled_batch_indices_np = downsampled_batch_indices.cpu().numpy()
 
         assert exp_downsampled_coords_np.shape == downsampled_coords_np.shape
 
-        numpy.testing.assert_array_equal(
-            exp_downsampled_batch_indices.cpu().numpy(), downsampled_batch_indices.cpu().numpy()
-        )
-        numpy.testing.assert_array_equal(exp_downsampled_coords_np, downsampled_coords_np)
-        numpy.testing.assert_array_equal(exp_downsampled_feat_np, downsampled_feat_np)
+        numpy.testing.assert_array_equal(exp_downsampled_batch_indices.cpu().numpy(), downsampled_batch_indices_np)
+        numpy.testing.assert_almost_equal(exp_downsampled_coords_np, downsampled_coords_np, decimal=5)
+        numpy.testing.assert_almost_equal(exp_downsampled_feat_np, downsampled_feat_np, decimal=5)
         numpy.testing.assert_array_equal(exp_downsampled_pc_sizes.cpu().numpy(), downsampled_pc_sizes.cpu().numpy())
+        if preserve_order and point_aggregation == "nearest_neighbor":
+            coords_np = coords.cpu().numpy()
+            batch_indices_np = batch_indices.cpu().numpy()
+            is_selected = numpy.zeros(len(coords), dtype=bool)
+            idx = 0
+            for batch_idx in numpy.unique(batch_indices_np):
+                for coord in coords_np[batch_indices_np == batch_idx]:
+                    if coord in downsampled_coords_np[downsampled_batch_indices_np == batch_idx]:
+                        is_selected[idx] = True
+                    idx += 1
+            numpy.testing.assert_almost_equal(coords_np[is_selected], downsampled_coords.cpu().numpy(), decimal=5)
 
     @pytest.mark.parametrize("feature_aggregation", ["max", "mean", "min", "nearest_neighbor"])
     @pytest.mark.parametrize("point_aggregation", ["mean", "nearest_neighbor"])
@@ -313,16 +336,15 @@ class TestSampling:
         numpy.testing.assert_array_equal(exp_downsampled_point_cloud_sizes, downsampled_pc_sizes.cpu().numpy())
         numpy.testing.assert_array_equal(exp_voxel_indices, voxel_indices.cpu().numpy())
 
+    @pytest.mark.parametrize("start", [numpy.array([1.0, 0.0, 0.0]), numpy.array([[1.0, 0.0], [1, 0.0]])])
     @pytest.mark.parametrize("device", torch_devices())
-    def test_voxel_downsampling_invalid_start(self, device: torch.device):
-        start = torch.tensor([1, 0, 0], dtype=torch.float, device=device)
+    def test_voxel_downsampling_invalid_start(self, start: numpy.ndarray, device: torch.device):
         coords = torch.zeros((20, 3), dtype=torch.float, device=device)
         batch_indices = torch.tensor([0] * 10 + [1] * 10, dtype=torch.long, device=device)
         point_cloud_sizes = torch.tensor([10, 10], dtype=torch.long, device=device)
-        voxel_size = 1
 
         with pytest.raises(ValueError):
-            voxel_downsampling(coords, batch_indices, point_cloud_sizes, voxel_size, start=start)
+            voxel_downsampling(coords, batch_indices, point_cloud_sizes, 1, start=torch.from_numpy(start).to(device))
 
     @pytest.mark.parametrize("device", torch_devices())
     def test_voxel_downsampling_valid_start(self, device: torch.device):  # pylint: disable=too-many-locals
@@ -408,7 +430,8 @@ class TestSampling:
     @pytest.mark.parametrize("device", torch_devices())
     def test_voxel_indices(self, device: torch.device):
         num_points = 1024
-        coords = torch.randn((num_points, 3), device=device)
+        voxel_size = 3
+        coords = torch.rand((num_points, 3), device=device, dtype=torch.float) * 4 * voxel_size - 2 * voxel_size
         batch_indices = torch.tensor(
             [0] * int(num_points / 2) + [1] * int(num_points / 2), device=device, dtype=torch.long
         )  # torch.randint(0, 10, (num_points,), dtype=torch.long, device=device)

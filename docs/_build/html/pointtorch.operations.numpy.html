@@ -166,6 +166,59 @@ basis and the axis-aligned bounding box is calculated in this coordinate system.
 </dd>
 </dl>
 </dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.operations.numpy.voxel_downsampling">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.operations.numpy.</span></span><span class="sig-name descname"><span class="pre">voxel_downsampling</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">voxel_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_aggregation</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Literal</span><span class="p"><span class="pre">[</span></span><span class="s"><span class="pre">'nearest_neighbor'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'random'</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'random'</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">preserve_order</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">start</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/pointtorch/operations/numpy/_voxel_downsampling.html#voxel_downsampling"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.numpy.voxel_downsampling" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.numpy.voxel_downsampling'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Voxel-based downsampling of a point cloud.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>points</strong> – The point cloud to downsample.</p></li>
+<li><p><strong>voxel_size</strong> – The size of the voxels used for downsampling. If <code class="xref py py-attr docutils literal notranslate"><span class="pre">voxel_size</span></code> is set to zero or less, no
+downsampling is applied.</p></li>
+<li><p><strong>point_aggregation</strong> – Method to be used to aggregate the points within the same voxel. Defaults to
+<code class="docutils literal notranslate"><span class="pre">nearest_neighbor</span></code>. <code class="docutils literal notranslate"><span class="pre">"nearest_neighbor"</span></code>: The point closest to the voxel center is selected. <code class="docutils literal notranslate"><span class="pre">"random"</span></code>:
+One point is randomly sampled from the voxel.</p></li>
+<li><p><strong>preserve_order</strong> – If set to <code class="docutils literal notranslate"><span class="pre">True</span></code>, the point order is preserved during downsampling. This means that for any two
+points included in the downsampled point cloud, the point that is first in the original point cloud is
+also first in the downsampled point cloud. Defaults to <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p></li>
+<li><p><strong>start</strong> – Coordinates of a point at which the voxel grid is to be aligned, i.e., the grid is placed so that
+<code class="xref py py-attr docutils literal notranslate"><span class="pre">start</span></code> is at a corner point of a voxel. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>, which means that the grid is aligned at
+the coordinate origin.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Tuple of two arrays. The first contains the points remaining after downsampling. The second contains the indices of the points remaining after downsampling within the original point cloud.^</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ValueError</strong> – If <code class="docutils literal notranslate"><span class="pre">start</span></code> is not <code class="docutils literal notranslate"><span class="pre">None</span></code> and has an invalid shape.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">points</span></code>: <span class="math notranslate nohighlight">\((N, 3 + D)\)</span>.</p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">start</span></code>: <span class="math notranslate nohighlight">\((3)\)</span></p></li>
+<li><p>Output: Tuple of two arrays. The first has shape <span class="math notranslate nohighlight">\((N', 3 + D)\)</span> and the second <span class="math notranslate nohighlight">\((N')\)</span>.</p>
+<div class="line-block">
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of points before downsampling}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N' = \text{ number of points after downsampling}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(D = \text{ number of feature channels excluding coordinate channels }\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
 </section>
 </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
 <div class="mr-auto">
@@ -188,6 +241,7 @@ basis and the axis-aligned bounding box is calculated in this coordinate system.
 <div class="sticky top-16 -mt-10 max-h-[calc(var(100vh)-5rem)] overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
 <li><a :data-current="activeSection === '#pointtorch.operations.numpy.fit_oriented_bounding_box'" class="reference internal" href="#pointtorch.operations.numpy.fit_oriented_bounding_box"><code class="docutils literal notranslate"><span class="pre">fit_oriented_bounding_box()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.operations.numpy.voxel_downsampling'" class="reference internal" href="#pointtorch.operations.numpy.voxel_downsampling"><code class="docutils literal notranslate"><span class="pre">voxel_downsampling()</span></code></a></li>
 </ul>
 </div>
 </aside>
@@ -196,7 +250,7 @@ basis and the axis-aligned bounding box is calculated in this coordinate system.
 </div><footer class="py-6 border-t border-border md:py-0">
 <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
 <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Apr 16, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.2.6</a></p>
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Apr 17, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.2.6</a></p>
 </div>
 </div>
 </footer>

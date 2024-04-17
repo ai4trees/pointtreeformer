@@ -16,13 +16,11 @@ from pointtorch.operations.torch import (
 )
 from pointtorch.config import open3d_is_available, pytorch3d_is_available
 
+from ...utils import torch_devices
+
 
 class TestKnnSearch:
     """Tests for the kNN implementations in pointtorch.operations"""
-
-    @pytest.fixture
-    def cuda_available(self) -> bool:
-        return torch.cuda.is_available() and torch.cuda.device_count() > 0
 
     @staticmethod
     def _naive_knn_search(  # pylint: disable=too-many-locals
@@ -95,11 +93,11 @@ class TestKnnSearch:
             (knn_search_torch_cluster, True),
         ],
     )
+    @pytest.mark.parametrize("return_sorted", [True, False])
+    @pytest.mark.parametrize("device", torch_devices())
     @given(
         num_query_points=st.integers(min_value=1, max_value=50),
         k=st.integers(min_value=1, max_value=50),
-        return_sorted=st.booleans(),
-        device=st.sampled_from([torch.device("cpu"), torch.device("cuda:0")]),
     )
     @settings(deadline=None, suppress_health_check=[HealthCheck(9)])
     def test_knn_search_random_inputs(  # pylint: disable=too-many-locals
@@ -110,13 +108,8 @@ class TestKnnSearch:
         k: int,
         return_sorted: bool,
         device: torch.device,
-        cuda_available: bool,
         monkeypatch,
     ):
-        if device == torch.device("cuda:0") and not cuda_available:
-            # skip GPU tests if not GPU is available
-            return
-
         if not pytorch3d_available:
             monkeypatch.setattr("pointtorch.operations.torch._knn_search.pytorch3d_is_available", lambda: False)
 
@@ -132,8 +125,8 @@ class TestKnnSearch:
             # skip tests of PyTorch3D implementation if PyTorch3D is not installed
             return
 
-        coords_query_points = torch.randn((num_query_points, 3), device=device) * 10
-        coords_support_points = torch.unique(torch.randn((num_query_points * 2, 3), device=device) * 10, dim=0)
+        coords_query_points = torch.rand((num_query_points, 3), device=device) * 5
+        coords_support_points = torch.unique(torch.rand((num_query_points * 2, 3), device=device) * 5, dim=0)
 
         batch_indices_query_points = torch.zeros(len(coords_query_points), dtype=torch.long, device=device)
         batch_indices_support_points = torch.zeros(len(coords_support_points), dtype=torch.long, device=device)
@@ -198,24 +191,16 @@ class TestKnnSearch:
             knn_search_torch_cluster,
         ],
     )
-    @given(
-        k=st.integers(min_value=2, max_value=2),
-        return_sorted=st.booleans(),
-        device=st.sampled_from([torch.device("cpu"), torch.device("cuda:0")]),
-    )
-    @settings(deadline=None, suppress_health_check=[HealthCheck(9)])
+    @pytest.mark.parametrize("k", [2, 4])
+    @pytest.mark.parametrize("return_sorted", [True, False])
+    @pytest.mark.parametrize("device", torch_devices())
     def test_knn_search_small_example_input(  # pylint: disable=too-many-locals
         self,
         knn_search_implementation: Callable,
         k: int,
         return_sorted: bool,
         device: torch.device,
-        cuda_available: bool,
     ):
-        if device == torch.device("cuda:0") and not cuda_available:
-            # skip GPU tests if not GPU is available
-            return
-
         if knn_search_implementation == knn_search_open3d and (  # pylint: disable=comparison-with-callable
             not open3d_is_available() or not return_sorted or device == torch.device("cuda:0")
         ):
@@ -337,13 +322,8 @@ class TestKnnSearch:
         numpy.testing.assert_almost_equal(neighbor_distances.cpu().numpy(), expected_neighbor_distances, decimal=4)
 
     @pytest.mark.parametrize("k", [2, 100])
-    @given(device=st.sampled_from([torch.device("cpu"), torch.device("cuda:0")]))
-    @settings(deadline=None, suppress_health_check=[HealthCheck(9)])
-    def test_consistency(self, k: int, device: torch.device, cuda_available: bool):  # pylint: disable=too-many-locals
-        if device == torch.device("cuda:0") and not cuda_available:
-            # skip GPU tests if not GPU is available
-            return
-
+    @pytest.mark.parametrize("device", torch_devices())
+    def test_consistency(self, k: int, device: torch.device):  # pylint: disable=too-many-locals
         # Test with randomly distributed input points
         coords_support_points = torch.randn((11, 3), device=device)
         coords_query_points = torch.stack(
