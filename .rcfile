@@ -10,3 +10,6 @@ max-attributes=10
 
 [REPORTS]
 reports=yes
+
+[SIMILARITIES]
+min-similarity-lines=6

@@ -5,13 +5,13 @@
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <meta charset="utf-8"/>
 <meta content="white" media="(prefers-color-scheme: light)" name="theme-color"/>
-<meta content="black" metia="(prefers-color-scheme: dark)" name="theme-color"/>
+<meta content="black" media="(prefers-color-scheme: dark)" name="theme-color"/>
 <meta content="Docutils 0.18.1: http://docutils.sourceforge.net/" name="generator"/>
 <title>pointtorch.operations.torch | PointTorch</title>
 <meta content="pointtorch.operations.torch | PointTorch" property="og:title"/>
 <meta content="pointtorch.operations.torch | PointTorch" name="twitter:title"/>
 <link href="_static/pygments.css?v=8d216cef" rel="stylesheet" type="text/css"/>
-<link href="_static/theme.css?v=5b4133db" rel="stylesheet" type="text/css"/>
+<link href="_static/theme.css?v=caad1007" rel="stylesheet" type="text/css"/>
 <link href="_static/design-style.1e8bd061cd6da7fc9cf755528e8ffc24.min.css?v=0a3b3ea7" rel="stylesheet" type="text/css"/>
 <link href="_static/autoclass.css?v=1a0d42ca" rel="stylesheet" type="text/css"/>
 <link href="_static/awesome-sphinx-design.css?v=a54cf077" rel="stylesheet" type="text/css"/>
@@ -60,7 +60,7 @@
 <svg fill="currentColor" height="26px" style="margin-top:-2px;display:inline" viewbox="0 0 45 44" xmlns="http://www.w3.org/2000/svg"><path clip-rule="evenodd" d="M22.477.927C10.485.927.76 10.65.76 22.647c0 9.596 6.223 17.736 14.853 20.608 1.087.2 1.483-.47 1.483-1.047 0-.516-.019-1.881-.03-3.693-6.04 1.312-7.315-2.912-7.315-2.912-.988-2.51-2.412-3.178-2.412-3.178-1.972-1.346.149-1.32.149-1.32 2.18.154 3.327 2.24 3.327 2.24 1.937 3.318 5.084 2.36 6.321 1.803.197-1.403.759-2.36 1.379-2.903-4.823-.548-9.894-2.412-9.894-10.734 0-2.37.847-4.31 2.236-5.828-.224-.55-.969-2.759.214-5.748 0 0 1.822-.584 5.972 2.226 1.732-.482 3.59-.722 5.437-.732 1.845.01 3.703.25 5.437.732 4.147-2.81 5.967-2.226 5.967-2.226 1.185 2.99.44 5.198.217 5.748 1.392 1.517 2.232 3.457 2.232 5.828 0 8.344-5.078 10.18-9.916 10.717.779.67 1.474 1.996 1.474 4.021 0 2.904-.027 5.247-.027 5.96 0 .58.392 1.256 1.493 1.044C37.981 40.375 44.2 32.24 44.2 22.647c0-11.996-9.726-21.72-21.722-21.72" fill="currentColor" fill-rule="evenodd"></path></svg>
 </div>
 </a>
-<button @click="darkMode = darkMode === 'light' ? 'dark' : 'light'" class="relative inline-flex items-center justify-center px-0 text-sm font-medium transition-colors rounded-md hover:bg-accent hover:text-accent-foreground h-9 w-9" type="button">
+<button @click="darkMode = darkMode === 'light' ? 'dark' : 'light'" aria-label="Color theme switcher" class="relative inline-flex items-center justify-center px-0 text-sm font-medium transition-colors rounded-md hover:bg-accent hover:text-accent-foreground h-9 w-9" type="button">
 <svg class="absolute transition-all scale-100 rotate-0 dark:-rotate-90 dark:scale-0" fill="currentColor" height="24" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
 <path d="M480 685q45.456 0 77.228-31.772Q589 621.456 589 576q0-45.456-31.772-77.228Q525.456 467 480 467q-45.456 0-77.228 31.772Q371 530.544 371 576q0 45.456 31.772 77.228Q434.544 685 480 685Zm0 91q-83 0-141.5-58.5T280 576q0-83 58.5-141.5T480 376q83 0 141.5 58.5T680 576q0 83-58.5 141.5T480 776ZM80 621.5q-19.152 0-32.326-13.174T34.5 576q0-19.152 13.174-32.326T80 530.5h80q19.152 0 32.326 13.174T205.5 576q0 19.152-13.174 32.326T160 621.5H80Zm720 0q-19.152 0-32.326-13.174T754.5 576q0-19.152 13.174-32.326T800 530.5h80q19.152 0 32.326 13.174T925.5 576q0 19.152-13.174 32.326T880 621.5h-80Zm-320-320q-19.152 0-32.326-13.174T434.5 256v-80q0-19.152 13.174-32.326T480 130.5q19.152 0 32.326 13.174T525.5 176v80q0 19.152-13.174 32.326T480 301.5Zm0 720q-19.152 0-32.326-13.17Q434.5 995.152 434.5 976v-80q0-19.152 13.174-32.326T480 850.5q19.152 0 32.326 13.174T525.5 896v80q0 19.152-13.174 32.33-13.174 13.17-32.326 13.17ZM222.174 382.065l-43-42Q165.5 327.391 166 308.239t13.174-33.065q13.435-13.674 32.587-13.674t32.065 13.674l42.239 43q12.674 13.435 12.555 31.706-.12 18.272-12.555 31.946-12.674 13.674-31.445 13.413-18.772-.261-32.446-13.174Zm494 494.761-42.239-43q-12.674-13.435-12.674-32.087t12.674-31.565Q686.609 756.5 705.38 757q18.772.5 32.446 13.174l43 41.761Q794.5 824.609 794 843.761t-13.174 33.065Q767.391 890.5 748.239 890.5t-32.065-13.674Zm-42-494.761Q660.5 369.391 661 350.62q.5-18.772 13.174-32.446l41.761-43Q728.609 261.5 747.761 262t33.065 13.174q13.674 13.435 13.674 32.587t-13.674 32.065l-43 42.239q-13.435 12.674-31.706 12.555-18.272-.12-31.946-12.555Zm-495 494.761Q165.5 863.391 165.5 844.239t13.674-32.065l43-42.239q13.435-12.674 32.087-12.674t31.565 12.674Q299.5 782.609 299 801.38q-.5 18.772-13.174 32.446l-41.761 43Q231.391 890.5 212.239 890t-33.065-13.174ZM480 576Z"></path>
 </svg>
@@ -570,6 +570,339 @@ where the packed batch contains valid points and <code class="docutils literal n
 </dl>
 </dd></dl>
 <dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.operations.torch.radius_search">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.operations.torch.</span></span><span class="sig-name descname"><span class="pre">radius_search</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">coords_support_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">coords_query_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">batch_indices_support_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">batch_indices_query_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud_sizes_support_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud_sizes_query_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">radius</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">voxel_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">return_sorted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/operations/torch/_radius_search.html#radius_search"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.torch.radius_search" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.torch.radius_search'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Retrieves the indices of all neighbor points within a radius. Decides between different implementations:</p>
+<ul class="simple">
+<li><p><strong>Implementation from Open3D:</strong> The Open3D implementation is based on a spatial hash table and therefore achieves a high memory efficiency if all neighbors within the given radius are to be searched, i.e., if <code class="docutils literal notranslate"><span class="pre">k</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code>. None of the available implementations provides options to sort the returned neighbors by distance or to select the k-nearest neighbors from the search radius if it contains more than <code class="docutils literal notranslate"><span class="pre">k</span></code> points. Therefore, if <code class="docutils literal notranslate"><span class="pre">return_sorted</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code>, all neighbors have to be searched and sorted by distance afterwards. For this reason, the Open3D implementation is used when <code class="docutils literal notranslate"><span class="pre">k</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code> or <code class="docutils literal notranslate"><span class="pre">return_sorted</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code> and Open3D is installed. The Open3D implementation is only used when the input size is smaller than 1048576. This is because the memory allocation of the Open3D implementation potentially contains a bug and does not work for very large inputs.</p></li>
+<li><p><strong>Implementation from PyTorch3D:</strong> PyTorch3D implements a hybrid search that limits the maximum number of neighbors to <code class="docutils literal notranslate"><span class="pre">k</span></code>. The GPU-based implementation launches one CUDA thread per query point and then loops through all support points until at most <code class="docutils literal notranslate"><span class="pre">k</span></code> neighbors are found within the search radius. The implementation requires the point clouds to be packed into a regular batch structure. The implementation is quite efficient for small values of <code class="docutils literal notranslate"><span class="pre">k</span></code>. For a batch size of 1, it usually outperforms the torch-cluster implementation. For larger batch sizes, the torch-cluster implementation uses slightly less memory because it can handle variable-sized point clouds directly and does not require packing to a regular batch. Therefore, the PyTorch3D implementation is used when <code class="docutils literal notranslate"><span class="pre">k</span></code> is not <code class="docutils literal notranslate"><span class="pre">None</span></code> and the batch size is 1 and PyTorch3D is installed. The
+torch-cluster implementation is used when <code class="docutils literal notranslate"><span class="pre">k</span></code> is not <code class="docutils literal notranslate"><span class="pre">None</span></code> and the batch size is greater than 1 or when PyTorch3D is not installed.</p></li>
+<li><p><strong>Implementation from torch-cluster:</strong> The torch-cluster implementation is quite similar to the PyTorch3D implementation but it can handle variable size point clouds directly.</p></li>
+</ul>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>coords_support_points</strong> – Coordinates of the support points to be searched for neighbors.</p></li>
+<li><p><strong>coords_query_points</strong> – Coordinates of the query points.</p></li>
+<li><p><strong>batch_indices_support_points</strong> – Indices indicating to which point cloud in the batch each support point belongs.</p></li>
+<li><p><strong>batch_indices_query_points</strong> – Indices indicating to which point cloud in the batch each query point belongs.</p></li>
+<li><p><strong>point_cloud_sizes_support_points</strong> – Number of points in each point cloud in the batch of support points.</p></li>
+<li><p><strong>point_cloud_sizes_query_points</strong> – Number of points in each point cloud in the batch of query points.</p></li>
+<li><p><strong>radius</strong> – Search radius in which to search for neighbors.</p></li>
+<li><p><strong>voxel_size</strong> – Voxel size that was used to downsample the support point clouds before passing them to this method.
+If specified, this information can be used to calculate the maximum possible number of points within the
+search radius, which may be used to reduce the memory consumption of the neighbor search. Defaults to
+<code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
+<li><p><strong>k</strong> – The maximum number of neighbors to search. If the radius neighborhood of a point contains more than <code class="docutils literal notranslate"><span class="pre">k</span></code>
+points, the returned neighbors are picked randomly if <code class="docutils literal notranslate"><span class="pre">return_sorted</span></code> is <code class="docutils literal notranslate"><span class="pre">False</span></code>. Otherwise, the <code class="docutils literal notranslate"><span class="pre">k</span></code>
+nearest neighbors are selected. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>, which means that all neighbors within the specified
+radius are returned.</p></li>
+<li><p><strong>return_sorted</strong> – Whether the returned neighbors should be sorted by their distance to the query point. Defaults to
+<code class="docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The indices of the neighbors of each query point. If a query point has less than <span class="math notranslate nohighlight">\(n_{max}\)</span> neighbors,
+where <span class="math notranslate nohighlight">\(n_{max}\)</span> is the maximum number of neighbors a query point has, the invalid neighbor indices are set
+to <span class="math notranslate nohighlight">\(N + 1\)</span> where <span class="math notranslate nohighlight">\(N\)</span> is the number of support points.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
+<div class="line-block">
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(B = \text{ batch size}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of support points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N' = \text{ number of query points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(n_{max} = \text{ maximum number of neighbors a query point has}\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.operations.torch.radius_search_cdist">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.operations.torch.</span></span><span class="sig-name descname"><span class="pre">radius_search_cdist</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">coords_support_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">coords_query_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud_sizes_support_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud_sizes_query_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">radius</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">voxel_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">return_sorted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/operations/torch/_radius_search.html#radius_search_cdist"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.torch.radius_search_cdist" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.torch.radius_search_cdist'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Computes the indices of all neighbor points within a radius.  This implementation packs the point clouds into a
+regular batch structure and pads missing points so that all neighbor indices can be computed in parallel using
+<a class="reference external" href="https://pytorch.org/docs/stable/generated/torch.cdist.html" rel="nofollow noopener">PyTorch’s cdist<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>
+function. The memory consumption of this implementation is quadratic with regard to the number of points and
+can therefore only be used for small point cloud sizes.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>coords_support_points</strong> – Coordinates of the support points to be searched for neighbors.</p></li>
+<li><p><strong>coords_query_points</strong> – Coordinates of the query points.</p></li>
+<li><p><strong>point_cloud_sizes_support_points</strong> – Number of points in each point cloud in the batch of support points.</p></li>
+<li><p><strong>point_cloud_sizes_query_points</strong> – Number of points in each point cloud in the batch of query points.</p></li>
+<li><p><strong>radius</strong> – Search radius in which to search for neighbors.</p></li>
+<li><p><strong>voxel_size</strong> – Voxel size that was used to downsample the support point clouds before passing them to this method.
+If specified, this information can be used to calculate the maximum possible number of points within the
+search radius, which may be used to reduce the memory consumption of the neighbor search. Defaults to
+<code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
+<li><p><strong>k</strong> – The maximum number of neighbors to search. If the radius neighborhood of a point contains more than <code class="docutils literal notranslate"><span class="pre">k</span></code>
+points, the returned neighbors are picked randomly if <code class="docutils literal notranslate"><span class="pre">return_sorted</span></code> is <code class="docutils literal notranslate"><span class="pre">False</span></code>. Otherwise, the <code class="docutils literal notranslate"><span class="pre">k</span></code>
+nearest neighbors are selected. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>, which means that all neighbors within the specified
+radius are returned.</p></li>
+<li><p><strong>return_sorted</strong> – Whether the returned neighbors should be sorted by their distance to the query point. Defaults to
+<code class="docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The indices of the neighbors of each query point. If a query point has less than <span class="math notranslate nohighlight">\(n_{max}\)</span> neighbors,
+where <span class="math notranslate nohighlight">\(n_{max}\)</span> is the maximum number of neighbors a query point has, the invalid neighbor indices are set
+to <span class="math notranslate nohighlight">\(N + 1\)</span> where <span class="math notranslate nohighlight">\(N\)</span> is the number of support points.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
+<div class="line-block">
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(B = \text{ batch size}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of support points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N' = \text{ number of query points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(n_{max} = \text{ maximum number of neighbors a query point has}\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ValueError</strong> – If the input point clouds contain too many points to compute a pairwise distance matrix.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.operations.torch.radius_search_open3d">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.operations.torch.</span></span><span class="sig-name descname"><span class="pre">radius_search_open3d</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">coords_support_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">coords_query_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud_sizes_support_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud_sizes_query_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">radius</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">return_sorted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/operations/torch/_radius_search.html#radius_search_open3d"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.torch.radius_search_open3d" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.torch.radius_search_open3d'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Computes the indices of all neighbor points within a radius. This implementation is based on Open3D and uses a
+spatial hash table to implement the neighborhood search.
+Computes the indices of all neighbor points within a radius. This implementation is based on
+<a class="reference external" href="https://www.open3d.org/docs/release/python_api/open3d.ml.torch.layers.FixedRadiusSearch.html" rel="nofollow noopener">Open3D’s fixed_radius_search <svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a> function
+and currently only supports CPU devices.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>coords_support_points</strong> – Coordinates of the support points to be searched for neighbors.</p></li>
+<li><p><strong>coords_query_points</strong> – Coordinates of the query points.</p></li>
+<li><p><strong>point_cloud_sizes_support_points</strong> – Number of points in each point cloud in the batch of support points.</p></li>
+<li><p><strong>point_cloud_sizes_query_points</strong> – Number of points in each point cloud in the batch of query points.</p></li>
+<li><p><strong>radius</strong> – Search radius in which to search for neighbors.</p></li>
+<li><p><strong>k</strong> – The maximum number of neighbors to search. If the radius neighborhood of a point contains more than <code class="docutils literal notranslate"><span class="pre">k</span></code>
+points, the returned neighbors are picked randomly if <code class="docutils literal notranslate"><span class="pre">return_sorted</span></code> is <code class="docutils literal notranslate"><span class="pre">False</span></code>. Otherwise, the <code class="docutils literal notranslate"><span class="pre">k</span></code>
+nearest neighbors are selected. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>, which means that all neighbors within the specified
+radius are returned.</p></li>
+<li><p><strong>return_sorted</strong> – Whether the returned neighbors should be sorted by their distance to the query point. Defaults to
+<code class="docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The indices of the neighbors of each query point. If a query point has less than <span class="math notranslate nohighlight">\(n_{max}\)</span> neighbors,
+where <span class="math notranslate nohighlight">\(n_{max}\)</span> is the maximum number of neighbors a query point has, the invalid neighbor indices are set
+to <span class="math notranslate nohighlight">\(N + 1\)</span> where <span class="math notranslate nohighlight">\(N\)</span> is the number of support points.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
+<div class="line-block">
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(B = \text{ batch size}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of support points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N' = \text{ number of query points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(n_{max} = \text{ maximum number of neighbors a query point has}\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.operations.torch.radius_search_pytorch3d">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.operations.torch.</span></span><span class="sig-name descname"><span class="pre">radius_search_pytorch3d</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">coords_support_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">coords_query_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud_sizes_support_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud_sizes_query_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">radius</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">voxel_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">return_sorted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/operations/torch/_radius_search.html#radius_search_pytorch3d"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.torch.radius_search_pytorch3d" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.torch.radius_search_pytorch3d'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Computes the indices of all neighbors within a radius. This implementation is based on
+<a class="reference external" href="https://pytorch3d.readthedocs.io/en/latest/modules/ops.html#pytorch3d.ops.ball_query" rel="nofollow noopener">PyTorch3D’s ball_query<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>
+function.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>coords_support_points</strong> – Coordinates of the support points to be searched for neighbors.</p></li>
+<li><p><strong>coords_query_points</strong> – Coordinates of the query points.</p></li>
+<li><p><strong>point_cloud_sizes_support_points</strong> – Number of points in each point cloud in the batch of support points.</p></li>
+<li><p><strong>point_cloud_sizes_query_points</strong> – Number of points in each point cloud in the batch of query points.</p></li>
+<li><p><strong>radius</strong> – Search radius in which to search for neighbors.</p></li>
+<li><p><strong>voxel_size</strong> – Voxel size that was used to downsample the support point clouds before passing them to this method.
+If specified, this information can be used to calculate the maximum possible number of points within the
+search radius, which may be used to reduce the memory consumption of the neighbor search. Defaults to
+<code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
+<li><p><strong>k</strong> – The maximum number of neighbors to search. If the radius neighborhood of a point contains more than <code class="docutils literal notranslate"><span class="pre">k</span></code>
+points, the returned neighbors are picked randomly if <code class="docutils literal notranslate"><span class="pre">return_sorted</span></code> is <code class="docutils literal notranslate"><span class="pre">False</span></code>. Otherwise, the <code class="docutils literal notranslate"><span class="pre">k</span></code>
+nearest neighbors are selected. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>, which means that all neighbors within the specified
+radius are returned.</p></li>
+<li><p><strong>return_sorted</strong> – Whether the returned neighbors should be sorted by their distance to the query point. Defaults to
+<code class="docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The indices of the neighbors of each query point. If a query point has less than <span class="math notranslate nohighlight">\(n_{max}\)</span> neighbors,
+where <span class="math notranslate nohighlight">\(n_{max}\)</span> is the maximum number of neighbors a query point has, the invalid neighbor indices are set
+to <span class="math notranslate nohighlight">\(N + 1\)</span> where <span class="math notranslate nohighlight">\(N\)</span> is the number of support points.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
+<div class="line-block">
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(B = \text{ batch size}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of support points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N' = \text{ number of query points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(n_{max} = \text{ maximum number of neighbors a query point has}\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.operations.torch.radius_search_torch_cluster">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.operations.torch.</span></span><span class="sig-name descname"><span class="pre">radius_search_torch_cluster</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">coords_support_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">coords_query_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">batch_indices_support_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">batch_indices_query_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud_sizes_support_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">radius</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">voxel_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">return_sorted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/operations/torch/_radius_search.html#radius_search_torch_cluster"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.torch.radius_search_torch_cluster" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.torch.radius_search_torch_cluster'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Computes the indices of all neighbor points within a radius. This implementation is based on the
+<a class="reference external" href="https://github.com/rusty1s/pytorch_cluster" rel="nofollow noopener">radius method from torch-cluster<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>coords_support_points</strong> – Coordinates of the support points to be searched for neighbors.</p></li>
+<li><p><strong>coords_query_points</strong> – Coordinates of the query points.</p></li>
+<li><p><strong>batch_indices_support_points</strong> – Indices indicating to which point cloud in the batch each support point belongs.</p></li>
+<li><p><strong>batch_indices_query_points</strong> – Indices indicating to which point cloud in the batch each query point belongs.</p></li>
+<li><p><strong>point_cloud_sizes_support_points</strong> – Number of points in each point cloud in the batch of support points.</p></li>
+<li><p><strong>radius</strong> – Search radius in which to search for neighbors.</p></li>
+<li><p><strong>voxel_size</strong> – Voxel size that was used to downsample the support point clouds before passing them to this method.
+If specified, this information can be used to calculate the maximum possible number of points within the
+search radius, which may be used to reduce the memory consumption of the neighbor search. Defaults to
+<code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
+<li><p><strong>k</strong> – The maximum number of neighbors to search. If the radius neighborhood of a point contains more than <code class="docutils literal notranslate"><span class="pre">k</span></code>
+points, the returned neighbors are picked randomly if <code class="docutils literal notranslate"><span class="pre">return_sorted</span></code> is <code class="docutils literal notranslate"><span class="pre">False</span></code>. Otherwise, the <code class="docutils literal notranslate"><span class="pre">k</span></code>
+nearest neighbors are selected. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>, which means that all neighbors within the specified
+radius are returned.</p></li>
+<li><p><strong>return_sorted</strong> – Whether the returned neighbors should be sorted by their distance to the query point. Defaults to
+<code class="docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The indices of the neighbors of each query point. If a query point has less than <span class="math notranslate nohighlight">\(n_{max}\)</span> neighbors,
+where <span class="math notranslate nohighlight">\(n_{max}\)</span> is the maximum number of neighbors a query point has, the invalid neighbor indices are set
+to <span class="math notranslate nohighlight">\(N + 1\)</span> where <span class="math notranslate nohighlight">\(N\)</span> is the number of support points.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
+<div class="line-block">
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(B = \text{ batch size}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of support points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N' = \text{ number of query points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(n_{max} = \text{ maximum number of neighbors a query point has}\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py function">
 <dt class="sig sig-object py" id="pointtorch.operations.torch.random_sampling">
 <span class="sig-prename descclassname"><span class="pre">pointtorch.operations.torch.</span></span><span class="sig-name descname"><span class="pre">random_sampling</span></span><span class="sig-paren">(</span>
 <dl>
@@ -848,6 +1181,11 @@ clouds is located.</p>
 <li><a :data-current="activeSection === '#pointtorch.operations.torch.max_pooling'" class="reference internal" href="#pointtorch.operations.torch.max_pooling"><code class="docutils literal notranslate"><span class="pre">max_pooling()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.operations.torch.neighbor_search_cdist'" class="reference internal" href="#pointtorch.operations.torch.neighbor_search_cdist"><code class="docutils literal notranslate"><span class="pre">neighbor_search_cdist()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.operations.torch.pack_batch'" class="reference internal" href="#pointtorch.operations.torch.pack_batch"><code class="docutils literal notranslate"><span class="pre">pack_batch()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.operations.torch.radius_search'" class="reference internal" href="#pointtorch.operations.torch.radius_search"><code class="docutils literal notranslate"><span class="pre">radius_search()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.operations.torch.radius_search_cdist'" class="reference internal" href="#pointtorch.operations.torch.radius_search_cdist"><code class="docutils literal notranslate"><span class="pre">radius_search_cdist()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.operations.torch.radius_search_open3d'" class="reference internal" href="#pointtorch.operations.torch.radius_search_open3d"><code class="docutils literal notranslate"><span class="pre">radius_search_open3d()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.operations.torch.radius_search_pytorch3d'" class="reference internal" href="#pointtorch.operations.torch.radius_search_pytorch3d"><code class="docutils literal notranslate"><span class="pre">radius_search_pytorch3d()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.operations.torch.radius_search_torch_cluster'" class="reference internal" href="#pointtorch.operations.torch.radius_search_torch_cluster"><code class="docutils literal notranslate"><span class="pre">radius_search_torch_cluster()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.operations.torch.random_sampling'" class="reference internal" href="#pointtorch.operations.torch.random_sampling"><code class="docutils literal notranslate"><span class="pre">random_sampling()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.operations.torch.ravel_index'" class="reference internal" href="#pointtorch.operations.torch.ravel_index"><code class="docutils literal notranslate"><span class="pre">ravel_index()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.operations.torch.ravel_multi_index'" class="reference internal" href="#pointtorch.operations.torch.ravel_multi_index"><code class="docutils literal notranslate"><span class="pre">ravel_multi_index()</span></code></a></li>
@@ -862,7 +1200,7 @@ clouds is located.</p>
 </div><footer class="py-6 border-t border-border md:py-0">
 <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
 <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Apr 17, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.2.6</a></p>
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Apr 18, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.2.6</a></p>
 </div>
 </div>
 </footer>
@@ -870,7 +1208,7 @@ clouds is located.</p>
 <script src="_static/documentation_options.js?v=a12e3537"></script>
 <script src="_static/doctools.js?v=888ff710"></script>
 <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
-<script defer="defer" src="_static/theme.js?v=40b7bc71"></script>
+<script defer="defer" src="_static/theme.js?v=ab60c18a"></script>
 <script src="_static/design-tabs.js?v=36754332"></script>
 <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 </body>
