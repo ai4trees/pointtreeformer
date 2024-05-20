@@ -406,7 +406,7 @@ class TestRadiusSearch:
 
         if radius_search_implementation in [radius_search_cdist]:
             batch_idx_inputs = [point_cloud_sizes, point_cloud_sizes]
-        elif radius_search_implementation in [radius_search_torch_cluster]:
+        else:
             batch_idx_inputs = [batch_indices, batch_indices, point_cloud_sizes]
 
         with pytest.raises(ValueError):

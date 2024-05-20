@@ -320,7 +320,9 @@ class TestSampling:
         downsampled_coords, downsampled_feat, downsampled_batch_indices, downsampled_pc_sizes, voxel_indices = result
 
         exp_downsampled_coords, exp_downsampled_features = self.sort_results(
-            exp_downsampled_coords, exp_downsampled_features, exp_downsampled_batch_indices
+            exp_downsampled_coords,  # pylint: disable=used-before-assignment
+            exp_downsampled_features,  # pylint: disable=used-before-assignment
+            exp_downsampled_batch_indices,
         )
         downsampled_coords_np, downsampled_feat_np = self.sort_results(
             downsampled_coords.cpu().numpy(),

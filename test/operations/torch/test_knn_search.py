@@ -100,7 +100,7 @@ class TestKnnSearch:
         k=st.integers(min_value=1, max_value=50),
     )
     @settings(deadline=None, suppress_health_check=[HealthCheck(9)])
-    def test_knn_search_random_inputs(  # pylint: disable=too-many-locals
+    def test_knn_search_random_inputs(  # pylint: disable=too-many-locals, too-many-branches
         self,
         knn_search_implementation: Callable,
         pytorch3d_available: bool,
@@ -126,7 +126,8 @@ class TestKnnSearch:
             return
 
         coords_query_points = torch.rand((num_query_points, 3), device=device) * 5
-        coords_support_points = torch.unique(torch.rand((num_query_points * 2, 3), device=device) * 5, dim=0)
+        coords_support_points = torch.round(torch.rand((num_query_points * 2, 3), device=device) * 5, decimals=4)
+        coords_support_points = torch.unique(coords_support_points, dim=0)
 
         batch_indices_query_points = torch.zeros(len(coords_query_points), dtype=torch.long, device=device)
         batch_indices_support_points = torch.zeros(len(coords_support_points), dtype=torch.long, device=device)
@@ -178,8 +179,34 @@ class TestKnnSearch:
             neighbor_dists, sorting_indices = torch.sort(neighbor_dists)
             neighbor_indices = torch.gather(neighbor_indices, -1, sorting_indices)
 
-        numpy.testing.assert_array_equal(expected_neighbor_indices, neighbor_indices.cpu().numpy())
-        numpy.testing.assert_almost_equal(neighbor_dists.cpu().numpy(), expected_neighbor_dists, decimal=4)
+        neighbor_dists = neighbor_dists.cpu().numpy()
+        neighbor_indices = neighbor_indices.cpu().numpy()
+
+        for idx, current_expected_neighbor_dists in enumerate(expected_neighbor_dists):
+            expected_equal_indices = []
+            equal_indices = []
+            previouds_dist = None
+            eps = 1e-4
+            for neighbor_idx, expected_neighbor_dist in enumerate(current_expected_neighbor_dists):
+                neighbor_dist = neighbor_dists[idx, neighbor_idx]
+                assert expected_neighbor_dist == pytest.approx(neighbor_dist, 4)
+
+                if previouds_dist is not None and numpy.abs(neighbor_dist - previouds_dist) > eps:
+                    numpy.testing.assert_array_equal(
+                        numpy.sort(numpy.array(expected_equal_indices)), numpy.sort(numpy.array(equal_indices))
+                    )
+                    expected_equal_indices = []
+                    equal_indices = []
+                    previouds_dist = None
+
+                # when two support points roughly have the same distance to a query point, they may appear in different
+                # orders in the expected_neighbor_indices and the neighbor_indices tensor
+                # to account for this, all neighbors with roughly the same distance are collected and the collected
+                # indices are sorted and compared to the expected indices afterwards
+                if expected_neighbor_indices[idx, neighbor_idx] != neighbor_indices[idx, neighbor_idx]:
+                    expected_equal_indices.append(expected_neighbor_indices[idx, neighbor_idx])
+                    equal_indices.append(neighbor_indices[idx, neighbor_idx])
+                    previouds_dist = neighbor_dist
 
     @pytest.mark.parametrize(
         "knn_search_implementation",

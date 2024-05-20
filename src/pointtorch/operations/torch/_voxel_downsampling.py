@@ -142,6 +142,6 @@ def voxel_downsampling(  # pylint: disable=too-many-locals
             # compute the features of each voxel
             features = segment_csr(features[sorted_voxel_indices], voxel_ranges, reduce=feature_aggregation)
             if preserve_order and point_aggregation == "nearest_neighbor":
-                features = features[sorting_indices]
+                features = features[sorting_indices]  # pylint: disable=used-before-assignment
 
     return (coords, features, batch_indices, point_cloud_sizes, cluster)
