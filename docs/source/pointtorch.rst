@@ -7,6 +7,7 @@ pointtorch
 
    pointtorch.config
    pointtorch.core
+   pointtorch.dataloading
    pointtorch.io
    pointtorch.losses
    pointtorch.operations
