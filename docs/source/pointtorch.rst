@@ -11,6 +11,7 @@ pointtorch
    pointtorch.io
    pointtorch.losses
    pointtorch.operations
+   pointtorch.transforms
 
 .. automodule:: pointtorch
    :members:

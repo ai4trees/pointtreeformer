@@ -36,7 +36,7 @@ class PointCloud(pandas.DataFrame):
         self,
         data: Union[numpy.ndarray, Iterable, Dict, pandas.DataFrame],
         index: Optional[Union[pandas.Index, numpy.ndarray]] = None,
-        columns: Optional[Union[pandas.Index, numpy.ndarray]] = None,
+        columns: Optional[Union[pandas.Index, numpy.ndarray, List[str]]] = None,
         dtype: Optional[numpy.dtype] = None,
         copy: Optional[bool] = True,
         identifier: Optional[str] = None,

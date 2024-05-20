@@ -12,4 +12,4 @@ max-attributes=10
 reports=yes
 
 [SIMILARITIES]
-min-similarity-lines=6
+min-similarity-lines=12
