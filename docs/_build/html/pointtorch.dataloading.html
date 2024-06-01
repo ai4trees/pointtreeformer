@@ -11,8 +11,8 @@
 <meta content="pointtorch.dataloading | PointTorch" property="og:title"/>
 <meta content="pointtorch.dataloading | PointTorch" name="twitter:title"/>
 <link href="_static/pygments.css?v=8d216cef" rel="stylesheet" type="text/css"/>
-<link href="_static/theme.css?v=8958d2b4" rel="stylesheet" type="text/css"/>
-<link href="_static/design-style.1e8bd061cd6da7fc9cf755528e8ffc24.min.css?v=0a3b3ea7" rel="stylesheet" type="text/css"/>
+<link href="_static/theme.css?v=ecdfb4fc" rel="stylesheet" type="text/css"/>
+<link href="_static/sphinx-design.min.css?v=87e54e7c" rel="stylesheet" type="text/css"/>
 <link href="_static/autoclass.css?v=1a0d42ca" rel="stylesheet" type="text/css"/>
 <link href="_static/awesome-sphinx-design.css?v=a54cf077" rel="stylesheet" type="text/css"/>
 <link href="https://github.com/josafatburmeister/pointtorch/pointtorch.dataloading.html" rel="canonical"/>
@@ -121,6 +121,60 @@
 <section id="module-pointtorch.dataloading">
 <span id="pointtorch-dataloading"></span><h1>pointtorch.dataloading<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#module-pointtorch.dataloading"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></h1>
 <p>Utilities for loading data for processing by deep learning models.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="pointtorch.dataloading.PanopticSegmentationDataset">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.dataloading.</span></span><span class="sig-name descname"><span class="pre">PanopticSegmentationDataset</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="pointtorch.core.html#pointtorch.core.PointCloud" title="pointtorch.core._point_cloud.PointCloud"><span class="pre">PointCloud</span></a></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">task</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Literal</span><span class="p"><span class="pre">[</span></span><span class="s"><span class="pre">'panoptic_segmentation'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'semantic_segmentation'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'instance_segmentation'</span></span><span class="p"><span class="pre">]</span></span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">tile_width</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">train</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">cache_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">generator</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Generator</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">get_instance_center</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">max_points_per_tile</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">features</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">instance_segmentation_target_column</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'instance_id'</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">overwrite_cache</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">semantic_segmentation_target_column</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'classification'</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">transforms</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">Callable</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">invalid_instance_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">-1</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/dataloading/_panoptic_segmentation_dataset.html#PanopticSegmentationDataset"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.dataloading.PanopticSegmentationDataset" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.dataloading.PanopticSegmentationDataset'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Dataset</span></code></p>
+<p>PyTorch dataset for panoptic segmentation tasks. The dataset divides a given point cloud into tiles whose width is
+<code class="code docutils literal notranslate"><span class="pre">tile_width</span></code> in x- and y-direction and whose extent in z-direction is not limited.
+Depending on the specified segmentation task, ground truth labels for semantic segmentation, instance segmentation,
+or both can be returned by the dataset.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>point_cloud</strong> – Point cloud to be represented by the dataset.</p></li>
+<li><p><strong>task</strong> – Task for which the dataset is to be used: <code class="docutils literal notranslate"><span class="pre">"panoptic_segmentation"</span></code> | <code class="docutils literal notranslate"><span class="pre">"semantic_segmentation"</span></code> |
+<code class="docutils literal notranslate"><span class="pre">"instance_segmentation"</span></code>.</p></li>
+<li><p><strong>tile_width</strong> – Width of the tiles to be output by the dataset.</p></li>
+<li><p><strong>train</strong> – Whether the dataset is to be used for training and testing. If the dataset is used for training, it must
+contain ground truth labels for the selected task.</p></li>
+<li><p><strong>cache_dir</strong> – Path of a directory to be used for caching intermediate files.</p></li>
+<li><p><strong>generator</strong> – Numpy random generator to be used for data shuffling. Defaults to <code class="code docutils literal notranslate"><span class="pre">None</span></code>, which means that the
+default numpy random generator is used.</p></li>
+<li><p><strong>get_instance_center</strong> – Callable that computes an instance center from a set of points of a given instance. The
+instance centers are used to compute the offset vectors to be predicted by a deep learning model.</p></li>
+<li><p><strong>max_points_per_tile</strong> – Maximum number of points that should be contained in a tile. If a tile contains more
+points, <code class="docutils literal notranslate"><span class="pre">max_points_per_tile</span></code> points are randomly sampled from it. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>, which means that all
+points are kept.</p></li>
+<li><p><strong>features</strong> – Names of the point cloud columns to be provided in the tiles. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>, which means that
+only the xyz-coordinates are provided.</p></li>
+<li><p><strong>instance_segmentation_target_column</strong> – Name of the point cloud column containing the ground truth instance IDs for
+instance segmentation. Defaults to <code class="docutils literal notranslate"><span class="pre">"instance_id"</span></code>.</p></li>
+<li><p><strong>overwrite_cache</strong> – Whether cached files should be ignored and overwritten. Defaults to <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
+<li><p><strong>semantic_segmentation_target_column</strong> – Name of the point cloud column containing the ground truth class IDs for
+semantic segmentation. Defaults to <code class="docutils literal notranslate"><span class="pre">"classification"</span></code>.</p></li>
+<li><p><strong>invalid_instance_id</strong> – ID assigned to points not belonging to any instance. Defaults to <code class="docutils literal notranslate"><span class="pre">-1</span></code>.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
 <dl class="py class">
 <dt class="sig sig-object py" id="pointtorch.dataloading.TileSampler">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.dataloading.</span></span><span class="sig-name descname"><span class="pre">TileSampler</span></span><span class="sig-paren">(</span>
@@ -236,6 +290,7 @@ have shape <span class="math notranslate nohighlight">\((N_1 + ... + N_n, ...)\)
 </div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
+<li><a :data-current="activeSection === '#pointtorch.dataloading.PanopticSegmentationDataset'" class="reference internal" href="#pointtorch.dataloading.PanopticSegmentationDataset"><code class="docutils literal notranslate"><span class="pre">PanopticSegmentationDataset</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.dataloading.TileSampler'" class="reference internal" href="#pointtorch.dataloading.TileSampler"><code class="docutils literal notranslate"><span class="pre">TileSampler</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.dataloading.collate_variable_size_batch'" class="reference internal" href="#pointtorch.dataloading.collate_variable_size_batch"><code class="docutils literal notranslate"><span class="pre">collate_variable_size_batch()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.dataloading.identity_collate'" class="reference internal" href="#pointtorch.dataloading.identity_collate"><code class="docutils literal notranslate"><span class="pre">identity_collate()</span></code></a></li>
@@ -247,16 +302,16 @@ have shape <span class="math notranslate nohighlight">\((N_1 + ... + N_n, ...)\)
 </div><footer class="py-6 border-t border-border md:py-0">
 <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
 <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: May 20, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.2.6</a></p>
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jun 01, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.3.7</a></p>
 </div>
 </div>
 </footer>
 </div>
 <script src="_static/documentation_options.js?v=a12e3537"></script>
-<script src="_static/doctools.js?v=888ff710"></script>
+<script src="_static/doctools.js?v=9a2dae69"></script>
 <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
-<script defer="defer" src="_static/theme.js?v=8dc3ddfe"></script>
-<script src="_static/design-tabs.js?v=36754332"></script>
+<script defer="defer" src="_static/theme.js?v=e82a16a3"></script>
+<script src="_static/design-tabs.js?v=f930bc37"></script>
 <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 </body>
 </html>

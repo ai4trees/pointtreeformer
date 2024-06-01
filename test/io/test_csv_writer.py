@@ -81,7 +81,7 @@ class TestCsvWriter:
             csv_writer.write(point_cloud_data, file_path, columns=columns)
 
     @pytest.mark.parametrize("file_format", ["csv", "txt"])
-    def test_write_max_resolutions(self, csv_writer, cache_dir, file_format: str):
+    def test_write_max_resolutions(self, csv_writer: CsvWriter, cache_dir: str, file_format: str):
         expected_x_max_resolution = 0.1
         expected_y_max_resolution = 0.01
         expected_z_max_resolution = 1

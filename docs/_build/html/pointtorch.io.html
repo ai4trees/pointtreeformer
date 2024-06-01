@@ -11,8 +11,8 @@
 <meta content="pointtorch.io | PointTorch" property="og:title"/>
 <meta content="pointtorch.io | PointTorch" name="twitter:title"/>
 <link href="_static/pygments.css?v=8d216cef" rel="stylesheet" type="text/css"/>
-<link href="_static/theme.css?v=8958d2b4" rel="stylesheet" type="text/css"/>
-<link href="_static/design-style.1e8bd061cd6da7fc9cf755528e8ffc24.min.css?v=0a3b3ea7" rel="stylesheet" type="text/css"/>
+<link href="_static/theme.css?v=ecdfb4fc" rel="stylesheet" type="text/css"/>
+<link href="_static/sphinx-design.min.css?v=87e54e7c" rel="stylesheet" type="text/css"/>
 <link href="_static/autoclass.css?v=1a0d42ca" rel="stylesheet" type="text/css"/>
 <link href="_static/awesome-sphinx-design.css?v=a54cf077" rel="stylesheet" type="text/css"/>
 <link href="https://github.com/josafatburmeister/pointtorch/pointtorch.io.html" rel="canonical"/>
@@ -209,6 +209,84 @@
 <dd class="field-odd"><p><strong>desc</strong> – Label of the progess bar. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
 </dd>
 </dl>
+</dd></dl>
+<dl class="py class">
+<dt class="sig sig-object py" id="pointtorch.io.HdfReader">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.io.</span></span><span class="sig-name descname"><span class="pre">HdfReader</span></span><a class="reference internal" href="_modules/pointtorch/io/_hdf_reader.html#HdfReader"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.io.HdfReader" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.io.HdfReader'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">BasePointCloudReader</span></code></p>
+<p>Point cloud file reader for h5 and hdf files.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.io.HdfReader.read">
+<span class="sig-name descname"><span class="pre">read</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">file_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">columns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><a class="reference internal" href="#pointtorch.io.PointCloudIoData" title="pointtorch.io._point_cloud_io_data.PointCloudIoData"><span class="pre">PointCloudIoData</span></a></span></span><a class="reference internal" href="_modules/pointtorch/io/_hdf_reader.html#HdfReader.read"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.io.HdfReader.read" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.io.HdfReader.read'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Reads a point cloud file.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>file_path</strong> – Path of the point cloud file to be read.</p></li>
+<li><p><strong>columns</strong> – Name of the point cloud columns to be read. The x, y, and z columns are always read.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Point cloud object.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ValueError</strong> – If the point cloud format is not supported by the reader.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.io.HdfReader.supported_file_formats">
+<span class="sig-name descname"><span class="pre">supported_file_formats</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/pointtorch/io/_hdf_reader.html#HdfReader.supported_file_formats"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.io.HdfReader.supported_file_formats" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.io.HdfReader.supported_file_formats'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>File formats supported by the point cloud file reader.</p>
+</dd>
+</dl>
+</dd></dl>
+</dd></dl>
+<dl class="py class">
+<dt class="sig sig-object py" id="pointtorch.io.HdfWriter">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.io.</span></span><span class="sig-name descname"><span class="pre">HdfWriter</span></span><a class="reference internal" href="_modules/pointtorch/io/_hdf_writer.html#HdfWriter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.io.HdfWriter" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.io.HdfWriter'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">BasePointCloudWriter</span></code></p>
+<p>Point cloud file writer for h5 and hdf files.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.io.HdfWriter.supported_file_formats">
+<span class="sig-name descname"><span class="pre">supported_file_formats</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/pointtorch/io/_hdf_writer.html#HdfWriter.supported_file_formats"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.io.HdfWriter.supported_file_formats" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.io.HdfWriter.supported_file_formats'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>File formats supported by the point cloud file writer.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.io.HdfWriter.write">
+<span class="sig-name descname"><span class="pre">write</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_cloud</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#pointtorch.io.PointCloudIoData" title="pointtorch.io._point_cloud_io_data.PointCloudIoData"><span class="pre">PointCloudIoData</span></a></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">file_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">columns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="_modules/pointtorch/io/_hdf_writer.html#HdfWriter.write"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.io.HdfWriter.write" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.io.HdfWriter.write'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Writes a point cloud to a file.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>point_cloud</strong> – Point cloud to be written.</p></li>
+<li><p><strong>file_path</strong> – Path of the output file.</p></li>
+<li><p><strong>columns</strong> – Point cloud columns to be written. The x, y, and z columns are always written.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If the point cloud format is not supported by the writer or if <code class="docutils literal notranslate"><span class="pre">columns</span></code> contains a column name
+    that is not existing in the point cloud.</p>
+</dd>
+</dl>
+</dd></dl>
 </dd></dl>
 <dl class="py class">
 <dt class="sig sig-object py" id="pointtorch.io.LasReader">
@@ -494,6 +572,16 @@ progress_bar: Whether a progress bar should be created to show the extraction pr
 </ul>
 </li>
 <li><a :data-current="activeSection === '#pointtorch.io.DownloadProgressBar'" class="reference internal" href="#pointtorch.io.DownloadProgressBar"><code class="docutils literal notranslate"><span class="pre">DownloadProgressBar</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.io.HdfReader'" class="reference internal" href="#pointtorch.io.HdfReader"><code class="docutils literal notranslate"><span class="pre">HdfReader</span></code></a><ul>
+<li><a :data-current="activeSection === '#pointtorch.io.HdfReader.read'" class="reference internal" href="#pointtorch.io.HdfReader.read"><code class="docutils literal notranslate"><span class="pre">HdfReader.read()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.io.HdfReader.supported_file_formats'" class="reference internal" href="#pointtorch.io.HdfReader.supported_file_formats"><code class="docutils literal notranslate"><span class="pre">HdfReader.supported_file_formats()</span></code></a></li>
+</ul>
+</li>
+<li><a :data-current="activeSection === '#pointtorch.io.HdfWriter'" class="reference internal" href="#pointtorch.io.HdfWriter"><code class="docutils literal notranslate"><span class="pre">HdfWriter</span></code></a><ul>
+<li><a :data-current="activeSection === '#pointtorch.io.HdfWriter.supported_file_formats'" class="reference internal" href="#pointtorch.io.HdfWriter.supported_file_formats"><code class="docutils literal notranslate"><span class="pre">HdfWriter.supported_file_formats()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.io.HdfWriter.write'" class="reference internal" href="#pointtorch.io.HdfWriter.write"><code class="docutils literal notranslate"><span class="pre">HdfWriter.write()</span></code></a></li>
+</ul>
+</li>
 <li><a :data-current="activeSection === '#pointtorch.io.LasReader'" class="reference internal" href="#pointtorch.io.LasReader"><code class="docutils literal notranslate"><span class="pre">LasReader</span></code></a><ul>
 <li><a :data-current="activeSection === '#pointtorch.io.LasReader.read'" class="reference internal" href="#pointtorch.io.LasReader.read"><code class="docutils literal notranslate"><span class="pre">LasReader.read()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.io.LasReader.supported_file_formats'" class="reference internal" href="#pointtorch.io.LasReader.supported_file_formats"><code class="docutils literal notranslate"><span class="pre">LasReader.supported_file_formats()</span></code></a></li>
@@ -532,16 +620,16 @@ progress_bar: Whether a progress bar should be created to show the extraction pr
 </div><footer class="py-6 border-t border-border md:py-0">
 <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
 <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: May 20, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.2.6</a></p>
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jun 01, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.3.7</a></p>
 </div>
 </div>
 </footer>
 </div>
 <script src="_static/documentation_options.js?v=a12e3537"></script>
-<script src="_static/doctools.js?v=888ff710"></script>
+<script src="_static/doctools.js?v=9a2dae69"></script>
 <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
-<script defer="defer" src="_static/theme.js?v=8dc3ddfe"></script>
-<script src="_static/design-tabs.js?v=36754332"></script>
+<script defer="defer" src="_static/theme.js?v=e82a16a3"></script>
+<script src="_static/design-tabs.js?v=f930bc37"></script>
 <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 </body>
 </html>
