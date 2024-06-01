@@ -1,8 +1,9 @@
 """ Tests for the file download tools in pointtorch.io """
 
 import os
+import pathlib
 import shutil
-from typing import Optional
+from typing import Optional, Union
 import zipfile
 
 import pytest
@@ -35,10 +36,12 @@ class TestDownloadFile:
         yield zip_file_path
 
     @pytest.mark.parametrize("progress_bar,progress_bar_desc", [(False, None), (True, None), (True, "test")])
+    @pytest.mark.parametrize("use_pathlib", [True, False])
     def test_valid_file(
         self,
         progress_bar: bool,
         progress_bar_desc: Optional[str],
+        use_pathlib: bool,
         zip_file_path: str,
         cache_dir: str,
         httpserver: HTTPServer,
@@ -50,7 +53,10 @@ class TestDownloadFile:
 
         httpserver.expect_request("/zipfile", method="GET").respond_with_handler(send_zip_file)
 
-        file_path = os.path.join(cache_dir, "downloaded.zip")
+        file_path: Union[str, pathlib.Path] = os.path.join(cache_dir, "downloaded.zip")
+        if use_pathlib:
+            file_path = pathlib.Path(file_path)
+
         download_file(
             httpserver.url_for("/zipfile"), file_path, progress_bar=progress_bar, progress_bar_desc=progress_bar_desc
         )

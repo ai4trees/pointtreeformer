@@ -2,7 +2,8 @@
 
 __all__ = ["HdfReader"]
 
-from typing import List, Optional, Tuple
+import pathlib
+from typing import List, Optional, Tuple, Union
 
 import pandas
 
@@ -21,7 +22,7 @@ class HdfReader(BasePointCloudReader):
 
         return ["h5", "hdf"]
 
-    def read(self, file_path: str, columns: Optional[List[str]] = None) -> PointCloudIoData:
+    def read(self, file_path: Union[str, pathlib.Path], columns: Optional[List[str]] = None) -> PointCloudIoData:
         """
         Reads a point cloud file.
 
@@ -39,7 +40,7 @@ class HdfReader(BasePointCloudReader):
         # class.
         return super().read(file_path, columns=columns)
 
-    def _read_points(self, file_path: str, columns: Optional[List[str]] = None) -> pandas.DataFrame:
+    def _read_points(self, file_path: pathlib.Path, columns: Optional[List[str]] = None) -> pandas.DataFrame:
         """
         Reads point data from a point cloud file in h5 and hdf format.
 
@@ -54,7 +55,7 @@ class HdfReader(BasePointCloudReader):
         return pandas.read_hdf(file_path, columns=columns, key="point_cloud")  # type: ignore[return-value]
 
     @staticmethod
-    def _read_max_resolutions(file_path: str) -> Tuple[float, float, float]:
+    def _read_max_resolutions(file_path: pathlib.Path) -> Tuple[float, float, float]:
         """
         Reads the maximum resolution for each coordinate dimension from the point cloud file.
 

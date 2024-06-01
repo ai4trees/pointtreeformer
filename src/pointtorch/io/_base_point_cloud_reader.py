@@ -3,8 +3,8 @@
 __all__ = ["BasePointCloudReader"]
 
 import abc
-import os
-from typing import List, Optional, Tuple
+import pathlib
+from typing import List, Optional, Tuple, Union
 
 import pandas
 
@@ -21,7 +21,7 @@ class BasePointCloudReader(abc.ABC):
             File formats supported by the point cloud file reader.
         """
 
-    def read(self, file_path: str, columns: Optional[List[str]] = None) -> PointCloudIoData:
+    def read(self, file_path: Union[str, pathlib.Path], columns: Optional[List[str]] = None) -> PointCloudIoData:
         """
         Reads a point cloud file.
 
@@ -36,9 +36,11 @@ class BasePointCloudReader(abc.ABC):
             ValueError: If the point cloud format is not supported by the reader.
         """
 
-        file_name = os.path.basename(file_path)
-        file_format = file_name.split(".")[-1]
-        file_id = file_name.rstrip(file_format)
+        if isinstance(file_path, str):
+            file_path = pathlib.Path(file_path)
+
+        file_format = file_path.suffix.lstrip(".")
+        file_id = file_path.stem
         if file_format not in self.supported_file_formats():
             raise ValueError(f"The {file_format} format is not supported by the point cloud reader.")
 
@@ -62,7 +64,7 @@ class BasePointCloudReader(abc.ABC):
         )
 
     @abc.abstractmethod
-    def _read_points(self, file_path: str, columns: Optional[List[str]] = None) -> pandas.DataFrame:
+    def _read_points(self, file_path: pathlib.Path, columns: Optional[List[str]] = None) -> pandas.DataFrame:
         """
         Reads point data from a point cloud file. This method has to be overriden by child classes.
 
@@ -76,7 +78,7 @@ class BasePointCloudReader(abc.ABC):
 
     @staticmethod
     @abc.abstractmethod
-    def _read_max_resolutions(file_path: str) -> Tuple[Optional[float], Optional[float], Optional[float]]:
+    def _read_max_resolutions(file_path: pathlib.Path) -> Tuple[Optional[float], Optional[float], Optional[float]]:
         """
         Reads the maximum resolution for each coordinate dimension from the point cloud file.
 

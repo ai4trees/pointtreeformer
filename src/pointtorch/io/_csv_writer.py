@@ -3,7 +3,8 @@
 __all__ = ["CsvWriter"]
 
 import math
-from typing import List, Optional
+import pathlib
+from typing import List, Optional, Union
 
 import pandas
 
@@ -22,7 +23,9 @@ class CsvWriter(BasePointCloudWriter):
 
         return ["csv", "txt"]
 
-    def write(self, point_cloud: PointCloudIoData, file_path: str, columns: Optional[List[str]] = None) -> None:
+    def write(
+        self, point_cloud: PointCloudIoData, file_path: Union[str, pathlib.Path], columns: Optional[List[str]] = None
+    ) -> None:
         """
         Writes a point cloud to a file.
 
@@ -42,7 +45,7 @@ class CsvWriter(BasePointCloudWriter):
     def _write_data(
         self,
         point_cloud: pandas.DataFrame,
-        file_path: str,
+        file_path: pathlib.Path,
         x_max_resolution: Optional[float] = None,
         y_max_resolution: Optional[float] = None,
         z_max_resolution: Optional[float] = None,
@@ -71,5 +74,5 @@ class CsvWriter(BasePointCloudWriter):
 
         float_format = f"%.{num_decimals}f" if num_decimals is not None else None
 
-        file_format = file_path.split(".")[-1]
+        file_format = file_path.suffix.lstrip(".")
         point_cloud.to_csv(file_path, sep="," if file_format == "csv" else " ", index=False, float_format=float_format)

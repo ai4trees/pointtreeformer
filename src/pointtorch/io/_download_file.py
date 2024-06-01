@@ -2,7 +2,8 @@
 
 __all__ = ["DownloadProgressBar", "download_file"]
 
-from typing import Optional
+import pathlib
+from typing import Optional, Union
 import urllib
 
 from tqdm import tqdm
@@ -47,7 +48,9 @@ class DownloadProgressBar:  # pylint: disable=too-few-public-methods
             self._progress_bar = None
 
 
-def download_file(url: str, file_path: str, progress_bar: bool = True, progress_bar_desc: Optional[str] = None) -> None:
+def download_file(
+    url: str, file_path: Union[str, pathlib.Path], progress_bar: bool = True, progress_bar_desc: Optional[str] = None
+) -> None:
     """
     Downloads a file via HTTP.
 

@@ -3,7 +3,8 @@
 __all__ = ["BasePointCloudWriter"]
 
 import abc
-from typing import List, Optional
+import pathlib
+from typing import List, Optional, Union
 
 import pandas
 
@@ -20,7 +21,9 @@ class BasePointCloudWriter(abc.ABC):
             File formats supported by the point cloud file writer.
         """
 
-    def write(self, point_cloud: PointCloudIoData, file_path: str, columns: Optional[List[str]] = None) -> None:
+    def write(
+        self, point_cloud: PointCloudIoData, file_path: Union[str, pathlib.Path], columns: Optional[List[str]] = None
+    ) -> None:
         """
         Writes a point cloud to a file.
 
@@ -34,7 +37,10 @@ class BasePointCloudWriter(abc.ABC):
                 that is not existing in the point cloud.
         """
 
-        file_format = file_path.split(".")[-1]
+        if isinstance(file_path, str):
+            file_path = pathlib.Path(file_path)
+
+        file_format = file_path.suffix.lstrip(".")
         if file_format not in self.supported_file_formats():
             raise ValueError(f"The {file_format} format is not supported by the point cloud writer.")
 
@@ -69,7 +75,7 @@ class BasePointCloudWriter(abc.ABC):
     def _write_data(
         self,
         point_cloud: pandas.DataFrame,
-        file_path: str,
+        file_path: pathlib.Path,
         x_max_resolution: Optional[float] = None,
         y_max_resolution: Optional[float] = None,
         z_max_resolution: Optional[float] = None,

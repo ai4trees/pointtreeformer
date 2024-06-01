@@ -2,7 +2,8 @@
 
 __all__ = ["LasWriter"]
 
-from typing import List, Optional
+import pathlib
+from typing import List, Optional, Union
 
 import laspy
 import numpy
@@ -64,7 +65,7 @@ class LasWriter(BasePointCloudWriter):
     def _write_data(
         self,
         point_cloud: pandas.DataFrame,
-        file_path: str,
+        file_path: pathlib.Path,
         x_max_resolution: Optional[float] = None,
         y_max_resolution: Optional[float] = None,
         z_max_resolution: Optional[float] = None,
@@ -121,7 +122,9 @@ class LasWriter(BasePointCloudWriter):
 
         las_data.write(file_path)
 
-    def write(self, point_cloud: PointCloudIoData, file_path: str, columns: Optional[List[str]] = None) -> None:
+    def write(
+        self, point_cloud: PointCloudIoData, file_path: Union[str, pathlib.Path], columns: Optional[List[str]] = None
+    ) -> None:
         """
         Writes a point cloud to a file.
 

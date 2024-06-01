@@ -1,9 +1,10 @@
 """ Tests for the pointtorch.io.CsvReader class. """
 
 import os
+import pathlib
 from pathlib import Path
 import shutil
-from typing import List, Optional
+from typing import List, Optional, Union
 
 import pandas
 import pytest
@@ -29,22 +30,18 @@ class TestCsvReader:
         yield cache_dir
         shutil.rmtree(cache_dir)
 
-    @pytest.mark.parametrize(
-        "file_format,columns",
-        [
-            ("csv", None),
-            ("csv", ["classification"]),
-            ("csv", ["x", "y", "z", "classification"]),
-            ("txt", None),
-            ("txt", ["classification"]),
-            ("txt", ["x", "y", "z", "classification"]),
-        ],
-    )
-    def test_read(self, csv_reader: CsvReader, cache_dir: str, file_format: str, columns: Optional[List[str]]):
+    @pytest.mark.parametrize("file_format", ["csv", "txt"])
+    @pytest.mark.parametrize("columns", [None, ["classification"], ["x", "y", "z", "classification"]])
+    @pytest.mark.parametrize("use_pathlib", [True, False])
+    def test_read(
+        self, csv_reader: CsvReader, cache_dir: str, file_format: str, columns: Optional[List[str]], use_pathlib: bool
+    ):
         point_cloud_df = pandas.DataFrame(
             [[0, 0, 0, 1, 122], [1, 1, 1, 0, 23]], columns=["x", "y", "z", "classification", "instance"]
         )
-        file_path = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
+        file_path: Union[str, pathlib.Path] = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
+        if use_pathlib:
+            file_path = pathlib.Path(file_path)
         point_cloud_df.to_csv(file_path, index=False, sep="," if file_format == "csv" else " ")
 
         read_point_cloud = csv_reader.read(file_path, columns=columns)
@@ -66,7 +63,10 @@ class TestCsvReader:
             csv_reader.read(str(file_path))
 
     @pytest.mark.parametrize("file_format", ["csv", "txt"])
-    def test_read_max_resolutions(self, csv_reader: CsvReader, csv_writer: CsvWriter, cache_dir: str, file_format: str):
+    @pytest.mark.parametrize("use_pathlib", [True, False])
+    def test_read_max_resolutions(
+        self, csv_reader: CsvReader, csv_writer: CsvWriter, cache_dir: str, file_format: str, use_pathlib: bool
+    ):
         expected_x_max_resolution = 0.01
         expected_y_max_resolution = 0.01
         expected_z_max_resolution = 0.01
@@ -77,7 +77,10 @@ class TestCsvReader:
             y_max_resolution=expected_y_max_resolution,
             z_max_resolution=expected_z_max_resolution,
         )
-        file_path = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
+        file_path: Union[str, pathlib.Path] = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
+        if use_pathlib:
+            file_path = pathlib.Path(file_path)
+
         csv_writer.write(point_cloud, file_path)
 
         read_point_cloud = csv_reader.read(file_path)

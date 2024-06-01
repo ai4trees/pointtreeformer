@@ -1,8 +1,9 @@
 """ Tests for the pointtorch.io.LasWriter class. """
 
 import os
+import pathlib
 import shutil
-from typing import List, Optional
+from typing import List, Optional, Union
 
 import pandas
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from pointtorch.io import LasWriter, LasReader, PointCloudIoData
 
 
-class TestCsvWriter:
+class TestLasWriter:
     """Tests for the pointtorch.io.LasWriter class."""
 
     @pytest.fixture
@@ -28,17 +29,9 @@ class TestCsvWriter:
         yield cache_dir
         shutil.rmtree(cache_dir)
 
-    @pytest.mark.parametrize(
-        "file_format,columns",
-        [
-            ("las", None),
-            ("las", ["classification"]),
-            ("las", ["x", "y", "z", "classification"]),
-            ("laz", None),
-            ("laz", ["classification"]),
-            ("laz", ["x", "y", "z", "classification"]),
-        ],
-    )
+    @pytest.mark.parametrize("file_format", ["las", "laz"])
+    @pytest.mark.parametrize("columns", [None, ["classification"], ["x", "y", "z", "classification"]])
+    @pytest.mark.parametrize("use_pathlib", [True, False])
     def test_writer(
         self,
         las_reader: LasReader,
@@ -46,12 +39,15 @@ class TestCsvWriter:
         cache_dir: str,
         file_format: str,
         columns: Optional[List[str]],
+        use_pathlib: bool,
     ):
         point_cloud_df = pandas.DataFrame(
             [[0, 0, 0, 1, 122], [1, 1, 1, 0, 23]], columns=["x", "y", "z", "classification", "instance"]
         )
         point_cloud_data = PointCloudIoData(point_cloud_df)
-        file_path = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
+        file_path: Union[str, pathlib.Path] = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
+        if use_pathlib:
+            file_path = pathlib.Path(file_path)
 
         las_writer.write(point_cloud_data, file_path, columns=columns)
 
@@ -97,8 +93,9 @@ class TestCsvWriter:
             las_writer.write(point_cloud_data, file_path, columns=columns)
 
     @pytest.mark.parametrize("file_format", ["las", "laz"])
+    @pytest.mark.parametrize("use_pathlib", [True, False])
     def test_write_max_resolutions(
-        self, las_reader: LasReader, las_writer: LasWriter, cache_dir: str, file_format: str
+        self, las_reader: LasReader, las_writer: LasWriter, cache_dir: str, file_format: str, use_pathlib: bool
     ):
         expected_x_max_resolution = 0.1
         expected_y_max_resolution = 0.01
@@ -112,7 +109,10 @@ class TestCsvWriter:
             z_max_resolution=expected_z_max_resolution,
         )
 
-        file_path = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
+        file_path: Union[str, pathlib.Path] = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
+        if use_pathlib:
+            file_path = pathlib.Path(file_path)
+
         las_writer.write(point_cloud_data, file_path)
 
         read_point_cloud_data = las_reader.read(file_path)

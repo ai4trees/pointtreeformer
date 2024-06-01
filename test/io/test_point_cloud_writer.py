@@ -1,7 +1,9 @@
 """ Tests for the pointtorch.io.PointCloudWriter class. """
 
 import os
+import pathlib
 import shutil
+from typing import Union
 
 import pandas
 import pytest
@@ -28,18 +30,22 @@ class TestPointCloudWriter:
         shutil.rmtree(cache_dir)
 
     @pytest.mark.parametrize("file_format", ["csv", "txt", "las", "laz"])
+    @pytest.mark.parametrize("use_pathlib", [True, False])
     def test_writer(
         self,
         point_cloud_reader: PointCloudReader,
         point_cloud_writer: PointCloudWriter,
         cache_dir: str,
         file_format: str,
+        use_pathlib: bool,
     ):
         point_cloud_df = pandas.DataFrame(
             [[0, 0, 0, 1, 122], [1, 1, 1, 0, 23]], columns=["x", "y", "z", "classification", "instance"]
         )
         point_cloud_data = PointCloudIoData(point_cloud_df)
-        file_path = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
+        file_path: Union[str, pathlib.Path] = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
+        if use_pathlib:
+            file_path = pathlib.Path(file_path)
 
         point_cloud_writer.write(point_cloud_data, file_path)
 
@@ -55,12 +61,14 @@ class TestPointCloudWriter:
             point_cloud_writer.write(point_cloud_data, file_path)
 
     @pytest.mark.parametrize("file_format", ["csv", "txt", "las", "laz"])
+    @pytest.mark.parametrize("use_pathlib", [True, False])
     def test_write_max_resolutions(
         self,
         point_cloud_reader: PointCloudReader,
         point_cloud_writer: PointCloudWriter,
         cache_dir: str,
         file_format: str,
+        use_pathlib: bool,
     ):
         expected_x_max_resolution = 0.1
         expected_y_max_resolution = 0.01
@@ -74,7 +82,9 @@ class TestPointCloudWriter:
             z_max_resolution=expected_z_max_resolution,
         )
 
-        file_path = os.path.join(cache_dir, f"test_file.{file_format}")
+        file_path: Union[str, pathlib.Path] = os.path.join(cache_dir, f"test_file.{file_format}")
+        if use_pathlib:
+            file_path = pathlib.Path(file_path)
 
         point_cloud_writer.write(point_cloud_data, file_path)
 

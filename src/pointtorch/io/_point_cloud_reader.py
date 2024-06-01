@@ -2,7 +2,8 @@
 
 __all__ = ["PointCloudReader"]
 
-from typing import List, Optional
+import pathlib
+from typing import List, Optional, Union
 
 from ._csv_reader import CsvReader
 from ._las_reader import LasReader
@@ -25,7 +26,7 @@ class PointCloudReader:
         """
         return list(self._readers.keys())
 
-    def read(self, file_path: str, columns: Optional[List[str]] = None) -> PointCloudIoData:
+    def read(self, file_path: Union[str, pathlib.Path], columns: Optional[List[str]] = None) -> PointCloudIoData:
         """
         Reads a point cloud file.
 
@@ -40,7 +41,10 @@ class PointCloudReader:
             ValueError: If the point cloud format is not supported by the reader.
         """
 
-        file_format = file_path.split(".")[-1]
+        if isinstance(file_path, str):
+            file_path = pathlib.Path(file_path)
+
+        file_format = file_path.suffix.lstrip(".")
         if file_format not in self.supported_file_formats():
             raise ValueError(f"The {file_format} format is not supported by the point cloud reader.")
         return self._readers[file_format].read(file_path, columns=columns)

@@ -2,7 +2,8 @@
 
 __all__ = ["CsvReader"]
 
-from typing import List, Optional, Tuple
+import pathlib
+from typing import List, Optional, Tuple, Union
 
 import pandas
 
@@ -21,7 +22,7 @@ class CsvReader(BasePointCloudReader):
 
         return ["csv", "txt"]
 
-    def read(self, file_path: str, columns: Optional[List[str]] = None) -> PointCloudIoData:
+    def read(self, file_path: Union[str, pathlib.Path], columns: Optional[List[str]] = None) -> PointCloudIoData:
         """
         Reads a point cloud file.
 
@@ -39,7 +40,7 @@ class CsvReader(BasePointCloudReader):
         # class.
         return super().read(file_path, columns=columns)
 
-    def _read_points(self, file_path: str, columns: Optional[List[str]] = None) -> pandas.DataFrame:
+    def _read_points(self, file_path: pathlib.Path, columns: Optional[List[str]] = None) -> pandas.DataFrame:
         """
         Reads point data from a point cloud file in csv or txt format.
 
@@ -51,11 +52,11 @@ class CsvReader(BasePointCloudReader):
             Point cloud data.
         """
 
-        file_format = file_path.split(".")[-1]
+        file_format = file_path.suffix.lstrip(".")
         return pandas.read_csv(file_path, usecols=columns, sep="," if file_format == "csv" else " ")
 
     @staticmethod
-    def _read_max_resolutions(file_path: str) -> Tuple[float, float, float]:
+    def _read_max_resolutions(file_path: pathlib.Path) -> Tuple[float, float, float]:
         """
         Reads the maximum resolution for each coordinate dimension from the point cloud file.
 
@@ -66,7 +67,7 @@ class CsvReader(BasePointCloudReader):
             Maximum resolution of the x-, y-, and z-coordinates of the point cloud.
         """
 
-        file_format = file_path.split(".")[-1]
+        file_format = file_path.suffix.lstrip(".")
         df = pandas.read_csv(file_path, usecols=["x", "y", "z"], sep="," if file_format == "csv" else " ", dtype=str)
 
         # The precision of each coordinate is calculated by counting the digits after the decimal.

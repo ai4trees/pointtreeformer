@@ -2,7 +2,7 @@
 
 __all__ = ["unzip"]
 
-import os
+import pathlib
 from shutil import copyfileobj
 from typing import IO, Optional, Union
 import zipfile
@@ -11,7 +11,12 @@ from tqdm import tqdm
 from tqdm.utils import CallbackIOWrapper
 
 
-def unzip(zip_path: str, dest_path: str, progress_bar: bool = True, progress_bar_desc: Optional[str] = None):
+def unzip(
+    zip_path: Union[str, pathlib.Path],
+    dest_path: Union[str, pathlib.Path],
+    progress_bar: bool = True,
+    progress_bar_desc: Optional[str] = None,
+):
     """
     Extracts all files from a zip archive.
 
@@ -25,6 +30,8 @@ def unzip(zip_path: str, dest_path: str, progress_bar: bool = True, progress_bar
     Raises:
         FileNotFoundError: If the zip file does not exist.
     """
+    if isinstance(dest_path, str):
+        dest_path = pathlib.Path(dest_path)
 
     with zipfile.ZipFile(zip_path) as zip_file:
         total_size = sum(getattr(item, "file_size", 0) for item in zip_file.infolist())
@@ -37,7 +44,7 @@ def unzip(zip_path: str, dest_path: str, progress_bar: bool = True, progress_bar
             if not getattr(item, "file_size", 0):  # the item is a directory
                 zip_file.extract(item, dest_path)
             else:
-                with zip_file.open(item) as in_file, open(os.path.join(dest_path, item.filename), "wb") as out_file:
+                with zip_file.open(item) as in_file, open(dest_path / item.filename, "wb") as out_file:
                     file_reader: Union[CallbackIOWrapper, IO[bytes]]
                     if prog_bar is not None:
                         file_reader = CallbackIOWrapper(prog_bar.update, in_file)

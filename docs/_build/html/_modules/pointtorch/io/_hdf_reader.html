@@ -174,82 +174,83 @@
 </span><span id="line-2">
 </span><span id="line-3"><span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;HdfReader&quot;</span><span class="p">]</span>
 </span><span id="line-4">
-</span><span id="line-5"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">List</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Tuple</span>
-</span><span id="line-6">
-</span><span id="line-7"><span class="kn">import</span> <span class="nn">pandas</span>
-</span><span id="line-8">
-</span><span id="line-9"><span class="kn">from</span> <span class="nn">._base_point_cloud_reader</span> <span class="kn">import</span> <span class="n">BasePointCloudReader</span>
-</span><span id="line-10"><span class="kn">from</span> <span class="nn">._point_cloud_io_data</span> <span class="kn">import</span> <span class="n">PointCloudIoData</span>
-</span><span id="line-11">
+</span><span id="line-5"><span class="kn">import</span> <span class="nn">pathlib</span>
+</span><span id="line-6"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">List</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Tuple</span><span class="p">,</span> <span class="n">Union</span>
+</span><span id="line-7">
+</span><span id="line-8"><span class="kn">import</span> <span class="nn">pandas</span>
+</span><span id="line-9">
+</span><span id="line-10"><span class="kn">from</span> <span class="nn">._base_point_cloud_reader</span> <span class="kn">import</span> <span class="n">BasePointCloudReader</span>
+</span><span id="line-11"><span class="kn">from</span> <span class="nn">._point_cloud_io_data</span> <span class="kn">import</span> <span class="n">PointCloudIoData</span>
 </span><span id="line-12">
+</span><span id="line-13">
 <div class="viewcode-block" id="HdfReader">
 <a class="viewcode-back" href="../../../pointtorch.io.html#pointtorch.io.HdfReader">[docs]</a>
-</span><span id="line-13"><span class="k">class</span> <span class="nc">HdfReader</span><span class="p">(</span><span class="n">BasePointCloudReader</span><span class="p">):</span>
-</span><span id="line-14"><span class="w">    </span><span class="sd">&quot;&quot;&quot;Point cloud file reader for h5 and hdf files.&quot;&quot;&quot;</span>
-</span><span id="line-15">
+</span><span id="line-14"><span class="k">class</span> <span class="nc">HdfReader</span><span class="p">(</span><span class="n">BasePointCloudReader</span><span class="p">):</span>
+</span><span id="line-15"><span class="w">    </span><span class="sd">&quot;&quot;&quot;Point cloud file reader for h5 and hdf files.&quot;&quot;&quot;</span>
+</span><span id="line-16">
 <div class="viewcode-block" id="HdfReader.supported_file_formats">
 <a class="viewcode-back" href="../../../pointtorch.io.html#pointtorch.io.HdfReader.supported_file_formats">[docs]</a>
-</span><span id="line-16">    <span class="k">def</span> <span class="nf">supported_file_formats</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-</span><span id="line-17"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-18"><span class="sd">        Returns:</span>
-</span><span id="line-19"><span class="sd">            File formats supported by the point cloud file reader.</span>
-</span><span id="line-20"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-21">
-</span><span id="line-22">        <span class="k">return</span> <span class="p">[</span><span class="s2">&quot;h5&quot;</span><span class="p">,</span> <span class="s2">&quot;hdf&quot;</span><span class="p">]</span></div>
+</span><span id="line-17">    <span class="k">def</span> <span class="nf">supported_file_formats</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-18"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-19"><span class="sd">        Returns:</span>
+</span><span id="line-20"><span class="sd">            File formats supported by the point cloud file reader.</span>
+</span><span id="line-21"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-22">
+</span><span id="line-23">        <span class="k">return</span> <span class="p">[</span><span class="s2">&quot;h5&quot;</span><span class="p">,</span> <span class="s2">&quot;hdf&quot;</span><span class="p">]</span></div>
 
-</span><span id="line-23">
+</span><span id="line-24">
 <div class="viewcode-block" id="HdfReader.read">
 <a class="viewcode-back" href="../../../pointtorch.io.html#pointtorch.io.HdfReader.read">[docs]</a>
-</span><span id="line-24">    <span class="k">def</span> <span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">file_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PointCloudIoData</span><span class="p">:</span>
-</span><span id="line-25"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-26"><span class="sd">        Reads a point cloud file.</span>
-</span><span id="line-27">
-</span><span id="line-28"><span class="sd">        Args:</span>
-</span><span id="line-29"><span class="sd">            file_path: Path of the point cloud file to be read.</span>
-</span><span id="line-30"><span class="sd">            columns: Name of the point cloud columns to be read. The x, y, and z columns are always read.</span>
-</span><span id="line-31">
-</span><span id="line-32"><span class="sd">        Returns:</span>
-</span><span id="line-33"><span class="sd">            Point cloud object.</span>
-</span><span id="line-34">
-</span><span id="line-35"><span class="sd">        Raises:</span>
-</span><span id="line-36"><span class="sd">            ValueError: If the point cloud format is not supported by the reader.</span>
-</span><span id="line-37"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-38">        <span class="c1"># The method from the base is called explicitly so that the read method appears in the documentation of this</span>
-</span><span id="line-39">        <span class="c1"># class.</span>
-</span><span id="line-40">        <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">)</span></div>
+</span><span id="line-25">    <span class="k">def</span> <span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">file_path</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">],</span> <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PointCloudIoData</span><span class="p">:</span>
+</span><span id="line-26"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-27"><span class="sd">        Reads a point cloud file.</span>
+</span><span id="line-28">
+</span><span id="line-29"><span class="sd">        Args:</span>
+</span><span id="line-30"><span class="sd">            file_path: Path of the point cloud file to be read.</span>
+</span><span id="line-31"><span class="sd">            columns: Name of the point cloud columns to be read. The x, y, and z columns are always read.</span>
+</span><span id="line-32">
+</span><span id="line-33"><span class="sd">        Returns:</span>
+</span><span id="line-34"><span class="sd">            Point cloud object.</span>
+</span><span id="line-35">
+</span><span id="line-36"><span class="sd">        Raises:</span>
+</span><span id="line-37"><span class="sd">            ValueError: If the point cloud format is not supported by the reader.</span>
+</span><span id="line-38"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-39">        <span class="c1"># The method from the base is called explicitly so that the read method appears in the documentation of this</span>
+</span><span id="line-40">        <span class="c1"># class.</span>
+</span><span id="line-41">        <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">)</span></div>
 
-</span><span id="line-41">
-</span><span id="line-42">    <span class="k">def</span> <span class="nf">_read_points</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">file_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pandas</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
-</span><span id="line-43"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-44"><span class="sd">        Reads point data from a point cloud file in h5 and hdf format.</span>
-</span><span id="line-45">
-</span><span id="line-46"><span class="sd">        Args:</span>
-</span><span id="line-47"><span class="sd">            file_path: Path of the point cloud file to be read.</span>
-</span><span id="line-48"><span class="sd">            columns: Name of the point cloud columns to be read. The x, y, and z columns are always read.</span>
-</span><span id="line-49">
-</span><span id="line-50"><span class="sd">        Returns:</span>
-</span><span id="line-51"><span class="sd">            Point cloud data.</span>
-</span><span id="line-52"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-53">
-</span><span id="line-54">        <span class="k">return</span> <span class="n">pandas</span><span class="o">.</span><span class="n">read_hdf</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s2">&quot;point_cloud&quot;</span><span class="p">)</span>  <span class="c1"># type: ignore[return-value]</span>
-</span><span id="line-55">
-</span><span id="line-56">    <span class="nd">@staticmethod</span>
-</span><span id="line-57">    <span class="k">def</span> <span class="nf">_read_max_resolutions</span><span class="p">(</span><span class="n">file_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
-</span><span id="line-58"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-59"><span class="sd">        Reads the maximum resolution for each coordinate dimension from the point cloud file.</span>
-</span><span id="line-60">
-</span><span id="line-61"><span class="sd">        Args:</span>
-</span><span id="line-62"><span class="sd">            file_path: Path of the point cloud file to be read.</span>
-</span><span id="line-63">
-</span><span id="line-64"><span class="sd">        Returns:</span>
-</span><span id="line-65"><span class="sd">            Maximum resolution of the x-, y-, and z-coordinates of the point cloud.</span>
-</span><span id="line-66"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-67">
-</span><span id="line-68">        <span class="n">x_max_resolution</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">pandas</span><span class="o">.</span><span class="n">read_hdf</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s2">&quot;max_resolution&quot;</span><span class="p">)[</span><span class="s2">&quot;x_max_resolution&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
-</span><span id="line-69">        <span class="n">y_max_resolution</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">pandas</span><span class="o">.</span><span class="n">read_hdf</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s2">&quot;max_resolution&quot;</span><span class="p">)[</span><span class="s2">&quot;y_max_resolution&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
-</span><span id="line-70">        <span class="n">z_max_resolution</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">pandas</span><span class="o">.</span><span class="n">read_hdf</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s2">&quot;max_resolution&quot;</span><span class="p">)[</span><span class="s2">&quot;z_max_resolution&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
-</span><span id="line-71">
-</span><span id="line-72">        <span class="k">return</span> <span class="n">x_max_resolution</span><span class="p">,</span> <span class="n">y_max_resolution</span><span class="p">,</span> <span class="n">z_max_resolution</span></div>
+</span><span id="line-42">
+</span><span id="line-43">    <span class="k">def</span> <span class="nf">_read_points</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">file_path</span><span class="p">:</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">,</span> <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pandas</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
+</span><span id="line-44"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-45"><span class="sd">        Reads point data from a point cloud file in h5 and hdf format.</span>
+</span><span id="line-46">
+</span><span id="line-47"><span class="sd">        Args:</span>
+</span><span id="line-48"><span class="sd">            file_path: Path of the point cloud file to be read.</span>
+</span><span id="line-49"><span class="sd">            columns: Name of the point cloud columns to be read. The x, y, and z columns are always read.</span>
+</span><span id="line-50">
+</span><span id="line-51"><span class="sd">        Returns:</span>
+</span><span id="line-52"><span class="sd">            Point cloud data.</span>
+</span><span id="line-53"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-54">
+</span><span id="line-55">        <span class="k">return</span> <span class="n">pandas</span><span class="o">.</span><span class="n">read_hdf</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s2">&quot;point_cloud&quot;</span><span class="p">)</span>  <span class="c1"># type: ignore[return-value]</span>
+</span><span id="line-56">
+</span><span id="line-57">    <span class="nd">@staticmethod</span>
+</span><span id="line-58">    <span class="k">def</span> <span class="nf">_read_max_resolutions</span><span class="p">(</span><span class="n">file_path</span><span class="p">:</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
+</span><span id="line-59"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-60"><span class="sd">        Reads the maximum resolution for each coordinate dimension from the point cloud file.</span>
+</span><span id="line-61">
+</span><span id="line-62"><span class="sd">        Args:</span>
+</span><span id="line-63"><span class="sd">            file_path: Path of the point cloud file to be read.</span>
+</span><span id="line-64">
+</span><span id="line-65"><span class="sd">        Returns:</span>
+</span><span id="line-66"><span class="sd">            Maximum resolution of the x-, y-, and z-coordinates of the point cloud.</span>
+</span><span id="line-67"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-68">
+</span><span id="line-69">        <span class="n">x_max_resolution</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">pandas</span><span class="o">.</span><span class="n">read_hdf</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s2">&quot;max_resolution&quot;</span><span class="p">)[</span><span class="s2">&quot;x_max_resolution&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+</span><span id="line-70">        <span class="n">y_max_resolution</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">pandas</span><span class="o">.</span><span class="n">read_hdf</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s2">&quot;max_resolution&quot;</span><span class="p">)[</span><span class="s2">&quot;y_max_resolution&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+</span><span id="line-71">        <span class="n">z_max_resolution</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">pandas</span><span class="o">.</span><span class="n">read_hdf</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s2">&quot;max_resolution&quot;</span><span class="p">)[</span><span class="s2">&quot;z_max_resolution&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+</span><span id="line-72">
+</span><span id="line-73">        <span class="k">return</span> <span class="n">x_max_resolution</span><span class="p">,</span> <span class="n">y_max_resolution</span><span class="p">,</span> <span class="n">z_max_resolution</span></div>
 
 </span></code></pre></div>
     </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">

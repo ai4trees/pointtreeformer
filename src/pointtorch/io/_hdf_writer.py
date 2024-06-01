@@ -2,7 +2,8 @@
 
 __all__ = ["HdfWriter"]
 
-from typing import List, Optional
+import pathlib
+from typing import List, Optional, Union
 
 import numpy
 import pandas
@@ -22,7 +23,9 @@ class HdfWriter(BasePointCloudWriter):
 
         return ["h5", "hdf"]
 
-    def write(self, point_cloud: PointCloudIoData, file_path: str, columns: Optional[List[str]] = None) -> None:
+    def write(
+        self, point_cloud: PointCloudIoData, file_path: Union[str, pathlib.Path], columns: Optional[List[str]] = None
+    ) -> None:
         """
         Writes a point cloud to a file.
 
@@ -42,7 +45,7 @@ class HdfWriter(BasePointCloudWriter):
     def _write_data(
         self,
         point_cloud: pandas.DataFrame,
-        file_path: str,
+        file_path: pathlib.Path,
         x_max_resolution: Optional[float] = None,
         y_max_resolution: Optional[float] = None,
         z_max_resolution: Optional[float] = None,
