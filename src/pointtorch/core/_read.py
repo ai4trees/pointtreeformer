@@ -1,12 +1,13 @@
 """ Method for reading point cloud files. """
 
-from typing import List, Optional
+import pathlib
+from typing import List, Optional, Union
 
 from pointtorch.core._point_cloud import PointCloud
 from pointtorch.io import PointCloudReader
 
 
-def read(file_path: str, columns: Optional[List[str]] = None) -> PointCloud:
+def read(file_path: Union[str, pathlib.Path], columns: Optional[List[str]] = None) -> PointCloud:
     """
     Method for reading point cloud files.
 

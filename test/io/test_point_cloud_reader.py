@@ -29,7 +29,7 @@ class TestPointCloudReader:
         yield cache_dir
         shutil.rmtree(cache_dir)
 
-    @pytest.mark.parametrize("file_format", ["csv", "txt", "las", "laz"])
+    @pytest.mark.parametrize("file_format", ["csv", "txt", "h5", "hdf", "las", "laz"])
     @pytest.mark.parametrize("use_pathlib", [True, False])
     def test_read(
         self,
@@ -60,7 +60,7 @@ class TestPointCloudReader:
         with pytest.raises(ValueError):
             point_cloud_reader.read(str(file_path))
 
-    @pytest.mark.parametrize("file_format", ["csv", "txt", "las", "laz"])
+    @pytest.mark.parametrize("file_format", ["csv", "txt", "h5", "hdf", "las", "laz"])
     @pytest.mark.parametrize("use_pathlib", [True, False])
     def test_read_max_resolutions(
         self,

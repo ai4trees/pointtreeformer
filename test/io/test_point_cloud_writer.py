@@ -29,7 +29,7 @@ class TestPointCloudWriter:
         yield cache_dir
         shutil.rmtree(cache_dir)
 
-    @pytest.mark.parametrize("file_format", ["csv", "txt", "las", "laz"])
+    @pytest.mark.parametrize("file_format", ["csv", "txt", "h5", "hdf", "las", "laz"])
     @pytest.mark.parametrize("use_pathlib", [True, False])
     def test_writer(
         self,
@@ -60,7 +60,7 @@ class TestPointCloudWriter:
         with pytest.raises(ValueError):
             point_cloud_writer.write(point_cloud_data, file_path)
 
-    @pytest.mark.parametrize("file_format", ["csv", "txt", "las", "laz"])
+    @pytest.mark.parametrize("file_format", ["csv", "txt", "h5", "hdf", "las", "laz"])
     @pytest.mark.parametrize("use_pathlib", [True, False])
     def test_write_max_resolutions(
         self,

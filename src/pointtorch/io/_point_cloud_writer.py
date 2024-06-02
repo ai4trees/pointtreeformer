@@ -6,6 +6,7 @@ import pathlib
 from typing import List, Optional, Union
 
 from ._csv_writer import CsvWriter
+from ._hdf_writer import HdfWriter
 from ._las_writer import LasWriter
 from ._point_cloud_io_data import PointCloudIoData
 
@@ -15,7 +16,7 @@ class PointCloudWriter:
 
     def __init__(self):
         self._writers = {}
-        for writer in [CsvWriter(), LasWriter()]:
+        for writer in [CsvWriter(), LasWriter(), HdfWriter()]:
             for file_format in writer.supported_file_formats():
                 self._writers[file_format] = writer
 

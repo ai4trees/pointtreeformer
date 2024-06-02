@@ -1,7 +1,9 @@
 """ Tests for the pointtorch.core.read method. """
 
 import os
+import pathlib
 import shutil
+from typing import Union
 
 import pandas
 import pytest
@@ -24,18 +26,17 @@ class TestRead:
         yield cache_dir
         shutil.rmtree(cache_dir)
 
-    @pytest.mark.parametrize("file_format", ["csv", "txt", "las", "laz"])
-    def test_read(
-        self,
-        point_cloud_writer: PointCloudWriter,
-        cache_dir: str,
-        file_format: str,
-    ):
+    @pytest.mark.parametrize("file_format", ["csv", "txt", "h5", "hdf", "las", "laz"])
+    @pytest.mark.parametrize("use_pathlib", [True, False])
+    def test_read(self, point_cloud_writer: PointCloudWriter, cache_dir: str, file_format: str, use_pathlib: bool):
         point_cloud_df = pandas.DataFrame(
             [[0, 0, 0, 1, 122], [1, 1, 1, 0, 23]], columns=["x", "y", "z", "classification", "instance"]
         )
         point_cloud_data = PointCloudIoData(point_cloud_df)
-        file_path = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
+        file_path: Union[str, pathlib.Path] = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
+        if use_pathlib:
+            file_path = pathlib.Path(file_path)
+
         point_cloud_writer.write(point_cloud_data, file_path)
 
         read_point_cloud = read(file_path)
