@@ -1,0 +1,111 @@
+""" Tests for the pointtorch.dataset.ForInstanceDataModule class. """
+
+from pathlib import Path
+import os
+import shutil
+from urllib.request import urlopen
+
+import mock
+import numpy
+import pytest
+from pytest_httpserver import HTTPServer
+
+
+from pointtorch import read, PointCloud
+from pointtorch.datasets import ForInstanceDataModule
+from pointtorch.io import download_file
+
+
+class TestForInstanceDataModule:
+    """Tests for the pointtorch.dataset.ForInstanceDataModule class."""
+
+    @pytest.fixture
+    def cache_dir(self):
+        cache_dir = "./tmp/test/io/TestForInstanceDataModule"
+        os.makedirs(cache_dir, exist_ok=True)
+        yield cache_dir
+        shutil.rmtree(cache_dir)
+
+    @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
+    def test_download_url(self, for_instance_data_module: ForInstanceDataModule):
+        with urlopen(for_instance_data_module._url) as conn:  # pylint: disable=protected-access
+            assert conn is not None
+
+    @pytest.mark.parametrize(
+        "for_instance_data_module",
+        [{"val_size": 0.5, "buffer_width": 1, "seed": 0}],
+        indirect=["for_instance_data_module"],
+    )
+    def test_file_splitting(
+        self, unprocessed_dir: str, point_cloud: PointCloud, for_instance_data_module: ForInstanceDataModule
+    ):
+        del for_instance_data_module
+        file_path_1_train = Path(unprocessed_dir, "subset1/file_1_train.laz")
+        file_path_1_val = Path(unprocessed_dir, "subset1/file_1_val.laz")
+        point_cloud_1_train = read(file_path_1_train)
+        point_cloud_1_val = read(file_path_1_val)
+
+        numpy.testing.assert_array_equal(point_cloud.xyz()[4:], point_cloud_1_train.xyz())
+        numpy.testing.assert_array_equal(point_cloud.xyz()[:4], point_cloud_1_val.xyz())
+
+    def test_caching(  # pylint: disable=too-many-locals
+        self, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer
+    ):
+        args = [unprocessed_dir, preprocessed_dir]
+        kwargs = {
+            "instance_segmentation_target_column": "tree_id",
+            "val_size": 0.5,
+            "url": file_server.url_for("/dataset.zip"),
+            "downsampling_voxel_size": 0.5,
+            "columns_to_normalize": ["intensity"],
+        }
+
+        mocked_file_sizes = {
+            "subset1/file_1.laz": 727,
+            "subset1/file_2.laz": 727,
+            "subset2/file_1.laz": 727,
+            "subset2/file_2.laz": 727,
+            "subset3/file_3.laz": 727,
+        }
+
+        with mock.patch("pointtorch.datasets._point_cloud_data_module.read", wraps=read) as patched_read:
+            with mock.patch(
+                "pointtorch.datasets._for_instance_data_module.download_file", wraps=download_file
+            ) as patched_download_file:
+                with mock.patch.object(ForInstanceDataModule, "file_sizes", return_value=mocked_file_sizes):
+                    for_instance_data_module_1 = ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+                    read_call_count_1 = patched_read.call_count
+
+                    for_instance_data_module_2 = ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+                    for_instance_data_module_2.statistics()
+
+                    read_call_count_2 = patched_read.call_count
+
+                    assert str(for_instance_data_module_1) == str(for_instance_data_module_2)
+                    assert read_call_count_1 > 0
+                    assert read_call_count_1 == read_call_count_2
+
+                    ForInstanceDataModule(*args, overwrite_cache=True, **kwargs)  # type: ignore[arg-type, misc]
+                    read_call_count_3 = patched_read.call_count
+
+                    assert read_call_count_3 > read_call_count_2
+
+                    kwargs["downsampling_voxel_size"] = 1
+                    ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+                    read_call_count_4 = patched_read.call_count
+
+                    assert read_call_count_4 > read_call_count_3
+
+                    kwargs["columns_to_normalize"] = None
+                    ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+                    read_call_count_5 = patched_read.call_count
+
+                    assert read_call_count_5 > read_call_count_4
+
+                    # test that files are downloaded again if their size is not correct
+                    with open(Path(unprocessed_dir) / "subset1/file_1.laz", encoding="utf-8", mode="w") as f:
+                        f.write("test")
+
+                    ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+
+                    assert patched_download_file.call_count > 0

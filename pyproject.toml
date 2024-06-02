@@ -18,11 +18,13 @@ classifiers = [
 keywords = ["point cloud", "deep learning"]
 requires-python = ">=3.9"
 dependencies = [
+    "fire",
     "laspy",
     "laszip",
     "lightning",
     "numpy",
     "pandas",
+    "tabulate",
     "tqdm"
 ]
 [project.optional-dependencies]
@@ -30,13 +32,16 @@ dev = [
     "black",
     "coverage",
     "coverage-badge",
+    "mock",
     "mypy",
     "pandas-stubs",
     "parameterized",
     "pylint",
     "pytest",
     "pytest-httpserver",
-    "types-tqdm"
+    "types-mock",
+    "types-tqdm",
+    "werkzeug"
 ]
 docs = [
     "sphinx",
@@ -46,7 +51,8 @@ docs = [
     "sphinx-sitemap",
     "sphinxcontrib-jsmath",
     "sphinxcontrib-katex",
-    "sphinxcontrib-napoleon"
+    "sphinxcontrib-napoleon",
+    "types-tabulate"
 ]
 
 [project.urls]

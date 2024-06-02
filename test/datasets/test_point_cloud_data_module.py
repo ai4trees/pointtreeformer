@@ -1,0 +1,305 @@
+""" Tests for the pointtorch.datasets.PointCloudDataModule class. """
+
+import os
+from pathlib import Path
+import re
+import shutil
+from typing import Dict, List, Literal
+
+import mock
+import numpy
+import pytest
+from pytest_httpserver import HTTPServer
+
+from pointtorch import PointCloud, read
+from pointtorch.datasets import ForInstanceDataModule
+
+
+class TestPointCloudDataModule:
+    """
+    Tests for the pointtorch.datasets.PointCloudDataModule class. Since this class is an abstract class the tests are
+    done using the pointtorch.datasets.ForInstanceDataModule class derived from it.
+    """
+
+    @pytest.fixture
+    def cache_dir(self):
+        cache_dir = "./tmp/test/io/TestPointCloudDataModule"
+        os.makedirs(cache_dir, exist_ok=True)
+        yield cache_dir
+        shutil.rmtree(cache_dir)
+
+    @pytest.mark.parametrize("for_instance_data_module", [{"seed": 0}], indirect=["for_instance_data_module"])
+    def test_unprocessed_file_paths(self, unprocessed_dir: str, for_instance_data_module: ForInstanceDataModule):
+        unprocessed_train_file_paths = [
+            Path(path)
+            for path in for_instance_data_module._unprocessed_train_file_paths()  # pylint: disable=protected-access
+        ]
+        unprocessed_val_file_paths = [
+            Path(path)
+            for path in for_instance_data_module._unprocessed_val_file_paths()  # pylint: disable=protected-access
+        ]
+        unprocessed_test_file_paths = [
+            Path(path)
+            for path in for_instance_data_module._unprocessed_test_file_paths()  # pylint: disable=protected-access
+        ]
+
+        assert Path(unprocessed_dir) / "subset1/file_1_train.laz" in unprocessed_train_file_paths
+        assert Path(unprocessed_dir) / "subset1/file_1_val.laz" in unprocessed_val_file_paths
+        assert Path(unprocessed_dir) / "subset1/file_2.laz" in unprocessed_test_file_paths
+
+        assert Path(unprocessed_dir) / "subset2/file_1.laz" in unprocessed_train_file_paths
+        assert Path(unprocessed_dir) / "subset2/file_2.laz" in unprocessed_val_file_paths
+        assert Path(unprocessed_dir) / "subset2/file_3.laz" in unprocessed_test_file_paths
+
+    @pytest.mark.parametrize("for_instance_data_module", [{"seed": 0}], indirect=["for_instance_data_module"])
+    @pytest.mark.parametrize("resolution", ["full_resolution", "downsampled"])
+    def test_preprocessed_file_paths(self, for_instance_data_module: ForInstanceDataModule, resolution: str):
+        downsampled = resolution == "downsampled"
+        preprocessed_train_file_paths = [
+            Path(path).as_posix()
+            for path in for_instance_data_module.file_paths(subset="train", downsampled=downsampled)
+        ]
+        preprocessed_val_file_paths = [
+            Path(path).as_posix() for path in for_instance_data_module.file_paths(subset="val", downsampled=downsampled)
+        ]
+        preprocessed_test_file_paths = [
+            Path(path).as_posix()
+            for path in for_instance_data_module.file_paths(subset="test", downsampled=downsampled)
+        ]
+
+        r = re.compile(f".*/{resolution}/subset1/file_1_train.h5")
+        assert len(list(filter(r.match, preprocessed_train_file_paths))) == 1
+        r = re.compile(f".*/{resolution}/subset2/file_1.h5")
+        assert len(list(filter(r.match, preprocessed_train_file_paths))) == 1
+        r = re.compile(f".*/{resolution}/subset1/file_1_val.h5")
+        assert len(list(filter(r.match, preprocessed_val_file_paths))) == 1
+        r = re.compile(f".*/{resolution}/subset2/file_2.h5")
+        assert len(list(filter(r.match, preprocessed_val_file_paths))) == 1
+        r = re.compile(f".*/{resolution}/subset1/file_2.h5")
+        assert len(list(filter(r.match, preprocessed_test_file_paths))) == 1
+        r = re.compile(f".*/{resolution}/subset2/file_3.h5")
+        assert len(list(filter(r.match, preprocessed_test_file_paths))) == 1
+
+    @pytest.mark.parametrize(
+        "for_instance_data_module, expected_class_map, expected_classification",
+        [
+            (
+                {"remap_classes": None},
+                {
+                    0: "Unclassified",
+                    1: "Low-vegetation",
+                    2: "Terrain",
+                    3: "Out points",
+                    4: "Stem",
+                    5: "Live branches",
+                    6: "Woody branches",
+                },
+                numpy.array([0, 1, 4, 5, 6, 4, 4, 4]),
+            ),
+            (
+                {"classes_to_drop": ["Low-vegetation", "Stem"]},
+                {
+                    0: "Unclassified",
+                    1: "Terrain",
+                    2: "Out points",
+                    3: "Live branches",
+                    4: "Woody branches",
+                },
+                numpy.array([0, 5, 6]),
+            ),
+            (
+                {
+                    "remap_classes": {
+                        "Other": ["Unclassified", "Low-vegetation"],
+                        "Tree": ["Stem", "Live branches", "Woody branches"],
+                    }
+                },
+                {
+                    0: "Other",
+                    1: "Terrain",
+                    2: "Out points",
+                    3: "Tree",
+                },
+                numpy.array([0, 0, 3, 3, 3, 3, 3, 3]),
+            ),
+        ],
+        indirect=["for_instance_data_module"],
+    )
+    def test_class_remapping_and_dropping(
+        self,
+        for_instance_data_module: ForInstanceDataModule,
+        expected_class_map: Dict[int, str],
+        expected_classification: numpy.ndarray,
+    ):
+        assert expected_class_map == for_instance_data_module.class_map()
+        assert list(expected_class_map.keys())[-1] == for_instance_data_module.class_to_id(
+            list(expected_class_map.values())[-1]
+        )
+        preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
+        remapped_classification = preprocessed_point_cloud["classification"].to_numpy()
+        numpy.testing.assert_array_equal(expected_classification, remapped_classification)
+
+    @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
+    def test_class_to_id_valid(self, for_instance_data_module: ForInstanceDataModule):
+        assert 2 == for_instance_data_module.class_to_id("Terrain")
+        assert for_instance_data_module.id_to_class(2) == "Terrain"
+
+    @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
+    def test_id_class_to_id_invalid(self, for_instance_data_module: ForInstanceDataModule):
+        with pytest.raises(KeyError):
+            for_instance_data_module.class_to_id("Unknown class")
+
+        with pytest.raises(KeyError):
+            for_instance_data_module.id_to_class(10)
+
+    @pytest.mark.parametrize(
+        "for_instance_data_module, expected_points",
+        [
+            (
+                {"downsampling_voxel_size": 1},
+                numpy.array([[0.5, 0, 0, 1, 0, -1], [5, 0.5, 0, 5, 5, 0], [0.5, 10, 0, 5, 4, 1], [5, 10, 0, 5, 4, 2]]),
+            ),
+        ],
+        indirect=["for_instance_data_module"],
+    )
+    def test_downsampling(
+        self, for_instance_data_module: ForInstanceDataModule, expected_points: numpy.ndarray, point_cloud: PointCloud
+    ):
+        preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
+        numpy.testing.assert_array_equal(point_cloud, preprocessed_point_cloud.to_numpy())
+
+        preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=True)[1])
+        numpy.testing.assert_array_equal(expected_points, preprocessed_point_cloud.to_numpy())
+
+    @pytest.mark.parametrize(
+        "for_instance_data_module, expected_columns",
+        [
+            ({"columns": None}, ["x", "y", "z", "intensity", "classification", "tree_id"]),
+            ({"columns": ["intensity"]}, ["x", "y", "z", "intensity", "classification", "tree_id"]),
+            ({"columns": ["x", "y", "z"]}, ["x", "y", "z", "classification", "tree_id"]),
+        ],
+        indirect=["for_instance_data_module"],
+    )
+    def test_column_selection(self, for_instance_data_module: ForInstanceDataModule, expected_columns: List[str]):
+        preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
+
+        print("preprocessed_point_cloud", preprocessed_point_cloud.columns)
+        assert expected_columns == list(preprocessed_point_cloud.columns)
+
+    @pytest.mark.parametrize(
+        "for_instance_data_module, expected_intensity",
+        [
+            ({"columns_to_normalize": ["intensity"]}, numpy.array([0, 1 / 4, 1, 1, 1, 1, 1, 1])),
+        ],
+        indirect=["for_instance_data_module"],
+    )
+    def test_column_normalization(
+        self, for_instance_data_module: ForInstanceDataModule, expected_intensity: numpy.ndarray
+    ):
+        preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
+        numpy.testing.assert_array_equal(expected_intensity, preprocessed_point_cloud["intensity"].to_numpy())
+
+    def test_get_min_max_column_values_invalid_column(
+        self, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer
+    ):
+        with pytest.raises(KeyError):
+            ForInstanceDataModule(
+                unprocessed_dir,
+                preprocessed_dir,
+                instance_segmentation_target_column="tree_id",
+                val_size=0.5,
+                url=file_server.url_for("/dataset.zip"),
+                columns_to_normalize=["unknown_column"],
+            )
+
+    @pytest.mark.parametrize(
+        "for_instance_data_module",
+        [{}],
+        indirect=["for_instance_data_module"],
+    )
+    def test_column_normalization_invalid_column(
+        self, for_instance_data_module: ForInstanceDataModule, point_cloud: PointCloud
+    ):
+        for_instance_data_module._columns_to_normalize = ["unknown_column"]  # pylint: disable=protected-access
+
+        with pytest.raises(KeyError):
+            for_instance_data_module._normalize_columns(point_cloud, {})  # pylint: disable=protected-access
+
+        with pytest.raises(KeyError):
+            for_instance_data_module._normalize_columns(  # pylint: disable=protected-access
+                point_cloud, {"unknown_column": {"min": 0, "max": 1}}
+            )
+
+    @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
+    @pytest.mark.parametrize("processing", ["unprocessed", "preprocessed_full_resolution", "preprocessed_downsampled"])
+    def test_statistics(
+        self,
+        for_instance_data_module: ForInstanceDataModule,
+        processing: Literal["unprocessed", "preprocessed_full_resolution", "preprocessed_downsampled"],
+        unprocessed_dir: str,
+    ):
+        stats = for_instance_data_module.statistics(processing=processing)
+
+        stats_subset_2_file_1 = stats[(stats["File"] == "subset2/file_1.laz")].iloc[0]
+
+        assert stats_subset_2_file_1["Total"] == 8
+        assert stats_subset_2_file_1["Unclassified"] == 1
+        assert stats_subset_2_file_1["Low-vegetation"] == 1
+        assert stats_subset_2_file_1["Live branches"] == 1
+        assert stats_subset_2_file_1["Woody branches"] == 1
+        assert stats_subset_2_file_1["Stem"] == 4
+        assert stats_subset_2_file_1["Instances"] == 3
+
+        # test that the statistics are recalculated when the cached statistics file is deleted
+        os.remove(Path(unprocessed_dir) / "summary_statistics.csv")
+        stats = for_instance_data_module.statistics(processing=processing)
+
+        assert stats_subset_2_file_1["Total"] == 8
+
+    @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
+    def test_statistics_invalid_key(self, for_instance_data_module: ForInstanceDataModule):
+        with pytest.raises(KeyError):
+            for_instance_data_module.statistics(processing="invalid_key")  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
+    def test_string_representation(self, for_instance_data_module: ForInstanceDataModule):
+        assert isinstance(str(for_instance_data_module), str)
+
+    def test_caching(self, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer):
+        args = [unprocessed_dir, preprocessed_dir]
+        kwargs = {
+            "instance_segmentation_target_column": "tree_id",
+            "val_size": 0.5,
+            "url": file_server.url_for("/dataset.zip"),
+            "downsampling_voxel_size": 0.5,
+            "columns_to_normalize": ["intensity"],
+        }
+        with mock.patch("pointtorch.datasets._point_cloud_data_module.read", wraps=read) as patched_read:
+            for_instance_data_module_1 = ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+            read_call_count_1 = patched_read.call_count
+
+            for_instance_data_module_2 = ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+            for_instance_data_module_2.statistics()
+
+            read_call_count_2 = patched_read.call_count
+
+            assert str(for_instance_data_module_1) == str(for_instance_data_module_2)
+            assert read_call_count_1 > 0
+            assert read_call_count_1 == read_call_count_2
+
+            ForInstanceDataModule(*args, overwrite_cache=True, **kwargs)  # type: ignore[arg-type, misc]
+            read_call_count_3 = patched_read.call_count
+
+            assert read_call_count_3 > read_call_count_2
+
+            kwargs["downsampling_voxel_size"] = 1
+            ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+            read_call_count_4 = patched_read.call_count
+
+            assert read_call_count_4 > read_call_count_3
+
+            kwargs["columns_to_normalize"] = None
+            ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+            read_call_count_5 = patched_read.call_count
+
+            assert read_call_count_5 > read_call_count_4

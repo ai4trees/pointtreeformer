@@ -1,0 +1,308 @@
+""" FOR-Instance data module. """
+
+__all__ = ["ForInstanceDataModule"]
+
+import os
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+import numpy
+import pandas
+from sklearn.model_selection import train_test_split
+
+from pointtorch import read
+from pointtorch.io import download_file, unzip
+from pointtorch.operations.numpy import fit_oriented_bounding_box
+from ._point_cloud_data_module import PointCloudDataModule
+
+
+class ForInstanceDataModule(PointCloudDataModule):
+    """
+    Data module representing the FOR-Instance dataset described in the paper
+    `Stefano Puliti, Grant Pearse, Peter Surový, Luke Wallace, Markus Hollaus, Maciej Wielgosz, and Rasmus Astrup.
+    "FOR-instance: a UAV laser scanning benchmark dataset for semantic and instance segmentation of individual trees."
+    arXiv preprint arXiv:2309.01279. 2023. <https://arxiv.org/abs/2309.01279>`__
+
+    Args:
+        unprocessed_dir: Path of the directory in which to store the unprocessed point cloud files managed by this data
+            module.
+        preprocessed_dir: Path of the directory in which to store the preprocessed point cloud files created by this
+            data module.
+        buffer_width: Width of the buffer region to use when splitting a point cloud into training and validation parts.
+            Defaults to 2.5 m.
+        classes_to_drop: Names of classes for which the points should be removed during preprocessing. Defaults to
+            `None`.
+        classification_target_column: Name of the point cloud column containing the class IDs for classification or
+            semantic segmentation.
+        columns: Names of the point cloud columns to be kept during preprocessing. If set to `None`, all point cloud
+            columns are kept. Point coordinates are always kept. Defaults to `None`.
+        columns_to_normalize: Names of the point cloud columns to be normalized to the range :math:`[0, 1]` during
+            preprocessing.
+        downsampling_voxel_size: Voxel size to be used for voxel-based downsampling. Defaults to :code:`None`, which
+            means that the point clouds are not downsampled.
+        instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
+            segmentation.
+        overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
+            `False`.
+        remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The
+            keys of the dictionary are the names of the renamed or aggregated class and the values are lists of original
+            class names.
+        seed: Random seed to be used for data shuffling. Defaults to :code:`None`, which means that random processes are
+            not seeded.
+        val_size: Percentage of the files provided for method development that should be used for validation.
+        url: Url from which the dataset can be downloaded.
+    """
+
+    def __init__(
+        self,
+        unprocessed_dir: str,
+        preprocessed_dir: str,
+        buffer_width: float = 2.5,
+        classes_to_drop: Optional[List[str]] = None,
+        classification_target_column: str = "classification",
+        columns: Optional[List[str]] = None,
+        columns_to_normalize: Optional[List[str]] = None,
+        downsampling_voxel_size: Optional[float] = None,
+        instance_segmentation_target_column: str = "instance_id",
+        overwrite_cache: bool = False,
+        remap_classes: Optional[Dict[str, List[str]]] = None,
+        seed: Optional[int] = None,
+        val_size: float = 0.3,
+        url: str = "https://zenodo.org/records/8287792/files/FORinstance_dataset.zip",
+    ) -> None:
+        super().__init__(
+            unprocessed_dir,
+            preprocessed_dir,
+            classes_to_drop=classes_to_drop,
+            classification_target_column=classification_target_column,
+            downsampling_voxel_size=downsampling_voxel_size,
+            columns=columns,
+            columns_to_normalize=columns_to_normalize,
+            instance_segmentation_target_column=instance_segmentation_target_column,
+            overwrite_cache=overwrite_cache,
+            remap_classes=remap_classes,
+        )
+        self._buffer_width = buffer_width
+        self._url = url
+        self._progress_bar = None
+        self._name = "FOR-Instance"
+        self._seed = seed
+        self._val_size = val_size
+        self._train_files: List[str] = []
+        self._val_files: List[str] = []
+        self._test_files: List[str] = []
+
+        self.preprocess()
+
+    def _unprocessed_class_map(self) -> Dict[int, str]:
+        """
+        Returns:
+            Mapping of numeric class IDs to class names for the unprocessed files.
+        """
+
+        return {
+            0: "Unclassified",
+            1: "Low-vegetation",
+            2: "Terrain",
+            3: "Out points",
+            4: "Stem",
+            5: "Live branches",
+            6: "Woody branches",
+        }
+
+    def file_sizes(self) -> Dict[str, int]:
+        """
+        Returns:
+            Dictionary mapping file paths to the expected file size.
+        """
+
+        return {
+            "CULS/plot_1_annotated.las": 61767583,
+            "CULS/plot_2_annotated.las": 134168067,
+            "CULS/plot_3_annotated.las": 104887879,
+            "NIBIO/plot_1_annotated.las": 210030051,
+            "NIBIO/plot_2_annotated.las": 211158675,
+            "NIBIO/plot_3_annotated.las": 222702459,
+            "NIBIO/plot_4_annotated.las": 242024349,
+            "NIBIO/plot_5_annotated.las": 219393237,
+            "NIBIO/plot_6_annotated.las": 191157771,
+            "NIBIO/plot_7_annotated.las": 207641091,
+            "NIBIO/plot_8_annotated.las": 221338299,
+            "NIBIO/plot_9_annotated.las": 218207157,
+            "NIBIO/plot_10_annotated.las": 170788485,
+            "NIBIO/plot_11_annotated.las": 229500663,
+            "NIBIO/plot_12_annotated.las": 283183251,
+            "NIBIO/plot_13_annotated.las": 241401147,
+            "NIBIO/plot_16_annotated.las": 196571787,
+            "NIBIO/plot_17_annotated.las": 248044983,
+            "NIBIO/plot_18_annotated.las": 248944983,
+            "NIBIO/plot_19_annotated.las": 254229315,
+            "NIBIO/plot_21_annotated.las": 210487803,
+            "NIBIO/plot_22_annotated.las": 229198587,
+            "NIBIO/plot_23_annotated.las": 221882307,
+            "RMIT/test.las": 12153263,
+            "RMIT/train.las": 50429545,
+            "SCION/plot_31_annotated.las": 101236993,
+            "SCION/plot_35_annotated.las": 108265507,
+            "SCION/plot_39_annotated.las": 64079787,
+            "SCION/plot_61_annotated.las": 122035371,
+            "SCION/plot_87_annotated.las": 112584833,
+            "TUWIEN/test.las": 95762531,
+            "TUWIEN/train.las": 317891921,
+        }
+
+    def _prepare_dataset(self) -> None:
+        """
+        Downloads the dataset and splits into training, validation, and test subsets.
+        """
+
+        if not self.is_downloaded():
+            self._download()
+
+        self._train_val_split()
+
+    def is_downloaded(self) -> bool:
+        """Checks whether all files of the FOR-Instance dataset are already downloaded and cached."""
+        is_downloaded = True
+        for file_name, required_size in self.file_sizes().items():
+            file_path = self._unprocessed_dir / file_name
+            if not file_path.exists():
+                is_downloaded = False
+                break
+
+            actual_size = os.path.getsize(file_path)
+
+            if actual_size != required_size:
+                is_downloaded = False
+                break
+
+        return is_downloaded
+
+    def _download(self) -> None:
+        """
+        Downloads and unzips the FOR-Instance dataset.
+
+        Raises:
+            RuntimeError: If downloading or unzipping the downloaded files fails.
+        """
+
+        zip_file_path = self._unprocessed_dir / "for_instance.zip"
+        download_file(self._url, zip_file_path, progress_bar_desc=f"Download {self._name} dataset")
+        unzip(zip_file_path, self._unprocessed_dir, progress_bar_desc=f"Extract {self._name} dataset")
+
+    def _train_val_split(self):  # pylint: disable=too-many-locals
+        """
+        Splits the files of the FOR-Instance dataset provided for method development into a training set and a
+        validation set.
+
+        """
+        split = pandas.read_csv(self._unprocessed_dir / "data_split_metadata.csv")
+
+        new_split = []
+
+        for subset in split["folder"].unique():
+            subset_files = split.loc[split["path"].str.startswith(subset)]
+            dev_files = subset_files.loc[subset_files["split"] == "dev"]
+
+            # some files listed in data_split_metadata.csv are not included in the public dataset
+            file_exists = numpy.zeros(len(dev_files), dtype=bool)
+            for idx, file in enumerate(list(dev_files["path"])):
+                file_exists[idx] = (self._unprocessed_dir / file).exists()
+            dev_files = dev_files[file_exists]
+
+            if len(dev_files) == 1:
+                dev_file = dev_files.iloc[0]
+                train_file_name, val_file_name = self.split_file(
+                    dev_file["path"], test_size=self._val_size, buffer_width=self._buffer_width
+                )
+                train_file = dev_file.to_dict()
+                train_file["path"] = train_file_name
+                train_file["split"] = "train"
+                new_split.append(pandas.DataFrame([train_file]))
+
+                val_file = dev_file.to_dict()
+                val_file["path"] = val_file_name
+                val_file["split"] = "val"
+                new_split.append(pandas.DataFrame([val_file]))
+            else:
+                train_files, val_files = train_test_split(dev_files, test_size=self._val_size, random_state=self._seed)
+                train_files["split"] = "train"
+                val_files["split"] = "val"
+                new_split.append(train_files)
+                new_split.append(val_files)
+
+        test_files = split.loc[split["split"] == "test"]
+        file_exists = numpy.zeros(len(test_files), dtype=bool)
+        for idx, file in enumerate(list(test_files["path"])):
+            file_exists[idx] = (self._unprocessed_dir / file).exists()
+        test_files = test_files[file_exists]
+
+        new_split.append(test_files)
+
+        new_split_df = pandas.concat(new_split)
+        self._train_files = new_split_df.loc[new_split_df["split"] == "train", "path"]
+        self._val_files = new_split_df.loc[new_split_df["split"] == "val", "path"]
+        self._test_files = new_split_df.loc[new_split_df["split"] == "test", "path"]
+
+    def split_file(self, file_path: str, test_size: float, buffer_width: float) -> Tuple[str, str]:
+        """
+        Splits a file into two parts, one for training and one for validation. The split axis is perpendicular to the
+        first principal component of the xy-coordinates, the direction with the largest spatial extent. If
+        :code:`buffer_width` is set, a buffer region is inserted between the training and validation parts.
+
+        Args:
+            file_path: Path of the file to split relativ to :code:`self._unprocessed_dir`.
+            test_size: Percentage of the point cloud that should be used for testing.
+            buffer_width: Width of the buffer region.
+
+        Returns:
+            Path of the training file and the test file relative to :code:`self._unprocessed_dir`.
+        """
+        absolute_file_path = self._unprocessed_dir / file_path
+        point_cloud = read(absolute_file_path)
+        bounding_box, _, transformed_coords = fit_oriented_bounding_box(point_cloud.xyz(), dim=2)
+
+        split_fraction = 1 - test_size
+
+        train_point_cloud = point_cloud[
+            transformed_coords[:, 0] <= bounding_box.min[0] + bounding_box.extent()[0] * split_fraction - buffer_width
+        ]
+        val_point_cloud = point_cloud[
+            transformed_coords[:, 0] > bounding_box.min[0] + bounding_box.extent()[0] * split_fraction + buffer_width
+        ]
+
+        train_file_name = ".".join(file_path.split(".")[:-1]) + "_train." + file_path.split(".")[-1]
+        out_file_path = self._unprocessed_dir / train_file_name
+        os.makedirs(out_file_path.parent, exist_ok=True)
+        train_point_cloud.to(out_file_path)
+
+        val_file_name = ".".join(file_path.split(".")[:-1]) + "_val." + file_path.split(".")[-1]
+        out_file_path = self._unprocessed_dir / val_file_name
+        os.makedirs(out_file_path.parent, exist_ok=True)
+        val_point_cloud.to(out_file_path)
+
+        return train_file_name, val_file_name
+
+    def _unprocessed_train_file_paths(self) -> List[Path]:
+        """
+        Returns:
+            File paths of the unprocessed point cloud files to be used for training.
+        """
+
+        return [Path(self._unprocessed_dir) / file for file in self._train_files]
+
+    def _unprocessed_val_file_paths(self) -> List[Path]:
+        """
+        Returns:
+            File paths of the unprocessed point cloud files to be used for validation.
+        """
+
+        return [Path(self._unprocessed_dir) / file for file in self._val_files]
+
+    def _unprocessed_test_file_paths(self) -> List[Path]:
+        """
+        Returns:
+            File paths of the unprocessed point cloud files to be used for testing.
+        """
+
+        return [Path(self._unprocessed_dir) / file for file in self._test_files]

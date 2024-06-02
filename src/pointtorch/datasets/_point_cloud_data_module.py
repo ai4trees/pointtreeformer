@@ -1,0 +1,626 @@
+""" Abstract base class for implementing point cloud data modules. """
+
+__all__ = ["PointCloudDataModule"]
+
+import abc
+import hashlib
+import json
+import logging
+import os
+from pathlib import Path
+from typing import cast, Dict, List, Literal, Optional, Tuple, Union
+
+import numpy
+import pandas
+from tabulate import tabulate
+
+from pointtorch.core import PointCloud, read
+from pointtorch.operations.numpy import voxel_downsampling
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+
+
+class PointCloudDataModule(abc.ABC):
+    """
+    Abstract base class for implementing point cloud data modules. A point cloud data module represents a collection of
+    point cloud files that can be used in model training, evaluation, or inference.
+
+    The unprocessed point cloud files of the data module are stored in :code:`unprocessed_dir`. The data module
+    implements the following data preprocessing steps:
+
+    1. If :code:`columns` is not :code:``None`, point cloud columns not listed in :code:`columns` are discarded.
+    2. If :code:`remap_classes` is not :code:`None`, class IDs are renamed or aggregated as defined by
+       :code:`remap_classes`.
+    3. If :code:`classes_to_drop` is not :code:`None`, all points with class labels listed in :code:`classes_to_drop`
+       are discarded.
+    4. If :code:`columns_to_normalize` is not :code:`None`, the point cloud columns listed in
+       :code:`columns_to_normalize` are normalized to the range :math:`[0, 1]` based on their based on their minimum
+       and maximum values across all point cloud files.
+    5. If :code:`downsampling_voxel_size` is not :code:`None`, the point clouds are downsampled using a voxel-based
+       approach that keeps one point per voxel cell.
+
+    The preprocessed point cloud files are stored in :code:`preprocessed_dir`.
+
+    Args:
+        unprocessed_dir: Path of the directory in which to store the unprocessed point cloud files managed by this data
+            module.
+        preprocessed_dir: Path of the directory in which to store the preprocessed point cloud files created by this
+            data module.
+        classes_to_drop: Names of classes for which the points should be removed during preprocessing. Defaults to
+            `None`.
+        classification_target_column: Name of the point cloud column containing the class IDs for classification or
+            semantic segmentation.
+        columns: Names of the point cloud columns to be kept during preprocessing. If set to `None`, all point cloud
+            columns are kept. Point coordinates are always kept. Defaults to `None`.
+        columns_to_normalize: Names of the point cloud columns to be normalized to the range :math:`[0, 1]` during
+            preprocessing.
+        downsampling_voxel_size: Voxel size to be used for voxel-based downsampling. Defaults to :code:`None`, which
+            means that the point clouds are not downsampled.
+        instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
+            segmentation.
+        invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
+            `False`.
+        remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The
+            keys of the dictionary are the names of the renamed or aggregated class and the values are lists of original
+            class names.
+    """
+
+    def __init__(
+        self,
+        unprocessed_dir: Union[str, Path],
+        preprocessed_dir: Union[str, Path],
+        classes_to_drop: Optional[List[str]] = None,
+        classification_target_column: str = "classification",
+        downsampling_voxel_size: Optional[float] = None,
+        columns: Optional[List[str]] = None,
+        columns_to_normalize: Optional[List[str]] = None,
+        instance_segmentation_target_column: str = "instance_id",
+        invalid_instance_id: int = -1,
+        overwrite_cache: bool = False,
+        remap_classes: Optional[Dict[str, List[str]]] = None,
+    ) -> None:
+        self._unprocessed_dir = Path(unprocessed_dir) if isinstance(unprocessed_dir, str) else unprocessed_dir
+        self._preprocessed_dir = Path(preprocessed_dir) if isinstance(preprocessed_dir, str) else preprocessed_dir
+        self._classification_target_column = classification_target_column
+        self._instance_segmentation_target_column = instance_segmentation_target_column
+        self._invalid_instance_id = invalid_instance_id
+        self._classes_to_drop = classes_to_drop
+        self._downsampling_voxel_size = downsampling_voxel_size
+        self._remap_classes = remap_classes
+        self._columns = columns
+        self._columns_to_normalize = columns_to_normalize
+        self._overwrite_cache = overwrite_cache
+
+        os.makedirs(self._unprocessed_dir, exist_ok=True)
+        os.makedirs(self._preprocessed_dir, exist_ok=True)
+
+        self._class_map, self._class_id_mapping = self._remapped_class_map()
+
+    @abc.abstractmethod
+    def _unprocessed_class_map(self) -> Dict[int, str]:
+        """
+        Returns:
+            Mapping of numeric class IDs to class names for the unprocessed files.
+        """
+
+    def class_map(self) -> Dict[int, str]:
+        """
+        Returns:
+            Mapping of numeric class IDs to class names for the preprocessed files.
+        """
+        return self._class_map.copy()
+
+    @abc.abstractmethod
+    def _unprocessed_train_file_paths(self) -> List[Path]:
+        """
+        Returns:
+            File paths of the unprocessed point cloud files to be used for training.
+        """
+
+    @abc.abstractmethod
+    def _unprocessed_val_file_paths(self) -> List[Path]:
+        """
+        Returns:
+            File paths of the unprocessed point cloud files to be used for validation.
+        """
+
+    @abc.abstractmethod
+    def _unprocessed_test_file_paths(self) -> List[Path]:
+        """
+        Returns:
+            File paths of the unprocessed point cloud files to be used for testing. These point clouds do not
+            necessarily have to contain ground truth labels.
+        """
+
+    def _unprocessed_file_paths(self) -> List[Path]:
+        """
+        Returns:
+            File path of all unprocessed point cloud files.
+        """
+
+        file_paths = []
+        file_paths.extend(self._unprocessed_train_file_paths())
+        file_paths.extend(self._unprocessed_val_file_paths())
+        file_paths.extend(self._unprocessed_test_file_paths())
+
+        return file_paths
+
+    def file_paths(
+        self, subset: Optional[Literal["train", "val", "test"]] = None, downsampled: bool = True
+    ) -> List[Path]:
+        """
+
+        Args:
+            subset: Subset for which to return the point cloud file paths. If set to `None`, the paths of all
+                preprocessed point cloud files included in the data module are returned. Defaults to `None`.
+            downsampled: Whether the path of the downsampled or the full resolution point cloud files is to be returned.
+                Defaults to `True`.
+
+        Returns:
+            File paths of the preprocessed point cloud files.
+        """
+
+        unprocessed_file_paths = []
+
+        if subset is None or subset == "train":
+            unprocessed_file_paths.extend(self._unprocessed_train_file_paths())
+        if subset is None or subset == "val":
+            unprocessed_file_paths.extend(self._unprocessed_val_file_paths())
+        if subset is None or subset == "test":
+            unprocessed_file_paths.extend(self._unprocessed_test_file_paths())
+
+        file_paths = []
+        for file_path in unprocessed_file_paths:
+            settings_hash = self._hash_preprocess_settings()
+            resolution_specifier = "downsampled" if downsampled else "full_resolution"
+            file_paths.append(
+                Path(self._preprocessed_dir)
+                / settings_hash
+                / resolution_specifier
+                / Path(file_path).relative_to(self._unprocessed_dir).with_suffix(".h5")
+            )
+
+        return file_paths
+
+    def class_to_id(self, class_name: str) -> int:
+        """
+        Args:
+            class_name: Name of a class in the dataset.
+
+        Returns:
+            Class ID of the given class.
+
+        Raises:
+            KeyError: If the given name is not a valid class name.
+        """
+        inverse_class_map = dict((v, k) for k, v in self.class_map().items())
+
+        if class_name not in inverse_class_map:
+            raise KeyError(f"{class_name} is not a valid class name.")
+
+        return inverse_class_map[class_name]
+
+    def id_to_class(self, class_id: int) -> str:
+        """
+        Args:
+            class_id: ID of a class in the dataset.
+
+        Returns:
+            Name of the given class.
+
+        Raises:
+            KeyError: If the given ID is not a valid class ID.
+        """
+
+        if class_id not in self.class_map():
+            raise KeyError(f"{class_id} is not a valid class ID.")
+
+        return self.class_map()[class_id]
+
+    def _remapped_class_map(self) -> Tuple[Dict[int, str], Dict[int, int]]:
+        """
+        Remaps class IDs of a point cloud based on :code:`self._remap_classes`.
+
+        Returns:
+            Updated class map and mapping of original class IDs to updated class IDs.
+        """
+
+        remapped_class_map = {}
+        remap_classes_inverse = {}
+        class_id_remapping = {}
+        if self._remap_classes is not None:
+            for aggregated_class_name, classes_to_aggregate in self._remap_classes.items():
+                for class_name in classes_to_aggregate:
+                    remap_classes_inverse[class_name] = aggregated_class_name
+
+        new_class_id = 0
+        new_aggregated_class_ids = {}
+        for old_class_id, class_name in sorted(self._unprocessed_class_map().items()):
+            if self._classes_to_drop is not None and class_name in self._classes_to_drop:
+                continue
+            if (self._remap_classes is None) or (not class_name in remap_classes_inverse):
+                remapped_class_map[new_class_id] = class_name
+                class_id_remapping[old_class_id] = new_class_id
+                new_class_id += 1
+            else:
+                if self._remap_classes is not None:
+                    aggregated_class_name = remap_classes_inverse[class_name]
+                    if not aggregated_class_name in new_aggregated_class_ids:
+                        new_aggregated_class_ids[aggregated_class_name] = new_class_id
+                        remapped_class_map[new_class_id] = class_name
+                        class_id_remapping[old_class_id] = new_class_id
+                        new_class_id += 1
+                    else:
+                        remapped_class_map[new_aggregated_class_ids[aggregated_class_name]] = aggregated_class_name
+                        class_id_remapping[old_class_id] = new_aggregated_class_ids[aggregated_class_name]
+
+        return remapped_class_map, class_id_remapping
+
+    def _filter_columns(self, point_cloud: PointCloud) -> PointCloud:
+        """
+        Filter the columns of a point cloud. If :code:`self._columns` is not :code:`None`, only the coordinate columns
+        and the columns listed in :code:`self._columns` are kept.
+
+        Args:
+            point_cloud: Point cloud whose columns are to be filtered.
+
+        Returns:
+            The point cloud with remapped class IDs.
+        """
+
+        if self._columns is None:
+            return point_cloud
+
+        columns_to_keep = self._columns
+        for coord_column in reversed(["x", "y", "z"]):
+            if coord_column not in columns_to_keep:
+                columns_to_keep = [coord_column, *columns_to_keep]
+
+        point_cloud = point_cloud[  # type: ignore[assignment]
+            [*columns_to_keep, self._classification_target_column, self._instance_segmentation_target_column]
+        ]
+
+        return point_cloud
+
+    def _remap_class_ids(self, point_cloud: PointCloud) -> PointCloud:
+        """
+        Remaps class IDs of a point cloud.
+
+        Args:
+            point_cloud: Point cloud whose class IDs are to be remapped.
+
+        Returns:
+            The point cloud with remapped class IDs.
+        """
+
+        if self._remap_classes is None:
+            return point_cloud
+
+        if self._classification_target_column in point_cloud.columns:
+            original_class_ids = point_cloud[self._classification_target_column].to_numpy()
+            remapped_class_ids = numpy.vectorize(self._class_id_mapping.get)(original_class_ids)
+            point_cloud[self._classification_target_column] = remapped_class_ids
+
+        return point_cloud
+
+    def _drop_classes(self, point_cloud: PointCloud) -> PointCloud:
+        """
+        Drops points whose class ID is listed in :code:`self._drop_classes`.
+
+        Args:
+            point_cloud: Point cloud to be filtered.
+
+        Returns:
+            The filtered point cloud.
+        """
+
+        if self._classes_to_drop is None:
+            return point_cloud
+
+        class_to_id_unprocessed = {
+            class_name: class_id for (class_id, class_name) in self._unprocessed_class_map().items()
+        }
+
+        if self._classes_to_drop is not None:
+            class_ids_to_drop = [class_to_id_unprocessed[class_name] for class_name in self._classes_to_drop]
+            point_cloud = point_cloud.loc[  # type: ignore[assignment]
+                ~point_cloud[self._classification_target_column].isin(class_ids_to_drop)
+            ]
+
+        return point_cloud
+
+    def _get_min_max_column_values(self) -> Dict[str, Dict[str, float]]:
+        """
+        Computes the minimum and maximum values of all columns listed in :code:`self._columns_to_normalize` across all
+        point clouds in the dataset. The values are written to a JSON file in order to cache them for later access.
+
+        Returns:
+            Dictionary containing the minimum and maximum values of each feature listed in
+            :code:`self._columns_to_normalize`.
+
+        Raises:
+            KeyError: If the point_cloud does not contain some of the features listed in
+            :code:`self._columns_to_normalize`.
+        """
+
+        if self._columns_to_normalize is None:
+            return {}
+
+        json_file_path = os.path.join(self._preprocessed_dir, self._hash_preprocess_settings(), "min_max_values.json")
+
+        if os.path.exists(json_file_path) and not self._overwrite_cache:
+            with open(json_file_path, "r", encoding="utf-8") as file:
+                return json.load(file)
+
+        min_max_values = {column: {"min": numpy.inf, "max": -numpy.inf} for column in self._columns_to_normalize}
+        for unprocessed_file_path in self._unprocessed_file_paths():
+            point_cloud = read(unprocessed_file_path)
+            for column in self._columns_to_normalize:
+                if column not in point_cloud:
+                    raise KeyError(f"The point cloud does not contain a column named '{column}'.")
+                min_value = float(point_cloud[column].min())
+                max_value = float(point_cloud[column].max())
+
+                if min_value < min_max_values[column]["min"]:
+                    min_max_values[column]["min"] = min_value
+                if max_value > min_max_values[column]["max"]:
+                    min_max_values[column]["max"] = max_value
+
+        os.makedirs(os.path.dirname(json_file_path), exist_ok=True)
+        with open(json_file_path, "w", encoding="utf-8") as file:
+            json.dump(min_max_values, file, indent=4)
+
+        return min_max_values
+
+    def _normalize_columns(self, point_cloud: PointCloud, min_max_values: Dict[str, Dict[str, float]]) -> PointCloud:
+        """
+        Normalizes those columns of a point cloud that are listed in :code:`self._columns_to_normalize` using the
+        minimum and maximum values in :code:`min_max_values`.
+
+        Args:
+            point_cloud: Point cloud to be normalized.
+            min_max_values: Dictionary containing the minimum and maximum values of each feature to normalize.
+
+        Returns:
+            The normalized point cloud.
+
+        Raises:
+            KeyError: If the :code:`min_max_values` or :code:`point_cloud` does not contain some of the features listed
+            in :code:`self._columns_to_normalize`.
+        """
+
+        if self._columns_to_normalize is None:
+            return point_cloud
+
+        for column in self._columns_to_normalize:
+            if column not in min_max_values:
+                raise KeyError(f"The min_max_values dictionary does not contain a column named '{column}'.")
+            if column not in point_cloud:
+                raise KeyError(f"The point cloud does not contain a column named '{column}'.")
+
+            min_value = min_max_values[column]["min"]
+            max_value = min_max_values[column]["max"]
+            point_cloud[column] = point_cloud[column].astype(numpy.float64)
+            point_cloud[column] = (point_cloud[column].to_numpy() - min_value) / (max_value - min_value)
+
+        return point_cloud
+
+    def _downsample(self, point_cloud: PointCloud) -> PointCloud:
+        """
+        Downsamples a point cloud using the voxel size defined by :code:`self._downsampling_voxel_size`.
+
+        Args:
+            point_cloud: Point cloud to be downsampled.
+
+        Returns:
+            The downsampled point cloud.
+        """
+
+        if self._downsampling_voxel_size is None:
+            return point_cloud
+
+        _, indices = voxel_downsampling(
+            point_cloud.xyz(), self._downsampling_voxel_size, point_aggregation="nearest_neighbor"
+        )
+        return point_cloud.iloc[indices]  # type: ignore[return-value]
+
+    def _prepare_dataset(self) -> None:
+        """
+        Method that can be overwritten to implement dataset-specific preprocessing steps. This method is called before
+        :code:`self._preprocess_dataset`.
+        """
+
+    def _preprocess_dataset(self):  # pylint: disable=too-many-branches, too-many-locals
+        min_max_values = self._get_min_max_column_values()
+
+        settings_hash = self._hash_preprocess_settings()
+
+        for unprocessed_file_path in self._unprocessed_file_paths():
+            relative_path = unprocessed_file_path.relative_to(self._unprocessed_dir).as_posix()
+            file_path_downsampled = (
+                self._preprocessed_dir / settings_hash / "downsampled" / relative_path
+            ).with_suffix(".h5")
+            file_path_full = (self._preprocessed_dir / settings_hash / "full_resolution" / relative_path).with_suffix(
+                ".h5"
+            )
+
+            if file_path_full.exists() and file_path_downsampled.exists() and not self._overwrite_cache:
+                continue
+            point_cloud = read(unprocessed_file_path)
+
+            logger.info("Preprocessing %s.", relative_path)
+
+            point_cloud = self._filter_columns(point_cloud)
+            point_cloud = self._remap_class_ids(point_cloud)
+            point_cloud = self._drop_classes(point_cloud)
+            point_cloud = self._normalize_columns(point_cloud, min_max_values)
+
+            os.makedirs(str(file_path_full.parent), exist_ok=True)
+            point_cloud.to(file_path_full)
+
+            logger.info("Downsampling %s.", relative_path)
+            point_cloud = self._downsample(point_cloud)
+
+            os.makedirs(os.path.dirname(file_path_downsampled), exist_ok=True)
+            point_cloud.to(file_path_downsampled)
+
+    def preprocess(self):
+        """
+        Preprocesses the dataset.
+        """
+
+        self._prepare_dataset()
+        self._preprocess_dataset()
+        self._compute_summary_statistics()
+
+    def _hash_preprocess_settings(self) -> str:
+        """
+        Computes a hash of the preprocessing settings can be used as an identifier for caching.
+
+        Returns:
+            Hash of the preprocessing settings.
+        """
+
+        data_module_properties = [
+            str(self._downsampling_voxel_size),
+            str(self._columns),
+            str(self._remap_classes),
+            str(self._classes_to_drop),
+            str(self._columns_to_normalize),
+        ]
+
+        return hashlib.md5("".join(data_module_properties).encode("utf-8")).hexdigest()[:20]
+
+    def _compute_summary_statistics_for_file(
+        self, point_cloud: PointCloud, identifier: str, subset: str, preprocessed: bool
+    ) -> Dict[str, Union[str, int]]:
+        """
+        Computes summary statistics for a point cloud.
+
+        Args:
+            point_cloud: Point cloud for which to compute the summary statistics.
+            identifier: Identifier of the point cloud.
+            preprocessed: Whether the point cloud is already preprocessed.
+
+        Returns:
+            Dictionary containing the following keys:
+            - :code:`File`: Identifier of the point cloud.
+            - :code:`Subset`: Can contain either the values "train", "val", or "test" and indicates whether a point
+              cloud belongs to the training, validation, or test set.
+            - :code:`Total`: Total number of points in the point cloud.
+            - :code:`<class nanme>`: Number of points assigned to a given class.
+            - :code:`Instances`: Number of distinct instances in the point cloud.
+        """
+
+        stats: Dict[str, Union[str, int]] = {"File": identifier, "Subset": subset, "Total": len(point_cloud)}
+        if self._classification_target_column in point_cloud.columns:
+            class_map = self.class_map() if preprocessed else self._unprocessed_class_map()
+            for class_id, class_name in class_map.items():
+                stats[class_name] = int((point_cloud[self._classification_target_column] == class_id).sum())
+        if self._instance_segmentation_target_column in point_cloud.columns:
+            instance_ids = point_cloud[self._instance_segmentation_target_column].unique()
+            instance_ids = instance_ids[instance_ids != self._invalid_instance_id]
+            stats["Instances"] = len(instance_ids)
+
+        return stats
+
+    def _compute_summary_statistics(self) -> None:  # pylint: disable=too-many-locals
+        """
+        Computes summary statistics for all point clouds of the data module and stores them in a CSV file.
+        """
+
+        settings_hash = self._hash_preprocess_settings()
+        stats_path_unprocessed = self._unprocessed_dir / "summary_statistics.csv"
+        stats_path_preprocessed_full = (
+            self._preprocessed_dir / settings_hash / "full_resolution" / "summary_statistics.csv"
+        )
+        stats_path_preprocessed_downsampled = (
+            self._preprocessed_dir / settings_hash / "downsampled" / "summary_statistics.csv"
+        )
+
+        for stats_path, processing in [
+            (stats_path_unprocessed, "unprocessed"),
+            (stats_path_preprocessed_full, "preprocessed_full_resolution"),
+            (stats_path_preprocessed_downsampled, "preprocessed_downsampled"),
+        ]:
+
+            if os.path.exists(stats_path) and not self._overwrite_cache:
+                stats_df = pandas.read_csv(stats_path)
+            else:
+                stats = []
+                unprocessed_files: List[Tuple[str, Path]] = []
+                for subset, unprocessed_file_paths in [
+                    ("train", self._unprocessed_train_file_paths()),
+                    ("val", self._unprocessed_val_file_paths()),
+                    ("test", self._unprocessed_test_file_paths()),
+                ]:
+                    unprocessed_files.extend(zip([subset] * len(unprocessed_file_paths), unprocessed_file_paths))
+
+                for subset, unprocessed_file_path in unprocessed_files:
+                    relative_path = unprocessed_file_path.relative_to(self._unprocessed_dir).as_posix()
+                    if processing == "unprocessed":
+                        file_path = unprocessed_file_path
+                    else:
+                        resolution_specifier = "full_resolution" if "full_resolution" in processing else "downsampled"
+                        file_path = (
+                            self._preprocessed_dir / settings_hash / resolution_specifier / relative_path
+                        ).with_suffix(".h5")
+
+                    point_cloud = read(file_path)
+                    stats.append(
+                        self._compute_summary_statistics_for_file(
+                            point_cloud, relative_path, subset, preprocessed=processing == "preprocessed"
+                        )
+                    )
+
+                if len(stats) > 0:
+                    keys = list(stats[0].keys())
+                    total_stats: Dict[str, Union[str, int]] = {"File": "Total"}
+                    for key in keys:
+                        if key not in ["File", "Subset"]:
+                            total_stats[key] = sum(cast(int, item[key]) for item in stats)
+                    stats.append(total_stats)
+
+                stats_df = pandas.DataFrame(stats)
+                stats_df.to_csv(stats_path, index=False)
+
+    def statistics(
+        self,
+        processing: Literal["unprocessed", "preprocessed_full_resolution", "preprocessed_downsampled"] = "unprocessed",
+    ) -> pandas.DataFrame:
+        """
+        Returns:
+            Summary statistics for the data module. The returned pandas.DataFrame contains the following columns:
+            - :code:`File`: Identifier of the point cloud.
+            - :code:`Subset`: Can contain either the values "train", "val", or "test" and indicates whether a point
+              cloud belongs to the training, validation, or test set.
+            - :code:`Total`: Total number of points in the point cloud.
+            - :code:`<class nanme>`: Number of points assigned to a given class.
+            - :code:`Instances`: Number of distinct instances in the point cloud.
+        """
+        if processing not in ["unprocessed", "preprocessed_full_resolution", "preprocessed_downsampled"]:
+            raise KeyError(f"Invalid value for 'processing': {processing}")
+
+        if processing == "unprocessed":
+            stats_path = self._unprocessed_dir / "summary_statistics.csv"
+        else:
+            resolution_specifier = "full_resolution" if "full_resolution" in processing else "downsampled"
+            settings_hash = self._hash_preprocess_settings()
+            stats_path = self._preprocessed_dir / settings_hash / resolution_specifier / "summary_statistics.csv"
+
+        if not stats_path.exists():
+            self._compute_summary_statistics()
+
+        return pandas.read_csv(stats_path)
+
+    def __str__(self) -> str:
+        """
+        Returns:
+            String representation of the data module.
+        """
+
+        return tabulate(
+            self.statistics(), headers=list(self.statistics().columns), tablefmt="psql"  # type: ignore[arg-type]
+        )
