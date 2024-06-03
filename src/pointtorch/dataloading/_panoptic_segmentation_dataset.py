@@ -44,6 +44,10 @@ class PanopticSegmentationDataset(Dataset):
         semantic_segmentation_target_column: Name of the point cloud column containing the ground truth class IDs for
             semantic segmentation. Defaults to `"classification"`.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+
+    Attributes:
+        point_cloud: The point cloud represented by the dataset.
+        generator: Random generator used for data shuffling.
     """
 
     def __init__(
@@ -64,12 +68,12 @@ class PanopticSegmentationDataset(Dataset):
         invalid_instance_id: int = -1,
     ):
 
-        self._point_cloud = point_cloud
+        self.point_cloud = point_cloud
         self._kd_tree = self._create_or_load_kd_tree(cache_dir=cache_dir, overwrite_cache=overwrite_cache)
         self._task = task
         self._query_radius = tile_width / 2
         self._train = train
-        self._generator = generator if generator is not None else numpy.random.default_rng()
+        self.generator = generator if generator is not None else numpy.random.default_rng()
         self._max_points_per_tile = max_points_per_tile
         self._instance_segmentation_target_column = instance_segmentation_target_column
         self._semantic_segmentation_target_column = semantic_segmentation_target_column
@@ -85,7 +89,7 @@ class PanopticSegmentationDataset(Dataset):
         if self._task == "panoptic_segmentation":
             self._is_labeled = (
                 self._semantic_segmentation_target_column in point_cloud.columns
-                and self._instance_segmentation_target_column in self._point_cloud.columns
+                and self._instance_segmentation_target_column in self.point_cloud.columns
             )
         elif self._task == "semantic_segmentation":
             self._is_labeled = self._semantic_segmentation_target_column in point_cloud.columns
@@ -138,13 +142,13 @@ class PanopticSegmentationDataset(Dataset):
 
         loaded_cached_kdtree = False
         if cache_dir is not None:
-            kd_tree_cache_path = os.path.join(cache_dir, f"{self._hash_point_cloud(self._point_cloud)}.pickle")
+            kd_tree_cache_path = os.path.join(cache_dir, f"{self._hash_point_cloud(self.point_cloud)}.pickle")
             if os.path.exists(kd_tree_cache_path) and not overwrite_cache:
                 with open(kd_tree_cache_path, "rb") as file:
                     kd_tree = pickle.load(file)
                 loaded_cached_kdtree = True
         if not loaded_cached_kdtree:
-            kd_tree = KDTree(self._point_cloud.xyz()[:, :2])
+            kd_tree = KDTree(self.point_cloud.xyz()[:, :2])
             if cache_dir is not None:
                 with open(kd_tree_cache_path, "wb") as file:
                     pickle.dump(kd_tree, file)
@@ -165,13 +169,13 @@ class PanopticSegmentationDataset(Dataset):
             invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
         """
 
-        self._remapped_instance_ids = numpy.full(len(self._point_cloud), fill_value=-1, dtype=numpy.int64)
-        unique_instance_ids = numpy.unique(self._point_cloud[self._instance_segmentation_target_column])
+        self._remapped_instance_ids = numpy.full(len(self.point_cloud), fill_value=-1, dtype=numpy.int64)
+        unique_instance_ids = numpy.unique(self.point_cloud[self._instance_segmentation_target_column])
         unique_instance_ids = unique_instance_ids[unique_instance_ids != invalid_instance_id]
         self._instance_centers = numpy.zeros((len(unique_instance_ids), 3), dtype=numpy.float64)
         for idx, instance_id in enumerate(unique_instance_ids):
-            instance_mask = self._point_cloud[self._instance_segmentation_target_column] == instance_id
-            instance_points = self._point_cloud.loc[instance_mask].xyz()
+            instance_mask = self.point_cloud[self._instance_segmentation_target_column] == instance_id
+            instance_points = self.point_cloud.loc[instance_mask].xyz()
             self._remapped_instance_ids[instance_mask] = idx
             if get_instance_center is None:
                 self._instance_centers[idx] = instance_points.mean(axis=0)
@@ -205,7 +209,7 @@ class PanopticSegmentationDataset(Dataset):
         """
 
         if isinstance(index_or_point, int):
-            point = self._point_cloud.iloc[index_or_point][["x", "y"]].to_numpy()
+            point = self.point_cloud.iloc[index_or_point][["x", "y"]].to_numpy()
         else:
             if index_or_point.ndim != 1 or len(index_or_point) < 2:
                 raise ValueError("Invalid shape for index_or_point.")
@@ -213,7 +217,7 @@ class PanopticSegmentationDataset(Dataset):
             point = index_or_point[:2]
 
         tile_indices = self._kd_tree.query_ball_point(point, self._query_radius, p=numpy.inf)
-        self._generator.shuffle(tile_indices)
+        self.generator.shuffle(tile_indices)
 
         if self._max_points_per_tile is not None and len(tile_indices) > self._max_points_per_tile:
             selected_indices = tile_indices[: self._max_points_per_tile]
@@ -222,7 +226,7 @@ class PanopticSegmentationDataset(Dataset):
             selected_indices = tile_indices
             not_selected_indices = numpy.empty((0,), dtype=numpy.int64)
 
-        points = self._point_cloud.iloc[selected_indices][self._features]
+        points = self.point_cloud.iloc[selected_indices][self._features]
 
         if self._transforms is not None:
             for transform in self._transforms:
@@ -231,16 +235,16 @@ class PanopticSegmentationDataset(Dataset):
         tile = {
             "points": points.to_numpy(),
             "indices": numpy.array(selected_indices),
-            "not_selected_points": self._point_cloud.iloc[not_selected_indices][self._features].to_numpy(),
+            "not_selected_points": self.point_cloud.iloc[not_selected_indices][self._features].to_numpy(),
             "not_selected_indices": numpy.array(not_selected_indices),
         }
 
         if self._task in ["semantic_segmentation", "panoptic_segmentation"]:
-            labels = self._point_cloud.iloc[selected_indices][self._semantic_segmentation_target_column].to_numpy()
+            labels = self.point_cloud.iloc[selected_indices][self._semantic_segmentation_target_column].to_numpy()
             tile["semantic_segmentation_target"] = labels
         if self._task in ["instance_segmentation", "panoptic_segmentation"]:
             instance_ids = self._remapped_instance_ids[selected_indices]
-            points = self._point_cloud.iloc[selected_indices].xyz()
+            points = self.point_cloud.iloc[selected_indices].xyz()
             offsets = self._instance_centers[instance_ids] - points
             offsets[instance_ids == -1] = -1
             tile["instance_segmentation_target"] = offsets
@@ -252,4 +256,4 @@ class PanopticSegmentationDataset(Dataset):
         Returns the number of points contained in the dataset.
         """
 
-        return len(self._point_cloud)
+        return len(self.point_cloud)

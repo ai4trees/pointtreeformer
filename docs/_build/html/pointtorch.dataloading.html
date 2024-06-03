@@ -174,6 +174,12 @@ semantic segmentation. Defaults to <code class="docutils literal notranslate"><s
 <li><p><strong>invalid_instance_id</strong> – ID assigned to points not belonging to any instance. Defaults to <code class="docutils literal notranslate"><span class="pre">-1</span></code>.</p></li>
 </ul>
 </dd>
+<dt class="field-even">Variables<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><strong>point_cloud</strong> – The point cloud represented by the dataset.</p></li>
+<li><p><strong>generator</strong> – Random generator used for data shuffling.</p></li>
+</ul>
+</dd>
 </dl>
 </dd></dl>
 <dl class="py class">
@@ -217,6 +223,63 @@ to <code class="docutils literal notranslate"><span class="pre">None</span></cod
 </div>
 </li>
 </ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py class">
+<dt class="sig sig-object py" id="pointtorch.dataloading.VariablePointCloudLoader">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.dataloading.</span></span><span class="sig-name descname"><span class="pre">VariablePointCloudLoader</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">dataset:</span> <span class="pre">~torch.utils.data.dataset.Dataset</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">batch_size:</span> <span class="pre">int</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">collate_fn:</span> <span class="pre">~typing.Callable</span> <span class="pre">=</span> <span class="pre">&lt;function</span> <span class="pre">collate_variable_size_batch&gt;</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">max_points_per_batch:</span> <span class="pre">int</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">num_samples:</span> <span class="pre">int</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">num_workers:</span> <span class="pre">int</span> <span class="pre">=</span> <span class="pre">0</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">overwrite_cache:</span> <span class="pre">bool</span> <span class="pre">=</span> <span class="pre">False</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">**kwargs:</span> <span class="pre">~typing.Any</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/dataloading/_variable_point_cloud_loader.html#VariablePointCloudLoader"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.dataloading.VariablePointCloudLoader" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.dataloading.VariablePointCloudLoader'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Dataloader for batches of point clouds with a varying number of points per point cloud. This dataloader supports
+two batching modes:</p>
+<ul>
+<li><div class="line-block">
+<div class="line">Fixed number of point clouds per batch: In this case, each batch contains the same number of point clouds. Since</div>
+<div class="line">the number of points per point cloud is variable, the total number of points per batch may vary strongly between</div>
+<div class="line">batches. To use this batching mode, <code class="docutils literal notranslate"><span class="pre">batch_size</span></code> must be specified and <code class="docutils literal notranslate"><span class="pre">max_points_per_batch</span></code> must be set to</div>
+<div class="line"><code class="docutils literal notranslate"><span class="pre">None</span></code>.</div>
+</div>
+</li>
+<li><div class="line-block">
+<div class="line">Maximum total number of points per batch: In this case, the number of point clouds per batch is variable. As</div>
+<div class="line">many point clouds are packed into one batch as the total number of points in the batch remains below the</div>
+<div class="line">specified maximum number of points per batch. Each batch contains at least one point cloud. If a single point</div>
+<div class="line">cloud contains more points than the specified maximum number of points per batch, the specified maximum number</div>
+<div class="line">of points per batch is exceeded. To use this batching mode, <code class="docutils literal notranslate"><span class="pre">max_points_per_batch</span></code> must be specified and</div>
+<div class="line"><code class="docutils literal notranslate"><span class="pre">batch_size</span></code> must be set to <code class="docutils literal notranslate"><span class="pre">None</span></code>.</div>
+</div>
+</li>
+</ul>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>dataset</strong> – Dataset from which point clouds are to be loaded.</p></li>
+<li><p><strong>batch_size</strong> – Batch size, i.e., the number of point clouds per batch. Either <code class="code docutils literal notranslate"><span class="pre">batch_size</span></code> or
+<code class="code docutils literal notranslate"><span class="pre">max_points_per_batch</span></code> must not be <code class="docutils literal notranslate"><span class="pre">None</span></code>. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
+<li><p><strong>collate_fn</strong> – Collate function to be used to pack the batch items. By default,
+py:meth:<code class="docutils literal notranslate"><span class="pre">pointtorch.dataloading.collate_variable_size_batch</span></code> is used.</p></li>
+<li><p><strong>max_points_per_batch</strong> – Maximum number of points per batch. Either <code class="code docutils literal notranslate"><span class="pre">batch_size</span></code> or
+<code class="code docutils literal notranslate"><span class="pre">max_points_per_batch</span></code> must not be <code class="code docutils literal notranslate"><span class="pre">None</span></code>. Defaults to <code class="code docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
+<li><p><strong>num_samples</strong> – Maximum number of point clouds to load from the dataset. If set to <code class="docutils literal notranslate"><span class="pre">None</span></code>, the data loader will
+iterate over the whole dataset. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
+<li><p><strong>overwrite_cache</strong> – Whether cached files should be ignored and overwritten. Defaults to <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
+<li><p><strong>kwargs</strong> – Keyword arguments to be passed to PyTorch’s DataLoader class.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If both <code class="code docutils literal notranslate"><span class="pre">batch_size</span></code> and <code class="code docutils literal notranslate"><span class="pre">max_points_per_batch</span></code> are <code class="code docutils literal notranslate"><span class="pre">None</span></code> or if
+    <code class="code docutils literal notranslate"><span class="pre">batch_size</span></code> is not a positive integer.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -270,6 +333,13 @@ have shape <span class="math notranslate nohighlight">\((N_1 + ... + N_n, ...)\)
 </dd>
 </dl>
 </dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.dataloading.worker_init_fn">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.dataloading.</span></span><span class="sig-name descname"><span class="pre">worker_init_fn</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">worker_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="_modules/pointtorch/dataloading/_variable_point_cloud_loader.html#worker_init_fn"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.dataloading.worker_init_fn" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.dataloading.worker_init_fn'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Initialization function for data loading worker processes that ensures that each worker process uses a different
+seed and thus returns different samples. More details are provided in the
+<a class="reference external" href="https://pytorch.org/docs/stable/notes/randomness.html#dataloader" rel="nofollow noopener">PyTorch documentation<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>.</p>
+</dd></dl>
 </section>
 </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
 <div class="mr-auto">
@@ -293,8 +363,10 @@ have shape <span class="math notranslate nohighlight">\((N_1 + ... + N_n, ...)\)
 <ul>
 <li><a :data-current="activeSection === '#pointtorch.dataloading.PanopticSegmentationDataset'" class="reference internal" href="#pointtorch.dataloading.PanopticSegmentationDataset"><code class="docutils literal notranslate"><span class="pre">PanopticSegmentationDataset</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.dataloading.TileSampler'" class="reference internal" href="#pointtorch.dataloading.TileSampler"><code class="docutils literal notranslate"><span class="pre">TileSampler</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.dataloading.VariablePointCloudLoader'" class="reference internal" href="#pointtorch.dataloading.VariablePointCloudLoader"><code class="docutils literal notranslate"><span class="pre">VariablePointCloudLoader</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.dataloading.collate_variable_size_batch'" class="reference internal" href="#pointtorch.dataloading.collate_variable_size_batch"><code class="docutils literal notranslate"><span class="pre">collate_variable_size_batch()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.dataloading.identity_collate'" class="reference internal" href="#pointtorch.dataloading.identity_collate"><code class="docutils literal notranslate"><span class="pre">identity_collate()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.dataloading.worker_init_fn'" class="reference internal" href="#pointtorch.dataloading.worker_init_fn"><code class="docutils literal notranslate"><span class="pre">worker_init_fn()</span></code></a></li>
 </ul>
 </div>
 </aside>
@@ -303,7 +375,7 @@ have shape <span class="math notranslate nohighlight">\((N_1 + ... + N_n, ...)\)
 </div><footer class="py-6 border-t border-border md:py-0">
 <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
 <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jun 02, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.3.7</a></p>
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jun 03, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.3.7</a></p>
 </div>
 </div>
 </footer>

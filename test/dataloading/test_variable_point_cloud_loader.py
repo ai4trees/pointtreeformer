@@ -1,0 +1,167 @@
+""" Tests for pointtorch.dataloading.VariablePointCloudLoader. """
+
+import math
+from typing import Dict, Optional
+
+import pytest
+import mock
+import numpy
+import torch
+from torch.utils.data import Dataset
+
+from pointtorch.dataloading import VariablePointCloudLoader
+
+
+class MockDataset(Dataset):
+    """Mock dataset."""
+
+    def __init__(self, num_points: int) -> None:
+        self._num_points = num_points
+        self.generator = numpy.random.default_rng()
+
+    def __len__(self):
+        return self._num_points
+
+    def __getitem__(self, index: int) -> Dict[str, numpy.ndarray]:
+        if index >= self._num_points:
+            raise KeyError()
+        num_points = self.generator.integers(1, 10, (1))[0]
+        points = self.generator.random((num_points, 3)) + float(index)
+        point_indices = numpy.arange(index, index + num_points, dtype=numpy.int64)
+
+        return {"points": points, "point_indices": point_indices}
+
+
+class TestVariablePointCloudLoader:
+    """Tests for pointtorch.dataloading.VariablePointCloudLoader."""
+
+    @pytest.fixture
+    def dataset_size(self) -> int:
+        return 50
+
+    @pytest.fixture
+    def dataset(self, dataset_size: int) -> MockDataset:
+        return MockDataset(dataset_size)
+
+    @pytest.mark.parametrize("num_samples", [None, 10])
+    def test_batch_size_specified(self, num_samples: Optional[int], dataset_size: int, dataset: MockDataset):
+
+        batch_size = 2
+        dataloader = VariablePointCloudLoader(dataset, batch_size=batch_size, num_samples=num_samples)
+
+        num_batches = 0
+
+        for batch in dataloader:
+            numpy.testing.assert_array_equal([0, 1], batch["batch_indices"].unique(sorted=True))
+            assert batch_size == len(batch["point_cloud_sizes"])
+            assert len(batch["batch_indices"]) == len(batch["points"])
+            num_batches += 1
+
+        if num_samples is None:
+            assert math.ceil(dataset_size / batch_size) == num_batches
+        else:
+            assert math.ceil(num_samples / batch_size) == num_batches
+
+    @pytest.mark.parametrize("num_samples", [None, 10])
+    def test_max_points_per_batch_specified(self, num_samples: Optional[int], dataset_size: int, dataset: MockDataset):
+
+        max_points_per_batch = 16
+        dataloader = VariablePointCloudLoader(
+            dataset, max_points_per_batch=max_points_per_batch, num_samples=num_samples
+        )
+
+        loaded_num_samples = 0
+
+        for batch in dataloader:
+            numpy.testing.assert_array_equal(
+                len(batch["point_cloud_sizes"]), len(batch["batch_indices"].unique(sorted=True))
+            )
+            assert len(batch["point_cloud_sizes"]) == 1 or len(batch["points"]) <= max_points_per_batch
+            assert len(batch["batch_indices"]) == len(batch["points"])
+            loaded_num_samples += len(batch["point_cloud_sizes"])
+
+        if num_samples is None:
+            assert dataset_size == loaded_num_samples
+        else:
+            assert num_samples == loaded_num_samples
+
+    def test_batch_size_and_max_points_per_batch_unspecified(self, dataset: MockDataset):
+        with pytest.raises(ValueError):
+            VariablePointCloudLoader(dataset)
+
+    def test_invalid_batch_size(self, dataset: MockDataset):
+        with pytest.raises(ValueError):
+            VariablePointCloudLoader(dataset, batch_size=-1)
+
+    @pytest.mark.parametrize("batch_size", [None, 2])
+    @pytest.mark.parametrize("num_workers", [1, 2])
+    def test_seeded_dataloading(self, batch_size: int, num_workers: int, dataset: MockDataset):
+        max_points_per_batch = None if batch_size is not None else 16
+        num_samples = 4
+        seed = 1
+        generator = torch.Generator()
+        generator.manual_seed(seed)
+
+        dataloader = VariablePointCloudLoader(
+            dataset,
+            batch_size=batch_size,
+            generator=generator,
+            max_points_per_batch=max_points_per_batch,
+            num_samples=num_samples,
+            num_workers=num_workers,
+        )
+
+        batches_first_run = []
+
+        for batch in dataloader:
+            batches_first_run.append(batch)
+
+        generator = torch.Generator()
+        generator.manual_seed(seed)
+        dataloader = VariablePointCloudLoader(
+            dataset,
+            batch_size=batch_size,
+            generator=generator,
+            max_points_per_batch=max_points_per_batch,
+            num_samples=num_samples,
+            num_workers=num_workers,
+        )
+
+        batches_second_run = []
+
+        for batch in dataloader:
+            batches_second_run.append(batch)
+
+        # test that two different runs with the same seed produce the same result
+        for i, batch_first_run in enumerate(batches_first_run):
+            numpy.testing.assert_array_equal(batch_first_run["point_indices"], batches_second_run[i]["point_indices"])
+
+    @pytest.mark.parametrize("seed", [None, 1])
+    def test_multi_process_dataloading(self, seed: Optional[int], dataset: MockDataset):
+        batch_size = 2
+        num_samples = 20
+        generator: Optional[torch.Generator]
+        if seed is not None:
+            generator = torch.Generator()
+            generator.manual_seed(seed)
+        else:
+            generator = None
+
+        with mock.patch.object(MockDataset, "__getitem__", wraps=dataset.__getitem__) as patched_getitem:
+            dataloader = VariablePointCloudLoader(
+                dataset, batch_size=batch_size, num_samples=num_samples, generator=generator
+            )
+
+            batches = []
+
+            for batch in dataloader:
+                batches.append(batch)
+
+            point_indices_1 = batches[0]["point_indices"]
+            point_indices_2 = batches[1]["point_indices"]
+
+            sampled_indices = numpy.array([item[0] for item in patched_getitem.call_args_list])
+            sampled_indices = sampled_indices.flatten()
+
+        numpy.testing.assert_array_equal(numpy.arange(num_samples, dtype=numpy.int64), sampled_indices)
+        assert not numpy.array_equal(point_indices_1, point_indices_2)
