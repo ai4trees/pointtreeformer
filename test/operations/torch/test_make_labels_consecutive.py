@@ -7,7 +7,7 @@ import torch
 from pointtorch.operations.torch import make_labels_consecutive
 
 
-@pytest.mark.parametrize("device", ["cpu"] if torch.cuda.is_available() else ["cpu"])
+@pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
 class TestMakeLabelsConsecutive:  # pylint: disable=too-few-public-methods
     """Tests for pointtorch.operations.numpy.make_labels_consecutive."""
 
