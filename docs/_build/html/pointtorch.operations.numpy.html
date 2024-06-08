@@ -170,6 +170,25 @@ basis and the axis-aligned bounding box is calculated in this coordinate system.
 </dl>
 </dd></dl>
 <dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.operations.numpy.make_labels_consecutive">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.operations.numpy.</span></span><span class="sig-name descname"><span class="pre">make_labels_consecutive</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">labels</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="reference internal" href="_modules/pointtorch/operations/numpy/_make_labels_consecutive.html#make_labels_consecutive"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.numpy.make_labels_consecutive" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.numpy.make_labels_consecutive'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Transforms the input labels into consecutive integer labels starting from a given <code class="code docutils literal notranslate"><span class="pre">start_id</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>labels</strong> – An array of original labels.</p></li>
+<li><p><strong>start_id</strong> – The starting ID for the consecutive labels. Defaults to zero.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>An array with the transformed consecutive labels.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py function">
 <dt class="sig sig-object py" id="pointtorch.operations.numpy.voxel_downsampling">
 <span class="sig-prename descclassname"><span class="pre">pointtorch.operations.numpy.</span></span><span class="sig-name descname"><span class="pre">voxel_downsampling</span></span><span class="sig-paren">(</span>
 <dl>
@@ -244,6 +263,7 @@ the coordinate origin.</p></li>
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
 <li><a :data-current="activeSection === '#pointtorch.operations.numpy.fit_oriented_bounding_box'" class="reference internal" href="#pointtorch.operations.numpy.fit_oriented_bounding_box"><code class="docutils literal notranslate"><span class="pre">fit_oriented_bounding_box()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.operations.numpy.make_labels_consecutive'" class="reference internal" href="#pointtorch.operations.numpy.make_labels_consecutive"><code class="docutils literal notranslate"><span class="pre">make_labels_consecutive()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.operations.numpy.voxel_downsampling'" class="reference internal" href="#pointtorch.operations.numpy.voxel_downsampling"><code class="docutils literal notranslate"><span class="pre">voxel_downsampling()</span></code></a></li>
 </ul>
 </div>
@@ -253,7 +273,7 @@ the coordinate origin.</p></li>
 </div><footer class="py-6 border-t border-border md:py-0">
 <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
 <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jun 03, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.3.7</a></p>
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jun 08, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.3.7</a></p>
 </div>
 </div>
 </footer>
