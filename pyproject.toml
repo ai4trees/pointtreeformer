@@ -19,6 +19,7 @@ keywords = ["point cloud", "deep learning"]
 requires-python = ">=3.9"
 dependencies = [
     "fire",
+    "jakteristics",
     "laspy",
     "laszip",
     "lightning",

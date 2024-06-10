@@ -4,7 +4,7 @@ __all__ = ["ForInstanceDataModule"]
 
 import os
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Literal, Optional, Tuple
 
 import numpy
 import pandas
@@ -42,6 +42,9 @@ class ForInstanceDataModule(PointCloudDataModule):
             means that the point clouds are not downsampled.
         instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
             segmentation.
+        invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over
+            multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
             `False`.
         remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The
@@ -53,7 +56,7 @@ class ForInstanceDataModule(PointCloudDataModule):
         url: Url from which the dataset can be downloaded.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments, too-many-locals
         self,
         unprocessed_dir: str,
         preprocessed_dir: str,
@@ -63,7 +66,10 @@ class ForInstanceDataModule(PointCloudDataModule):
         columns: Optional[List[str]] = None,
         columns_to_normalize: Optional[List[str]] = None,
         downsampling_voxel_size: Optional[float] = None,
+        features_to_add: Optional[List[Literal["verticality"]]] = None,
         instance_segmentation_target_column: str = "instance_id",
+        invalid_instance_id: int = -1,
+        num_processes: int = 4,
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
         seed: Optional[int] = None,
@@ -75,10 +81,13 @@ class ForInstanceDataModule(PointCloudDataModule):
             preprocessed_dir,
             classes_to_drop=classes_to_drop,
             classification_target_column=classification_target_column,
-            downsampling_voxel_size=downsampling_voxel_size,
             columns=columns,
             columns_to_normalize=columns_to_normalize,
+            downsampling_voxel_size=downsampling_voxel_size,
+            features_to_add=features_to_add,
             instance_segmentation_target_column=instance_segmentation_target_column,
+            invalid_instance_id=invalid_instance_id,
+            num_processes=num_processes,
             overwrite_cache=overwrite_cache,
             remap_classes=remap_classes,
         )

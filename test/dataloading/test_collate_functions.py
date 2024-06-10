@@ -18,24 +18,31 @@ class TestCollateFunctions:
 
     @pytest.mark.parametrize("input_type", ["numpy", "torch"])
     def test_collate_variable_size_batch(self, input_type: str):
-        batch_items: List[Dict[str, Union[np.ndarray, torch.Tensor]]]
+        batch_items: List[Dict[str, Union[str, np.ndarray, torch.Tensor]]]
         if input_type == "numpy":
             batch_items = [
-                {"points": np.array([0, 1, 2], dtype=np.float64), "not_chosen_indices": np.array([11], dtype=np.int64)},
+                {
+                    "points": np.array([0, 1, 2], dtype=np.float64),
+                    "points_not_selected": np.array([11], dtype=np.int64),
+                    "dataset_id": "test1",
+                },
                 {
                     "points": np.array([3, 4, 5, 6], dtype=np.float64),
-                    "not_chosen_indices": np.array([7, 9], dtype=np.int64),
+                    "points_not_selected": np.array([7, 9], dtype=np.int64),
+                    "dataset_id": "test2",
                 },
             ]
         else:
             batch_items = [
                 {
                     "points": torch.tensor([0, 1, 2], dtype=torch.double),
-                    "not_chosen_indices": torch.tensor([11], dtype=torch.long),
+                    "points_not_selected": torch.tensor([11], dtype=torch.long),
+                    "dataset_id": "test1",
                 },
                 {
                     "points": torch.tensor([3, 4, 5, 6], dtype=torch.double),
-                    "not_chosen_indices": torch.tensor([7, 9], dtype=torch.long),
+                    "points_not_selected": torch.tensor([7, 9], dtype=torch.long),
+                    "dataset_id": "test2",
                 },
             ]
         batch = collate_variable_size_batch(batch_items)
@@ -44,8 +51,8 @@ class TestCollateFunctions:
         np.testing.assert_array_equal(np.arange(7, dtype=np.float64), batch["points"])
         np.testing.assert_array_equal(np.array([0] * 3 + [1] * 4, dtype=np.int64), batch["batch_indices"])
         np.testing.assert_array_equal(np.array([3, 4], dtype=np.int64), batch["point_cloud_sizes"])
-        np.testing.assert_array_equal(np.array([11], dtype=np.int64), batch["not_chosen_indices"][0])
-        np.testing.assert_array_equal(np.array([7, 9], dtype=np.int64), batch["not_chosen_indices"][1])
+        np.testing.assert_array_equal(np.array([11, 7, 9], dtype=np.int64), batch["points_not_selected"])
+        assert batch["dataset_id"] == ["test1", "test2"]
 
     def test_identity_collate(self):
         batch_items = [

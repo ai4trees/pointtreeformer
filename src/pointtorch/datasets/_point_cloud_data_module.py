@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 from typing import cast, Dict, List, Literal, Optional, Tuple, Union
 
+from jakteristics import compute_features
 import numpy
 import pandas
 from tabulate import tabulate
@@ -34,10 +35,12 @@ class PointCloudDataModule(abc.ABC):
        :code:`remap_classes`.
     3. If :code:`classes_to_drop` is not :code:`None`, all points with class labels listed in :code:`classes_to_drop`
        are discarded.
-    4. If :code:`columns_to_normalize` is not :code:`None`, the point cloud columns listed in
+    4. If :code:`features_to_add` is not :code:`None`, the features named in :code:`add_features` are computed and added
+        to the point cloud.
+    5. If :code:`columns_to_normalize` is not :code:`None`, the point cloud columns listed in
        :code:`columns_to_normalize` are normalized to the range :math:`[0, 1]` based on their based on their minimum
        and maximum values across all point cloud files.
-    5. If :code:`downsampling_voxel_size` is not :code:`None`, the point clouds are downsampled using a voxel-based
+    6. If :code:`downsampling_voxel_size` is not :code:`None`, the point clouds are downsampled using a voxel-based
        approach that keeps one point per voxel cell.
 
     The preprocessed point cloud files are stored in :code:`preprocessed_dir`.
@@ -57,9 +60,12 @@ class PointCloudDataModule(abc.ABC):
             preprocessing.
         downsampling_voxel_size: Voxel size to be used for voxel-based downsampling. Defaults to :code:`None`, which
             means that the point clouds are not downsampled.
+        features_to_add: Names of geometric point features to be computed during preprocessing.
         instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
             segmentation.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over
+            multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
             `False`.
         remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The
@@ -73,11 +79,13 @@ class PointCloudDataModule(abc.ABC):
         preprocessed_dir: Union[str, Path],
         classes_to_drop: Optional[List[str]] = None,
         classification_target_column: str = "classification",
-        downsampling_voxel_size: Optional[float] = None,
         columns: Optional[List[str]] = None,
         columns_to_normalize: Optional[List[str]] = None,
+        downsampling_voxel_size: Optional[float] = None,
+        features_to_add: Optional[List[Literal["verticality"]]] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
+        num_processes: int = 4,
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
     ) -> None:
@@ -86,11 +94,13 @@ class PointCloudDataModule(abc.ABC):
         self._classification_target_column = classification_target_column
         self._instance_segmentation_target_column = instance_segmentation_target_column
         self._invalid_instance_id = invalid_instance_id
+        self._num_processes = num_processes
         self._classes_to_drop = classes_to_drop
         self._downsampling_voxel_size = downsampling_voxel_size
         self._remap_classes = remap_classes
         self._columns = columns
         self._columns_to_normalize = columns_to_normalize
+        self._features_to_add = features_to_add
         self._overwrite_cache = overwrite_cache
 
         os.makedirs(self._unprocessed_dir, exist_ok=True)
@@ -331,6 +341,56 @@ class PointCloudDataModule(abc.ABC):
 
         return point_cloud
 
+    @staticmethod
+    def replace_nan(features: numpy.ndarray) -> numpy.ndarray:
+        """
+        Replaces NaN values in an array by the columnwise mean value of the finite values.
+
+        Args:
+            features: Array in which to replace the NaN values.
+
+        Returns:
+            Array with NaN values replaced by the mean of the finite values.
+        """
+
+        nan_mask = numpy.isnan(features)
+        mean_values = numpy.nanmean(features, axis=0)
+        logger.info("Replacing %d NaN values with the mean feature values.", nan_mask.sum())
+
+        for column_idx in range(features.shape[1]):
+            if nan_mask[:, column_idx].sum() > 0:
+                features[:, column_idx][nan_mask[:, column_idx]] = mean_values[column_idx]
+
+        return features
+
+    def _add_features(self, point_cloud: PointCloud, radius: float = 0.35) -> PointCloud:
+        """
+        Computes geometric features of each point in a point cloud based on its radius neighborhood.
+
+        Args:
+            point_cloud: Point cloud for which to compute the features.
+            radius: Radius of the neighborhoods used to compute the features.
+            feature_names: Names of the features to compute.
+
+        Returns:
+            Point cloud with additional columns containing the computed features.
+        """
+
+        if self._features_to_add is None:
+            return point_cloud
+
+        features = compute_features(
+            point_cloud.xyz(),
+            search_radius=radius,
+            num_threads=self._num_processes,
+            feature_names=self._features_to_add,
+        )
+        features = self.replace_nan(features)
+        features = features.astype(numpy.float32)
+        point_cloud[self._features_to_add] = features
+
+        return point_cloud
+
     def _get_min_max_column_values(self) -> Dict[str, Dict[str, float]]:
         """
         Computes the minimum and maximum values of all columns listed in :code:`self._columns_to_normalize` across all
@@ -407,7 +467,7 @@ class PointCloudDataModule(abc.ABC):
 
         return point_cloud
 
-    def _downsample(self, point_cloud: PointCloud) -> PointCloud:
+    def _downsample(self, point_cloud: PointCloud) -> Tuple[PointCloud, numpy.ndarray]:
         """
         Downsamples a point cloud using the voxel size defined by :code:`self._downsampling_voxel_size`.
 
@@ -415,16 +475,16 @@ class PointCloudDataModule(abc.ABC):
             point_cloud: Point cloud to be downsampled.
 
         Returns:
-            The downsampled point cloud.
+            The downsampled point cloud and the original indices of the points kept during downsampling.
         """
 
         if self._downsampling_voxel_size is None:
-            return point_cloud
+            return point_cloud, numpy.empty((0,), dtype=numpy.int64)
 
         _, indices = voxel_downsampling(
             point_cloud.xyz(), self._downsampling_voxel_size, point_aggregation="nearest_neighbor"
         )
-        return point_cloud.iloc[indices]  # type: ignore[return-value]
+        return point_cloud.iloc[indices], indices  # type: ignore[return-value]
 
     def _prepare_dataset(self) -> None:
         """
@@ -455,16 +515,20 @@ class PointCloudDataModule(abc.ABC):
             point_cloud = self._filter_columns(point_cloud)
             point_cloud = self._remap_class_ids(point_cloud)
             point_cloud = self._drop_classes(point_cloud)
+            point_cloud = self._add_features(point_cloud)
             point_cloud = self._normalize_columns(point_cloud, min_max_values)
+
+            logger.info("Downsampling %s.", relative_path)
+            downsampled_point_cloud, indices = self._downsample(point_cloud)
+
+            is_in_downsampled = numpy.zeros(len(point_cloud), dtype=bool)
+            is_in_downsampled[indices] = True
 
             os.makedirs(str(file_path_full.parent), exist_ok=True)
             point_cloud.to(file_path_full)
 
-            logger.info("Downsampling %s.", relative_path)
-            point_cloud = self._downsample(point_cloud)
-
             os.makedirs(os.path.dirname(file_path_downsampled), exist_ok=True)
-            point_cloud.to(file_path_downsampled)
+            downsampled_point_cloud.to(file_path_downsampled)
 
     def preprocess(self):
         """

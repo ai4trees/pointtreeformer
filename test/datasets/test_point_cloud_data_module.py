@@ -183,8 +183,17 @@ class TestPointCloudDataModule:
     def test_column_selection(self, for_instance_data_module: ForInstanceDataModule, expected_columns: List[str]):
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
 
-        print("preprocessed_point_cloud", preprocessed_point_cloud.columns)
         assert expected_columns == list(preprocessed_point_cloud.columns)
+
+    @pytest.mark.parametrize(
+        "for_instance_data_module",
+        [({"features_to_add": ["verticality"]})],
+        indirect=["for_instance_data_module"],
+    )
+    def test_feature_computation(self, for_instance_data_module: ForInstanceDataModule):
+        preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
+
+        assert "verticality" in preprocessed_point_cloud.columns
 
     @pytest.mark.parametrize(
         "for_instance_data_module, expected_intensity",
