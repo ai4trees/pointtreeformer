@@ -87,7 +87,11 @@
 <li class="toctree-l2"><a class="reference internal" href="pointtorch.dataloading.html">pointtorch.dataloading</a></li>
 <li class="toctree-l2"><a class="reference internal" href="pointtorch.datasets.html">pointtorch.datasets</a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#">pointtorch.io</a></li>
-<li class="toctree-l2"><a class="reference internal" href="pointtorch.losses.html">pointtorch.losses</a></li>
+<li class="toctree-l2" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="pointtorch.losses.html">pointtorch.losses<button @click.prevent.stop="expanded = !expanded" type="button"><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-show="expanded">
+<li class="toctree-l3"><a class="reference internal" href="pointtorch.losses.instance_segmentation.html">pointtorch.losses.instance_segmentation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="pointtorch.losses.semantic_segmentation.html">pointtorch.losses.semantic_segmentation</a></li>
+</ul>
+</li>
 <li class="toctree-l2" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="pointtorch.metrics.html">pointtorch.metrics<button @click.prevent.stop="expanded = !expanded" type="button"><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-show="expanded">
 <li class="toctree-l3"><a class="reference internal" href="pointtorch.metrics.instance_segmentation.html">pointtorch.metrics.instance_segmentation</a></li>
 </ul>

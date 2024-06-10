@@ -6,10 +6,10 @@ from typing import Literal, Optional
 
 import torch
 
-from ._segmentation_loss import SegmentationLoss
+from ._semantic_segmentation_loss import SemanticSegmentationLoss
 
 
-class JaccardLoss(SegmentationLoss):
+class JaccardLoss(SemanticSegmentationLoss):
     r"""
     Implementation of Power Jaccard loss as proposed in the paper `David Duque-Arias, Santiago Velasco-Forero,
     Jean-Emmanuel Deschaud, Francois Goulette, Andres Serna, Etienne Decenciere, and Beatriz Marcotegui. "On Power

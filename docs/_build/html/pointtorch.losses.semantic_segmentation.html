@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+
+<html :class="{'dark': darkMode === 'dark' || (darkMode === 'system' &amp;&amp; window.matchMedia('(prefers-color-scheme: dark)').matches)}" class="scroll-smooth" data-content_root="./" lang="en" x-data="{ darkMode: localStorage.getItem('darkMode') || localStorage.setItem('darkMode', 'system'), activeSection: '' }" x-init="$watch('darkMode', val =&gt; localStorage.setItem('darkMode', val))">
+<head>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta charset="utf-8"/>
+<meta content="white" media="(prefers-color-scheme: light)" name="theme-color"/>
+<meta content="black" media="(prefers-color-scheme: dark)" name="theme-color"/>
+<meta content="Docutils 0.18.1: http://docutils.sourceforge.net/" name="generator"/>
+<title>pointtorch.losses.semantic_segmentation | PointTorch</title>
+<meta content="pointtorch.losses.semantic_segmentation | PointTorch" property="og:title"/>
+<meta content="pointtorch.losses.semantic_segmentation | PointTorch" name="twitter:title"/>
+<link href="_static/pygments.css?v=8d216cef" rel="stylesheet" type="text/css"/>
+<link href="_static/theme.css?v=ecdfb4fc" rel="stylesheet" type="text/css"/>
+<link href="_static/sphinx-design.min.css?v=87e54e7c" rel="stylesheet" type="text/css"/>
+<link href="_static/autoclass.css?v=1a0d42ca" rel="stylesheet" type="text/css"/>
+<link href="_static/awesome-sphinx-design.css?v=a54cf077" rel="stylesheet" type="text/css"/>
+<link href="https://github.com/josafatburmeister/pointtorch/pointtorch.losses.semantic_segmentation.html" rel="canonical"/>
+<link href="search.html" rel="search" title="Search"/>
+<link href="pointtorch.metrics.html" rel="next" title="pointtorch.metrics"/>
+<link href="pointtorch.losses.instance_segmentation.html" rel="prev" title="pointtorch.losses.instance_segmentation"/>
+<script>
+    <!-- Prevent Flash of wrong theme -->
+      const userPreference = localStorage.getItem('darkMode');
+      let mode;
+      if (userPreference === 'dark' || window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        mode = 'dark';
+        document.documentElement.classList.add('dark');
+      } else {
+        mode = 'light';
+      }
+      if (!userPreference) {localStorage.setItem('darkMode', mode)}
+    </script>
+</head>
+<body :class="{ 'overflow-hidden': showSidebar }" class="min-h-screen font-sans antialiased bg-background text-foreground" x-data="{ showSidebar: false }">
+<div @click.self="showSidebar = false" class="fixed inset-0 z-50 overflow-hidden bg-background/80 backdrop-blur-sm md:hidden" x-cloak="" x-show="showSidebar"></div><div class="relative flex flex-col min-h-screen" id="page"><a class="absolute top-0 left-0 z-[100] block bg-background p-4 text-xl transition -translate-x-full opacity-0 focus:translate-x-0 focus:opacity-100" href="#content">
+      Skip to content
+    </a><header class="sticky top-0 z-40 w-full border-b shadow-sm border-border supports-backdrop-blur:bg-background/60 bg-background/95 backdrop-blur"><div class="container flex items-center h-14">
+<div class="hidden mr-4 md:flex">
+<a class="flex items-center mr-6" href="index.html"><span class="hidden font-bold sm:inline-block text-clip whitespace-nowrap">PointTorch</span>
+</a><nav class="flex items-center space-x-6 text-sm font-medium">
+<a class="transition-colors hover:text-foreground/80 text-foreground/60" href="/index.html">Docs</a>
+</nav></div><button @click="showSidebar = true" class="inline-flex items-center justify-center h-10 px-0 py-2 mr-2 text-base font-medium transition-colors rounded-md hover:text-accent-foreground hover:bg-transparent md:hidden" type="button">
+<svg aria-hidden="true" fill="currentColor" height="24" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M152.587 825.087q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440Zm0-203.587q-19.152 0-32.326-13.174T107.087 576q0-19.152 13.174-32.326t32.326-13.174h320q19.152 0 32.326 13.174T518.087 576q0 19.152-13.174 32.326T472.587 621.5h-320Zm0-203.587q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440ZM708.913 576l112.174 112.174q12.674 12.674 12.674 31.826t-12.674 31.826Q808.413 764.5 789.261 764.5t-31.826-12.674l-144-144Q600 594.391 600 576t13.435-31.826l144-144q12.674-12.674 31.826-12.674t31.826 12.674q12.674 12.674 12.674 31.826t-12.674 31.826L708.913 576Z"></path>
+</svg>
+<span class="sr-only">Toggle navigation menu</span>
+</button>
+<div class="flex items-center justify-between flex-1 space-x-2 sm:space-x-4 md:justify-end">
+<div class="flex-1 w-full md:w-auto md:flex-none"><form @keydown.k.window.meta="$refs.search.focus()" action="search.html" class="relative flex items-center group" id="searchbox" method="get">
+<input aria-label="Search the docs" class="inline-flex items-center font-medium transition-colors bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background border border-input hover:bg-accent focus:bg-accent hover:text-accent-foreground focus:text-accent-foreground hover:placeholder-accent-foreground py-2 px-4 relative h-9 w-full justify-start rounded-[0.5rem] text-sm text-muted-foreground sm:pr-12 md:w-40 lg:w-64" id="search-input" name="q" placeholder="Search ..." type="search" x-ref="search"/>
+<kbd class="pointer-events-none absolute right-1.5 top-2 hidden h-5 select-none text-muted-foreground items-center gap-1 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100 sm:flex group-hover:bg-accent group-hover:text-accent-foreground">
+<span class="text-xs">⌘</span>
+    K
+  </kbd>
+</form>
+</div>
+<nav class="flex items-center space-x-1">
+<a href="https://github.com/josafatburmeister/pointtorch" rel="noopener nofollow" title="Visit repository on GitHub">
+<div class="inline-flex items-center justify-center px-0 text-sm font-medium transition-colors rounded-md disabled:opacity-50 disabled:pointer-events-none hover:bg-accent hover:text-accent-foreground h-9 w-9">
+<svg fill="currentColor" height="26px" style="margin-top:-2px;display:inline" viewbox="0 0 45 44" xmlns="http://www.w3.org/2000/svg"><path clip-rule="evenodd" d="M22.477.927C10.485.927.76 10.65.76 22.647c0 9.596 6.223 17.736 14.853 20.608 1.087.2 1.483-.47 1.483-1.047 0-.516-.019-1.881-.03-3.693-6.04 1.312-7.315-2.912-7.315-2.912-.988-2.51-2.412-3.178-2.412-3.178-1.972-1.346.149-1.32.149-1.32 2.18.154 3.327 2.24 3.327 2.24 1.937 3.318 5.084 2.36 6.321 1.803.197-1.403.759-2.36 1.379-2.903-4.823-.548-9.894-2.412-9.894-10.734 0-2.37.847-4.31 2.236-5.828-.224-.55-.969-2.759.214-5.748 0 0 1.822-.584 5.972 2.226 1.732-.482 3.59-.722 5.437-.732 1.845.01 3.703.25 5.437.732 4.147-2.81 5.967-2.226 5.967-2.226 1.185 2.99.44 5.198.217 5.748 1.392 1.517 2.232 3.457 2.232 5.828 0 8.344-5.078 10.18-9.916 10.717.779.67 1.474 1.996 1.474 4.021 0 2.904-.027 5.247-.027 5.96 0 .58.392 1.256 1.493 1.044C37.981 40.375 44.2 32.24 44.2 22.647c0-11.996-9.726-21.72-21.722-21.72" fill="currentColor" fill-rule="evenodd"></path></svg>
+</div>
+</a>
+<button @click="darkMode = darkMode === 'light' ? 'dark' : 'light'" aria-label="Color theme switcher" class="relative inline-flex items-center justify-center px-0 text-sm font-medium transition-colors rounded-md hover:bg-accent hover:text-accent-foreground h-9 w-9" type="button">
+<svg class="absolute transition-all scale-100 rotate-0 dark:-rotate-90 dark:scale-0" fill="currentColor" height="24" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 685q45.456 0 77.228-31.772Q589 621.456 589 576q0-45.456-31.772-77.228Q525.456 467 480 467q-45.456 0-77.228 31.772Q371 530.544 371 576q0 45.456 31.772 77.228Q434.544 685 480 685Zm0 91q-83 0-141.5-58.5T280 576q0-83 58.5-141.5T480 376q83 0 141.5 58.5T680 576q0 83-58.5 141.5T480 776ZM80 621.5q-19.152 0-32.326-13.174T34.5 576q0-19.152 13.174-32.326T80 530.5h80q19.152 0 32.326 13.174T205.5 576q0 19.152-13.174 32.326T160 621.5H80Zm720 0q-19.152 0-32.326-13.174T754.5 576q0-19.152 13.174-32.326T800 530.5h80q19.152 0 32.326 13.174T925.5 576q0 19.152-13.174 32.326T880 621.5h-80Zm-320-320q-19.152 0-32.326-13.174T434.5 256v-80q0-19.152 13.174-32.326T480 130.5q19.152 0 32.326 13.174T525.5 176v80q0 19.152-13.174 32.326T480 301.5Zm0 720q-19.152 0-32.326-13.17Q434.5 995.152 434.5 976v-80q0-19.152 13.174-32.326T480 850.5q19.152 0 32.326 13.174T525.5 896v80q0 19.152-13.174 32.33-13.174 13.17-32.326 13.17ZM222.174 382.065l-43-42Q165.5 327.391 166 308.239t13.174-33.065q13.435-13.674 32.587-13.674t32.065 13.674l42.239 43q12.674 13.435 12.555 31.706-.12 18.272-12.555 31.946-12.674 13.674-31.445 13.413-18.772-.261-32.446-13.174Zm494 494.761-42.239-43q-12.674-13.435-12.674-32.087t12.674-31.565Q686.609 756.5 705.38 757q18.772.5 32.446 13.174l43 41.761Q794.5 824.609 794 843.761t-13.174 33.065Q767.391 890.5 748.239 890.5t-32.065-13.674Zm-42-494.761Q660.5 369.391 661 350.62q.5-18.772 13.174-32.446l41.761-43Q728.609 261.5 747.761 262t33.065 13.174q13.674 13.435 13.674 32.587t-13.674 32.065l-43 42.239q-13.435 12.674-31.706 12.555-18.272-.12-31.946-12.555Zm-495 494.761Q165.5 863.391 165.5 844.239t13.674-32.065l43-42.239q13.435-12.674 32.087-12.674t31.565 12.674Q299.5 782.609 299 801.38q-.5 18.772-13.174 32.446l-41.761 43Q231.391 890.5 212.239 890t-33.065-13.174ZM480 576Z"></path>
+</svg>
+<svg class="absolute transition-all scale-0 rotate-90 dark:rotate-0 dark:scale-100" fill="currentColor" height="24" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 936q-151 0-255.5-104.5T120 576q0-138 90-239.5T440 218q25-3 39 18t-1 44q-17 26-25.5 55t-8.5 61q0 90 63 153t153 63q31 0 61.5-9t54.5-25q21-14 43-1.5t19 39.5q-14 138-117.5 229T480 936Zm0-80q88 0 158-48.5T740 681q-20 5-40 8t-40 3q-123 0-209.5-86.5T364 396q0-20 3-40t8-40q-78 32-126.5 102T200 576q0 116 82 198t198 82Zm-10-270Z"></path>
+</svg>
+</button>
+</nav>
+</div>
+</div>
+</header>
+<div class="flex-1"><div class="container flex-1 items-start md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10"><aside :aria-hidden="!showSidebar" :class="{ 'translate-x-0': showSidebar }" class="fixed inset-y-0 left-0 md:top-14 z-50 md:z-30 bg-background md:bg-transparent transition-all duration-100 -translate-x-full md:translate-x-0 ml-0 p-6 md:p-0 md:-ml-2 md:h-[calc(100vh-3.5rem)] w-5/6 md:w-full shrink-0 overflow-y-auto border-r border-border md:sticky" id="left-sidebar">
+<a class="!justify-start text-sm md:!hidden bg-background" href="index.html"><span class="font-bold text-clip whitespace-nowrap">PointTorch</span>
+</a>
+<div class="relative overflow-hidden md:overflow-auto my-4 md:my-0 h-[calc(100vh-8rem)] md:h-auto">
+<div class="overflow-y-auto h-full w-full relative pr-6"><nav class="flex md:hidden flex-col font-medium mt-4">
+<a href="/index.html">Docs</a>
+</nav><nav class="table w-full min-w-full my-6 lg:my-8">
+<ul class="current">
+<li class="toctree-l1 current" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="pointtorch.html">pointtorch<button @click.prevent.stop="expanded = !expanded" type="button"><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul class="current" x-show="expanded">
+<li class="toctree-l2"><a class="reference internal" href="pointtorch.config.html">pointtorch.config</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch.core.html">pointtorch.core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch.dataloading.html">pointtorch.dataloading</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch.datasets.html">pointtorch.datasets</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch.io.html">pointtorch.io</a></li>
+<li class="toctree-l2 current" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="pointtorch.losses.html">pointtorch.losses<button @click.prevent.stop="expanded = !expanded" type="button"><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul class="current" x-show="expanded">
+<li class="toctree-l3"><a class="reference internal" href="pointtorch.losses.instance_segmentation.html">pointtorch.losses.instance_segmentation</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">pointtorch.losses.semantic_segmentation</a></li>
+</ul>
+</li>
+<li class="toctree-l2" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="pointtorch.metrics.html">pointtorch.metrics<button @click.prevent.stop="expanded = !expanded" type="button"><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-show="expanded">
+<li class="toctree-l3"><a class="reference internal" href="pointtorch.metrics.instance_segmentation.html">pointtorch.metrics.instance_segmentation</a></li>
+</ul>
+</li>
+<li class="toctree-l2" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="pointtorch.operations.html">pointtorch.operations<button @click.prevent.stop="expanded = !expanded" type="button"><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-show="expanded">
+<li class="toctree-l3"><a class="reference internal" href="pointtorch.operations.numpy.html">pointtorch.operations.numpy</a></li>
+<li class="toctree-l3"><a class="reference internal" href="pointtorch.operations.torch.html">pointtorch.operations.torch</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch.transforms.html">pointtorch.transforms</a></li>
+</ul>
+</li>
+</ul>
+</nav>
+</div>
+</div>
+<button @click="showSidebar = false" class="absolute md:hidden right-4 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100" type="button">
+<svg class="h-4 w-4" fill="currentColor" height="24" stroke="none" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 632 284 828q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536 576l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480 632Z"></path>
+</svg>
+</button>
+</aside>
+<main class="relative py-6 lg:gap-10 lg:py-8 xl:grid xl:grid-cols-[1fr_300px]">
+<div class="w-full min-w-0 mx-auto">
+<nav aria-label="breadcrumbs" class="flex items-center mb-4 space-x-1 text-sm text-muted-foreground">
+<a class="overflow-hidden text-ellipsis whitespace-nowrap hover:text-foreground" href="index.html">
+<span class="hidden md:inline">PointTorch</span>
+<svg aria-label="Home" class="md:hidden" fill="currentColor" height="18" stroke="none" viewbox="0 96 960 960" width="18" xmlns="http://www.w3.org/2000/svg">
+<path d="M240 856h120V616h240v240h120V496L480 316 240 496v360Zm-80 80V456l320-240 320 240v480H520V696h-80v240H160Zm320-350Z"></path>
+</svg>
+</a>
+<div class="mr-1">/</div><a class="hover:text-foreground overflow-hidden text-ellipsis whitespace-nowrap" href="pointtorch.html">pointtorch</a>
+<div class="mr-1">/</div><a class="hover:text-foreground overflow-hidden text-ellipsis whitespace-nowrap" href="pointtorch.losses.html">pointtorch.losses</a>
+<div class="mr-1">/</div><span aria-current="page" class="font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">pointtorch.losses.semantic_segmentation</span>
+</nav>
+<div id="content" role="main">
+<section id="module-pointtorch.losses.semantic_segmentation">
+<span id="pointtorch-losses-semantic-segmentation"></span><h1>pointtorch.losses.semantic_segmentation<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#module-pointtorch.losses.semantic_segmentation"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></h1>
+<p>Semantic segmentation loss functions.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="pointtorch.losses.semantic_segmentation.CrossEntropyLoss">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.losses.semantic_segmentation.</span></span><span class="sig-name descname"><span class="pre">CrossEntropyLoss</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">apply_softmax</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">clip_value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">100.0</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">label_smoothing</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.0</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">reduction</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Literal</span><span class="p"><span class="pre">[</span></span><span class="s"><span class="pre">'mean'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'sum'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'none'</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'mean'</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/losses/semantic_segmentation/_cross_entropy_loss.html#CrossEntropyLoss"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.losses.semantic_segmentation.CrossEntropyLoss" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.losses.semantic_segmentation.CrossEntropyLoss'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss" title="pointtorch.losses.semantic_segmentation._semantic_segmentation_loss.SemanticSegmentationLoss"><code class="xref py py-class docutils literal notranslate"><span class="pre">SemanticSegmentationLoss</span></code></a></p>
+<p>Wrapper for PyTorch’s cross-entropy loss.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>apply_softmax</strong> – Whether the predictions passed to the loss function are raw logits that have not yet been
+normalized by applying the softmax function. Defaults to <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p></li>
+<li><p><strong>clip_value</strong> – Maximum per-point loss value. Larger loss values are clipped to this value in order to prevent
+infinite values. Defaults to <code class="docutils literal notranslate"><span class="pre">100</span></code>.</p></li>
+<li><p><strong>label_smoothing</strong> – Amount of label smoothing. Label smoothing creates a probabilistic label tensor in which each
+class is given a uniform base probability, and the probability of the target class is reduced accordingly.
+Aiming to reduce overfitting, this technique was introduced in the paper <a class="reference external" href="https://doi.org/10.1109/CVPR.2016.308" rel="nofollow noopener">Cristian Szegedy, Vincent
+Vanhoucke, Sergey Ioffe, Jon Shlens, and Zbigniew Wojna. Rethinking the Inception Architecture for Computer
+Vision. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition, pp. 2818 – 2826,
+2016.<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a> The label smoothing value must be a float between zero and
+one. Larger values mean that the label tensor is smoothed more strongly and becomes closer to a uniform
+distribution. A value of one means that the label tensor is transformed into a uniform distribution, which
+is usually not desirable.</p></li>
+<li><p><strong>reduction</strong> – Reduction to aggregate the loss values of a batch and multiple classes: <code class="docutils literal notranslate"><span class="pre">"none"</span></code> | <code class="docutils literal notranslate"><span class="pre">"mean"</span></code> |
+<code class="docutils literal notranslate"><span class="pre">"sum"</span></code>. Defaults to <code class="docutils literal notranslate"><span class="pre">mean</span></code>. <code class="docutils literal notranslate"><span class="pre">"none"</span></code>: No reduction is applied. <code class="docutils literal notranslate"><span class="pre">"mean"</span></code>: The mean of all loss values is
+computed. <code class="docutils literal notranslate"><span class="pre">"sum"</span></code>: The sum of all loss values is computed.</p></li>
+<li><p><strong>weight</strong> – A rescaling weight given to each class. If given, has to be a tensor of shape <span class="math notranslate nohighlight">\((C)\)</span>, where
+<span class="math notranslate nohighlight">\(C = \text{ number of classes}\)</span>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If <code class="xref py py-attr docutils literal notranslate"><span class="pre">reduction</span></code> is set to a value other than <code class="docutils literal notranslate"><span class="pre">"none"</span></code>, <code class="docutils literal notranslate"><span class="pre">"mean"</span></code> or <code class="docutils literal notranslate"><span class="pre">"sum"</span></code>.</p>
+</dd>
+<dt class="field-odd">Variables<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>apply_softmax</strong> – Whether the predictions passed to the loss function are raw logits that have not yet been
+normalized by applying the softmax function.</p></li>
+<li><p><strong>clip_value</strong> – Maximum per-point loss value.</p></li>
+<li><p><strong>label_smoothing</strong> – Amount of label smoothing.</p></li>
+<li><p><strong>reduction</strong> – Reduction to aggregate the loss values of a batch and multiple classes.</p></li>
+<li><p><strong>weight</strong> – Rescaling weight given to each class.</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.losses.semantic_segmentation.CrossEntropyLoss.forward">
+<span class="sig-name descname"><span class="pre">forward</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">prediction</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/losses/semantic_segmentation/_cross_entropy_loss.html#CrossEntropyLoss.forward"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.losses.semantic_segmentation.CrossEntropyLoss.forward" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.losses.semantic_segmentation.CrossEntropyLoss.forward'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Computes the cross-entropy loss.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>prediction</strong> – The prediction tensor. If <code class="xref py py-attr docutils literal notranslate"><span class="pre">self.apply_softmax</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code>, each element is expected to be a
+raw logit value. Otherwise, each element is expected to be a class probability.</p></li>
+<li><p><strong>target</strong> – The target tensor, where each element is a class index of integer type (label encoding).</p></li>
+<li><p><strong>point_weight</strong> – Rescaling weight given to each point. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>, which means that the point-wise
+losses are not rescaled.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Loss value.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><div class="line-block">
+<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">prediction</span></code>: <span class="math notranslate nohighlight">\((N, C)\)</span></div>
+</div>
+</li>
+<li><div class="line-block">
+<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">target</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></div>
+</div>
+</li>
+<li><div class="line-block">
+<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_weight</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></div>
+</div>
+</li>
+<li><div class="line-block">
+<div class="line">Output: <span class="math notranslate nohighlight">\((N)\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">self.reduction</span></code> is <code class="docutils literal notranslate"><span class="pre">"none"</span></code>. Otherwise, scalar.</div>
+<div class="line"><br/></div>
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(C = \text{ number of classes}\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+</dd></dl>
+<dl class="py class">
+<dt class="sig sig-object py" id="pointtorch.losses.semantic_segmentation.FocalLoss">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.losses.semantic_segmentation.</span></span><span class="sig-name descname"><span class="pre">FocalLoss</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">apply_softmax</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">clip_value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">100.0</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">gamma</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">2.0</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">label_smoothing</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.0</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">reduction</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Literal</span><span class="p"><span class="pre">[</span></span><span class="s"><span class="pre">'mean'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'sum'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'none'</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'mean'</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/losses/semantic_segmentation/_focal_loss.html#FocalLoss"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.losses.semantic_segmentation.FocalLoss" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.losses.semantic_segmentation.FocalLoss'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss" title="pointtorch.losses.semantic_segmentation._semantic_segmentation_loss.SemanticSegmentationLoss"><code class="xref py py-class docutils literal notranslate"><span class="pre">SemanticSegmentationLoss</span></code></a></p>
+<p>Focal loss as proposed in the paper <a class="reference external" href="https://doi.org/10.1109/ICCV.2017.324" rel="nofollow noopener">Tsung-Yi Lin, Priya Goyal, Ross Girshick, Kaiming He, Piotr Dollár. “Focal Loss
+for Dense Object Detection.” Proceedings of the IEEE International Conference on Computer Vision. 2017.<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>apply_softmax</strong> – Whether the predictions passed to the loss function are raw logits that have not yet been
+normalized by applying the softmax function. Defaults to <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p></li>
+<li><p><strong>clip_value</strong> – Maximum per-point loss value. Larger loss values are clipped to this value in order to prevent
+infinite values. Defaults to <code class="docutils literal notranslate"><span class="pre">100</span></code>.</p></li>
+<li><p><strong>gamma</strong> – Modulation factor that specifies the importance of hard samples. When <code class="xref py py-attr docutils literal notranslate"><span class="pre">gamma</span></code> is set to zero, the
+Focal loss is equivalent to the cross-entropy loss. When <code class="xref py py-attr docutils literal notranslate"><span class="pre">gamma</span></code> is greater than zero, the loss of
+hard-to-classify samples receives more weight than the loss of easy-to-classify samples. Defaults to <code class="docutils literal notranslate"><span class="pre">2.0</span></code>.</p></li>
+<li><p><strong>label_smoothing</strong> – <p>Amount of label smoothing. Label smoothing creates a probabilistic label tensor in which each
+class is given a uniform base probability, and the probability of the target class is reduced accordingly.
+Aiming to reduce overfitting, this technique was introduced in the paper <a class="reference external" href="https://doi.org/10.1109/CVPR.2016.308" rel="nofollow noopener">Cristian Szegedy, Vincent
+Vanhoucke, Sergey Ioffe, Jon Shlens, and Zbigniew Wojna. Rethinking the Inception Architecture for Computer
+Vision. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition, pp. 2818 – 2826,
+2016.<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a> The label smoothing value must be a float between zero and
+one. Larger values mean that the label tensor is smoothed more strongly and becomes closer to a uniform
+distribution. A value of one means that the label tensor is transformed into a uniform distribution, which
+is usually not desirable.</p>
+</p></li>
+<li><p><strong>reduction</strong> – Reduction to aggregate the loss values of a batch and multiple classes: <code class="docutils literal notranslate"><span class="pre">"none"</span></code> | <code class="docutils literal notranslate"><span class="pre">"mean"</span></code> |
+<code class="docutils literal notranslate"><span class="pre">"sum"</span></code>. Defaults to <code class="docutils literal notranslate"><span class="pre">mean</span></code>. <code class="docutils literal notranslate"><span class="pre">"none"</span></code>: No reduction is applied. <code class="docutils literal notranslate"><span class="pre">"mean"</span></code>: The mean of all loss values is
+computed. <code class="docutils literal notranslate"><span class="pre">"sum"</span></code>: The sum of all loss values is computed.</p></li>
+<li><p><strong>weight</strong> – A rescaling weight given to each class. If given, has to be a tensor of shape <span class="math notranslate nohighlight">\((C)\)</span>, where
+<span class="math notranslate nohighlight">\(C = \text{ number of classes}\)</span>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If <code class="xref py py-attr docutils literal notranslate"><span class="pre">reduction</span></code> is set to a value other than <code class="docutils literal notranslate"><span class="pre">"none"</span></code>, <code class="docutils literal notranslate"><span class="pre">"mean"</span></code> or <code class="docutils literal notranslate"><span class="pre">"sum"</span></code>.</p>
+</dd>
+<dt class="field-odd">Variables<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>apply_softmax</strong> – Whether the predictions passed to the loss function are raw logits that have not yet been
+normalized by applying the softmax function.</p></li>
+<li><p><strong>clip_value</strong> – Maximum per-point loss value.</p></li>
+<li><p><strong>gamma</strong> – Modulation factor that specifies importance of hard samples.</p></li>
+<li><p><strong>label_smoothing</strong> – Amount of label smoothing.</p></li>
+<li><p><strong>reduction</strong> – Reduction to aggregate the loss values of a batch and multiple classes.</p></li>
+<li><p><strong>weight</strong> – Rescaling weight given to each class.</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.losses.semantic_segmentation.FocalLoss.forward">
+<span class="sig-name descname"><span class="pre">forward</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">prediction</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/losses/semantic_segmentation/_focal_loss.html#FocalLoss.forward"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.losses.semantic_segmentation.FocalLoss.forward" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.losses.semantic_segmentation.FocalLoss.forward'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Computes the Focal loss.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>prediction</strong> – The prediction tensor. If <code class="xref py py-attr docutils literal notranslate"><span class="pre">self.apply_softmax</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code>, each element is expected to be a
+raw logit value. Otherwise, each element is expected to be a class probability.</p></li>
+<li><p><strong>target</strong> – The target tensor, where each element is a class index of integer type (label encoding).</p></li>
+<li><p><strong>point_weight</strong> – Rescaling weight given to each point. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>, which means that the point-wise
+losses are not rescaled.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Loss value.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><div class="line-block">
+<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">prediction</span></code>: <span class="math notranslate nohighlight">\((N, C)\)</span></div>
+</div>
+</li>
+<li><div class="line-block">
+<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">target</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></div>
+</div>
+</li>
+<li><div class="line-block">
+<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_weight</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></div>
+</div>
+</li>
+<li><div class="line-block">
+<div class="line">Output: <span class="math notranslate nohighlight">\((N)\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">self.reduction</span></code> is <code class="docutils literal notranslate"><span class="pre">"none"</span></code>. Otherwise, scalar.</div>
+<div class="line"><br/></div>
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(C = \text{ number of classes}\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+</dd></dl>
+<dl class="py class">
+<dt class="sig sig-object py" id="pointtorch.losses.semantic_segmentation.JaccardLoss">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.losses.semantic_segmentation.</span></span><span class="sig-name descname"><span class="pre">JaccardLoss</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">apply_softmax</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">epsilon</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1e-07</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">generalized</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">label_smoothing</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.0</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">power</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">reduction</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Literal</span><span class="p"><span class="pre">[</span></span><span class="s"><span class="pre">'mean'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'sum'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'none'</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'mean'</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/losses/semantic_segmentation/_jaccard_loss.html#JaccardLoss"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.losses.semantic_segmentation.JaccardLoss" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.losses.semantic_segmentation.JaccardLoss'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss" title="pointtorch.losses.semantic_segmentation._semantic_segmentation_loss.SemanticSegmentationLoss"><code class="xref py py-class docutils literal notranslate"><span class="pre">SemanticSegmentationLoss</span></code></a></p>
+<p>Implementation of Power Jaccard loss as proposed in the paper <a class="reference external" href="https://doi.org/10.5220/0010304005610568" rel="nofollow noopener">David Duque-Arias, Santiago Velasco-Forero,
+Jean-Emmanuel Deschaud, Francois Goulette, Andres Serna, Etienne Decenciere, and Beatriz Marcotegui. “On Power
+Jaccard Losses for Semantic Segmentation.” VISAPP 2021: 16th International Conference on Computer Vision Theory and
+Applications. 2021.<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a></p>
+<p>It is defined as:</p>
+<div class="math notranslate nohighlight">
+\[JL = 1 - \frac{1}{C} \cdot \sum_{c=1}^C \frac{\sum_{b=1}^B \sum_{n=1}^N \hat{y}_{b,n,c} \cdot y_{b,n,c} +
+\epsilon}{\sum_{b=1}^B \sum_{n=1}^N \hat{y}_{b,n,c}^p + y_{b,n,c}^p - \hat{y}_{b,n,c} \cdot y_{b,n,c} +
+\epsilon}\]</div>
+<p>If <code class="xref py py-attr docutils literal notranslate"><span class="pre">generalized</span></code> is set to <code class="docutils literal notranslate"><span class="pre">True</span></code>, the loss is similar to the Generalized Dice loss defined in the paper
+<a class="reference external" href="https://doi.org/10.1007/978-3-319-67558-9_28" rel="nofollow noopener">Carole H. Sudre, Wenqi Li, Tom Vercauteren, Sebastien Ourselin, and M. Jorge Cardoso. “Generalised Dice Overlap as
+a Deep Learning Loss Function for Highly Unbalanced Segmentations” Deep Learning in Medical Image Analysis and
+Multimodal Learning for Clinical Decision Support. Springer, Cham, 2017. pp. 240-248.<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a></p>
+<p>The generalized Jaccard loss implemented in this class is defined as:</p>
+<div class="math notranslate nohighlight">
+\[GJL = 1 - \frac{\sum_{c=1}^C \sum_{b=1}^B \sum_{n=1}^N \hat{y}_{bnc} \cdot y_{bnc}}
+{\sum_{c=1}^C \sum_{b=1}^B \sum_{n=1}^N \hat{y}_{b,n,c}^p + y_{b,n,c}^p - \hat{y}_{b,n,c} \cdot y_{b,n,c}}\]</div>
+<dl class="simple">
+<dt>where</dt><dd><ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(B = \text{ batch size}\)</span></p></li>
+<li><p><span class="math notranslate nohighlight">\(N = \text{ number of points per batch item}\)</span></p></li>
+<li><p><span class="math notranslate nohighlight">\(C = \text{ number of classes}\)</span></p></li>
+<li><p><span class="math notranslate nohighlight">\(p = \text{ power}\)</span></p></li>
+<li><p><span class="math notranslate nohighlight">\(\hat{y}_{b,n,c} = \text{ predicted class probability for point } b,n \text{ and class } c\)</span></p></li>
+<li><p><span class="math notranslate nohighlight">\(y_{b,n,c} = \text{ ground truth for point } b,n \text{ and class } c\)</span></p></li>
+<li><p><span class="math notranslate nohighlight">\(epsilon\)</span> = Laplacian smoothing term to avoid divisions by zero.</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>apply_softmax</strong> – Whether the predictions passed to the loss function are raw logits that have not yet been
+normalized by applying the softmax function. Defaults to <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p></li>
+<li><p><strong>epsilon</strong> – Laplacian smoothing term to avoid divisions by zero. Defaults to <code class="docutils literal notranslate"><span class="pre">1e-7</span></code>.</p></li>
+<li><p><strong>generalized</strong> – Whether to use generalized Jaccard loss instead of Jaccard loss. Defaults to <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
+<li><p><strong>label_smoothing</strong> – <p>Amount of label smoothing. Label smoothing creates a probabilistic label tensor in which each
+class is given a uniform base probability, and the probability of the target class is reduced accordingly.
+Aiming to reduce overfitting, this technique was introduced in the paper <a class="reference external" href="https://doi.org/10.1109/CVPR.2016.308" rel="nofollow noopener">Cristian Szegedy, Vincent
+Vanhoucke, Sergey Ioffe, Jon Shlens, and Zbigniew Wojna. Rethinking the Inception Architecture for Computer
+Vision. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition, pp. 2818 – 2826,
+2016.<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a> The label smoothing value must be a float between zero and
+one. Larger values mean that the label tensor is smoothed more strongly and becomes closer to a uniform
+distribution. A value of one means that the label tensor is transformed into a uniform distribution, which
+is usually not desirable.</p>
+</p></li>
+<li><p><strong>power</strong> – Power to be used for computing the Jaccard loss. Defaults to <code class="docutils literal notranslate"><span class="pre">1.0</span></code>.</p></li>
+<li><p><strong>reduction</strong> – Reduction to aggregate the loss values of a batch and multiple classes: <code class="docutils literal notranslate"><span class="pre">"none"</span></code> | <code class="docutils literal notranslate"><span class="pre">"mean"</span></code> |
+<code class="docutils literal notranslate"><span class="pre">"sum"</span></code>. Defaults to <code class="docutils literal notranslate"><span class="pre">mean</span></code>. <code class="docutils literal notranslate"><span class="pre">"none"</span></code>: No reduction is applied. <code class="docutils literal notranslate"><span class="pre">"mean"</span></code>: The mean of all loss values is
+computed. <code class="docutils literal notranslate"><span class="pre">"sum"</span></code>: The sum of all loss values is computed.</p></li>
+<li><p><strong>weight</strong> – A rescaling weight given to each class. If given, has to be a Tensor of shape <span class="math notranslate nohighlight">\((C)\)</span>, where
+<span class="math notranslate nohighlight">\(C = \text{ number of classes}\)</span>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If <code class="xref py py-attr docutils literal notranslate"><span class="pre">reduction</span></code> is set to a value other than <code class="docutils literal notranslate"><span class="pre">"none"</span></code>, <code class="docutils literal notranslate"><span class="pre">"mean"</span></code> or <code class="docutils literal notranslate"><span class="pre">"sum"</span></code>.</p>
+</dd>
+<dt class="field-odd">Variables<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>apply_softmax</strong> – Whether the predictions passed to the loss function are raw logits that have not yet been
+normalized by applying the softmax function.</p></li>
+<li><p><strong>epsilon</strong> – Laplacian smoothing term to avoid divisions by zero.</p></li>
+<li><p><strong>generalized</strong> – Whether to use generalized Jaccard loss instead of Jaccard loss.</p></li>
+<li><p><strong>label_smoothing</strong> – Amount of label smoothing.</p></li>
+<li><p><strong>power</strong> – Power to be used for computing the Jaccard loss.</p></li>
+<li><p><strong>reduction</strong> – Reduction to aggregate the loss values of a batch and multiple classes.</p></li>
+<li><p><strong>weight</strong> – Rescaling weight given to each class.</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.losses.semantic_segmentation.JaccardLoss.forward">
+<span class="sig-name descname"><span class="pre">forward</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">prediction</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">point_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/losses/semantic_segmentation/_jaccard_loss.html#JaccardLoss.forward"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.losses.semantic_segmentation.JaccardLoss.forward" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.losses.semantic_segmentation.JaccardLoss.forward'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Computes the Power Jaccard loss.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>prediction</strong> – The prediction tensor. If <code class="xref py py-attr docutils literal notranslate"><span class="pre">self.apply_softmax</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code>, each element is expected to be a
+raw logit value. Otherwise, each element is expected to be a class probability.</p></li>
+<li><p><strong>target</strong> – The target tensor, where each element is a class index of integer type (label encoding).</p></li>
+<li><p><strong>point_weight</strong> – Rescaling weight given to each point. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>, which means that the point-wise
+losses are not rescaled.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Loss value.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">prediction</span></code>: <span class="math notranslate nohighlight">\((N, C)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">target</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_weight</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((C)\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">self.reduction</span></code> is <code class="docutils literal notranslate"><span class="pre">"none"</span></code> and <code class="xref py py-attr docutils literal notranslate"><span class="pre">self.generalized</span></code> is <code class="docutils literal notranslate"><span class="pre">False</span></code>.
+Otherwise, scalar.</p>
+<div class="line-block">
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(C = \text{ number of classes}\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+</dd></dl>
+<dl class="py class">
+<dt class="sig sig-object py" id="pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.losses.semantic_segmentation.</span></span><span class="sig-name descname"><span class="pre">SemanticSegmentationLoss</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">apply_softmax</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">label_smoothing</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.0</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">reduction</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Literal</span><span class="p"><span class="pre">[</span></span><span class="s"><span class="pre">'mean'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'sum'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'none'</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'mean'</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/losses/semantic_segmentation/_semantic_segmentation_loss.html#SemanticSegmentationLoss"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">ABC</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></p>
+<p>Abstract base class for implementing semantic segmentation losses.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>apply_softmax</strong> – Whether the predictions passed to the loss function are raw logits that have not yet been
+normalized by applying the softmax function. Defaults to <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p></li>
+<li><p><strong>label_smoothing</strong> – <p>Amount of label smoothing. Label smoothing creates a probabilistic label tensor in which each
+class is given a uniform base probability, and the probability of the target class is reduced accordingly.
+Aiming to reduce overfitting, this technique was introduced in the paper <a class="reference external" href="https://www.cv-foundation.org/openaccess/content_cvpr_2016/papers/Szegedy_Rethinking_the_Inception_CVPR_2016_paper.pdf" rel="nofollow noopener">Cristian Szegedy, Vincent
+Vanhoucke, Sergey Ioffe, Jon Shlens, and Zbigniew Wojna. Rethinking the Inception Architecture for Computer
+Vision. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition, pp. 2818 – 2826,
+2016.<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>
+The label smoothing value must be a float between zero and one. Larger values mean that the label tensor is
+smoothed more strongly and becomes closer to a uniform distribution. A value of one means that the label
+tensor is transformed into a uniform distribution, which is usually not desirable.</p>
+</p></li>
+<li><p><strong>reduction</strong> – Reduction to aggregate the loss values of a batch and multiple classes: <code class="docutils literal notranslate"><span class="pre">"none"</span></code> | <code class="docutils literal notranslate"><span class="pre">"mean"</span></code> |
+<code class="docutils literal notranslate"><span class="pre">"sum"</span></code>. Defaults to <code class="docutils literal notranslate"><span class="pre">mean</span></code>. <code class="docutils literal notranslate"><span class="pre">"none"</span></code>: No reduction is applied. <code class="docutils literal notranslate"><span class="pre">"mean"</span></code>: The mean of all loss values is
+computed. <code class="docutils literal notranslate"><span class="pre">"sum"</span></code>: The sum of all loss values is computed.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If <code class="xref py py-attr docutils literal notranslate"><span class="pre">reduction</span></code> is set to a value other than <code class="docutils literal notranslate"><span class="pre">"none"</span></code>, <code class="docutils literal notranslate"><span class="pre">"mean"</span></code> or <code class="docutils literal notranslate"><span class="pre">"sum"</span></code>.</p>
+</dd>
+<dt class="field-odd">Variables<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>apply_softmax</strong> – Whether the predictions passed to the loss function are raw logits that have not yet been
+normalized by applying the softmax function.</p></li>
+<li><p><strong>label_smoothing</strong> – Amount of label smoothing.</p></li>
+<li><p><strong>reduction</strong> – Reduction to aggregate the loss values of a batch and multiple classes.</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss.one_hot_encode">
+<span class="sig-name descname"><span class="pre">one_hot_encode</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">num_classes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/losses/semantic_segmentation/_semantic_segmentation_loss.html#SemanticSegmentationLoss.one_hot_encode"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss.one_hot_encode" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss.one_hot_encode'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Converts a label-encoded tensor to a one-hot-encoded tensor.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>target</strong> – Label-encoded tensor that is to be converted to one-hot-encoding.</p></li>
+<li><p><strong>num_classes</strong> – Number of unique classes in the dataset.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>One-hot-encoded tensor.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><div class="line-block">
+<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">target</span></code>: <span class="math notranslate nohighlight">\((N, ...)\)</span></div>
+</div>
+</li>
+<li><div class="line-block">
+<div class="line">Output: <span class="math notranslate nohighlight">\((N, C, ...)\)</span></div>
+<div class="line"><br/></div>
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(C = \text{ number of classes}\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss.smooth_label">
+<span class="sig-name descname"><span class="pre">smooth_label</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">num_classes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/losses/semantic_segmentation/_semantic_segmentation_loss.html#SemanticSegmentationLoss.smooth_label"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss.smooth_label" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss.smooth_label'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Smoothes a sharp, label-encoded label tensor and generates a probabilistic label tensor.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>target</strong> – Label-encoded tensor to be smoothed. Each element of the tensor is expected to be a class index of
+integer type (label encoding).</p></li>
+<li><p><strong>num_classes</strong> – Number of unique classes in the dataset.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Smoothed target tensor.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><div class="line-block">
+<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">target</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></div>
+</div>
+</li>
+<li><div class="line-block">
+<div class="line">Output: <span class="math notranslate nohighlight">\((N, C)\)</span></div>
+<div class="line"><br/></div>
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(C = \text{ number of classes}\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+</dd></dl>
+</section>
+</div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
+<div class="mr-auto">
+<a class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors border border-input hover:bg-accent hover:text-accent-foreground py-2 px-4" href="pointtorch.losses.instance_segmentation.html">
+<svg class="mr-2 h-4 w-4" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+<polyline points="15 18 9 12 15 6"></polyline>
+</svg>
+        pointtorch.losses.instance_segmentation
+      </a>
+</div>
+<div class="ml-auto">
+<a class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors border border-input hover:bg-accent hover:text-accent-foreground py-2 px-4" href="pointtorch.metrics.html">
+        pointtorch.metrics
+        <svg class="ml-2 h-4 w-4" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+<polyline points="9 18 15 12 9 6"></polyline>
+</svg>
+</a>
+</div>
+</div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
+<div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
+<ul>
+<li><a :data-current="activeSection === '#pointtorch.losses.semantic_segmentation.CrossEntropyLoss'" class="reference internal" href="#pointtorch.losses.semantic_segmentation.CrossEntropyLoss"><code class="docutils literal notranslate"><span class="pre">CrossEntropyLoss</span></code></a><ul>
+<li><a :data-current="activeSection === '#pointtorch.losses.semantic_segmentation.CrossEntropyLoss.forward'" class="reference internal" href="#pointtorch.losses.semantic_segmentation.CrossEntropyLoss.forward"><code class="docutils literal notranslate"><span class="pre">CrossEntropyLoss.forward()</span></code></a></li>
+</ul>
+</li>
+<li><a :data-current="activeSection === '#pointtorch.losses.semantic_segmentation.FocalLoss'" class="reference internal" href="#pointtorch.losses.semantic_segmentation.FocalLoss"><code class="docutils literal notranslate"><span class="pre">FocalLoss</span></code></a><ul>
+<li><a :data-current="activeSection === '#pointtorch.losses.semantic_segmentation.FocalLoss.forward'" class="reference internal" href="#pointtorch.losses.semantic_segmentation.FocalLoss.forward"><code class="docutils literal notranslate"><span class="pre">FocalLoss.forward()</span></code></a></li>
+</ul>
+</li>
+<li><a :data-current="activeSection === '#pointtorch.losses.semantic_segmentation.JaccardLoss'" class="reference internal" href="#pointtorch.losses.semantic_segmentation.JaccardLoss"><code class="docutils literal notranslate"><span class="pre">JaccardLoss</span></code></a><ul>
+<li><a :data-current="activeSection === '#pointtorch.losses.semantic_segmentation.JaccardLoss.forward'" class="reference internal" href="#pointtorch.losses.semantic_segmentation.JaccardLoss.forward"><code class="docutils literal notranslate"><span class="pre">JaccardLoss.forward()</span></code></a></li>
+</ul>
+</li>
+<li><a :data-current="activeSection === '#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss'" class="reference internal" href="#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss"><code class="docutils literal notranslate"><span class="pre">SemanticSegmentationLoss</span></code></a><ul>
+<li><a :data-current="activeSection === '#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss.one_hot_encode'" class="reference internal" href="#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss.one_hot_encode"><code class="docutils literal notranslate"><span class="pre">SemanticSegmentationLoss.one_hot_encode()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss.smooth_label'" class="reference internal" href="#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss.smooth_label"><code class="docutils literal notranslate"><span class="pre">SemanticSegmentationLoss.smooth_label()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</div>
+</aside>
+</main>
+</div>
+</div><footer class="py-6 border-t border-border md:py-0">
+<div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
+<div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jun 10, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.3.7</a></p>
+</div>
+</div>
+</footer>
+</div>
+<script src="_static/documentation_options.js?v=a12e3537"></script>
+<script src="_static/doctools.js?v=9a2dae69"></script>
+<script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+<script defer="defer" src="_static/theme.js?v=e82a16a3"></script>
+<script src="_static/design-tabs.js?v=f930bc37"></script>
+<script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</body>
+</html>

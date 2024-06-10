@@ -1,30 +1,23 @@
-""" Focal loss. """
+""" Cross-entropy loss. """
 
-__all__ = ["FocalLoss"]
+__all__ = ["CrossEntropyLoss"]
 
 from typing import Literal, Optional
 
 import torch
-import torch.nn.functional
 
-from ._segmentation_loss import SegmentationLoss
-from ._cross_entropy_loss import CrossEntropyLoss
+from ._semantic_segmentation_loss import SemanticSegmentationLoss
 
 
-class FocalLoss(SegmentationLoss):
+class CrossEntropyLoss(SemanticSegmentationLoss):
     r"""
-    Focal loss as proposed in the paper `Tsung-Yi Lin, Priya Goyal, Ross Girshick, Kaiming He, Piotr Dollár. "Focal Loss
-    for Dense Object Detection." Proceedings of the IEEE International Conference on Computer Vision. 2017.
-    <https://doi.org/10.1109/ICCV.2017.324>`_.
+    Wrapper for PyTorch's cross-entropy loss.
 
     Args:
         apply_softmax: Whether the predictions passed to the loss function are raw logits that have not yet been
             normalized by applying the softmax function. Defaults to `True`.
         clip_value: Maximum per-point loss value. Larger loss values are clipped to this value in order to prevent
             infinite values. Defaults to `100`.
-        gamma: Modulation factor that specifies the importance of hard samples. When :attr:`gamma` is set to zero, the
-            Focal loss is equivalent to the cross-entropy loss. When :attr:`gamma` is greater than zero, the loss of
-            hard-to-classify samples receives more weight than the loss of easy-to-classify samples. Defaults to `2.0`.
         label_smoothing: Amount of label smoothing. Label smoothing creates a probabilistic label tensor in which each
             class is given a uniform base probability, and the probability of the target class is reduced accordingly.
             Aiming to reduce overfitting, this technique was introduced in the paper `Cristian Szegedy, Vincent
@@ -47,7 +40,6 @@ class FocalLoss(SegmentationLoss):
         apply_softmax: Whether the predictions passed to the loss function are raw logits that have not yet been
             normalized by applying the softmax function.
         clip_value: Maximum per-point loss value.
-        gamma: Modulation factor that specifies importance of hard samples.
         label_smoothing: Amount of label smoothing.
         reduction: Reduction to aggregate the loss values of a batch and multiple classes.
         weight: Rescaling weight given to each class.
@@ -57,28 +49,25 @@ class FocalLoss(SegmentationLoss):
         self,
         apply_softmax: bool = True,
         clip_value: float = 100.0,
-        gamma: float = 2.0,
         label_smoothing: float = 0.0,
         reduction: Literal["mean", "sum", "none"] = "mean",
         weight: Optional[torch.Tensor] = None,
     ):
         super().__init__(apply_softmax=apply_softmax, label_smoothing=label_smoothing, reduction=reduction)
 
-        self.gamma = gamma
+        self.register_buffer("clip_value", torch.tensor(clip_value, dtype=torch.float), persistent=False)
+        self.register_buffer("weight", weight, persistent=False)
 
-        self._cross_entropy_loss = CrossEntropyLoss(
-            apply_softmax=apply_softmax,
-            clip_value=clip_value,
-            label_smoothing=label_smoothing,
-            reduction="none",
-            weight=weight,
-        )
+        if self.apply_softmax:
+            self._cross_entropy_loss = torch.nn.CrossEntropyLoss(
+                reduction="none", weight=weight, label_smoothing=label_smoothing
+            )
 
     def forward(
         self, prediction: torch.Tensor, target: torch.Tensor, point_weight: Optional[torch.Tensor] = None
     ) -> torch.Tensor:
         r"""
-        Computes the Focal loss.
+        Computes the cross-entropy loss.
 
         Args:
             prediction: The prediction tensor. If :attr:`self.apply_softmax` is `True`, each element is expected to be a
@@ -101,12 +90,17 @@ class FocalLoss(SegmentationLoss):
               | :math:`C = \text{ number of classes}`
         """
 
-        cross_entropy_loss = self._cross_entropy_loss(prediction, target, point_weight=point_weight)
+        if self.apply_softmax:
+            cross_entropy_loss = self._cross_entropy_loss(prediction, target)
+        else:
+            target = self.smooth_label(target, prediction.size(-1))
+            cross_entropy_loss = torch.minimum(-target * torch.log(prediction), self.clip_value)
+            cross_entropy_loss[target == 0] = 0
+            if self.weight is not None:
+                cross_entropy_loss *= self.weight
+            cross_entropy_loss = cross_entropy_loss.sum(dim=-1)
 
-        probabilities = torch.nn.functional.softmax(prediction, dim=-1) if self.apply_softmax else prediction
-        one_hot_target = self.one_hot_encode(target, prediction.size(-1))
-        probabilities = (probabilities * one_hot_target).sum(dim=-1)
+        if point_weight is not None:
+            cross_entropy_loss = point_weight * cross_entropy_loss
 
-        focal_loss = (1.0 - probabilities) ** self.gamma * cross_entropy_loss  # shape (B, N, C)
-
-        return self._reduce_loss(focal_loss)
+        return self._reduce_loss(cross_entropy_loss)
