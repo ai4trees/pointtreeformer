@@ -34,13 +34,17 @@ class TestTileSampler:
         return coords
 
     @pytest.mark.parametrize("dim", [2, 3, None])
+    @pytest.mark.parametrize("random_shift", [True, False])
     @pytest.mark.parametrize("shuffle", [True, False])
-    def test_simple_example(self, dim: int, shuffle: bool):
+    def test_simple_example(self, dim: int, random_shift: bool, shuffle: bool):
         tile_width = 2
+        max_shift = 0.5
         point_coords = numpy.array([[1, 0, 0], [1.5, 1, 0], [4.5, 0, 0], [7.5, 1, 0]])
         expected_tile_coords = numpy.array([[2, 1, 1], [4, 1, 1], [8, 1, 1]])
 
-        tile_sampler = TileSampler(point_coords, tile_width, dim=dim, shuffle=shuffle)
+        tile_sampler = TileSampler(
+            point_coords, tile_width, dim=dim, max_shift=max_shift, random_shift=random_shift, shuffle=shuffle
+        )
 
         sampled_tile_coords = numpy.array(list(tile_sampler))
 
@@ -52,7 +56,10 @@ class TestTileSampler:
         if dim is not None:
             expected_tile_coords = expected_tile_coords[:, :dim]
 
-        numpy.testing.assert_array_equal(expected_tile_coords, sampled_tile_coords)
+        if random_shift:
+            assert (numpy.abs(expected_tile_coords - sampled_tile_coords) <= max_shift).all()
+        else:
+            numpy.testing.assert_array_equal(expected_tile_coords, sampled_tile_coords)
 
     @pytest.mark.parametrize("dim", [2, 3, None])
     @pytest.mark.parametrize("shuffle", [True, False])

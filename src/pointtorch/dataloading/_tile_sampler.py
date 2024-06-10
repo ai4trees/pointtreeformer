@@ -16,11 +16,18 @@ class TileSampler(Sampler):
     Args:
         coords: Coordinates of the points from which to sample.
         tile_width: Tile width.
-        dim: Must be set to `2` if 2D tiles are to be generated, and set to `3` if 3D tiles are to be generated.
+        dim: Must be set to :code:`2` if 2D tiles are to be generated, and set to :code:`3` if 3D tiles are to be
+            generated.
             Defaults to `None`, which means that `dim` is set to `min(point_coords.shape[1], 3)`.
-        generator: Numpy random generator to be used for shuffling the tiles if `shuffle` is set to `True`. Defaults
-            to `None`, which means that the default numpy random generator is used.
-        shuffle: Whether the tiles should be shuffled. Defaults to `False`.
+        generator: Numpy random generator to be used for shuffling the tiles if `shuffle` is set to :code:`True`.
+            Defaults to :code:`None`, which means that the default numpy random generator is used.
+        max_shift: Maximum shift value to be used when :code:`random_shift` is :code:`True`. Defaults to :code:`None`,
+            which means that the maximum shift value is set to :code:`tile_width/2`.
+        shuffle: Whether the tiles should be shuffled. Defaults to :code:`False`.
+        random_shift: Wether random offsets should be added to the tile center positions. If set to :code:`True`, random
+            offset vectors are generated for each tile position by randomly sampling elements from
+            :code:`[-max_shift, max_shift)`. Defaults to :code:`False`. For training it is recommended, to enable this
+            option.
 
     Raises:
         ValueError: If `tile_width` is not a positive number.
@@ -40,12 +47,17 @@ class TileSampler(Sampler):
         tile_width: float,
         dim: Optional[int] = None,
         generator: Optional[numpy.random.Generator] = None,
+        max_shift: Optional[float] = None,
         shuffle: bool = False,
+        random_shift: bool = False,
     ) -> None:
         super().__init__()
 
         if tile_width <= 0:
             raise ValueError("The tile width must be a positive value.")
+
+        if generator is None:
+            generator = numpy.random.default_rng()
 
         self.tile_width = tile_width
 
@@ -60,9 +72,11 @@ class TileSampler(Sampler):
         self._tile_coords += start_coords
 
         if shuffle:
-            if generator is None:
-                generator = numpy.random.default_rng()
             generator.shuffle(self._tile_coords)
+        if random_shift:
+            max_shift = max_shift if max_shift is not None else tile_width / 2
+            offsets = generator.uniform(-1 * max_shift, max_shift, self._tile_coords.shape)
+            self._tile_coords += offsets
 
         self._current_idx = 0
 
