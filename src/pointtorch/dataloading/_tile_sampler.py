@@ -2,10 +2,12 @@
 
 __all__ = ["TileSampler"]
 
-from typing import Optional
+from typing import Optional, Tuple
 
 import numpy
+import torch
 from torch.utils.data import Sampler
+from torch_scatter import scatter_max, scatter_min
 
 
 class TileSampler(Sampler):
@@ -26,8 +28,9 @@ class TileSampler(Sampler):
         shuffle: Whether the tiles should be shuffled. Defaults to :code:`False`.
         random_shift: Wether random offsets should be added to the tile center positions. If set to :code:`True`, random
             offset vectors are generated for each tile position by randomly sampling elements from
-            :code:`[-max_shift, max_shift)`. Defaults to :code:`False`. For training it is recommended, to enable this
-            option.
+            :code:`[-max_shift, max_shift)`. The random offsets are clipped so that for each tile, at least one of the
+            points in the tile before the shift remains in the tile after the shift. For training it is recommended, to
+            enable this option.
 
     Raises:
         ValueError: If `tile_width` is not a positive number.
@@ -67,18 +70,71 @@ class TileSampler(Sampler):
         coords = coords[:, :dim]
         start_coords = coords.min(axis=0)
 
-        self._tile_coords = numpy.floor((coords - start_coords) / self.tile_width) * self.tile_width
-        self._tile_coords = numpy.unique(self._tile_coords, axis=0)
-        self._tile_coords += start_coords
+        tile_indices = numpy.floor((coords - start_coords) / self.tile_width)
+        tile_indices, flat_index = numpy.unique(tile_indices, axis=0, return_inverse=True)
+        self._tile_coords = tile_indices * self.tile_width + start_coords + self.tile_width / 2
+
+        if random_shift:
+            sorting_index = numpy.argsort(flat_index)
+            flat_index = flat_index[sorting_index]
+            coords = coords[sorting_index]
+
+            lower_bound_shift, upper_bound_shift = self._compute_shift_limits(
+                coords, flat_index, self._tile_coords, tile_width, max_shift
+            )
+
+            offsets = generator.uniform(lower_bound_shift, upper_bound_shift, self._tile_coords.shape)
+            self._tile_coords += offsets
 
         if shuffle:
             generator.shuffle(self._tile_coords)
-        if random_shift:
-            max_shift = max_shift if max_shift is not None else tile_width / 2
-            offsets = generator.uniform(-1 * max_shift, max_shift, self._tile_coords.shape)
-            self._tile_coords += offsets
+        else:
+            self._tile_coords = self._tile_coords[numpy.lexsort(self._tile_coords.T[::-1])]
 
         self._current_idx = 0
+
+    @staticmethod
+    def _compute_shift_limits(
+        coords: numpy.ndarray,
+        tile_index: numpy.ndarray,
+        tile_centers: numpy.ndarray,
+        tile_width: float,
+        max_shift: Optional[float] = None,
+    ) -> Tuple[numpy.ndarray, numpy.ndarray]:
+        r"""
+        Computes the minimum and maximum shift that can be applied to each tile center so that at least one of the
+        points in the tile before the shift remains in it after the shift.
+
+        Args:
+            coords: Coordinates of the points.
+            tile_index: 1D tile index of each point.
+            tile_centers: Coordinates of each tile center.
+            tile_width: Tile width.
+            max_shift: Maximum shift value to be used when :code:`random_shift` is :code:`True`. Defaults to
+                :code:`None`, which means that the maximum shift value is set to :code:`tile_width/2`.
+
+        Shape:
+            - :attr:`coords`: :math:`(N, D)`
+            - :attr:`tile_index`: :math:`(N)`
+            - :attr:`tile_centers`: :math:`(N', D)`
+
+            | where
+            |
+            | :math:`N = \text{ number of points}`
+            | :math:`N' = \text{ number of tiles}`
+            | :math:`D = \text{ number of coordinate dimensions}`
+        """
+        min_coords_per_tile, _ = scatter_min(torch.from_numpy(coords), torch.from_numpy(tile_index), dim=0)
+        max_coords_per_tile, _ = scatter_max(torch.from_numpy(coords), torch.from_numpy(tile_index), dim=0)
+
+        max_shift = max_shift if max_shift is not None else tile_width / 2
+
+        lower_bound_shift = min_coords_per_tile.numpy() - (tile_centers + tile_width / 2)
+        lower_bound_shift = numpy.maximum(lower_bound_shift, -1 * max_shift)
+        upper_bound_shift = max_coords_per_tile.numpy() - (tile_centers - tile_width / 2)
+        upper_bound_shift = numpy.minimum(upper_bound_shift, max_shift)
+
+        return lower_bound_shift, upper_bound_shift
 
     def __iter__(self):
         self._current_idx = 0
@@ -88,7 +144,7 @@ class TileSampler(Sampler):
         if self._current_idx == len(self._tile_coords):
             raise StopIteration()
 
-        sample = self._tile_coords[self._current_idx] + self.tile_width / 2
+        sample = self._tile_coords[self._current_idx]
         self._current_idx += 1
         return sample
 

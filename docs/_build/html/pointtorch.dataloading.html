@@ -231,8 +231,9 @@ which means that the maximum shift value is set to <code class="code docutils li
 <li><p><strong>shuffle</strong> – Whether the tiles should be shuffled. Defaults to <code class="code docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
 <li><p><strong>random_shift</strong> – Wether random offsets should be added to the tile center positions. If set to <code class="code docutils literal notranslate"><span class="pre">True</span></code>, random
 offset vectors are generated for each tile position by randomly sampling elements from
-<code class="code docutils literal notranslate"><span class="pre">[-max_shift,</span> <span class="pre">max_shift)</span></code>. Defaults to <code class="code docutils literal notranslate"><span class="pre">False</span></code>. For training it is recommended, to enable this
-option.</p></li>
+<code class="code docutils literal notranslate"><span class="pre">[-max_shift,</span> <span class="pre">max_shift)</span></code>. The random offsets are clipped so that for each tile, at least one of the
+points in the tile before the shift remains in the tile after the shift. For training it is recommended, to
+enable this option.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
@@ -402,7 +403,7 @@ seed and thus returns different samples. More details are provided in the
 </div><footer class="py-6 border-t border-border md:py-0">
 <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
 <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jun 10, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.3.7</a></p>
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jun 13, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.3.7</a></p>
 </div>
 </div>
 </footer>

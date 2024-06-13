@@ -2,6 +2,7 @@
 
 import numpy
 import pytest
+from scipy.spatial import KDTree
 
 from pointtorch.dataloading import TileSampler
 
@@ -36,7 +37,7 @@ class TestTileSampler:
     @pytest.mark.parametrize("dim", [2, 3, None])
     @pytest.mark.parametrize("random_shift", [True, False])
     @pytest.mark.parametrize("shuffle", [True, False])
-    def test_simple_example(self, dim: int, random_shift: bool, shuffle: bool):
+    def test_simple_example(self, dim: int, random_shift: bool, shuffle: bool):  # pylint: disable=too-many-locals
         tile_width = 2
         max_shift = 0.5
         point_coords = numpy.array([[1, 0, 0], [1.5, 1, 0], [4.5, 0, 0], [7.5, 1, 0]])
@@ -60,6 +61,12 @@ class TestTileSampler:
             assert (numpy.abs(expected_tile_coords - sampled_tile_coords) <= max_shift).all()
         else:
             numpy.testing.assert_array_equal(expected_tile_coords, sampled_tile_coords)
+
+        kdtree = KDTree(point_coords[:, : (dim if dim is not None else 3)])
+        indices_of_points_per_tile = kdtree.query_ball_point(sampled_tile_coords, tile_width, p=numpy.inf)
+        num_points_per_tile = numpy.array([len(indices) for indices in indices_of_points_per_tile])
+
+        assert (num_points_per_tile > 0).all()
 
     @pytest.mark.parametrize("dim", [2, 3, None])
     @pytest.mark.parametrize("shuffle", [True, False])
