@@ -66,6 +66,7 @@ class LasWriter(BasePointCloudWriter):
         self,
         point_cloud: pandas.DataFrame,
         file_path: pathlib.Path,
+        identifier: Optional[str] = None,
         x_max_resolution: Optional[float] = None,
         y_max_resolution: Optional[float] = None,
         z_max_resolution: Optional[float] = None,
@@ -76,6 +77,7 @@ class LasWriter(BasePointCloudWriter):
         Args:
             point_cloud: Point cloud to be written.
             file_path: Path of the output file.
+            identifier: Identifier of the point cloud.
             x_max_resolution: Maximum resolution of the point cloud's x-coordinates in meter. Defaults to `None`.
             y_max_resolution: Maximum resolution of the point cloud's y-coordinates in meter. Defaults to `None`.
             z_max_resolution: Maximum resolution of the point cloud's z-coordinates in meter. Defaults to `None`.

@@ -46,6 +46,7 @@ class CsvWriter(BasePointCloudWriter):
         self,
         point_cloud: pandas.DataFrame,
         file_path: pathlib.Path,
+        identifier: Optional[str] = None,
         x_max_resolution: Optional[float] = None,
         y_max_resolution: Optional[float] = None,
         z_max_resolution: Optional[float] = None,

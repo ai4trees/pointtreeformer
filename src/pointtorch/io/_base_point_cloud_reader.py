@@ -40,9 +40,11 @@ class BasePointCloudReader(abc.ABC):
             file_path = pathlib.Path(file_path)
 
         file_format = file_path.suffix.lstrip(".")
-        file_id = file_path.stem
         if file_format not in self.supported_file_formats():
             raise ValueError(f"The {file_format} format is not supported by the point cloud reader.")
+
+        identifier = self._read_identifier(file_path)
+        file_id = file_path.stem if identifier is None else identifier
 
         if columns is not None:
             columns = columns.copy()
@@ -88,3 +90,15 @@ class BasePointCloudReader(abc.ABC):
         Returns:
             Maximum resolution of the x-, y-, and z-coordinates of the point cloud.
         """
+
+    @staticmethod
+    def _read_identifier(file_path: pathlib.Path) -> Optional[str]:  # pylint: disable=unused-argument
+        """
+        Reads the point cloud identifier from the point cloud file. Storing a file identifier is not supported by all
+        file formats and :code:`None` may be returned when no file identifier is stored in a file.
+
+        Returns:
+            Point cloud identifier.
+        """
+
+        return None

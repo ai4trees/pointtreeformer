@@ -35,6 +35,7 @@ class TestHdfWriter:
             [[0, 0, 0, 1, 122], [1, 1, 1, 0, 23]], columns=["x", "y", "z", "classification", "instance"]
         )
         point_cloud_data = PointCloudIoData(point_cloud_df)
+        point_cloud_data.identifier = "test"
         file_path: Union[str, pathlib.Path] = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
         if use_pathlib:
             file_path = pathlib.Path(file_path)
@@ -51,7 +52,10 @@ class TestHdfWriter:
 
         read_point_cloud_df = pandas.read_hdf(file_path, key="point_cloud")
 
+        identifier = str(pandas.read_hdf(file_path, key="identifier")["identifier"].iloc[0])
+
         assert (point_cloud_df.to_numpy() == read_point_cloud_df.to_numpy()).all()
+        assert "test" == identifier
 
     def test_write_unsupported_format(self, hdf_writer: HdfWriter, cache_dir: str):
         point_cloud_data = PointCloudIoData(pandas.DataFrame([[0, 0, 0]], columns=["x", "y", "z"]))

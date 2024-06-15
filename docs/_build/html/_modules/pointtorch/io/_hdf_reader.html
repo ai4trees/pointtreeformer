@@ -259,7 +259,18 @@
 </span><span id="line-70">        <span class="n">y_max_resolution</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">pandas</span><span class="o">.</span><span class="n">read_hdf</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s2">&quot;max_resolution&quot;</span><span class="p">)[</span><span class="s2">&quot;y_max_resolution&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
 </span><span id="line-71">        <span class="n">z_max_resolution</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">pandas</span><span class="o">.</span><span class="n">read_hdf</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s2">&quot;max_resolution&quot;</span><span class="p">)[</span><span class="s2">&quot;z_max_resolution&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
 </span><span id="line-72">
-</span><span id="line-73">        <span class="k">return</span> <span class="n">x_max_resolution</span><span class="p">,</span> <span class="n">y_max_resolution</span><span class="p">,</span> <span class="n">z_max_resolution</span></div>
+</span><span id="line-73">        <span class="k">return</span> <span class="n">x_max_resolution</span><span class="p">,</span> <span class="n">y_max_resolution</span><span class="p">,</span> <span class="n">z_max_resolution</span>
+</span><span id="line-74">
+</span><span id="line-75">    <span class="nd">@staticmethod</span>
+</span><span id="line-76">    <span class="k">def</span> <span class="nf">_read_identifier</span><span class="p">(</span><span class="n">file_path</span><span class="p">:</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-77"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-78"><span class="sd">        Reads the point cloud identifier from the point cloud file.</span>
+</span><span id="line-79">
+</span><span id="line-80"><span class="sd">        Returns:</span>
+</span><span id="line-81"><span class="sd">            Point cloud identifier.</span>
+</span><span id="line-82"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-83">
+</span><span id="line-84">        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">pandas</span><span class="o">.</span><span class="n">read_hdf</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="s2">&quot;identifier&quot;</span><span class="p">)[</span><span class="s2">&quot;identifier&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span></div>
 
 </span></code></pre></div>
     </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">

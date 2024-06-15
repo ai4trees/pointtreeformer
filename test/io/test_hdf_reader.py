@@ -45,6 +45,7 @@ class TestHdfReader:
             [[0, 0, 0, 1, 122], [1, 1, 1, 0, 23]], columns=["x", "y", "z", "classification", "instance"]
         )
         point_cloud = PointCloudIoData(point_cloud_df)
+        point_cloud.identifier = "test"
         file_path: Union[str, pathlib.Path] = os.path.join(cache_dir, f"test_point_cloud.{file_format}")
         if use_pathlib:
             file_path = pathlib.Path(file_path)
@@ -61,6 +62,7 @@ class TestHdfReader:
             point_cloud_df = point_cloud_df[columns]
 
         assert (point_cloud_df.to_numpy() == read_point_cloud.data.to_numpy()).all()
+        assert "test" == read_point_cloud.identifier
 
     def test_read_unsupported_format(self, hdf_reader: HdfReader, cache_dir: str):
         file_path = pathlib.Path(cache_dir) / "test_file.invalid"

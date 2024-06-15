@@ -71,3 +71,14 @@ class HdfReader(BasePointCloudReader):
         z_max_resolution = float(pandas.read_hdf(file_path, key="max_resolution")["z_max_resolution"].iloc[0])
 
         return x_max_resolution, y_max_resolution, z_max_resolution
+
+    @staticmethod
+    def _read_identifier(file_path: pathlib.Path) -> Optional[str]:
+        """
+        Reads the point cloud identifier from the point cloud file.
+
+        Returns:
+            Point cloud identifier.
+        """
+
+        return str(pandas.read_hdf(file_path, key="identifier")["identifier"].iloc[0])
