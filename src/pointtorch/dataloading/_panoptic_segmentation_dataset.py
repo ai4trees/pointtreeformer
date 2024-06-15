@@ -32,8 +32,10 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             contain ground truth labels for the selected task. During training, the tiles of the dataset are randomly
             rotated.
         cache_dir: Path of a directory to be used for caching intermediate files.
-        columns: Names of the point cloud columns to be provided in the tiles. Defaults to `None`, which means that
-            only the xyz-coordinates are provided.
+        columns: Names of the point cloud columns to be provided in the `points` entries of the tiles. Defaults to
+            :code:`None`, which means that only the xyz-coordinates are provided.
+        extra_columns: Names of point cloud columns to be provided as separate entries in the tiles. This should be used
+            for features that are not used as model input. Defaults to :code:`None`.
         generator: Numpy random generator to be used for data shuffling. Defaults to :code:`None`, which means that the
             default numpy random generator is used.
         get_instance_center: Callable that computes an instance center from a set of points of a given instance. The
@@ -67,6 +69,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         train: bool,
         cache_dir: Optional[Union[str, Path]] = None,
         columns: Optional[List[str]] = None,
+        extra_columns: Optional[List[str]] = None,
         generator: Optional[numpy.random.Generator] = None,
         get_instance_center: Optional[Callable[[PointCloud], numpy.ndarray]] = None,
         mask_column: Optional[str] = None,
@@ -106,6 +109,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         if columns is not None:
             columns = [column for column in columns if column not in ["x", "y", "z"]]
             self._columns.extend(columns)
+        self._extra_columns = [] if extra_columns is None else extra_columns
 
         self._is_labeled = False
 
@@ -210,7 +214,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             else:
                 self._instance_centers[idx] = get_instance_center(instance_points)
 
-    def __getitem__(  # pylint: disable=too-many-locals, too-many-branches
+    def __getitem__(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self, index_or_point: Union[int, numpy.ndarray]
     ) -> Dict[str, Union[str, numpy.ndarray]]:
         r"""
@@ -288,15 +292,22 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         for suffix, indices in indices_to_return:
             points = self.point_cloud.iloc[indices]
 
-            is_in_center = (numpy.abs(points.xyz()[:, :2] - point) <= self._query_radius).all(axis=-1)
-
             if self._transforms is not None and len(suffix) == 0:
                 for transform in self._transforms:
                     points = transform(points)
 
+            is_in_center = (numpy.abs(points.xyz()[:, :2] - point) <= self._query_radius).all(axis=-1)
+
+            if len(suffix) == 0:
+                tile[f"is_in_center{suffix}"] = is_in_center
+            else:
+                points = points[is_in_center]
+
             tile[f"points{suffix}"] = points[self._columns].to_numpy()
             tile[f"indices{suffix}"] = numpy.array(indices)
-            tile[f"is_in_center{suffix}"] = is_in_center
+
+            for column in self._extra_columns:
+                tile[f"{column}{suffix}"] = points[column].to_numpy()
 
             if self._task in ["semantic_segmentation", "panoptic_segmentation"]:
                 labels = self.point_cloud.iloc[indices][self._semantic_segmentation_target_column].to_numpy()
@@ -304,12 +315,11 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             if self._task in ["instance_segmentation", "panoptic_segmentation"]:
                 instance_ids = self._remapped_instance_ids[indices]
 
-                if self._train:
-                    points = self.point_cloud.iloc[indices].xyz()
-                    offsets = self._instance_centers[instance_ids] - points
-                    offsets[instance_ids == -1] = -1
-                    tile[f"instance_segmentation_target{suffix}"] = offsets
-                else:
+                points = self.point_cloud.iloc[indices].xyz()
+                offsets = self._instance_centers[instance_ids] - points
+                offsets[instance_ids == -1] = -1
+                tile[f"instance_segmentation_offset_target{suffix}"] = offsets
+                if not self._train:
                     tile[f"instance_segmentation_target{suffix}"] = instance_ids
 
         return tile

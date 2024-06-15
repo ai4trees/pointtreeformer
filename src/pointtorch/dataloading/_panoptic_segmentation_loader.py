@@ -35,6 +35,8 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         cache_dir: Path of a directory to be used for caching intermediate files.
         columns: Names of the point cloud columns to be provided in the tiles. Defaults to `None`, which means that
             only the xyz-coordinates are provided.
+        extra_columns: Names of point cloud columns to be provided as separate entries in the tiles. This should be used
+            for features that are not used as model input. Defaults to :code:`None`.
         instance_segmentation_target_column: Name of the point cloud column containing the ground truth instance IDs for
             instance segmentation. Defaults to `"instance_id"`.
         load_files_async: Whether the next point cloud file should be read from disk asynchronously while iterating over
@@ -64,6 +66,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         train: bool,
         cache_dir: Optional[Union[str, Path]] = None,
         columns: Optional[List[str]] = None,
+        extra_columns: Optional[List[str]] = None,
         instance_segmentation_target_column: str = "instance_id",
         load_files_async: bool = True,
         mask_column: Optional[str] = None,
@@ -84,6 +87,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
 
         self._cache_dir = cache_dir
         self._columns = columns
+        self._extra_columns = extra_columns
         self._instance_segmentation_target_column = instance_segmentation_target_column
         self._load_files_async = load_files_async
         self._mask_column = mask_column
@@ -153,6 +157,8 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
             columns_to_load.append(self._instance_segmentation_target_column)
         if self._columns is not None:
             columns_to_load.extend([column for column in self._columns if column not in columns_to_load])
+        if self._extra_columns is not None:
+            columns_to_load.extend([column for column in self._extra_columns if column not in columns_to_load])
 
         point_cloud = read(self._file_paths[self._file_idx], columns=columns_to_load)
 

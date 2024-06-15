@@ -50,7 +50,6 @@ class TestPanopticSegmentationDataset:
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"])
     @pytest.mark.parametrize("columns", [None, ["intensity"]])
-    @pytest.mark.parametrize("instance_segmentation_target_column", [None, "instance_segmentation_label"])
     @pytest.mark.parametrize("semantic_segmentation_target_column", [None, "semantic_segmentation_label"])
     @pytest.mark.parametrize("index", [1, numpy.array([0.0, 1.0]), numpy.array([0.0, 1.0, 0.0])])
     @pytest.mark.parametrize("full_resolution", [True, False])
@@ -60,7 +59,6 @@ class TestPanopticSegmentationDataset:
         self,
         task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
         columns: Optional[List[str]],
-        instance_segmentation_target_column: str,
         semantic_segmentation_target_column: str,
         index: Union[int, numpy.ndarray],
         full_resolution: bool,
@@ -74,14 +72,6 @@ class TestPanopticSegmentationDataset:
             kwargs["mask_column"] = "is_in_downsampled"
 
         point_cloud = point_cloud_full_resolution if full_resolution else point_cloud
-
-        if instance_segmentation_target_column is not None:
-            point_cloud = point_cloud.rename(  # type: ignore[assignment]
-                {"instance_id": instance_segmentation_target_column}, axis=1
-            )
-            kwargs["instance_segmentation_target_column"] = instance_segmentation_target_column
-        else:
-            instance_segmentation_target_column = "instance_id"
 
         if semantic_segmentation_target_column is not None:
             point_cloud = point_cloud.rename(  # type: ignore[assignment]
@@ -120,12 +110,6 @@ class TestPanopticSegmentationDataset:
         expected_semantic_segmentation_target = point_cloud.iloc[expected_indices][
             semantic_segmentation_target_column
         ].to_numpy()
-        if train:
-            expected_instance_segmentation_target = numpy.array(
-                [[0, 0.5, 0], [0, -0.5, 0], [-1, -1, -1]], dtype=numpy.float64
-            )
-        else:
-            expected_instance_segmentation_target = numpy.array([0, 0, -1], dtype=numpy.float64)
 
         assert expected_dataset_id == tile["dataset_id"]
         numpy.testing.assert_array_equal(expected_points, tile["points"][tile_sort_indices])
@@ -135,24 +119,16 @@ class TestPanopticSegmentationDataset:
             numpy.testing.assert_array_equal(
                 expected_semantic_segmentation_target, tile["semantic_segmentation_target"][tile_sort_indices]
             )
-        if task in ["instance_segmentation", "panoptic_segmentation"]:
-            numpy.testing.assert_array_equal(
-                expected_instance_segmentation_target, tile["instance_segmentation_target"][tile_sort_indices]
-            )
 
         if full_resolution and return_not_selected_points:
             tile_sort_indices = numpy.argsort(tile["indices_not_selected"])
             expected_indices_not_selected = numpy.array([1, 3], dtype=numpy.int64)
             expected_points_not_selected = point_cloud.iloc[expected_indices_not_selected][selected_features].to_numpy()
-            expected_is_in_center = numpy.array([True, True])
             numpy.testing.assert_array_equal(
                 expected_indices_not_selected, tile["indices_not_selected"][tile_sort_indices]
             )
             numpy.testing.assert_array_equal(
                 expected_points_not_selected, tile["points_not_selected"][tile_sort_indices]
-            )
-            numpy.testing.assert_array_equal(
-                expected_is_in_center, tile["is_in_center_not_selected"][tile_sort_indices]
             )
 
             if task in ["semantic_segmentation", "panoptic_segmentation"]:
@@ -167,17 +143,92 @@ class TestPanopticSegmentationDataset:
         elif return_not_selected_points:
             assert len(tile["points_not_selected"]) == 0
             assert len(tile["indices_not_selected"]) == 0
-            assert len(tile["is_in_center_not_selected"]) == 0
             if task in ["semantic_segmentation", "panoptic_segmentation"]:
                 assert len(tile["semantic_segmentation_target_not_selected"]) == 0
-            if task in ["instance_segmentation", "panoptic_segmentation"]:
-                assert len(tile["instance_segmentation_target_not_selected"]) == 0
         else:
             assert "points_not_selected" not in tile
             assert "indices_not_selected" not in tile
-            assert "is_in_center_not_selected" not in tile
             assert "semantic_segmentation_target_not_selected" not in tile
+
+    @pytest.mark.parametrize("instance_segmentation_target_column", [None, "instance_segmentation_label"])
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation"])
+    @pytest.mark.parametrize("train", [True, False])
+    @pytest.mark.parametrize("return_not_selected_points", [True, False])
+    def test_instance_segmentation_target(
+        self,
+        point_cloud: PointCloud,
+        instance_segmentation_target_column: Optional[str],
+        task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
+        train: bool,
+        return_not_selected_points: bool,
+    ):
+
+        if instance_segmentation_target_column is not None:
+            point_cloud = point_cloud.rename(  # type: ignore[assignment]
+                {"instance_id": instance_segmentation_target_column}, axis=1
+            )
+        else:
+            instance_segmentation_target_column = "instance_id"
+
+        dataset = PanopticSegmentationDataset(
+            point_cloud,
+            task=task,
+            tile_width=2,
+            buffer_width=1,
+            train=train,
+            instance_segmentation_target_column=instance_segmentation_target_column,
+            return_not_selected_points=return_not_selected_points,
+        )
+
+        tile = dataset[1]
+        tile_sort_indices = numpy.argsort(tile["indices"])
+
+        expected_instance_segmentation_offset_target = numpy.array(
+            [[0, 0.5, 0], [0, -0.5, 0], [-1, -1, -1]], dtype=numpy.float64
+        )
+        expected_instance_segmentation_target = numpy.array([0, 0, -1], dtype=numpy.float64)
+
+        numpy.testing.assert_array_equal(
+            expected_instance_segmentation_offset_target, tile["instance_segmentation_offset_target"][tile_sort_indices]
+        )
+
+        if not train:
+            numpy.testing.assert_array_equal(
+                expected_instance_segmentation_target, tile["instance_segmentation_target"][tile_sort_indices]
+            )
+            if return_not_selected_points:
+                assert len(tile["instance_segmentation_target_not_selected"]) == 0
+        else:
             assert "instance_segmentation_target_not_selected" not in tile
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"])
+    @pytest.mark.parametrize("train", [True, False])
+    @pytest.mark.parametrize("return_not_selected_points", [True, False])
+    def test_extra_columns(
+        self,
+        point_cloud: PointCloud,
+        task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
+        train: bool,
+        return_not_selected_points: bool,
+    ):
+
+        extra_columns = ["intensity"]
+        dataset = PanopticSegmentationDataset(
+            point_cloud,
+            task=task,
+            tile_width=2,
+            buffer_width=1,
+            train=train,
+            extra_columns=extra_columns,
+            return_not_selected_points=return_not_selected_points,
+        )
+
+        tile = dataset[1]
+        tile_sort_indices = numpy.argsort(tile["indices"])
+
+        assert "intensity" in tile
+        expected_intensity = numpy.array([1, 2, 2], dtype=numpy.float64)
+        numpy.testing.assert_array_equal(expected_intensity, tile["intensity"][tile_sort_indices])
 
     @pytest.mark.parametrize(
         "task, column_to_drop",
@@ -304,7 +355,7 @@ class TestPanopticSegmentationDataset:
 
         numpy.testing.assert_array_equal(
             numpy.array([[0, 0, 0], [0, -1, 0]], dtype=numpy.float64),
-            tile["instance_segmentation_target"][tile_sort_indices],
+            tile["instance_segmentation_offset_target"][tile_sort_indices],
         )
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation"])
@@ -322,7 +373,7 @@ class TestPanopticSegmentationDataset:
 
         tile = dataset[2]
 
-        assert tile["instance_segmentation_target"][0, 0] == -1  # type: ignore[index]
+        assert tile["instance_segmentation_offset_target"][0, 0] == -1  # type: ignore[index]
 
     def test_limited_tile_size(self, point_cloud: PointCloud):
         dataset = PanopticSegmentationDataset(
