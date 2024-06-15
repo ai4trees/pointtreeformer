@@ -62,11 +62,11 @@ def fixture_point_cloud() -> PointCloud:
                 [5, 10, 0, 5, 4, 3],
             ]
         ),
-        columns=["x", "y", "z", "intensity", "classification", "tree_id"],
+        columns=["x", "y", "z", "intensity", "classification", "treeID"],
     )
 
     point_cloud["classification"] = point_cloud["classification"].astype(numpy.int64)
-    point_cloud["tree_id"] = point_cloud["tree_id"].astype(numpy.int64)
+    point_cloud["treeID"] = point_cloud["treeID"].astype(numpy.int64)
 
     return point_cloud
 

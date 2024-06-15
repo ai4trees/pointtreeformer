@@ -146,7 +146,7 @@ class ForInstanceDataModule(PointCloudDataModule):
             files, or :code:`None` if no such labels are available.
         """
 
-        return "tree_id"
+        return "treeID"
 
     def _unprocessed_invalid_instance_id(self) -> Optional[int]:
         """

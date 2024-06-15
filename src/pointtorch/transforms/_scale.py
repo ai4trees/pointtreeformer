@@ -49,7 +49,4 @@ class Scale:  # pylint: disable=too-few-public-methods
 
         point_cloud[["x", "y", "z"]] = point_cloud.xyz() * self._scale
 
-        print("_scale", self._scale)
-        print("point_cloud", point_cloud[["x", "y", "z"]])
-
         return point_cloud

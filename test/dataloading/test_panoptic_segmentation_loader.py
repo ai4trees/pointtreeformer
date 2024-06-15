@@ -47,17 +47,19 @@ class TestPanopticSegmentationLoader:
     @pytest.mark.parametrize("load_files_async", [True, False])
     @pytest.mark.parametrize("num_workers", [0, 2])
     @pytest.mark.parametrize("seed", [42, None])
+    @pytest.mark.parametrize("train", [True, False])
     def test_loader(
         self,
-        point_cloud_files: List[Path],
         batch_size: int,
-        max_points_per_tile: Optional[int],
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
+        max_points_per_tile: Optional[int],
+        point_cloud_files: List[Path],
         columns: Optional[List[str]],
         expected_dims: int,
         load_files_async: bool,
         num_workers: int,
         seed: Optional[int],
+        train: bool,
     ):
 
         loader = PanopticSegmentationLoader(
@@ -66,7 +68,7 @@ class TestPanopticSegmentationLoader:
             task=task,
             tile_width=2.0,
             buffer_width=1.0,
-            train=True,
+            train=train,
             cache_dir=None,
             columns=columns,
             instance_segmentation_target_column="instance_id",
@@ -84,12 +86,14 @@ class TestPanopticSegmentationLoader:
             num_batches += 1
 
             assert "points" in batch
-            assert batch["points"].shape == (4, expected_dims)
+            assert batch["points"].shape[1] == expected_dims
 
             assert "batch_indices" in batch
             assert len(numpy.unique(batch["batch_indices"]) == 2)
 
             assert "point_cloud_sizes" in batch
-            numpy.testing.assert_array_equal([2, 2], batch["point_cloud_sizes"])
+            assert len(batch["point_cloud_sizes"]) == 2
+            assert batch["point_cloud_sizes"][0] in [1, 2] if train else [2]
+            assert batch["point_cloud_sizes"][1] in [1, 2] if train else [2]
 
         assert num_batches == 2

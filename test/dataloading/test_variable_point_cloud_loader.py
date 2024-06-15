@@ -18,7 +18,6 @@ class MockDataset(Dataset):
     def __init__(self, num_points: int, create_empty_batches: bool = False) -> None:
         self._num_points = num_points
         self._create_empty_batches = create_empty_batches
-        print("create_empty_batches", create_empty_batches)
         self.generator = numpy.random.default_rng()
 
     def __len__(self):
