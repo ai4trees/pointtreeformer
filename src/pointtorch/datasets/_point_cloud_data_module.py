@@ -16,13 +16,13 @@ import pandas
 from tabulate import tabulate
 
 from pointtorch.core import PointCloud, read
-from pointtorch.operations.numpy import voxel_downsampling
+from pointtorch.operations.numpy import voxel_downsampling, make_labels_consecutive
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
 
-class PointCloudDataModule(abc.ABC):
+class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attributes
     """
     Abstract base class for implementing point cloud data modules. A point cloud data module represents a collection of
     point cloud files that can be used in model training, evaluation, or inference.
@@ -30,17 +30,22 @@ class PointCloudDataModule(abc.ABC):
     The unprocessed point cloud files of the data module are stored in :code:`unprocessed_dir`. The data module
     implements the following data preprocessing steps:
 
-    1. If :code:`columns` is not :code:``None`, point cloud columns not listed in :code:`columns` are discarded.
-    2. If :code:`remap_classes` is not :code:`None`, class IDs are renamed or aggregated as defined by
+    1. If :code:`instance_segmentation_target_column` or :code:`semantic_segmentation_target_column` are not
+        :code:`None`, the point cloud columns containing the ground truth labels for instance segmentation or semantic
+        segmentation are renamed accordingly if such labels are included in the dataset.
+    2. If :code:`columns` is not :code:``None`, point cloud columns not listed in :code:`columns` are discarded.
+    3. If :code:`remap_classes` is not :code:`None`, class IDs are renamed or aggregated as defined by
        :code:`remap_classes`.
-    3. If :code:`classes_to_drop` is not :code:`None`, all points with class labels listed in :code:`classes_to_drop`
+    5. If :code:`classes_to_drop` is not :code:`None`, all points with class labels listed in :code:`classes_to_drop`
        are discarded.
-    4. If :code:`features_to_add` is not :code:`None`, the features named in :code:`add_features` are computed and added
+    4. If the dataset contains ground truth instance IDs, the instance IDs of points not belonging to any instance are
+        set to :code:`invalid_instance_id` and the valid instance IDs are mapped to a consecutive range.
+    6. If :code:`features_to_add` is not :code:`None`, the features named in :code:`add_features` are computed and added
         to the point cloud.
-    5. If :code:`columns_to_normalize` is not :code:`None`, the point cloud columns listed in
+    7. If :code:`columns_to_normalize` is not :code:`None`, the point cloud columns listed in
        :code:`columns_to_normalize` are normalized to the range :math:`[0, 1]` based on their based on their minimum
        and maximum values across all point cloud files.
-    6. If :code:`downsampling_voxel_size` is not :code:`None`, the point clouds are downsampled using a voxel-based
+    8. If :code:`downsampling_voxel_size` is not :code:`None`, the point clouds are downsampled using a voxel-based
        approach that keeps one point per voxel cell.
 
     The preprocessed point cloud files are stored in :code:`preprocessed_dir`.
@@ -52,8 +57,8 @@ class PointCloudDataModule(abc.ABC):
             data module.
         classes_to_drop: Names of classes for which the points should be removed during preprocessing. Defaults to
             `None`.
-        classification_target_column: Name of the point cloud column containing the class IDs for classification or
-            semantic segmentation.
+        semantic_segmentation_target_column: Name to be given to the point cloud column containing the class IDs for
+            semantic segmentation, if the dataset contains such labels. Defaults to `"classification"`.
         columns: Names of the point cloud columns to be kept during preprocessing. If set to `None`, all point cloud
             columns are kept. Point coordinates are always kept. Defaults to `None`.
         columns_to_normalize: Names of the point cloud columns to be normalized to the range :math:`[0, 1]` during
@@ -61,9 +66,9 @@ class PointCloudDataModule(abc.ABC):
         downsampling_voxel_size: Voxel size to be used for voxel-based downsampling. Defaults to :code:`None`, which
             means that the point clouds are not downsampled.
         features_to_add: Names of geometric point features to be computed during preprocessing.
-        instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
-            segmentation.
-        invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        instance_segmentation_target_column: Name to be given to the point cloud column containing the instance IDs for
+            instance segmentation, if the dataset contains such labels. Defaults to `"instance_id"`.
+        invalid_instance_id: ID to be assigned to points not belonging to any instance. Defaults to `-1`.
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over
             multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
@@ -78,7 +83,7 @@ class PointCloudDataModule(abc.ABC):
         unprocessed_dir: Union[str, Path],
         preprocessed_dir: Union[str, Path],
         classes_to_drop: Optional[List[str]] = None,
-        classification_target_column: str = "classification",
+        semantic_segmentation_target_column: str = "classification",
         columns: Optional[List[str]] = None,
         columns_to_normalize: Optional[List[str]] = None,
         downsampling_voxel_size: Optional[float] = None,
@@ -91,7 +96,7 @@ class PointCloudDataModule(abc.ABC):
     ) -> None:
         self._unprocessed_dir = Path(unprocessed_dir) if isinstance(unprocessed_dir, str) else unprocessed_dir
         self._preprocessed_dir = Path(preprocessed_dir) if isinstance(preprocessed_dir, str) else preprocessed_dir
-        self._classification_target_column = classification_target_column
+        self._semantic_segmentation_target_column = semantic_segmentation_target_column
         self._instance_segmentation_target_column = instance_segmentation_target_column
         self._invalid_instance_id = invalid_instance_id
         self._num_processes = num_processes
@@ -106,7 +111,7 @@ class PointCloudDataModule(abc.ABC):
         os.makedirs(self._unprocessed_dir, exist_ok=True)
         os.makedirs(self._preprocessed_dir, exist_ok=True)
 
-        self._class_map, self._class_id_mapping = self._remapped_class_map()
+        self._class_map, self._class_id_mapping, self._classes_with_instance_labels = self._remapped_class_map()
 
     @abc.abstractmethod
     def _unprocessed_class_map(self) -> Dict[int, str]:
@@ -121,6 +126,28 @@ class PointCloudDataModule(abc.ABC):
             Mapping of numeric class IDs to class names for the preprocessed files.
         """
         return self._class_map.copy()
+
+    @abc.abstractmethod
+    def _unprocessed_classes_with_instance_labels(self) -> Dict[str, List[str]]:
+        """
+        Returns:
+            A dictionary defining the semantic classes for which instance labels are available in the unprocessed
+            files. They keys of the dictionary are the class names, which either can be the name of an existing semantic
+            classes of the dataset or a newly introduced name for a class that results from the aggregation of several
+            semantic classes. The values of the dictionary are lists of semantic class names that form the aggregated
+            classes.
+        """
+
+    def classes_with_instance_labels(self) -> Dict[str, List[str]]:
+        """
+        Returns:
+            A dictionary defining the semantic classes for which instance labels are available in the preprocessed
+            files. They keys of the dictionary are the class names, which either can be the name of an existing semantic
+            classes of the dataset or a newly introduced name for a class that results from the aggregation of several
+            semantic classes. The values of the dictionary are lists of semantic class names that form the aggregated
+            classes.
+        """
+        return self._classes_with_instance_labels.copy()
 
     @abc.abstractmethod
     def _unprocessed_train_file_paths(self) -> List[Path]:
@@ -229,17 +256,76 @@ class PointCloudDataModule(abc.ABC):
 
         return self.class_map()[class_id]
 
-    def _remapped_class_map(self) -> Tuple[Dict[int, str], Dict[int, int]]:
+    @abc.abstractmethod
+    def _unprocessed_semantic_segmentation_target_column(self) -> Optional[str]:
+        """
+        Returns:
+            Name of the point cloud column containing the instance segmentation labels in the unprocessed point cloud
+            files, or :code:`None` if no such labels are available.
+        """
+
+    def semantic_segmentation_target_column(self) -> Optional[str]:
+        """
+        Returns:
+            Name of the point cloud column containing the instance segmentation labels, or :code:`None` if no such
+            labels are available.
+        """
+        if self._unprocessed_semantic_segmentation_target_column() is not None:
+            return self._semantic_segmentation_target_column
+
+        return None
+
+    @abc.abstractmethod
+    def _unprocessed_instance_segmentation_target_column(self) -> Optional[str]:
+        """
+        Returns:
+            Name of the point cloud column containing the semantic segmentation labels in the unprocessed point cloud
+            files, or :code:`None` if no such labels are available.
+        """
+
+    def instance_segmentation_target_column(self) -> Optional[str]:
+        """
+        Returns:
+            Name of the point cloud column containing the semantic segmentation labels, or :code:`None` if no such
+            labels are available.
+        """
+        if self._unprocessed_instance_segmentation_target_column() is not None:
+            return self._instance_segmentation_target_column
+
+        return None
+
+    @abc.abstractmethod
+    def _unprocessed_invalid_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset does
+            not contain labels for instance segmentation, :code:`None` is returned.
+        """
+
+    def invalid_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points not belonging to any instance. If the dataset does not contain labels for instance
+            segmentation, :code:`None` is returned.
+        """
+        if self._unprocessed_invalid_instance_id is not None:
+            return self._invalid_instance_id
+
+        return None
+
+    def _remapped_class_map(  # pylint: disable=too-many-branches, disable=too-many-locals
+        self,
+    ) -> Tuple[Dict[int, str], Dict[int, int], Dict[str, List[str]]]:
         """
         Remaps class IDs of a point cloud based on :code:`self._remap_classes`.
 
         Returns:
-            Updated class map and mapping of original class IDs to updated class IDs.
+            Updated class map, a mapping of original class IDs to updated class IDs, and a mapping defining the classes
+            for which instance labels are available.
         """
 
         remapped_class_map = {}
         remap_classes_inverse = {}
         class_id_remapping = {}
+        remapped_classes_with_instance_labels = {}
         if self._remap_classes is not None:
             for aggregated_class_name, classes_to_aggregate in self._remap_classes.items():
                 for class_name in classes_to_aggregate:
@@ -266,7 +352,46 @@ class PointCloudDataModule(abc.ABC):
                         remapped_class_map[new_aggregated_class_ids[aggregated_class_name]] = aggregated_class_name
                         class_id_remapping[old_class_id] = new_aggregated_class_ids[aggregated_class_name]
 
-        return remapped_class_map, class_id_remapping
+        for class_name, subclass_names in self._unprocessed_classes_with_instance_labels().items():
+            if self._classes_to_drop is not None and class_name in self._classes_to_drop:
+                continue
+            remapped_class_name = remap_classes_inverse.get(class_name, class_name)
+            remapped_subclass_names = []
+            for subclass_name in subclass_names:
+                if self._classes_to_drop is not None and subclass_name in self._classes_to_drop:
+                    continue
+
+                remapped_subclass_name = remap_classes_inverse.get(subclass_name, subclass_name)
+                if remapped_subclass_name not in remapped_subclass_names:
+                    remapped_subclass_names.append(remapped_subclass_name)
+            if len(remapped_subclass_names) > 0:
+                remapped_classes_with_instance_labels[remapped_class_name] = remapped_subclass_names
+
+        return remapped_class_map, class_id_remapping, remapped_classes_with_instance_labels
+
+    def _rename_columns(self, point_cloud: PointCloud) -> PointCloud:
+        """
+        Renames the semantic segmentation and instance segmentation target columns of the point cloud.
+
+        Args:
+            point_cloud: Point cloud whose columns are to be renamed.
+
+        Returns:
+            The point cloud with renamed columns.
+        """
+
+        if self._unprocessed_semantic_segmentation_target_column() is not None:
+            point_cloud = point_cloud.rename(  # type: ignore[assignment]
+                {self._unprocessed_semantic_segmentation_target_column(): self._semantic_segmentation_target_column},
+                axis=1,
+            )
+        if self._unprocessed_instance_segmentation_target_column() is not None:
+            point_cloud = point_cloud.rename(  # type: ignore[assignment]
+                {self._unprocessed_instance_segmentation_target_column(): self._instance_segmentation_target_column},
+                axis=1,
+            )
+
+        return point_cloud
 
     def _filter_columns(self, point_cloud: PointCloud) -> PointCloud:
         """
@@ -289,7 +414,7 @@ class PointCloudDataModule(abc.ABC):
                 columns_to_keep = [coord_column, *columns_to_keep]
 
         point_cloud = point_cloud[  # type: ignore[assignment]
-            [*columns_to_keep, self._classification_target_column, self._instance_segmentation_target_column]
+            [*columns_to_keep, self._semantic_segmentation_target_column, self._instance_segmentation_target_column]
         ]
 
         return point_cloud
@@ -308,10 +433,10 @@ class PointCloudDataModule(abc.ABC):
         if self._remap_classes is None:
             return point_cloud
 
-        if self._classification_target_column in point_cloud.columns:
-            original_class_ids = point_cloud[self._classification_target_column].to_numpy()
+        if self._semantic_segmentation_target_column in point_cloud.columns:
+            original_class_ids = point_cloud[self._semantic_segmentation_target_column].to_numpy()
             remapped_class_ids = numpy.vectorize(self._class_id_mapping.get)(original_class_ids)
-            point_cloud[self._classification_target_column] = remapped_class_ids
+            point_cloud[self._semantic_segmentation_target_column] = remapped_class_ids
 
         return point_cloud
 
@@ -324,6 +449,9 @@ class PointCloudDataModule(abc.ABC):
 
         Returns:
             The filtered point cloud.
+
+        Raises:
+            ValueError: If the point cloud is empty after filtering.
         """
 
         if self._classes_to_drop is None:
@@ -336,8 +464,52 @@ class PointCloudDataModule(abc.ABC):
         if self._classes_to_drop is not None:
             class_ids_to_drop = [class_to_id_unprocessed[class_name] for class_name in self._classes_to_drop]
             point_cloud = point_cloud.loc[  # type: ignore[assignment]
-                ~point_cloud[self._classification_target_column].isin(class_ids_to_drop)
+                ~point_cloud[self._semantic_segmentation_target_column].isin(class_ids_to_drop)
             ]
+
+        if len(point_cloud) == 0:
+            raise ValueError(f"The point cloud is empty after dropping classes {self._classes_to_drop}.")
+
+        return point_cloud
+
+    def _remap_instance_ids(self, point_cloud: PointCloud) -> PointCloud:
+        """
+        Sets the instance IDs of points not belonging to any instance to :code:`self._invalid_instance_id` and maps the
+        valid instance IDs to a consecutive range. If the dataset does not contain ground truth instance IDs, the point
+        cloud is not modified.
+
+        Args:
+            point_cloud: Point cloud for which the instance IDs are to be remapped.
+
+        Returns:
+            Point cloud with remapped instance IDs.
+        """
+
+        if self.instance_segmentation_target_column() is None:
+            return point_cloud
+
+        invalid_instance_mask = (
+            point_cloud[self.instance_segmentation_target_column()] == self._unprocessed_invalid_instance_id()
+        ).to_numpy()
+
+        if self.semantic_segmentation_target_column() is not None:
+            classes_without_instance_ids_mask = numpy.ones(len(point_cloud), dtype=bool)
+            for subclass_names in self.classes_with_instance_labels().values():
+                for subclass_name in subclass_names:
+                    class_id = self.class_to_id(subclass_name)
+                    semantic_segmentation_mask = point_cloud[self.semantic_segmentation_target_column()] == class_id
+                    classes_without_instance_ids_mask[semantic_segmentation_mask] = False
+
+            invalid_instance_mask = numpy.logical_or(invalid_instance_mask, classes_without_instance_ids_mask)
+
+        point_cloud.loc[
+            invalid_instance_mask, self.instance_segmentation_target_column()  # type: ignore[index]
+        ] = self._invalid_instance_id
+        valid_instance_mask = numpy.logical_not(invalid_instance_mask)
+
+        point_cloud.loc[valid_instance_mask, self.instance_segmentation_target_column()] = make_labels_consecutive(
+            point_cloud.loc[valid_instance_mask, self.instance_segmentation_target_column()].to_numpy()
+        )
 
         return point_cloud
 
@@ -512,9 +684,11 @@ class PointCloudDataModule(abc.ABC):
 
             logger.info("Preprocessing %s.", relative_path)
 
+            point_cloud = self._rename_columns(point_cloud)
             point_cloud = self._filter_columns(point_cloud)
             point_cloud = self._remap_class_ids(point_cloud)
             point_cloud = self._drop_classes(point_cloud)
+            point_cloud = self._remap_instance_ids(point_cloud)
             point_cloud = self._add_features(point_cloud)
             point_cloud = self._normalize_columns(point_cloud, min_max_values)
 
@@ -548,16 +722,26 @@ class PointCloudDataModule(abc.ABC):
         """
 
         data_module_properties = [
-            str(self._downsampling_voxel_size),
-            str(self._columns),
-            str(self._remap_classes),
             str(self._classes_to_drop),
+            str(self._columns),
             str(self._columns_to_normalize),
+            str(self._downsampling_voxel_size),
+            str(self._features_to_add),
+            str(self._remap_classes),
         ]
+
+        if self._unprocessed_semantic_segmentation_target_column() is not None:
+            data_module_properties.append(self._semantic_segmentation_target_column)
+
+        if self._unprocessed_instance_segmentation_target_column() is not None:
+            data_module_properties.append(self._instance_segmentation_target_column)
+
+        if self._unprocessed_invalid_instance_id() is not None:
+            data_module_properties.append(str(self._invalid_instance_id))
 
         return hashlib.md5("".join(data_module_properties).encode("utf-8")).hexdigest()[:20]
 
-    def _compute_summary_statistics_for_file(
+    def _compute_summary_statistics_for_file(  # pylint: disable=too-many-locals
         self, point_cloud: PointCloud, identifier: str, subset: str, preprocessed: bool
     ) -> Dict[str, Union[str, int]]:
         """
@@ -578,15 +762,34 @@ class PointCloudDataModule(abc.ABC):
             - :code:`Instances`: Number of distinct instances in the point cloud.
         """
 
+        if preprocessed:
+            semantic_segmentation_target_column: Optional[str] = self._semantic_segmentation_target_column
+            instance_segmentation_target_column: Optional[str] = self._instance_segmentation_target_column
+        else:
+            semantic_segmentation_target_column = self._unprocessed_semantic_segmentation_target_column()
+            instance_segmentation_target_column = self._unprocessed_instance_segmentation_target_column()
+
         stats: Dict[str, Union[str, int]] = {"File": identifier, "Subset": subset, "Total": len(point_cloud)}
-        if self._classification_target_column in point_cloud.columns:
+        if semantic_segmentation_target_column in point_cloud.columns:
             class_map = self.class_map() if preprocessed else self._unprocessed_class_map()
             for class_id, class_name in class_map.items():
-                stats[class_name] = int((point_cloud[self._classification_target_column] == class_id).sum())
-        if self._instance_segmentation_target_column in point_cloud.columns:
-            instance_ids = point_cloud[self._instance_segmentation_target_column].unique()
-            instance_ids = instance_ids[instance_ids != self._invalid_instance_id]
-            stats["Instances"] = len(instance_ids)
+                stats[class_name] = int((point_cloud[semantic_segmentation_target_column] == class_id).sum())
+        if instance_segmentation_target_column in point_cloud.columns:
+            if semantic_segmentation_target_column in point_cloud.columns:
+                for class_name, subclass_names in self.classes_with_instance_labels().items():
+                    semantic_segmentation_mask = numpy.zeros(len(point_cloud), dtype=bool)
+                    for subclass_name in subclass_names:
+                        mask = point_cloud[semantic_segmentation_target_column] == self.class_to_id(subclass_name)
+                        semantic_segmentation_mask = numpy.logical_or(semantic_segmentation_mask, mask)
+                    instance_ids = point_cloud.loc[
+                        semantic_segmentation_mask, instance_segmentation_target_column
+                    ].unique()
+                    instance_ids = instance_ids[instance_ids != self._invalid_instance_id]
+                    stats[f"{class_name}Instances"] = len(instance_ids)
+            else:
+                instance_ids = point_cloud[instance_segmentation_target_column].unique()
+                instance_ids = instance_ids[instance_ids != self._invalid_instance_id]
+                stats["Instances"] = len(instance_ids)
 
         return stats
 
@@ -635,13 +838,13 @@ class PointCloudDataModule(abc.ABC):
                     point_cloud = read(file_path)
                     stats.append(
                         self._compute_summary_statistics_for_file(
-                            point_cloud, relative_path, subset, preprocessed=processing == "preprocessed"
+                            point_cloud, relative_path, subset, preprocessed=processing.startswith("preprocessed")
                         )
                     )
 
                 if len(stats) > 0:
                     keys = list(stats[0].keys())
-                    total_stats: Dict[str, Union[str, int]] = {"File": "Total"}
+                    total_stats: Dict[str, Union[str, int]] = {"File": "Total", "Subset": ""}
                     for key in keys:
                         if key not in ["File", "Subset"]:
                             total_stats[key] = sum(cast(int, item[key]) for item in stats)

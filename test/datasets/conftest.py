@@ -56,9 +56,10 @@ def fixture_point_cloud() -> PointCloud:
                 [5, 0, 0, 5, 4, 0],
                 [5, 0.5, 0, 5, 5, 0],
                 [0, 10, 0, 5, 6, 1],
+                [5, 8, 0, 5, 0, -1],
                 [0.5, 10, 0, 5, 4, 1],
-                [5, 10, 0, 5, 4, 2],
-                [5, 10, 0, 5, 4, 2],
+                [5, 10, 0, 5, 4, 3],
+                [5, 10, 0, 5, 4, 3],
             ]
         ),
         columns=["x", "y", "z", "intensity", "classification", "tree_id"],
@@ -105,7 +106,6 @@ def fixture_for_instance_data_module(
     data_module = ForInstanceDataModule(
         unprocessed_dir,
         preprocessed_dir,
-        instance_segmentation_target_column="tree_id",
         url=file_server.url_for("/dataset.zip"),
         **data_module_kwargs,
     )

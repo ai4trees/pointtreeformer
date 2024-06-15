@@ -138,7 +138,7 @@
 <dd><em class="sig-param"><span class="n"><span class="pre">preprocessed_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">buffer_width</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">2.5</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">classes_to_drop</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
-<dd><em class="sig-param"><span class="n"><span class="pre">classification_target_column</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'classification'</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">semantic_segmentation_target_column</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'classification'</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">columns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">columns_to_normalize</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">downsampling_voxel_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
@@ -169,8 +169,8 @@ data module.</p></li>
 Defaults to 2.5 m.</p></li>
 <li><p><strong>classes_to_drop</strong> – Names of classes for which the points should be removed during preprocessing. Defaults to
 <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
-<li><p><strong>classification_target_column</strong> – Name of the point cloud column containing the class IDs for classification or
-semantic segmentation.</p></li>
+<li><p><strong>semantic_segmentation_target_column</strong> – Name of the point cloud column containing the class IDs for semantic
+segmentation.</p></li>
 <li><p><strong>columns</strong> – Names of the point cloud columns to be kept during preprocessing. If set to <code class="docutils literal notranslate"><span class="pre">None</span></code>, all point cloud
 columns are kept. Point coordinates are always kept. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
 <li><p><strong>columns_to_normalize</strong> – Names of the point cloud columns to be normalized to the range <span class="math notranslate nohighlight">\([0, 1]\)</span> during
@@ -241,7 +241,7 @@ first principal component of the xy-coordinates, the direction with the largest 
 <dd><em class="sig-param"><span class="n"><span class="pre">unprocessed_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">preprocessed_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">classes_to_drop</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
-<dd><em class="sig-param"><span class="n"><span class="pre">classification_target_column</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'classification'</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">semantic_segmentation_target_column</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'classification'</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">columns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">columns_to_normalize</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">downsampling_voxel_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
@@ -259,11 +259,28 @@ point cloud files that can be used in model training, evaluation, or inference.<
 <p>The unprocessed point cloud files of the data module are stored in <code class="code docutils literal notranslate"><span class="pre">unprocessed_dir</span></code>. The data module
 implements the following data preprocessing steps:</p>
 <ol class="arabic simple">
+<li><dl class="simple">
+<dt>If <code class="code docutils literal notranslate"><span class="pre">instance_segmentation_target_column</span></code> or <code class="code docutils literal notranslate"><span class="pre">semantic_segmentation_target_column</span></code> are not</dt><dd><p><code class="code docutils literal notranslate"><span class="pre">None</span></code>, the point cloud columns containing the ground truth labels for instance segmentation or semantic
+segmentation are renamed accordingly if such labels are included in the dataset.</p>
+</dd>
+</dl>
+</li>
 <li><p>If <code class="code docutils literal notranslate"><span class="pre">columns</span></code> is not :code:<a href="#id1"><span class="problematic" id="id2">``</span></a>None`, point cloud columns not listed in <code class="code docutils literal notranslate"><span class="pre">columns</span></code> are discarded.</p></li>
 <li><p>If <code class="code docutils literal notranslate"><span class="pre">remap_classes</span></code> is not <code class="code docutils literal notranslate"><span class="pre">None</span></code>, class IDs are renamed or aggregated as defined by
 <code class="code docutils literal notranslate"><span class="pre">remap_classes</span></code>.</p></li>
+</ol>
+<ol class="arabic simple" start="5">
 <li><p>If <code class="code docutils literal notranslate"><span class="pre">classes_to_drop</span></code> is not <code class="code docutils literal notranslate"><span class="pre">None</span></code>, all points with class labels listed in <code class="code docutils literal notranslate"><span class="pre">classes_to_drop</span></code>
 are discarded.</p></li>
+</ol>
+<ol class="arabic simple" start="4">
+<li><dl class="simple">
+<dt>If the dataset contains ground truth instance IDs, the instance IDs of points not belonging to any instance are</dt><dd><p>set to <code class="code docutils literal notranslate"><span class="pre">invalid_instance_id</span></code> and the valid instance IDs are mapped to a consecutive range.</p>
+</dd>
+</dl>
+</li>
+</ol>
+<ol class="arabic simple" start="6">
 <li><dl class="simple">
 <dt>If <code class="code docutils literal notranslate"><span class="pre">features_to_add</span></code> is not <code class="code docutils literal notranslate"><span class="pre">None</span></code>, the features named in <code class="code docutils literal notranslate"><span class="pre">add_features</span></code> are computed and added</dt><dd><p>to the point cloud.</p>
 </dd>
@@ -285,8 +302,8 @@ module.</p></li>
 data module.</p></li>
 <li><p><strong>classes_to_drop</strong> – Names of classes for which the points should be removed during preprocessing. Defaults to
 <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
-<li><p><strong>classification_target_column</strong> – Name of the point cloud column containing the class IDs for classification or
-semantic segmentation.</p></li>
+<li><p><strong>semantic_segmentation_target_column</strong> – Name to be given to the point cloud column containing the class IDs for
+semantic segmentation, if the dataset contains such labels. Defaults to <code class="docutils literal notranslate"><span class="pre">"classification"</span></code>.</p></li>
 <li><p><strong>columns</strong> – Names of the point cloud columns to be kept during preprocessing. If set to <code class="docutils literal notranslate"><span class="pre">None</span></code>, all point cloud
 columns are kept. Point coordinates are always kept. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
 <li><p><strong>columns_to_normalize</strong> – Names of the point cloud columns to be normalized to the range <span class="math notranslate nohighlight">\([0, 1]\)</span> during
@@ -294,9 +311,9 @@ preprocessing.</p></li>
 <li><p><strong>downsampling_voxel_size</strong> – Voxel size to be used for voxel-based downsampling. Defaults to <code class="code docutils literal notranslate"><span class="pre">None</span></code>, which
 means that the point clouds are not downsampled.</p></li>
 <li><p><strong>features_to_add</strong> – Names of geometric point features to be computed during preprocessing.</p></li>
-<li><p><strong>instance_segmentation_target_column</strong> – Name of the point cloud column containing the instance IDs for instance
-segmentation.</p></li>
-<li><p><strong>invalid_instance_id</strong> – ID assigned to points not belonging to any instance. Defaults to <code class="docutils literal notranslate"><span class="pre">-1</span></code>.</p></li>
+<li><p><strong>instance_segmentation_target_column</strong> – Name to be given to the point cloud column containing the instance IDs for
+instance segmentation, if the dataset contains such labels. Defaults to <code class="docutils literal notranslate"><span class="pre">"instance_id"</span></code>.</p></li>
+<li><p><strong>invalid_instance_id</strong> – ID to be assigned to points not belonging to any instance. Defaults to <code class="docutils literal notranslate"><span class="pre">-1</span></code>.</p></li>
 <li><p><strong>num_processes</strong> – Number of worker processes to be used for data preparation steps that can be parallelized over
 multiple processes. Defaults to 4.</p></li>
 <li><p><strong>overwrite_cache</strong> – Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
@@ -328,6 +345,19 @@ class names.</p></li>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>KeyError</strong> – If the given name is not a valid class name.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.datasets.PointCloudDataModule.classes_with_instance_labels">
+<span class="sig-name descname"><span class="pre">classes_with_instance_labels</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/pointtorch/datasets/_point_cloud_data_module.html#PointCloudDataModule.classes_with_instance_labels"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.datasets.PointCloudDataModule.classes_with_instance_labels" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.datasets.PointCloudDataModule.classes_with_instance_labels'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>A dictionary defining the semantic classes for which instance labels are available in the preprocessed
+files. They keys of the dictionary are the class names, which either can be the name of an existing semantic
+classes of the dataset or a newly introduced name for a class that results from the aggregation of several
+semantic classes. The values of the dictionary are lists of semantic class names that form the aggregated
+classes.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -369,6 +399,24 @@ Defaults to <code class="docutils literal notranslate"><span class="pre">True</s
 </dl>
 </dd></dl>
 <dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.datasets.PointCloudDataModule.instance_segmentation_target_column">
+<span class="sig-name descname"><span class="pre">instance_segmentation_target_column</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="_modules/pointtorch/datasets/_point_cloud_data_module.html#PointCloudDataModule.instance_segmentation_target_column"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.datasets.PointCloudDataModule.instance_segmentation_target_column" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.datasets.PointCloudDataModule.instance_segmentation_target_column'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Name of the point cloud column containing the semantic segmentation labels, or <code class="code docutils literal notranslate"><span class="pre">None</span></code> if no such
+labels are available.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.datasets.PointCloudDataModule.invalid_instance_id">
+<span class="sig-name descname"><span class="pre">invalid_instance_id</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="_modules/pointtorch/datasets/_point_cloud_data_module.html#PointCloudDataModule.invalid_instance_id"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.datasets.PointCloudDataModule.invalid_instance_id" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.datasets.PointCloudDataModule.invalid_instance_id'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><dl class="simple">
+<dt>ID assigned to points not belonging to any instance. If the dataset does not contain labels for instance</dt><dd><p>segmentation, <code class="code docutils literal notranslate"><span class="pre">None</span></code> is returned.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
 <dt class="sig sig-object py" id="pointtorch.datasets.PointCloudDataModule.preprocess">
 <span class="sig-name descname"><span class="pre">preprocess</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/datasets/_point_cloud_data_module.html#PointCloudDataModule.preprocess"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.datasets.PointCloudDataModule.preprocess" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.datasets.PointCloudDataModule.preprocess'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
 <dd><p>Preprocesses the dataset.</p>
@@ -383,6 +431,16 @@ Defaults to <code class="docutils literal notranslate"><span class="pre">True</s
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>Array with NaN values replaced by the mean of the finite values.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.datasets.PointCloudDataModule.semantic_segmentation_target_column">
+<span class="sig-name descname"><span class="pre">semantic_segmentation_target_column</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="_modules/pointtorch/datasets/_point_cloud_data_module.html#PointCloudDataModule.semantic_segmentation_target_column"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.datasets.PointCloudDataModule.semantic_segmentation_target_column" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.datasets.PointCloudDataModule.semantic_segmentation_target_column'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Name of the point cloud column containing the instance segmentation labels, or <code class="code docutils literal notranslate"><span class="pre">None</span></code> if no such
+labels are available.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -441,10 +499,14 @@ cloud belongs to the training, validation, or test set.</p></li>
 <li><a :data-current="activeSection === '#pointtorch.datasets.PointCloudDataModule'" class="reference internal" href="#pointtorch.datasets.PointCloudDataModule"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule</span></code></a><ul>
 <li><a :data-current="activeSection === '#pointtorch.datasets.PointCloudDataModule.class_map'" class="reference internal" href="#pointtorch.datasets.PointCloudDataModule.class_map"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule.class_map()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.datasets.PointCloudDataModule.class_to_id'" class="reference internal" href="#pointtorch.datasets.PointCloudDataModule.class_to_id"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule.class_to_id()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.datasets.PointCloudDataModule.classes_with_instance_labels'" class="reference internal" href="#pointtorch.datasets.PointCloudDataModule.classes_with_instance_labels"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule.classes_with_instance_labels()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.datasets.PointCloudDataModule.file_paths'" class="reference internal" href="#pointtorch.datasets.PointCloudDataModule.file_paths"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule.file_paths()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.datasets.PointCloudDataModule.id_to_class'" class="reference internal" href="#pointtorch.datasets.PointCloudDataModule.id_to_class"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule.id_to_class()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.datasets.PointCloudDataModule.instance_segmentation_target_column'" class="reference internal" href="#pointtorch.datasets.PointCloudDataModule.instance_segmentation_target_column"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule.instance_segmentation_target_column()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.datasets.PointCloudDataModule.invalid_instance_id'" class="reference internal" href="#pointtorch.datasets.PointCloudDataModule.invalid_instance_id"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule.invalid_instance_id()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.datasets.PointCloudDataModule.preprocess'" class="reference internal" href="#pointtorch.datasets.PointCloudDataModule.preprocess"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule.preprocess()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.datasets.PointCloudDataModule.replace_nan'" class="reference internal" href="#pointtorch.datasets.PointCloudDataModule.replace_nan"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule.replace_nan()</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.datasets.PointCloudDataModule.semantic_segmentation_target_column'" class="reference internal" href="#pointtorch.datasets.PointCloudDataModule.semantic_segmentation_target_column"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule.semantic_segmentation_target_column()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.datasets.PointCloudDataModule.statistics'" class="reference internal" href="#pointtorch.datasets.PointCloudDataModule.statistics"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule.statistics()</span></code></a></li>
 </ul>
 </li>
@@ -456,7 +518,7 @@ cloud belongs to the training, validation, or test set.</p></li>
 </div><footer class="py-6 border-t border-border md:py-0">
 <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
 <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jun 13, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.3.7</a></p>
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jun 15, 2024. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.3.7</a></p>
 </div>
 </div>
 </footer>

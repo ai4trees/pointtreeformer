@@ -32,8 +32,8 @@ class ForInstanceDataModule(PointCloudDataModule):
             Defaults to 2.5 m.
         classes_to_drop: Names of classes for which the points should be removed during preprocessing. Defaults to
             `None`.
-        classification_target_column: Name of the point cloud column containing the class IDs for classification or
-            semantic segmentation.
+        semantic_segmentation_target_column: Name of the point cloud column containing the class IDs for semantic
+            segmentation.
         columns: Names of the point cloud columns to be kept during preprocessing. If set to `None`, all point cloud
             columns are kept. Point coordinates are always kept. Defaults to `None`.
         columns_to_normalize: Names of the point cloud columns to be normalized to the range :math:`[0, 1]` during
@@ -62,7 +62,7 @@ class ForInstanceDataModule(PointCloudDataModule):
         preprocessed_dir: str,
         buffer_width: float = 2.5,
         classes_to_drop: Optional[List[str]] = None,
-        classification_target_column: str = "classification",
+        semantic_segmentation_target_column: str = "classification",
         columns: Optional[List[str]] = None,
         columns_to_normalize: Optional[List[str]] = None,
         downsampling_voxel_size: Optional[float] = None,
@@ -80,7 +80,7 @@ class ForInstanceDataModule(PointCloudDataModule):
             unprocessed_dir,
             preprocessed_dir,
             classes_to_drop=classes_to_drop,
-            classification_target_column=classification_target_column,
+            semantic_segmentation_target_column=semantic_segmentation_target_column,
             columns=columns,
             columns_to_normalize=columns_to_normalize,
             downsampling_voxel_size=downsampling_voxel_size,
@@ -118,6 +118,43 @@ class ForInstanceDataModule(PointCloudDataModule):
             5: "Live branches",
             6: "Woody branches",
         }
+
+    def _unprocessed_classes_with_instance_labels(self) -> Dict[str, List[str]]:
+        """
+        Returns:
+            A dictionary defining the semantic classes for which instance labels are available. They keys of the
+            dictionary are the class names, which either can be the name of an existing semantic classes of the dataset
+            or a newly introduced name for a class that results from the aggregation of several semantic classes. The
+            values of the dictionary are lists of semantic class names that form the aggregated classes.
+        """
+
+        return {"Tree": ["Stem", "Live branches", "Woody branches"]}
+
+    def _unprocessed_semantic_segmentation_target_column(self) -> Optional[str]:
+        """
+        Returns:
+            Name of the point cloud column containing the semantic segmentation labels in the unprocessed point cloud
+            files, or :code:`None` if no such labels are available.
+        """
+
+        return "classification"
+
+    def _unprocessed_instance_segmentation_target_column(self) -> Optional[str]:
+        """
+        Returns:
+            Name of the point cloud column containing the instance segmentation labels in the unprocessed point cloud
+            files, or :code:`None` if no such labels are available.
+        """
+
+        return "tree_id"
+
+    def _unprocessed_invalid_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset does
+            not contain labels for instance segmentation, :code:`None` is returned.
+        """
+
+        return -1
 
     def file_sizes(self) -> Dict[str, int]:
         """
@@ -218,6 +255,9 @@ class ForInstanceDataModule(PointCloudDataModule):
             for idx, file in enumerate(list(dev_files["path"])):
                 file_exists[idx] = (self._unprocessed_dir / file).exists()
             dev_files = dev_files[file_exists]
+
+            if len(dev_files) == 0:
+                continue
 
             if len(dev_files) == 1:
                 dev_file = dev_files.iloc[0]

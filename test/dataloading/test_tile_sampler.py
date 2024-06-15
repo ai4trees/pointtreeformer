@@ -37,7 +37,7 @@ class TestTileSampler:
     @pytest.mark.parametrize("dim", [2, 3, None])
     @pytest.mark.parametrize("random_shift", [True, False])
     @pytest.mark.parametrize("shuffle", [True, False])
-    def test_simple_example(self, dim: int, random_shift: bool, shuffle: bool):  # pylint: disable=too-many-locals
+    def test_simple_example(self, dim: int, random_shift: bool, shuffle: bool):
         tile_width = 2
         max_shift = 0.5
         point_coords = numpy.array([[1, 0, 0], [1.5, 1, 0], [4.5, 0, 0], [7.5, 1, 0]])
