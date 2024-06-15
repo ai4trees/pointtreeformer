@@ -292,8 +292,8 @@ class TestPanopticSegmentationDataset:
         task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
         point_cloud: PointCloud,
     ):
-        def get_instance_center(instance_points: numpy.ndarray) -> numpy.ndarray:
-            return instance_points.min(axis=0)
+        def get_instance_center(instance_points: PointCloud) -> numpy.ndarray:
+            return instance_points.xyz().min(axis=0)
 
         dataset = PanopticSegmentationDataset(
             point_cloud, task=task, tile_width=2, buffer_width=0, train=True, get_instance_center=get_instance_center

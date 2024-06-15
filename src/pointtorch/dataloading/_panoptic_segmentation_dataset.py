@@ -3,7 +3,7 @@
 __all__ = ["PanopticSegmentationDataset"]
 
 import hashlib
-import os
+from pathlib import Path
 import pickle
 from typing import Callable, Dict, List, Literal, Optional, Union
 
@@ -38,11 +38,11 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             default numpy random generator is used.
         get_instance_center: Callable that computes an instance center from a set of points of a given instance. The
             instance centers are used to compute the offset vectors to be predicted by a deep learning model.
+        mask_column: Name of a point cloud column to be used as a mask for selecting the model input points. If
+            specified, the column must contain a boolean mask. Defaults to :code:`None`.
         max_points_per_tile: Maximum number of points that should be contained in a tile. If a tile contains more
             points, `max_points_per_tile` points are randomly sampled from it. Defaults to `None`, which means that all
             points are kept.
-        mask_column: Name of a point cloud column to be used as a mask for selecting the model input points. If
-            specified, the column must contain a boolean mask. Defaults to :code:`None`.
         instance_segmentation_target_column: Name of the point cloud column containing the ground truth instance IDs for
             instance segmentation. Defaults to `"instance_id"`.
         overwrite_cache: Whether cached files should be ignored and overwritten. Defaults to `False`.
@@ -65,12 +65,12 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         tile_width: float,
         buffer_width: float,
         train: bool,
-        cache_dir: Optional[str] = None,
+        cache_dir: Optional[Union[str, Path]] = None,
         columns: Optional[List[str]] = None,
         generator: Optional[numpy.random.Generator] = None,
-        get_instance_center: Optional[Callable[[numpy.ndarray], numpy.ndarray]] = None,
-        max_points_per_tile: Optional[int] = None,
+        get_instance_center: Optional[Callable[[PointCloud], numpy.ndarray]] = None,
         mask_column: Optional[str] = None,
+        max_points_per_tile: Optional[int] = None,
         instance_segmentation_target_column: str = "instance_id",
         overwrite_cache: bool = False,
         return_not_selected_points: Optional[bool] = None,
@@ -150,7 +150,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         return hashlib.md5("".join(point_cloud_properties).encode("utf-8")).hexdigest()[:20]
 
-    def _create_or_load_kd_tree(self, cache_dir: Optional[str] = None, overwrite_cache: bool = False) -> KDTree:
+    def _create_or_load_kd_tree(
+        self, cache_dir: Optional[Union[str, Path]] = None, overwrite_cache: bool = False
+    ) -> KDTree:
         """
         Builds a K-D tree from the point cloud represented by this dataset if it is not already cached in
         :code:`cache_dir` or :code:`overwrite_cache` is :code:`True`. Otherwise, the K-D tree is loaded from cache.
@@ -165,8 +167,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         loaded_cached_kdtree = False
         if cache_dir is not None:
-            kd_tree_cache_path = os.path.join(cache_dir, f"{self._hash_point_cloud(self.point_cloud)}.pickle")
-            if os.path.exists(kd_tree_cache_path) and not overwrite_cache:
+            cache_dir = Path(cache_dir) if isinstance(cache_dir, str) else cache_dir
+            kd_tree_cache_path = cache_dir / f"{self._hash_point_cloud(self.point_cloud)}.pickle"
+            if kd_tree_cache_path.exists() and not overwrite_cache:
                 with open(kd_tree_cache_path, "rb") as file:
                     kd_tree = pickle.load(file)
                 loaded_cached_kdtree = True
@@ -180,7 +183,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
     def _prepare_instance_segmentation_labels(
         self,
-        get_instance_center: Optional[Callable[[numpy.ndarray], numpy.ndarray]] = None,
+        get_instance_center: Optional[Callable[[PointCloud], numpy.ndarray]] = None,
         invalid_instance_id: int = -1,
     ) -> None:
         """
@@ -200,10 +203,10 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             instance_mask = self.point_cloud[self._instance_segmentation_target_column] == instance_id
             if self._mask_column is not None:
                 instance_mask = numpy.logical_and(instance_mask, self.point_cloud[self._mask_column])
-            instance_points = self.point_cloud.loc[instance_mask].xyz()
+            instance_points = self.point_cloud.loc[instance_mask].copy()
             self._remapped_instance_ids[instance_mask] = idx
             if get_instance_center is None:
-                self._instance_centers[idx] = instance_points.mean(axis=0)
+                self._instance_centers[idx] = instance_points.xyz().mean(axis=0)
             else:
                 self._instance_centers[idx] = get_instance_center(instance_points)
 

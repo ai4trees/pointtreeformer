@@ -2,6 +2,7 @@
 
 __all__ = ["PointCloud"]
 
+from pathlib import Path
 from typing import Dict, Hashable, Iterable, List, Optional, Union
 
 import numpy
@@ -72,7 +73,7 @@ class PointCloud(pandas.DataFrame):
 
         return self[["x", "y", "z"]].to_numpy()
 
-    def to(self, file_path: str, columns: Optional[List[str]] = None) -> None:
+    def to(self, file_path: Union[str, Path], columns: Optional[List[str]] = None) -> None:
         """
         Writes the point cloud to a file.
 

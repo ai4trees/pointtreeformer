@@ -135,7 +135,8 @@ class VariablePointCloudLoader:
 
                 next_point_cloud_size = len(next_point_cloud["points"])
 
-                assert next_point_cloud_size > 0, "Encountered an empty batch item"
+                if next_point_cloud_size == 0:
+                    raise ValueError("Encountered an empty batch item")
 
                 if self._batch_size is not None:
                     drawn_point_clouds.append(next_point_cloud)

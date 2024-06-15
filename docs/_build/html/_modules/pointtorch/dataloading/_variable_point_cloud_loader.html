@@ -321,34 +321,35 @@
 </span><span id="line-135">
 </span><span id="line-136">                <span class="n">next_point_cloud_size</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">next_point_cloud</span><span class="p">[</span><span class="s2">&quot;points&quot;</span><span class="p">])</span>
 </span><span id="line-137">
-</span><span id="line-138">                <span class="k">assert</span> <span class="n">next_point_cloud_size</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">&quot;Encountered an empty batch item&quot;</span>
-</span><span id="line-139">
-</span><span id="line-140">                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_batch_size</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-141">                    <span class="n">drawn_point_clouds</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">next_point_cloud</span><span class="p">)</span>
-</span><span id="line-142">                    <span class="bp">self</span><span class="o">.</span><span class="n">_drawn_point_clouds</span> <span class="o">+=</span> <span class="mi">1</span>
-</span><span id="line-143">                    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">drawn_point_clouds</span><span class="p">)</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_batch_size</span><span class="p">:</span>
-</span><span id="line-144">                        <span class="k">break</span>
-</span><span id="line-145">                <span class="k">else</span><span class="p">:</span>
-</span><span id="line-146">                    <span class="k">if</span> <span class="p">(</span>
-</span><span id="line-147">                        <span class="n">n_points</span> <span class="o">+</span> <span class="n">next_point_cloud_size</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_max_points_per_batch</span>  <span class="c1"># type: ignore[operator]</span>
-</span><span id="line-148">                        <span class="ow">or</span> <span class="n">n_points</span> <span class="o">==</span> <span class="mi">0</span>
-</span><span id="line-149">                    <span class="p">):</span>
-</span><span id="line-150">                        <span class="n">drawn_point_clouds</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">next_point_cloud</span><span class="p">)</span>
-</span><span id="line-151">                        <span class="n">n_points</span> <span class="o">+=</span> <span class="n">next_point_cloud_size</span>
-</span><span id="line-152">                        <span class="bp">self</span><span class="o">.</span><span class="n">_drawn_point_clouds</span> <span class="o">+=</span> <span class="mi">1</span>
-</span><span id="line-153">                        <span class="bp">self</span><span class="o">.</span><span class="n">_next_point_cloud</span> <span class="o">=</span> <span class="kc">None</span>
-</span><span id="line-154">                    <span class="k">else</span><span class="p">:</span>
-</span><span id="line-155">                        <span class="bp">self</span><span class="o">.</span><span class="n">_next_point_cloud</span> <span class="o">=</span> <span class="n">next_point_cloud</span>
-</span><span id="line-156">                        <span class="k">break</span>
-</span><span id="line-157">                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_drawn_point_clouds</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_num_samples</span><span class="p">:</span>
-</span><span id="line-158">                    <span class="k">break</span>
-</span><span id="line-159">
-</span><span id="line-160">            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_collate_fn</span><span class="p">(</span><span class="n">drawn_point_clouds</span><span class="p">)</span>
-</span><span id="line-161">        <span class="k">except</span> <span class="ne">StopIteration</span> <span class="k">as</span> <span class="n">exception</span><span class="p">:</span>
-</span><span id="line-162">            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">drawn_point_clouds</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>  <span class="c1"># return last incomplete batch</span>
-</span><span id="line-163">                <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_collate_fn</span><span class="p">(</span><span class="n">drawn_point_clouds</span><span class="p">)</span>
-</span><span id="line-164">
-</span><span id="line-165">            <span class="k">raise</span> <span class="ne">StopIteration</span> <span class="kn">from</span> <span class="nn">exception</span></div>
+</span><span id="line-138">                <span class="k">if</span> <span class="n">next_point_cloud_size</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="line-139">                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;Encountered an empty batch item&quot;</span><span class="p">)</span>
+</span><span id="line-140">
+</span><span id="line-141">                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_batch_size</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-142">                    <span class="n">drawn_point_clouds</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">next_point_cloud</span><span class="p">)</span>
+</span><span id="line-143">                    <span class="bp">self</span><span class="o">.</span><span class="n">_drawn_point_clouds</span> <span class="o">+=</span> <span class="mi">1</span>
+</span><span id="line-144">                    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">drawn_point_clouds</span><span class="p">)</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_batch_size</span><span class="p">:</span>
+</span><span id="line-145">                        <span class="k">break</span>
+</span><span id="line-146">                <span class="k">else</span><span class="p">:</span>
+</span><span id="line-147">                    <span class="k">if</span> <span class="p">(</span>
+</span><span id="line-148">                        <span class="n">n_points</span> <span class="o">+</span> <span class="n">next_point_cloud_size</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_max_points_per_batch</span>  <span class="c1"># type: ignore[operator]</span>
+</span><span id="line-149">                        <span class="ow">or</span> <span class="n">n_points</span> <span class="o">==</span> <span class="mi">0</span>
+</span><span id="line-150">                    <span class="p">):</span>
+</span><span id="line-151">                        <span class="n">drawn_point_clouds</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">next_point_cloud</span><span class="p">)</span>
+</span><span id="line-152">                        <span class="n">n_points</span> <span class="o">+=</span> <span class="n">next_point_cloud_size</span>
+</span><span id="line-153">                        <span class="bp">self</span><span class="o">.</span><span class="n">_drawn_point_clouds</span> <span class="o">+=</span> <span class="mi">1</span>
+</span><span id="line-154">                        <span class="bp">self</span><span class="o">.</span><span class="n">_next_point_cloud</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="line-155">                    <span class="k">else</span><span class="p">:</span>
+</span><span id="line-156">                        <span class="bp">self</span><span class="o">.</span><span class="n">_next_point_cloud</span> <span class="o">=</span> <span class="n">next_point_cloud</span>
+</span><span id="line-157">                        <span class="k">break</span>
+</span><span id="line-158">                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_drawn_point_clouds</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_num_samples</span><span class="p">:</span>
+</span><span id="line-159">                    <span class="k">break</span>
+</span><span id="line-160">
+</span><span id="line-161">            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_collate_fn</span><span class="p">(</span><span class="n">drawn_point_clouds</span><span class="p">)</span>
+</span><span id="line-162">        <span class="k">except</span> <span class="ne">StopIteration</span> <span class="k">as</span> <span class="n">exception</span><span class="p">:</span>
+</span><span id="line-163">            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">drawn_point_clouds</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>  <span class="c1"># return last incomplete batch</span>
+</span><span id="line-164">                <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_collate_fn</span><span class="p">(</span><span class="n">drawn_point_clouds</span><span class="p">)</span>
+</span><span id="line-165">
+</span><span id="line-166">            <span class="k">raise</span> <span class="ne">StopIteration</span> <span class="kn">from</span> <span class="nn">exception</span></div>
 
 </span></code></pre></div>
     </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
