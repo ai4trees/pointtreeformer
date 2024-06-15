@@ -15,14 +15,22 @@ from pointtorch.dataloading import VariablePointCloudLoader
 class MockDataset(Dataset):
     """Mock dataset."""
 
-    def __init__(self, num_points: int) -> None:
+    def __init__(self, num_points: int, create_empty_batches: bool = False) -> None:
         self._num_points = num_points
+        self._create_empty_batches = create_empty_batches
+        print("create_empty_batches", create_empty_batches)
         self.generator = numpy.random.default_rng()
 
     def __len__(self):
         return self._num_points
 
     def __getitem__(self, index: int) -> Dict[str, numpy.ndarray]:
+        if self._create_empty_batches:
+            return {
+                "points": numpy.empty((0, 3), dtype=numpy.float64),
+                "point_indices": numpy.empty((0,), dtype=numpy.int64),
+            }
+
         if index >= self._num_points:
             raise KeyError()
         num_points = self.generator.integers(1, 10, (1))[0]
@@ -40,11 +48,13 @@ class TestVariablePointCloudLoader:
         return 50
 
     @pytest.fixture
-    def dataset(self, dataset_size: int) -> MockDataset:
-        return MockDataset(dataset_size)
+    def dataset(self, request, dataset_size: int) -> MockDataset:
+        dataset_kwargs = request.param if request is not None else {}
+        return MockDataset(dataset_size, **dataset_kwargs)
 
+    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
     @pytest.mark.parametrize("num_samples", [None, 10])
-    def test_batch_size_specified(self, num_samples: Optional[int], dataset_size: int, dataset: MockDataset):
+    def test_batch_size_specified(self, dataset: MockDataset, num_samples: Optional[int], dataset_size: int):
 
         batch_size = 2
         dataloader = VariablePointCloudLoader(dataset, batch_size=batch_size, num_samples=num_samples)
@@ -62,8 +72,9 @@ class TestVariablePointCloudLoader:
         else:
             assert math.ceil(num_samples / batch_size) == num_batches
 
+    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
     @pytest.mark.parametrize("num_samples", [None, 10])
-    def test_max_points_per_batch_specified(self, num_samples: Optional[int], dataset_size: int, dataset: MockDataset):
+    def test_max_points_per_batch_specified(self, dataset: MockDataset, num_samples: Optional[int], dataset_size: int):
 
         max_points_per_batch = 16
         dataloader = VariablePointCloudLoader(
@@ -85,17 +96,20 @@ class TestVariablePointCloudLoader:
         else:
             assert num_samples == loaded_num_samples
 
+    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
     def test_batch_size_and_max_points_per_batch_unspecified(self, dataset: MockDataset):
         with pytest.raises(ValueError):
             VariablePointCloudLoader(dataset)
 
+    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
     def test_invalid_batch_size(self, dataset: MockDataset):
         with pytest.raises(ValueError):
             VariablePointCloudLoader(dataset, batch_size=-1)
 
     @pytest.mark.parametrize("batch_size", [None, 2])
+    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
     @pytest.mark.parametrize("num_workers", [1, 2])
-    def test_seeded_dataloading(self, batch_size: int, num_workers: int, dataset: MockDataset):
+    def test_seeded_dataloading(self, batch_size: int, dataset: MockDataset, num_workers: int):
         max_points_per_batch = None if batch_size is not None else 16
         num_samples = 4
         seed = 1
@@ -136,8 +150,9 @@ class TestVariablePointCloudLoader:
         for i, batch_first_run in enumerate(batches_first_run):
             numpy.testing.assert_array_equal(batch_first_run["point_indices"], batches_second_run[i]["point_indices"])
 
+    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
     @pytest.mark.parametrize("seed", [None, 1])
-    def test_multi_process_dataloading(self, seed: Optional[int], dataset: MockDataset):
+    def test_multi_process_dataloading(self, dataset: MockDataset, seed: Optional[int]):
         batch_size = 2
         num_samples = 20
         generator: Optional[torch.Generator]
@@ -165,3 +180,18 @@ class TestVariablePointCloudLoader:
 
         numpy.testing.assert_array_equal(numpy.arange(num_samples, dtype=numpy.int64), sampled_indices)
         assert not numpy.array_equal(point_indices_1, point_indices_2)
+
+    @pytest.mark.parametrize(
+        "dataset",
+        [{"create_empty_batches": True}],
+        indirect=["dataset"],
+    )
+    def test_empty_batch(self, dataset: MockDataset):
+        dataloader = VariablePointCloudLoader(
+            dataset,
+            batch_size=2,
+            num_samples=10,
+        )
+        with pytest.raises(ValueError):
+            for _ in dataloader:
+                continue
