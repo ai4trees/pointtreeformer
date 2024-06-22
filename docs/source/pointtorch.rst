@@ -12,6 +12,7 @@ pointtorch
    pointtorch.io
    pointtorch.losses
    pointtorch.metrics
+   pointtorch.models
    pointtorch.operations
    pointtorch.transforms
 

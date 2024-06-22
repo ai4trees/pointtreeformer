@@ -24,9 +24,11 @@ dependencies = [
     "laspy",
     "laszip",
     "lightning",
+    "ninja",
     "numba",
     "numpy",
     "pandas",
+    "spconv-cu117",
     "tabulate",
     "tqdm",
     "wandb"
