@@ -9,6 +9,7 @@ import logging
 import os
 from pathlib import Path
 from typing import cast, Dict, List, Literal, Optional, Tuple, Union
+from tqdm import tqdm
 
 from jakteristics import compute_features
 import numpy
@@ -408,14 +409,20 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         if self._columns is None:
             return point_cloud
 
-        columns_to_keep = self._columns
+        columns_to_keep = self._columns.copy()
         for coord_column in reversed(["x", "y", "z"]):
             if coord_column not in columns_to_keep:
                 columns_to_keep = [coord_column, *columns_to_keep]
+        semantic_segmentation_target_column = self.semantic_segmentation_target_column()
+        if semantic_segmentation_target_column not in columns_to_keep:
+            if semantic_segmentation_target_column is not None:
+                columns_to_keep.append(semantic_segmentation_target_column)
+        instance_segmentation_target_column = self.instance_segmentation_target_column()
+        if instance_segmentation_target_column not in columns_to_keep:
+            if instance_segmentation_target_column is not None:
+                columns_to_keep.append(instance_segmentation_target_column)
 
-        point_cloud = point_cloud[  # type: ignore[assignment]
-            [*columns_to_keep, self._semantic_segmentation_target_column, self._instance_segmentation_target_column]
-        ]
+        point_cloud = point_cloud[columns_to_keep]  # type: ignore[assignment]
 
         return point_cloud
 
@@ -487,6 +494,10 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         if self.instance_segmentation_target_column() is None:
             return point_cloud
+
+        point_cloud[self.instance_segmentation_target_column()] = point_cloud[
+            self.instance_segmentation_target_column()
+        ].astype(numpy.int64)
 
         invalid_instance_mask = (
             point_cloud[self.instance_segmentation_target_column()] == self._unprocessed_invalid_instance_id()
@@ -669,8 +680,14 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         settings_hash = self._hash_preprocess_settings()
 
-        for unprocessed_file_path in self._unprocessed_file_paths():
+        progress_bar = tqdm(self._unprocessed_file_paths())
+
+        for unprocessed_file_path in progress_bar:
             relative_path = unprocessed_file_path.relative_to(self._unprocessed_dir).as_posix()
+
+            description = f"Preprocess {self.__class__.__name__.removesuffix('DataModule')} dataset ({relative_path})."
+            progress_bar.set_description(description)
+
             file_path_downsampled = (
                 self._preprocessed_dir / settings_hash / "downsampled" / relative_path
             ).with_suffix(".h5")
@@ -681,8 +698,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             if file_path_full.exists() and file_path_downsampled.exists() and not self._overwrite_cache:
                 continue
             point_cloud = read(unprocessed_file_path)
-
-            logger.info("Preprocessing %s.", relative_path)
+            point_cloud.identifier = relative_path
 
             point_cloud = self._rename_columns(point_cloud)
             point_cloud = self._filter_columns(point_cloud)
@@ -692,7 +708,6 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             point_cloud = self._add_features(point_cloud)
             point_cloud = self._normalize_columns(point_cloud, min_max_values)
 
-            logger.info("Downsampling %s.", relative_path)
             downsampled_point_cloud, indices = self._downsample(point_cloud)
 
             is_in_downsampled = numpy.zeros(len(point_cloud), dtype=bool)

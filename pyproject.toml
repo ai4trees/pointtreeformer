@@ -19,6 +19,7 @@ keywords = ["point cloud", "deep learning"]
 requires-python = ">=3.9"
 dependencies = [
     "fire",
+    "inflection",
     "jakteristics",
     "laspy",
     "laszip",
@@ -26,7 +27,8 @@ dependencies = [
     "numpy",
     "pandas",
     "tabulate",
-    "tqdm"
+    "tqdm",
+    "wandb"
 ]
 [project.optional-dependencies]
 dev = [
