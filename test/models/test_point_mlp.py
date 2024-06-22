@@ -1,0 +1,28 @@
+""" Tests for pointtorch.models.PointMLP. """
+
+from typing import Type
+
+import pytest
+import torch
+
+from pointtorch.models import PointMLP
+
+
+class TestPointMLP:
+    """Tests for pointtorch.models.PointMLP."""
+
+    @pytest.mark.parametrize("activation_fn", [None, torch.nn.ReLU])
+    @pytest.mark.parametrize("bias", [True, False])
+    @pytest.mark.parametrize("norm_fn", [None, torch.nn.LayerNorm])
+    @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_forward(
+        self, activation_fn: Type[torch.nn.Module], bias: bool, norm_fn: Type[torch.nn.Module], device: str
+    ):
+        num_points = 10
+        output_channels = 7
+        channels = [3, 5, output_channels]
+        mlp = PointMLP(channels, activation_fn=activation_fn, bias=bias, norm_fn=norm_fn).to(device)
+        x = torch.randn(num_points, 3, device=device)
+        output = mlp(x)
+
+        assert output.shape == (num_points, output_channels)
