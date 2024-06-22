@@ -10,6 +10,7 @@ from ._neighbor_search import *
 from ._pack_batch import *
 from ._radius_search import *
 from ._random_sampling import *
+from ._region_growing import *
 from ._ravel_index import *
 from ._shuffle import *
 from ._voxel_downsampling import *
