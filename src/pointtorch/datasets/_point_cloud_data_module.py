@@ -57,7 +57,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         preprocessed_dir: Path of the directory in which to store the preprocessed point cloud files created by this
             data module.
         classes_to_drop: Names of classes for which the points should be removed during preprocessing. Defaults to
-            `None`.
+            :code:`None`.
         semantic_segmentation_target_column: Name to be given to the point cloud column containing the class IDs for
             semantic segmentation, if the dataset contains such labels. Defaults to `"classification"`.
         columns: Names of the point cloud columns to be kept during preprocessing. If set to `None`, all point cloud
@@ -73,7 +73,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over
             multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
-            `False`.
+            :code:`False`.
         remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The
             keys of the dictionary are the names of the renamed or aggregated class and the values are lists of original
             class names.
@@ -866,6 +866,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
                     stats.append(total_stats)
 
                 stats_df = pandas.DataFrame(stats)
+                os.makedirs(stats_path.parent, exist_ok=True)
                 stats_df.to_csv(stats_path, index=False)
 
     def statistics(

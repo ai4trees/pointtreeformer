@@ -31,7 +31,7 @@ class ForInstanceDataModule(PointCloudDataModule):
         buffer_width: Width of the buffer region to use when splitting a point cloud into training and validation parts.
             Defaults to 2.5 m.
         classes_to_drop: Names of classes for which the points should be removed during preprocessing. Defaults to
-            `None`.
+            :code:`None`.
         semantic_segmentation_target_column: Name of the point cloud column containing the class IDs for semantic
             segmentation.
         columns: Names of the point cloud columns to be kept during preprocessing. If set to `None`, all point cloud
@@ -40,13 +40,14 @@ class ForInstanceDataModule(PointCloudDataModule):
             preprocessing.
         downsampling_voxel_size: Voxel size to be used for voxel-based downsampling. Defaults to :code:`None`, which
             means that the point clouds are not downsampled.
+        features_to_add: Names of geometric point features to be computed during preprocessing.
         instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
             segmentation.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over
             multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
-            `False`.
+            ::code:`False`.
         remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The
             keys of the dictionary are the names of the renamed or aggregated class and the values are lists of original
             class names.
@@ -93,7 +94,6 @@ class ForInstanceDataModule(PointCloudDataModule):
         )
         self._buffer_width = buffer_width
         self._url = url
-        self._progress_bar = None
         self._name = "FOR-Instance"
         self._seed = seed
         self._val_size = val_size

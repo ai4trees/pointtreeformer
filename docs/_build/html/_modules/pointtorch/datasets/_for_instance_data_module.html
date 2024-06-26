@@ -215,7 +215,7 @@
 </span><span id="line-31"><span class="sd">        buffer_width: Width of the buffer region to use when splitting a point cloud into training and validation parts.</span>
 </span><span id="line-32"><span class="sd">            Defaults to 2.5 m.</span>
 </span><span id="line-33"><span class="sd">        classes_to_drop: Names of classes for which the points should be removed during preprocessing. Defaults to</span>
-</span><span id="line-34"><span class="sd">            `None`.</span>
+</span><span id="line-34"><span class="sd">            :code:`None`.</span>
 </span><span id="line-35"><span class="sd">        semantic_segmentation_target_column: Name of the point cloud column containing the class IDs for semantic</span>
 </span><span id="line-36"><span class="sd">            segmentation.</span>
 </span><span id="line-37"><span class="sd">        columns: Names of the point cloud columns to be kept during preprocessing. If set to `None`, all point cloud</span>
@@ -224,60 +224,60 @@
 </span><span id="line-40"><span class="sd">            preprocessing.</span>
 </span><span id="line-41"><span class="sd">        downsampling_voxel_size: Voxel size to be used for voxel-based downsampling. Defaults to :code:`None`, which</span>
 </span><span id="line-42"><span class="sd">            means that the point clouds are not downsampled.</span>
-</span><span id="line-43"><span class="sd">        instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance</span>
-</span><span id="line-44"><span class="sd">            segmentation.</span>
-</span><span id="line-45"><span class="sd">        invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.</span>
-</span><span id="line-46"><span class="sd">        num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over</span>
-</span><span id="line-47"><span class="sd">            multiple processes. Defaults to 4.</span>
-</span><span id="line-48"><span class="sd">        overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to</span>
-</span><span id="line-49"><span class="sd">            `False`.</span>
-</span><span id="line-50"><span class="sd">        remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The</span>
-</span><span id="line-51"><span class="sd">            keys of the dictionary are the names of the renamed or aggregated class and the values are lists of original</span>
-</span><span id="line-52"><span class="sd">            class names.</span>
-</span><span id="line-53"><span class="sd">        seed: Random seed to be used for data shuffling. Defaults to :code:`None`, which means that random processes are</span>
-</span><span id="line-54"><span class="sd">            not seeded.</span>
-</span><span id="line-55"><span class="sd">        val_size: Percentage of the files provided for method development that should be used for validation.</span>
-</span><span id="line-56"><span class="sd">        url: Url from which the dataset can be downloaded.</span>
-</span><span id="line-57"><span class="sd">    &quot;&quot;&quot;</span>
-</span><span id="line-58">
-</span><span id="line-59">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-arguments, too-many-locals</span>
-</span><span id="line-60">        <span class="bp">self</span><span class="p">,</span>
-</span><span id="line-61">        <span class="n">unprocessed_dir</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-</span><span id="line-62">        <span class="n">preprocessed_dir</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-</span><span id="line-63">        <span class="n">buffer_width</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">2.5</span><span class="p">,</span>
-</span><span id="line-64">        <span class="n">classes_to_drop</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-65">        <span class="n">semantic_segmentation_target_column</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;classification&quot;</span><span class="p">,</span>
-</span><span id="line-66">        <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-67">        <span class="n">columns_to_normalize</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-68">        <span class="n">downsampling_voxel_size</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-69">        <span class="n">features_to_add</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;verticality&quot;</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-70">        <span class="n">instance_segmentation_target_column</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;instance_id&quot;</span><span class="p">,</span>
-</span><span id="line-71">        <span class="n">invalid_instance_id</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span>
-</span><span id="line-72">        <span class="n">num_processes</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">4</span><span class="p">,</span>
-</span><span id="line-73">        <span class="n">overwrite_cache</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-</span><span id="line-74">        <span class="n">remap_classes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-75">        <span class="n">seed</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-76">        <span class="n">val_size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.3</span><span class="p">,</span>
-</span><span id="line-77">        <span class="n">url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;https://zenodo.org/records/8287792/files/FORinstance_dataset.zip&quot;</span><span class="p">,</span>
-</span><span id="line-78">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-79">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span>
-</span><span id="line-80">            <span class="n">unprocessed_dir</span><span class="p">,</span>
-</span><span id="line-81">            <span class="n">preprocessed_dir</span><span class="p">,</span>
-</span><span id="line-82">            <span class="n">classes_to_drop</span><span class="o">=</span><span class="n">classes_to_drop</span><span class="p">,</span>
-</span><span id="line-83">            <span class="n">semantic_segmentation_target_column</span><span class="o">=</span><span class="n">semantic_segmentation_target_column</span><span class="p">,</span>
-</span><span id="line-84">            <span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">,</span>
-</span><span id="line-85">            <span class="n">columns_to_normalize</span><span class="o">=</span><span class="n">columns_to_normalize</span><span class="p">,</span>
-</span><span id="line-86">            <span class="n">downsampling_voxel_size</span><span class="o">=</span><span class="n">downsampling_voxel_size</span><span class="p">,</span>
-</span><span id="line-87">            <span class="n">features_to_add</span><span class="o">=</span><span class="n">features_to_add</span><span class="p">,</span>
-</span><span id="line-88">            <span class="n">instance_segmentation_target_column</span><span class="o">=</span><span class="n">instance_segmentation_target_column</span><span class="p">,</span>
-</span><span id="line-89">            <span class="n">invalid_instance_id</span><span class="o">=</span><span class="n">invalid_instance_id</span><span class="p">,</span>
-</span><span id="line-90">            <span class="n">num_processes</span><span class="o">=</span><span class="n">num_processes</span><span class="p">,</span>
-</span><span id="line-91">            <span class="n">overwrite_cache</span><span class="o">=</span><span class="n">overwrite_cache</span><span class="p">,</span>
-</span><span id="line-92">            <span class="n">remap_classes</span><span class="o">=</span><span class="n">remap_classes</span><span class="p">,</span>
-</span><span id="line-93">        <span class="p">)</span>
-</span><span id="line-94">        <span class="bp">self</span><span class="o">.</span><span class="n">_buffer_width</span> <span class="o">=</span> <span class="n">buffer_width</span>
-</span><span id="line-95">        <span class="bp">self</span><span class="o">.</span><span class="n">_url</span> <span class="o">=</span> <span class="n">url</span>
-</span><span id="line-96">        <span class="bp">self</span><span class="o">.</span><span class="n">_progress_bar</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="line-43"><span class="sd">        features_to_add: Names of geometric point features to be computed during preprocessing.</span>
+</span><span id="line-44"><span class="sd">        instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance</span>
+</span><span id="line-45"><span class="sd">            segmentation.</span>
+</span><span id="line-46"><span class="sd">        invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.</span>
+</span><span id="line-47"><span class="sd">        num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over</span>
+</span><span id="line-48"><span class="sd">            multiple processes. Defaults to 4.</span>
+</span><span id="line-49"><span class="sd">        overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to</span>
+</span><span id="line-50"><span class="sd">            ::code:`False`.</span>
+</span><span id="line-51"><span class="sd">        remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The</span>
+</span><span id="line-52"><span class="sd">            keys of the dictionary are the names of the renamed or aggregated class and the values are lists of original</span>
+</span><span id="line-53"><span class="sd">            class names.</span>
+</span><span id="line-54"><span class="sd">        seed: Random seed to be used for data shuffling. Defaults to :code:`None`, which means that random processes are</span>
+</span><span id="line-55"><span class="sd">            not seeded.</span>
+</span><span id="line-56"><span class="sd">        val_size: Percentage of the files provided for method development that should be used for validation.</span>
+</span><span id="line-57"><span class="sd">        url: Url from which the dataset can be downloaded.</span>
+</span><span id="line-58"><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="line-59">
+</span><span id="line-60">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-arguments, too-many-locals</span>
+</span><span id="line-61">        <span class="bp">self</span><span class="p">,</span>
+</span><span id="line-62">        <span class="n">unprocessed_dir</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="line-63">        <span class="n">preprocessed_dir</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="line-64">        <span class="n">buffer_width</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">2.5</span><span class="p">,</span>
+</span><span id="line-65">        <span class="n">classes_to_drop</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-66">        <span class="n">semantic_segmentation_target_column</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;classification&quot;</span><span class="p">,</span>
+</span><span id="line-67">        <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-68">        <span class="n">columns_to_normalize</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-69">        <span class="n">downsampling_voxel_size</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-70">        <span class="n">features_to_add</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;verticality&quot;</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-71">        <span class="n">instance_segmentation_target_column</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;instance_id&quot;</span><span class="p">,</span>
+</span><span id="line-72">        <span class="n">invalid_instance_id</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span>
+</span><span id="line-73">        <span class="n">num_processes</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">4</span><span class="p">,</span>
+</span><span id="line-74">        <span class="n">overwrite_cache</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="line-75">        <span class="n">remap_classes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-76">        <span class="n">seed</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-77">        <span class="n">val_size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.3</span><span class="p">,</span>
+</span><span id="line-78">        <span class="n">url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;https://zenodo.org/records/8287792/files/FORinstance_dataset.zip&quot;</span><span class="p">,</span>
+</span><span id="line-79">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-80">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span>
+</span><span id="line-81">            <span class="n">unprocessed_dir</span><span class="p">,</span>
+</span><span id="line-82">            <span class="n">preprocessed_dir</span><span class="p">,</span>
+</span><span id="line-83">            <span class="n">classes_to_drop</span><span class="o">=</span><span class="n">classes_to_drop</span><span class="p">,</span>
+</span><span id="line-84">            <span class="n">semantic_segmentation_target_column</span><span class="o">=</span><span class="n">semantic_segmentation_target_column</span><span class="p">,</span>
+</span><span id="line-85">            <span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">,</span>
+</span><span id="line-86">            <span class="n">columns_to_normalize</span><span class="o">=</span><span class="n">columns_to_normalize</span><span class="p">,</span>
+</span><span id="line-87">            <span class="n">downsampling_voxel_size</span><span class="o">=</span><span class="n">downsampling_voxel_size</span><span class="p">,</span>
+</span><span id="line-88">            <span class="n">features_to_add</span><span class="o">=</span><span class="n">features_to_add</span><span class="p">,</span>
+</span><span id="line-89">            <span class="n">instance_segmentation_target_column</span><span class="o">=</span><span class="n">instance_segmentation_target_column</span><span class="p">,</span>
+</span><span id="line-90">            <span class="n">invalid_instance_id</span><span class="o">=</span><span class="n">invalid_instance_id</span><span class="p">,</span>
+</span><span id="line-91">            <span class="n">num_processes</span><span class="o">=</span><span class="n">num_processes</span><span class="p">,</span>
+</span><span id="line-92">            <span class="n">overwrite_cache</span><span class="o">=</span><span class="n">overwrite_cache</span><span class="p">,</span>
+</span><span id="line-93">            <span class="n">remap_classes</span><span class="o">=</span><span class="n">remap_classes</span><span class="p">,</span>
+</span><span id="line-94">        <span class="p">)</span>
+</span><span id="line-95">        <span class="bp">self</span><span class="o">.</span><span class="n">_buffer_width</span> <span class="o">=</span> <span class="n">buffer_width</span>
+</span><span id="line-96">        <span class="bp">self</span><span class="o">.</span><span class="n">_url</span> <span class="o">=</span> <span class="n">url</span>
 </span><span id="line-97">        <span class="bp">self</span><span class="o">.</span><span class="n">_name</span> <span class="o">=</span> <span class="s2">&quot;FOR-Instance&quot;</span>
 </span><span id="line-98">        <span class="bp">self</span><span class="o">.</span><span class="n">_seed</span> <span class="o">=</span> <span class="n">seed</span>
 </span><span id="line-99">        <span class="bp">self</span><span class="o">.</span><span class="n">_val_size</span> <span class="o">=</span> <span class="n">val_size</span>

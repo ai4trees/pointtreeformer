@@ -241,7 +241,7 @@
 </span><span id="line-57"><span class="sd">        preprocessed_dir: Path of the directory in which to store the preprocessed point cloud files created by this</span>
 </span><span id="line-58"><span class="sd">            data module.</span>
 </span><span id="line-59"><span class="sd">        classes_to_drop: Names of classes for which the points should be removed during preprocessing. Defaults to</span>
-</span><span id="line-60"><span class="sd">            `None`.</span>
+</span><span id="line-60"><span class="sd">            :code:`None`.</span>
 </span><span id="line-61"><span class="sd">        semantic_segmentation_target_column: Name to be given to the point cloud column containing the class IDs for</span>
 </span><span id="line-62"><span class="sd">            semantic segmentation, if the dataset contains such labels. Defaults to `&quot;classification&quot;`.</span>
 </span><span id="line-63"><span class="sd">        columns: Names of the point cloud columns to be kept during preprocessing. If set to `None`, all point cloud</span>
@@ -257,7 +257,7 @@
 </span><span id="line-73"><span class="sd">        num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over</span>
 </span><span id="line-74"><span class="sd">            multiple processes. Defaults to 4.</span>
 </span><span id="line-75"><span class="sd">        overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to</span>
-</span><span id="line-76"><span class="sd">            `False`.</span>
+</span><span id="line-76"><span class="sd">            :code:`False`.</span>
 </span><span id="line-77"><span class="sd">        remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The</span>
 </span><span id="line-78"><span class="sd">            keys of the dictionary are the names of the renamed or aggregated class and the values are lists of original</span>
 </span><span id="line-79"><span class="sd">            class names.</span>
@@ -1080,49 +1080,50 @@
 </span><span id="line-866">                    <span class="n">stats</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">total_stats</span><span class="p">)</span>
 </span><span id="line-867">
 </span><span id="line-868">                <span class="n">stats_df</span> <span class="o">=</span> <span class="n">pandas</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">stats</span><span class="p">)</span>
-</span><span id="line-869">                <span class="n">stats_df</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="n">stats_path</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-</span><span id="line-870">
+</span><span id="line-869">                <span class="n">os</span><span class="o">.</span><span class="n">makedirs</span><span class="p">(</span><span class="n">stats_path</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="line-870">                <span class="n">stats_df</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="n">stats_path</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</span><span id="line-871">
 <div class="viewcode-block" id="PointCloudDataModule.statistics">
 <a class="viewcode-back" href="../../../pointtorch.datasets.html#pointtorch.datasets.PointCloudDataModule.statistics">[docs]</a>
-</span><span id="line-871">    <span class="k">def</span> <span class="nf">statistics</span><span class="p">(</span>
-</span><span id="line-872">        <span class="bp">self</span><span class="p">,</span>
-</span><span id="line-873">        <span class="n">processing</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;unprocessed&quot;</span><span class="p">,</span> <span class="s2">&quot;preprocessed_full_resolution&quot;</span><span class="p">,</span> <span class="s2">&quot;preprocessed_downsampled&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;unprocessed&quot;</span><span class="p">,</span>
-</span><span id="line-874">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pandas</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
-</span><span id="line-875"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-876"><span class="sd">        Returns:</span>
-</span><span id="line-877"><span class="sd">            Summary statistics for the data module. The returned pandas.DataFrame contains the following columns:</span>
-</span><span id="line-878"><span class="sd">            - :code:`File`: Identifier of the point cloud.</span>
-</span><span id="line-879"><span class="sd">            - :code:`Subset`: Can contain either the values &quot;train&quot;, &quot;val&quot;, or &quot;test&quot; and indicates whether a point</span>
-</span><span id="line-880"><span class="sd">              cloud belongs to the training, validation, or test set.</span>
-</span><span id="line-881"><span class="sd">            - :code:`Total`: Total number of points in the point cloud.</span>
-</span><span id="line-882"><span class="sd">            - :code:`&lt;class nanme&gt;`: Number of points assigned to a given class.</span>
-</span><span id="line-883"><span class="sd">            - :code:`Instances`: Number of distinct instances in the point cloud.</span>
-</span><span id="line-884"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-885">        <span class="k">if</span> <span class="n">processing</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">&quot;unprocessed&quot;</span><span class="p">,</span> <span class="s2">&quot;preprocessed_full_resolution&quot;</span><span class="p">,</span> <span class="s2">&quot;preprocessed_downsampled&quot;</span><span class="p">]:</span>
-</span><span id="line-886">            <span class="k">raise</span> <span class="ne">KeyError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Invalid value for &#39;processing&#39;: </span><span class="si">{</span><span class="n">processing</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="line-887">
-</span><span id="line-888">        <span class="k">if</span> <span class="n">processing</span> <span class="o">==</span> <span class="s2">&quot;unprocessed&quot;</span><span class="p">:</span>
-</span><span id="line-889">            <span class="n">stats_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_unprocessed_dir</span> <span class="o">/</span> <span class="s2">&quot;summary_statistics.csv&quot;</span>
-</span><span id="line-890">        <span class="k">else</span><span class="p">:</span>
-</span><span id="line-891">            <span class="n">resolution_specifier</span> <span class="o">=</span> <span class="s2">&quot;full_resolution&quot;</span> <span class="k">if</span> <span class="s2">&quot;full_resolution&quot;</span> <span class="ow">in</span> <span class="n">processing</span> <span class="k">else</span> <span class="s2">&quot;downsampled&quot;</span>
-</span><span id="line-892">            <span class="n">settings_hash</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_hash_preprocess_settings</span><span class="p">()</span>
-</span><span id="line-893">            <span class="n">stats_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_preprocessed_dir</span> <span class="o">/</span> <span class="n">settings_hash</span> <span class="o">/</span> <span class="n">resolution_specifier</span> <span class="o">/</span> <span class="s2">&quot;summary_statistics.csv&quot;</span>
-</span><span id="line-894">
-</span><span id="line-895">        <span class="k">if</span> <span class="ow">not</span> <span class="n">stats_path</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
-</span><span id="line-896">            <span class="bp">self</span><span class="o">.</span><span class="n">_compute_summary_statistics</span><span class="p">()</span>
-</span><span id="line-897">
-</span><span id="line-898">        <span class="k">return</span> <span class="n">pandas</span><span class="o">.</span><span class="n">read_csv</span><span class="p">(</span><span class="n">stats_path</span><span class="p">)</span></div>
+</span><span id="line-872">    <span class="k">def</span> <span class="nf">statistics</span><span class="p">(</span>
+</span><span id="line-873">        <span class="bp">self</span><span class="p">,</span>
+</span><span id="line-874">        <span class="n">processing</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;unprocessed&quot;</span><span class="p">,</span> <span class="s2">&quot;preprocessed_full_resolution&quot;</span><span class="p">,</span> <span class="s2">&quot;preprocessed_downsampled&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;unprocessed&quot;</span><span class="p">,</span>
+</span><span id="line-875">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pandas</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
+</span><span id="line-876"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-877"><span class="sd">        Returns:</span>
+</span><span id="line-878"><span class="sd">            Summary statistics for the data module. The returned pandas.DataFrame contains the following columns:</span>
+</span><span id="line-879"><span class="sd">            - :code:`File`: Identifier of the point cloud.</span>
+</span><span id="line-880"><span class="sd">            - :code:`Subset`: Can contain either the values &quot;train&quot;, &quot;val&quot;, or &quot;test&quot; and indicates whether a point</span>
+</span><span id="line-881"><span class="sd">              cloud belongs to the training, validation, or test set.</span>
+</span><span id="line-882"><span class="sd">            - :code:`Total`: Total number of points in the point cloud.</span>
+</span><span id="line-883"><span class="sd">            - :code:`&lt;class nanme&gt;`: Number of points assigned to a given class.</span>
+</span><span id="line-884"><span class="sd">            - :code:`Instances`: Number of distinct instances in the point cloud.</span>
+</span><span id="line-885"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-886">        <span class="k">if</span> <span class="n">processing</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">&quot;unprocessed&quot;</span><span class="p">,</span> <span class="s2">&quot;preprocessed_full_resolution&quot;</span><span class="p">,</span> <span class="s2">&quot;preprocessed_downsampled&quot;</span><span class="p">]:</span>
+</span><span id="line-887">            <span class="k">raise</span> <span class="ne">KeyError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Invalid value for &#39;processing&#39;: </span><span class="si">{</span><span class="n">processing</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="line-888">
+</span><span id="line-889">        <span class="k">if</span> <span class="n">processing</span> <span class="o">==</span> <span class="s2">&quot;unprocessed&quot;</span><span class="p">:</span>
+</span><span id="line-890">            <span class="n">stats_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_unprocessed_dir</span> <span class="o">/</span> <span class="s2">&quot;summary_statistics.csv&quot;</span>
+</span><span id="line-891">        <span class="k">else</span><span class="p">:</span>
+</span><span id="line-892">            <span class="n">resolution_specifier</span> <span class="o">=</span> <span class="s2">&quot;full_resolution&quot;</span> <span class="k">if</span> <span class="s2">&quot;full_resolution&quot;</span> <span class="ow">in</span> <span class="n">processing</span> <span class="k">else</span> <span class="s2">&quot;downsampled&quot;</span>
+</span><span id="line-893">            <span class="n">settings_hash</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_hash_preprocess_settings</span><span class="p">()</span>
+</span><span id="line-894">            <span class="n">stats_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_preprocessed_dir</span> <span class="o">/</span> <span class="n">settings_hash</span> <span class="o">/</span> <span class="n">resolution_specifier</span> <span class="o">/</span> <span class="s2">&quot;summary_statistics.csv&quot;</span>
+</span><span id="line-895">
+</span><span id="line-896">        <span class="k">if</span> <span class="ow">not</span> <span class="n">stats_path</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+</span><span id="line-897">            <span class="bp">self</span><span class="o">.</span><span class="n">_compute_summary_statistics</span><span class="p">()</span>
+</span><span id="line-898">
+</span><span id="line-899">        <span class="k">return</span> <span class="n">pandas</span><span class="o">.</span><span class="n">read_csv</span><span class="p">(</span><span class="n">stats_path</span><span class="p">)</span></div>
 
-</span><span id="line-899">
-</span><span id="line-900">    <span class="k">def</span> <span class="fm">__str__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-</span><span id="line-901"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-902"><span class="sd">        Returns:</span>
-</span><span id="line-903"><span class="sd">            String representation of the data module.</span>
-</span><span id="line-904"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-905">
-</span><span id="line-906">        <span class="k">return</span> <span class="n">tabulate</span><span class="p">(</span>
-</span><span id="line-907">            <span class="bp">self</span><span class="o">.</span><span class="n">statistics</span><span class="p">(),</span> <span class="n">headers</span><span class="o">=</span><span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">statistics</span><span class="p">()</span><span class="o">.</span><span class="n">columns</span><span class="p">),</span> <span class="n">tablefmt</span><span class="o">=</span><span class="s2">&quot;psql&quot;</span>  <span class="c1"># type: ignore[arg-type]</span>
-</span><span id="line-908">        <span class="p">)</span></div>
+</span><span id="line-900">
+</span><span id="line-901">    <span class="k">def</span> <span class="fm">__str__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="line-902"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-903"><span class="sd">        Returns:</span>
+</span><span id="line-904"><span class="sd">            String representation of the data module.</span>
+</span><span id="line-905"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-906">
+</span><span id="line-907">        <span class="k">return</span> <span class="n">tabulate</span><span class="p">(</span>
+</span><span id="line-908">            <span class="bp">self</span><span class="o">.</span><span class="n">statistics</span><span class="p">(),</span> <span class="n">headers</span><span class="o">=</span><span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">statistics</span><span class="p">()</span><span class="o">.</span><span class="n">columns</span><span class="p">),</span> <span class="n">tablefmt</span><span class="o">=</span><span class="s2">&quot;psql&quot;</span>  <span class="c1"># type: ignore[arg-type]</span>
+</span><span id="line-909">        <span class="p">)</span></div>
 
 </span></code></pre></div>
     </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
