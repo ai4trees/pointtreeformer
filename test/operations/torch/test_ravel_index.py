@@ -37,14 +37,12 @@ class TestRavelIndex:
     def test_ravel_multi_index(self, device: torch.device):
         index_shape = torch.Size((10, 20, 30))
         index_size = 15
-        indices = [torch.randint(0, shape, (index_size,), device=device) for shape in index_shape]
-        multi_index = list(torch.meshgrid(indices, indexing="ij"))
-        multi_index = [item.flatten().to(device) for item in multi_index]
+        multi_index = [torch.randint(0, shape, (index_size,), device=device) for shape in index_shape]
 
-        raveled_index = ravel_multi_index(torch.row_stack(multi_index), index_shape)
+        raveled_index = ravel_multi_index(torch.column_stack(multi_index), index_shape)
         raveled_index_np = numpy.ravel_multi_index([index.cpu().numpy() for index in multi_index], index_shape)
 
         unraveled_index = unravel_flat_index(raveled_index, index_shape)
 
         numpy.testing.assert_array_equal(raveled_index_np, raveled_index.cpu().numpy())
-        numpy.testing.assert_array_equal(torch.row_stack(multi_index).cpu().numpy(), unraveled_index.cpu().numpy())
+        numpy.testing.assert_array_equal(torch.column_stack(multi_index).cpu().numpy(), unraveled_index.cpu().numpy())

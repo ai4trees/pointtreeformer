@@ -85,12 +85,12 @@ def voxel_downsampling(  # pylint: disable=too-many-locals
 
     # add batch index as additional coordinate dimension so that points from different batch items are put into
     # different voxels
-    voxel_indices = torch.column_stack([batch_indices.unsqueeze(-1), voxel_indices]).transpose(1, 0)  # (4, N)
-    shift = voxel_indices.amin(dim=1, keepdim=True)
+    voxel_indices = torch.column_stack([batch_indices.unsqueeze(-1), voxel_indices])  # (N, 4)
+    shift = voxel_indices.amin(dim=0, keepdim=True)  # (1, 4)
     voxel_indices = voxel_indices - shift
-    shifted_coords = shifted_coords - shift[1:].transpose(1, 0).float() * voxel_size
+    shifted_coords = shifted_coords - shift[:, 1:].float() * voxel_size
 
-    dimensions = voxel_indices.amax(1) + 1  # (4)
+    dimensions = voxel_indices.amax(0) + 1  # (4)
     flattened_indices = ravel_multi_index(voxel_indices, dimensions)  # (N)
 
     unqiue_cluster_indices, cluster, counts = torch.unique(
@@ -108,7 +108,7 @@ def voxel_downsampling(  # pylint: disable=too-many-locals
 
     if point_aggregation == "nearest_neighbor" or features is not None and feature_aggregation == "nearest_neighbor":
         # compute center point of each voxel
-        cluster_centers = unravel_flat_index(unqiue_cluster_indices, dimensions).transpose(1, 0)
+        cluster_centers = unravel_flat_index(unqiue_cluster_indices, dimensions)
         cluster_centers = cluster_centers[:, 1:].float() * voxel_size + 0.5 * voxel_size
 
         shifted_coords = shifted_coords[sorted_voxel_indices]

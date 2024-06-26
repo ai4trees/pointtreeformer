@@ -133,8 +133,8 @@ def voxel_downsampling(  # pylint: disable=too-many-locals, too-many-statements
         point_cloud_sizes_query_points = torch.ones(len(voxel_centers_torch), dtype=torch.long, device=device)
 
         dimensions = voxel_indices_torch.amax(dim=0) + 1
-        batch_indices_support_points = ravel_multi_index(voxel_indices_torch.transpose(1, 0), dimensions)
-        batch_indices_query_points = ravel_multi_index(filled_voxel_indices_torch.transpose(1, 0), dimensions)
+        batch_indices_support_points = ravel_multi_index(voxel_indices_torch, dimensions)
+        batch_indices_query_points = ravel_multi_index(filled_voxel_indices_torch, dimensions)
 
         batch_indices_support_points, sorting_indices = torch.sort(batch_indices_support_points)
         voxel_indices_torch = voxel_indices_torch[sorting_indices]

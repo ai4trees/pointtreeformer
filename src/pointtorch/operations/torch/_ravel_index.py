@@ -50,7 +50,8 @@ def ravel_index(index: torch.Tensor, input_tensor: torch.Tensor, dim: int) -> to
 def ravel_multi_index(multi_index: torch.Tensor, dims: Union[torch.Size, torch.Tensor]) -> torch.Tensor:
     r"""
     PyTorch implementation of numpy.ravel_multi_index. This operation  is inverse to
-    :py:meth:`pointtorch.operations.torch.unravel_flat_index`.
+    :py:meth:`pointtorch.operations.torch.unravel_flat_index`. Note that, compared to the numpy implementation, the
+    shape of :attr:`multi_index` is transposed.
 
     Args:
         multi_index: Tensor containing the indices for each dimension.
@@ -61,25 +62,23 @@ def ravel_multi_index(multi_index: torch.Tensor, dims: Union[torch.Size, torch.T
         :attr:`multi_index` for the non-flattened version of the tensor.
 
     Shape:
-        - :attr:`multi_index`: :math:`(N, d_1, ..., d_D)`
+        - :attr:`multi_index`: :math:`(N, D)`
         - :attr:`dims`: :math:`(D)`
-        - Output: :math:`(N \cdot d_1 \cdot ... \cdot d_D)`
+        - Output: :math:`(N)`
 
           | where
           |
           | :math:`N = \text{ number of items}`
           | :math:`D = \text{ number of index dimensions}`
-          | :math:`d_i = \text{ number of elements along dimension } i`
     """
 
     if isinstance(dims, torch.Size):
         dims = torch.tensor(dims, device=multi_index.device, dtype=torch.long)
 
-    dimension = len(multi_index)
-    hash_values = multi_index[0].clone()
-    for i in range(1, dimension):
-        hash_values *= dims[i]
-        hash_values += multi_index[i]
+    hash_values = multi_index[:, 0].clone()
+    for i, dim in enumerate(dims[1:]):
+        hash_values *= dim
+        hash_values += multi_index[:, i + 1]
     return hash_values
 
 
@@ -97,25 +96,24 @@ def unravel_flat_index(flat_index: torch.Tensor, dims: Union[torch.Size, torch.T
         :attr:`flat_index` for the flattened version of the tensor.
 
     Shape:
-        - :attr:`flat_index`: :math:`(N \cdot d_1 \cdot ... \cdot d_D)`
+        - :attr:`flat_index`: :math:`(N)`
         - :attr:`dims`: :math:`(D)`
-        - Output: :math:`(N, d_1, ..., d_D)`
+        - Output: :math:`(N, D)`
 
           | where
           |
           | :math:`N = \text{ number of items}`
           | :math:`D = \text{ number of index dimensions}`
-          | :math:`d_i = \text{ number of elements along dimension } i`
     """
 
     if isinstance(dims, torch.Size):
         dims = torch.tensor(dims, device=flat_index.device, dtype=torch.long)
 
-    multi_index = torch.zeros((len(dims), len(flat_index)), dtype=torch.long, device=flat_index.device)
+    multi_index = torch.zeros((len(flat_index), len(dims)), dtype=torch.long, device=flat_index.device)
 
     for idx in range(len(dims)):
         divisor = float(torch.prod(dims[idx + 1 :]).item()) if idx < len(dims) else 1.0
-        multi_index[idx, :] = torch.floor_divide(flat_index, divisor)
+        multi_index[:, idx] = torch.floor_divide(flat_index, divisor)
         flat_index = flat_index % divisor
 
     return multi_index
