@@ -2,7 +2,7 @@
 
 __all__ = ["region_growing"]
 
-from typing import List, Optional
+from typing import List, Optional, Union
 
 import numba
 import numpy
@@ -80,7 +80,7 @@ def region_growing(  # pylint: disable=too-many-locals
     coords: torch.Tensor,
     batch_indices: torch.Tensor,
     labels: Optional[torch.Tensor] = None,
-    ignore_labels: Optional[List[int]] = None,
+    ignore_labels: Optional[Union[torch.Tensor, List[int]]] = None,
     k: int = 16,
     radius: float = 0.02,
     min_cluster_size: int = 32,

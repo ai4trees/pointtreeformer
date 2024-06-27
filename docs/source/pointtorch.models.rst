@@ -1,5 +1,12 @@
 pointtorch.models
 =================
+
+.. toctree::
+   :maxdepth: 4
+   :titlesonly:
+
+   pointtorch.models.heads
+
 .. automodule:: pointtorch.models
    :members:
    :undoc-members:

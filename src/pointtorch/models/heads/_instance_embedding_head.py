@@ -1,0 +1,160 @@
+""" Instance segmentation head that predicts embedding vectors. """
+
+__all__ = ["InstanceEmbeddingHead"]
+
+from typing import List, Optional, Tuple
+
+from sklearn.cluster import MeanShift
+import torch
+
+from pointtorch.losses.instance_segmentation import DiscriminativeLoss
+from pointtorch.models import PointMLP
+
+
+class InstanceEmbeddingHead(PointMLP):
+    """
+    Instance segmentation head that predicts embedding vectors that are similar for points belonging to the same
+    instance and different for points belonging to different instances. This approach was proposed in `Wang, Xinlong, \
+    et al. "Associatively Segmenting Instances and Semantics in Point Clouds." Proceedings of the IEEE/CVF Conference \
+    on Computer Vision and Pattern Recognition. 2019. <https://doi.org/10.1109/CVPR.2019.00422>`__. A variation of this
+    approach is used in `Xiang, Binbin, et al. "Automated Forest Inventory: Analysis of High-Density Airborne LiDAR \
+    Point Clouds With 3D Deep Learning." Remote Sensing of Environment 305 (2024): 114078. \
+    <https://doi.org/10.1016/j.rse.2024.114078>.`__ To generate instance proposals, the embedding vectors are clustered
+    using the mean-shift algorithm.
+
+    Args:
+        input_channels: Number of feature channels that the head receives as input.
+        cluster_bandwidth: Bandwith to be used for the mean-shift clustering of the embedding vectors to generate the
+            instance proposals.
+        embedding_dim: Number of dimensions that the predicted embedding vectors should have. Defaults to 5.
+        hidden_layers: Number of hidden layers that the head should have. Defaults to 1.
+        ignore_class_ids: Semantic class IDs of classes to be ignored during instance segmentation.
+        invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        loss_weight: Relative weight that the loss of the classification head should receive compared to other heads
+            when training multi-head models. Defaults to 1.
+        loss_delta_var: Cutoff to be used for the intra-cluster variance loss. Defaults to 0.5.
+        loss_delta_dist: Cutoff to be used for the inter-cluster distance loss. Defaults to 1.5.
+        loss_regularization_weight: Weight of the regularization term in the loss computation. Defaults to 0.001.
+        min_cluster_size: Minimum number of points that each instance proposal should have. Defaults to 10. Instance
+            proposals with less points are discarded and assigned :code:`invalid_instance_id`.
+    """
+
+    def __init__(
+        self,
+        input_channels: int,
+        cluster_bandwidth: float = 0.6,
+        embedding_dim: int = 5,
+        hidden_layers: int = 1,
+        ignore_class_ids: Optional[List[int]] = None,
+        invalid_instance_id: int = -1,
+        loss_weight: float = 1.0,
+        loss_delta_var: float = 0.5,
+        loss_delta_dist: float = 1.5,
+        loss_regularization_weight: float = 0.001,
+        min_cluster_size: int = 10,
+    ):
+
+        super().__init__(
+            [input_channels, *[input_channels] * hidden_layers, embedding_dim],
+            last_layer_with_activation=False,
+            last_layer_bias=True,
+        )
+
+        self._mean_shift = MeanShift(bandwidth=cluster_bandwidth, bin_seeding=True, n_jobs=-1)
+        self._min_cluster_size = min_cluster_size
+
+        self._ignore_class_ids = torch.tensor(ignore_class_ids, dtype=torch.long)
+        self._invalid_instance_id = invalid_instance_id
+
+        self._loss = DiscriminativeLoss(
+            delta_var=loss_delta_var, delta_dist=loss_delta_dist, weight_reg=loss_regularization_weight
+        )
+        self._loss_weight = loss_weight
+
+    def compute_loss(self, prediction: torch.Tensor, target: torch.Tensor, batch_indices: torch.Tensor) -> torch.Tensor:
+        r"""
+        Computes the combined loss consisting of a term maximising the intra-instance similarity of the embedding
+        vectors, a term maximising the inter-instance difference of the embedding vectors, and a regularization term.
+
+        Args:
+            prediction: The prediction tensor, i.e., the predicted embedding vectors for each point.
+            target: The target tensor, i.e., the target instance IDs for each point.
+            batch_indices: Indices indicating to which input point cloud each point in the batch belongs.
+
+        Returns:
+            Loss value.
+
+        Shape:
+            - | :attr:`prediction`: :math:`(N, D)`
+            - | :attr:`target`: :math:`(N)`
+            - | :attr:`batch_indices`: :math:`(N)`
+            - | Output: Scalar.
+              |
+              | where
+              |
+              | :math:`N = \text{ number of points}`
+              | :math:`D = \text{ number of embedding dimensions}`
+        """
+
+        mask = target == self._invalid_instance_id
+        if self._ignore_class_ids is not None:
+            mask = torch.logical_or(mask, torch.isin(target, self._ignore_class_ids, invert=True))
+
+        return self._loss_weight * self._loss(prediction, target, batch_indices, mask=mask)
+
+    def get_instance_proposals(
+        self,
+        embeddings: torch.Tensor,
+        batch_indices: torch.Tensor,
+        semantic_segmentation_labels: Optional[torch.Tensor] = None,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        r"""
+        Generates instance proposals by clustering the predicted embedding vectors using the mean-shift algorithm.
+
+        Args:
+            embeddings: Embedding vectors predicted for each point.
+            batch_indices: Indices indicating to which input point cloud each point in the batch belongs.
+            semantic_segmentation_labels: Semantic segmentation labels predicted for each point. Defaults to
+                :code:`None`.
+
+        Returns:
+            Tuple of two tensors. The first is contains the instance proposals where each proposal is represented by the
+            indices of the points belonging to the respective instance. The second tensor contains the number of points
+            belonging to each instance.
+
+        Shape:
+            - | :attr:`embeddings`: :math:`(N, D)`
+            - | :attr:`semantic_segmentation_labels`: :math:`(N)`
+            - | Output: The first tensor has shape :math:`(N_1 + ... + N_I)` and the second has shape :math:`(I)`.
+              |
+              | where
+              |
+              | :math:`N = \text{ number of points}`
+              | :math:`D = \text{ number of embedding dimensions}`
+              | :math:`I = \text{ number of instances}`
+              | :math:`N_i = \text{ number of points belonging to the i-th instance}`
+        """
+
+        device = embeddings.device
+        indices = torch.arange(len(embeddings), device=device, dtype=torch.long)
+        if self._ignore_class_ids is not None and semantic_segmentation_labels is not None:
+            mask = torch.isin(semantic_segmentation_labels, self._ignore_class_ids, invert=True)
+            indices = indices[mask]
+            embeddings = embeddings[mask]
+            batch_indices = batch_indices[mask]
+
+        clusters = []
+        cluster_sizes = []
+        for batch_idx in torch.unique(batch_indices):
+            mask_batch_item = batch_indices == batch_idx
+            cluster_labels_np = self._mean_shift.fit(embeddings[mask_batch_item].cpu().numpy())
+            cluster_labels = torch.from_numpy(cluster_labels_np).to(device)
+
+            for cluster_label in torch.unique(cluster_labels):
+                if cluster_label == -1:
+                    continue
+                cluster_indices = indices[cluster_labels == cluster_label]
+                clusters.append(cluster_indices)
+                cluster_sizes.append(len(cluster_indices))
+
+        return torch.concatenate(clusters), torch.tensor(cluster_indices, device=device, dtype=torch.long)
