@@ -6,16 +6,17 @@ import numpy
 import pytest
 import torch
 
-from pointtorch.losses.instance_segmentation import OffsetL2Loss
+from pointtorch.losses.instance_segmentation import OffsetRegressionLoss
 
 
-class TestOffsetL2Loss:
+class TestOffsetRegressionLoss:
     """Tests for pointtorch.losses.instance_segmentation.OffsetL2Loss."""
 
+    @pytest.mark.parametrize("p", [1, 2])
     @pytest.mark.parametrize("reduction", ["none", "mean", "sum"])
     @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
-    def test_zero_loss(self, reduction: Literal["none", "mean", "sum"], device: str):
-        loss_fn = OffsetL2Loss(reduction=reduction)
+    def test_zero_loss(self, p: int, reduction: Literal["none", "mean", "sum"], device: str):
+        loss_fn = OffsetRegressionLoss(p, reduction=reduction)
         prediction = torch.tensor([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], device=device)
         target = torch.tensor([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], device=device)
 
@@ -26,33 +27,43 @@ class TestOffsetL2Loss:
             expected_loss = torch.tensor([0.0])
         numpy.testing.assert_array_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
 
+    @pytest.mark.parametrize("p", [1, 2])
     @pytest.mark.parametrize("reduction", ["none", "mean", "sum"])
     @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
-    def test_non_zero_loss(self, reduction: Literal["none", "mean", "sum"], device: str):
-        loss_fn = OffsetL2Loss(reduction=reduction)
+    def test_non_zero_loss(self, p: int, reduction: Literal["none", "mean", "sum"], device: str):
+        loss_fn = OffsetRegressionLoss(p, reduction=reduction)
         prediction = torch.tensor([[2.0, 2.0, 2.0], [4.0, 4.0, 4.0]], device=device)
         target = torch.tensor([[1.0, 1.0, 1.0], [2.0, 2.0, 2.0]], device=device)
 
         loss = loss_fn(prediction, target)
-        if reduction == "none":
-            expected_loss = torch.tensor([torch.sqrt(torch.tensor(3.0)), torch.sqrt(torch.tensor(12.0))])
-        elif reduction == "mean":
-            expected_loss = (torch.sqrt(torch.tensor(3.0)) + torch.sqrt(torch.tensor(12.0))) / 2
+
+        if p == 1:
+            expected_loss = torch.tensor([3, 6], dtype=torch.float)
         else:
-            expected_loss = torch.sqrt(torch.tensor(3.0)) + torch.sqrt(torch.tensor(12.0))
+            expected_loss = torch.tensor([torch.sqrt(torch.tensor(3.0)), torch.sqrt(torch.tensor(12.0))])
+
+        if reduction == "mean":
+            expected_loss = expected_loss.mean()
+        elif reduction == "sum":
+            expected_loss = expected_loss.sum()
+
         numpy.testing.assert_array_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
 
     def test_value_error_on_invalid_reduction(self):
         with pytest.raises(ValueError):
-            OffsetL2Loss(reduction="invalid")
+            OffsetRegressionLoss(p=1, reduction="invalid")
 
+    @pytest.mark.parametrize("p", [1, 2])
     @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
-    def test_with_mask(self, device: str):
-        loss_fn = OffsetL2Loss(reduction="mean")
+    def test_with_mask(self, p: int, device: str):
+        loss_fn = OffsetRegressionLoss(p, reduction="mean")
         prediction = torch.tensor([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [0.0, 0.0, 0.0]], device=device)
         target = torch.tensor([[1.0, 1.0, 1.0], [5.0, 5.0, 5.0], [1.0, 1.0, 1.0]], device=device)
         mask = torch.tensor([True, False, True], device=device)
 
         loss = loss_fn(prediction, target, mask=mask)
-        expected_loss = torch.sqrt(torch.tensor(3.0))
+        if p == 1:
+            expected_loss = torch.tensor(3.0)
+        else:
+            expected_loss = torch.sqrt(torch.tensor(3.0))
         numpy.testing.assert_array_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())

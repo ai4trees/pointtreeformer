@@ -1,16 +1,16 @@
-""" Abstract base class for implementing semantic segmentation losses. """
+""" Base class for implementing semantic segmentation losses. """
 
 __all__ = ["SemanticSegmentationLoss"]
 
-import abc
+from abc import ABC
 from typing import Literal
 
 import torch
 
 
-class SemanticSegmentationLoss(abc.ABC, torch.nn.Module):
+class SemanticSegmentationLoss(torch.nn.Module, ABC):
     """
-    Abstract base class for implementing semantic segmentation losses.
+    Base class for implementing semantic segmentation losses.
 
     Args:
         apply_softmax: Whether the predictions passed to the loss function are raw logits that have not yet been

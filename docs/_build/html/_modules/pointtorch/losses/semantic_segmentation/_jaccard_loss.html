@@ -231,7 +231,7 @@
 </span><span id="line-47"><span class="sd">    Args:</span>
 </span><span id="line-48"><span class="sd">        apply_softmax: Whether the predictions passed to the loss function are raw logits that have not yet been</span>
 </span><span id="line-49"><span class="sd">            normalized by applying the softmax function. Defaults to `True`.</span>
-</span><span id="line-50"><span class="sd">        epsilon: Laplacian smoothing term to avoid divisions by zero. Defaults to `1e-7`.</span>
+</span><span id="line-50"><span class="sd">        epsilon: Laplacian smoothing term to avoid divisions by zero. Defaults to `1e-8`.</span>
 </span><span id="line-51"><span class="sd">        generalized: Whether to use generalized Jaccard loss instead of Jaccard loss. Defaults to `False`.</span>
 </span><span id="line-52"><span class="sd">        label_smoothing: Amount of label smoothing. Label smoothing creates a probabilistic label tensor in which each</span>
 </span><span id="line-53"><span class="sd">            class is given a uniform base probability, and the probability of the target class is reduced accordingly.</span>
@@ -266,7 +266,7 @@
 </span><span id="line-82">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span>
 </span><span id="line-83">        <span class="bp">self</span><span class="p">,</span>
 </span><span id="line-84">        <span class="n">apply_softmax</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-</span><span id="line-85">        <span class="n">epsilon</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-7</span><span class="p">,</span>
+</span><span id="line-85">        <span class="n">epsilon</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-8</span><span class="p">,</span>
 </span><span id="line-86">        <span class="n">generalized</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 </span><span id="line-87">        <span class="n">label_smoothing</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
 </span><span id="line-88">        <span class="n">power</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
@@ -349,7 +349,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jun 26, 2024.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jun 27, 2024.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.3.7</a></p>
 </div>

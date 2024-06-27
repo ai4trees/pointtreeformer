@@ -180,11 +180,11 @@
 
     <div id="content" role="main">
       <h1>Source code for pointtorch.losses.semantic_segmentation._semantic_segmentation_loss</h1><div class="highlight"><pre>
-<span></span><code><span id="line-1"><span class="sd">&quot;&quot;&quot; Abstract base class for implementing semantic segmentation losses. &quot;&quot;&quot;</span>
+<span></span><code><span id="line-1"><span class="sd">&quot;&quot;&quot; Base class for implementing semantic segmentation losses. &quot;&quot;&quot;</span>
 </span><span id="line-2">
 </span><span id="line-3"><span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;SemanticSegmentationLoss&quot;</span><span class="p">]</span>
 </span><span id="line-4">
-</span><span id="line-5"><span class="kn">import</span> <span class="nn">abc</span>
+</span><span id="line-5"><span class="kn">from</span> <span class="nn">abc</span> <span class="kn">import</span> <span class="n">ABC</span>
 </span><span id="line-6"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">Literal</span>
 </span><span id="line-7">
 </span><span id="line-8"><span class="kn">import</span> <span class="nn">torch</span>
@@ -192,9 +192,9 @@
 </span><span id="line-10">
 <div class="viewcode-block" id="SemanticSegmentationLoss">
 <a class="viewcode-back" href="../../../../pointtorch.losses.semantic_segmentation.html#pointtorch.losses.semantic_segmentation.SemanticSegmentationLoss">[docs]</a>
-</span><span id="line-11"><span class="k">class</span> <span class="nc">SemanticSegmentationLoss</span><span class="p">(</span><span class="n">abc</span><span class="o">.</span><span class="n">ABC</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
+</span><span id="line-11"><span class="k">class</span> <span class="nc">SemanticSegmentationLoss</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">,</span> <span class="n">ABC</span><span class="p">):</span>
 </span><span id="line-12"><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-13"><span class="sd">    Abstract base class for implementing semantic segmentation losses.</span>
+</span><span id="line-13"><span class="sd">    Base class for implementing semantic segmentation losses.</span>
 </span><span id="line-14">
 </span><span id="line-15"><span class="sd">    Args:</span>
 </span><span id="line-16"><span class="sd">        apply_softmax: Whether the predictions passed to the loss function are raw logits that have not yet been</span>
@@ -335,7 +335,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jun 26, 2024.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jun 27, 2024.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.3.7</a></p>
 </div>

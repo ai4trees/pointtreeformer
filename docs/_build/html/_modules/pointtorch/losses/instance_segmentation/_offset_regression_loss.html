@@ -12,15 +12,15 @@
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="white" />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="black" />
   
-    <title>pointtorch.losses.instance_segmentation._offset_l2_loss | PointTorch</title>
-    <meta property="og:title" content="pointtorch.losses.instance_segmentation._offset_l2_loss | PointTorch" />
-    <meta name="twitter:title" content="pointtorch.losses.instance_segmentation._offset_l2_loss | PointTorch" />
+    <title>pointtorch.losses.instance_segmentation._offset_regression_loss | PointTorch</title>
+    <meta property="og:title" content="pointtorch.losses.instance_segmentation._offset_regression_loss | PointTorch" />
+    <meta name="twitter:title" content="pointtorch.losses.instance_segmentation._offset_regression_loss | PointTorch" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=8d216cef" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/theme.css?v=ecdfb4fc" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/sphinx-design.min.css?v=87e54e7c" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/autoclass.css?v=1a0d42ca" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/awesome-sphinx-design.css?v=a54cf077" />
-    <link rel="canonical" href="https://github.com/josafatburmeister/pointtorch/_modules/pointtorch/losses/instance_segmentation/_offset_l2_loss.html" />
+    <link rel="canonical" href="https://github.com/josafatburmeister/pointtorch/_modules/pointtorch/losses/instance_segmentation/_offset_regression_loss.html" />
         <link rel="search" title="Search" href="../../../../search.html" />
 
     <script>
@@ -175,77 +175,78 @@
        href="../../../index.html">Module code</a>
     
 <div class="mr-1">/</div><span aria-current="page"
-        class="font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">pointtorch.losses.instance_segmentation._offset_l2_loss</span>
+        class="font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">pointtorch.losses.instance_segmentation._offset_regression_loss</span>
 </nav>
 
     <div id="content" role="main">
-      <h1>Source code for pointtorch.losses.instance_segmentation._offset_l2_loss</h1><div class="highlight"><pre>
-<span></span><code><span id="line-1"><span class="sd">&quot;&quot;&quot; Abstract base class for implementing semantic segmentation losses. &quot;&quot;&quot;</span>
+      <h1>Source code for pointtorch.losses.instance_segmentation._offset_regression_loss</h1><div class="highlight"><pre>
+<span></span><code><span id="line-1"><span class="sd">&quot;&quot;&quot; Regression loss function for offset vectors in instance segmentation tasks. &quot;&quot;&quot;</span>
 </span><span id="line-2">
-</span><span id="line-3"><span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;OffsetL2Loss&quot;</span><span class="p">]</span>
+</span><span id="line-3"><span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;OffsetRegressionLoss&quot;</span><span class="p">]</span>
 </span><span id="line-4">
 </span><span id="line-5"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span>
 </span><span id="line-6">
 </span><span id="line-7"><span class="kn">import</span> <span class="nn">torch</span>
 </span><span id="line-8">
-</span><span id="line-9">
-<div class="viewcode-block" id="OffsetL2Loss">
-<a class="viewcode-back" href="../../../../pointtorch.losses.instance_segmentation.html#pointtorch.losses.instance_segmentation.OffsetL2Loss">[docs]</a>
-</span><span id="line-10"><span class="k">class</span> <span class="nc">OffsetL2Loss</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
-</span><span id="line-11"><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-12"><span class="sd">    L2 offset loss function as used in `Henrich, Jonathan, et al. &quot;TreeLearn: A Comprehensive Deep Learning Method for \</span>
-</span><span id="line-13"><span class="sd">    Segmenting Individual Trees from Forest Point Clouds.&quot; arXiv preprint arXiv:2309.08471 (2023). \</span>
-</span><span id="line-14"><span class="sd">    &lt;https://arxiv.org/abs/2309.08471&gt;`_</span>
-</span><span id="line-15">
-</span><span id="line-16"><span class="sd">    Args:</span>
-</span><span id="line-17"><span class="sd">        reduction: Reduction to aggregate the loss values of a batch and multiple classes: `&quot;none&quot;` | `&quot;mean&quot;` |</span>
-</span><span id="line-18"><span class="sd">            `&quot;sum&quot;`. Defaults to `mean`. `&quot;none&quot;`: No reduction is applied. `&quot;mean&quot;`: The mean of all loss values is</span>
-</span><span id="line-19"><span class="sd">            computed. `&quot;sum&quot;`: The sum of all loss values is computed. Defaults to `&quot;mean&quot;`.</span>
-</span><span id="line-20"><span class="sd">    &quot;&quot;&quot;</span>
-</span><span id="line-21">
-</span><span id="line-22">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">reduction</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;mean&quot;</span><span class="p">,</span> <span class="s2">&quot;sum&quot;</span><span class="p">,</span> <span class="s2">&quot;none&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;mean&quot;</span><span class="p">):</span>
-</span><span id="line-23">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
-</span><span id="line-24">        <span class="k">if</span> <span class="n">reduction</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">&quot;mean&quot;</span><span class="p">,</span> <span class="s2">&quot;sum&quot;</span><span class="p">,</span> <span class="s2">&quot;none&quot;</span><span class="p">]:</span>
-</span><span id="line-25">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;Invalid reduction method.&quot;</span><span class="p">)</span>
-</span><span id="line-26">        <span class="bp">self</span><span class="o">.</span><span class="n">reduction</span> <span class="o">=</span> <span class="n">reduction</span>
+</span><span id="line-9"><span class="kn">from</span> <span class="nn">._instance_segmentation_loss</span> <span class="kn">import</span> <span class="n">InstanceSegmentationLoss</span>
+</span><span id="line-10">
+</span><span id="line-11">
+<div class="viewcode-block" id="OffsetRegressionLoss">
+<a class="viewcode-back" href="../../../../pointtorch.losses.instance_segmentation.html#pointtorch.losses.instance_segmentation.OffsetRegressionLoss">[docs]</a>
+</span><span id="line-12"><span class="k">class</span> <span class="nc">OffsetRegressionLoss</span><span class="p">(</span><span class="n">InstanceSegmentationLoss</span><span class="p">):</span>
+</span><span id="line-13"><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-14"><span class="sd">    Regression loss for training offset vectors in instance segmentation tasks as proposed in `Jiang, Li, et al. \</span>
+</span><span id="line-15"><span class="sd">    &quot;Pointgroup: Dual-Set Point Grouping for 3D Instance Segmentation.&quot; Proceedings of the IEEE/CVF Conference on \</span>
+</span><span id="line-16"><span class="sd">    Computer Vision and Pattern recognition. 2020. &lt;https://doi.org/10.1109/CVPR42600.2020.00492&gt;`__. Variations of</span>
+</span><span id="line-17"><span class="sd">    this loss function are used in `Henrich, Jonathan, et al. &quot;TreeLearn: A Comprehensive Deep Learning \</span>
+</span><span id="line-18"><span class="sd">    Method for Segmenting Individual Trees from Forest Point Clouds.&quot; arXiv preprint arXiv:2309.08471 (2023). \</span>
+</span><span id="line-19"><span class="sd">    &lt;https://arxiv.org/abs/2309.08471&gt;`__</span>
+</span><span id="line-20">
+</span><span id="line-21"><span class="sd">    Args:</span>
+</span><span id="line-22"><span class="sd">        p: The order of norm to use in the loss function.</span>
+</span><span id="line-23"><span class="sd">        reduction: Reduction to aggregate the loss values of a batch and multiple classes: `&quot;none&quot;` | `&quot;mean&quot;` |</span>
+</span><span id="line-24"><span class="sd">            `&quot;sum&quot;`. Defaults to `mean`. `&quot;none&quot;`: No reduction is applied. `&quot;mean&quot;`: The mean of all loss values is</span>
+</span><span id="line-25"><span class="sd">            computed. `&quot;sum&quot;`: The sum of all loss values is computed. Defaults to `&quot;mean&quot;`.</span>
+</span><span id="line-26"><span class="sd">    &quot;&quot;&quot;</span>
 </span><span id="line-27">
-<div class="viewcode-block" id="OffsetL2Loss.forward">
-<a class="viewcode-back" href="../../../../pointtorch.losses.instance_segmentation.html#pointtorch.losses.instance_segmentation.OffsetL2Loss.forward">[docs]</a>
-</span><span id="line-28">    <span class="k">def</span> <span class="nf">forward</span><span class="p">(</span>
-</span><span id="line-29">        <span class="bp">self</span><span class="p">,</span> <span class="n">prediction</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">target</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">mask</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
-</span><span id="line-30">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
-</span><span id="line-31"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-32"><span class="sd">        Computes the L2 offset loss.</span>
-</span><span id="line-33">
-</span><span id="line-34"><span class="sd">        Args:</span>
-</span><span id="line-35"><span class="sd">            prediction: The prediction tensor.</span>
-</span><span id="line-36"><span class="sd">            target: The target tensor.</span>
-</span><span id="line-37"><span class="sd">            mask: Boolean mask indicating which points to include in the loss computation.</span>
-</span><span id="line-38">
-</span><span id="line-39"><span class="sd">        Returns:</span>
-</span><span id="line-40"><span class="sd">            Loss value.</span>
-</span><span id="line-41">
-</span><span id="line-42"><span class="sd">        Shape:</span>
-</span><span id="line-43"><span class="sd">            - :attr:`prediction`: :math:`(N, 3)`</span>
-</span><span id="line-44"><span class="sd">            - :attr:`target`: :math:`(N, 3)`</span>
-</span><span id="line-45"><span class="sd">            - :attr:`mask`: :math:`(N)`</span>
-</span><span id="line-46"><span class="sd">            - Output: :math:`(N)` if :attr:`self.reduction` is `&quot;none&quot;`. Otherwise, scalar.</span>
-</span><span id="line-47">
-</span><span id="line-48"><span class="sd">              | where</span>
-</span><span id="line-49"><span class="sd">              |</span>
-</span><span id="line-50"><span class="sd">              | :math:`N = \text{ number of points}`</span>
-</span><span id="line-51"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-52">        <span class="k">if</span> <span class="n">mask</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-53">            <span class="n">prediction</span> <span class="o">=</span> <span class="n">prediction</span><span class="p">[</span><span class="n">mask</span><span class="p">]</span>
-</span><span id="line-54">            <span class="n">target</span> <span class="o">=</span> <span class="n">target</span><span class="p">[</span><span class="n">mask</span><span class="p">]</span>
-</span><span id="line-55">
-</span><span id="line-56">        <span class="n">l2_norms</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">prediction</span> <span class="o">-</span> <span class="n">target</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># pylint: disable=not-callable</span>
-</span><span id="line-57">
-</span><span id="line-58">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">reduction</span> <span class="o">==</span> <span class="s2">&quot;none&quot;</span><span class="p">:</span>
-</span><span id="line-59">            <span class="k">return</span> <span class="n">l2_norms</span>
-</span><span id="line-60">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">reduction</span> <span class="o">==</span> <span class="s2">&quot;sum&quot;</span><span class="p">:</span>
-</span><span id="line-61">            <span class="k">return</span> <span class="n">l2_norms</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
-</span><span id="line-62">        <span class="k">return</span> <span class="n">l2_norms</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span></div>
+</span><span id="line-28">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">p</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">reduction</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;mean&quot;</span><span class="p">,</span> <span class="s2">&quot;sum&quot;</span><span class="p">,</span> <span class="s2">&quot;none&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;mean&quot;</span><span class="p">):</span>
+</span><span id="line-29">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">reduction</span><span class="o">=</span><span class="n">reduction</span><span class="p">)</span>
+</span><span id="line-30">        <span class="bp">self</span><span class="o">.</span><span class="n">_p</span> <span class="o">=</span> <span class="n">p</span>
+</span><span id="line-31">
+<div class="viewcode-block" id="OffsetRegressionLoss.forward">
+<a class="viewcode-back" href="../../../../pointtorch.losses.instance_segmentation.html#pointtorch.losses.instance_segmentation.OffsetRegressionLoss.forward">[docs]</a>
+</span><span id="line-32">    <span class="k">def</span> <span class="nf">forward</span><span class="p">(</span>
+</span><span id="line-33">        <span class="bp">self</span><span class="p">,</span> <span class="n">prediction</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">target</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">mask</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="line-34">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
+</span><span id="line-35"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-36"><span class="sd">        Computes the regression loss.</span>
+</span><span id="line-37">
+</span><span id="line-38"><span class="sd">        Args:</span>
+</span><span id="line-39"><span class="sd">            prediction: The prediction tensor, i.e., the predicted offset vectors pointing towards the instance centers.</span>
+</span><span id="line-40"><span class="sd">            target: The target tensor, i.e., the target offset vectors pointing towards the instance centers.</span>
+</span><span id="line-41"><span class="sd">            mask: Boolean mask indicating which points to include in the loss computation.</span>
+</span><span id="line-42">
+</span><span id="line-43"><span class="sd">        Returns:</span>
+</span><span id="line-44"><span class="sd">            Loss value.</span>
+</span><span id="line-45">
+</span><span id="line-46"><span class="sd">        Shape:</span>
+</span><span id="line-47"><span class="sd">            - :attr:`prediction`: :math:`(N, D)`</span>
+</span><span id="line-48"><span class="sd">            - :attr:`target`: :math:`(N, D)`</span>
+</span><span id="line-49"><span class="sd">            - :attr:`mask`: :math:`(N)`</span>
+</span><span id="line-50"><span class="sd">            - Output: :math:`(N)` if :attr:`self.reduction` is `&quot;none&quot;`. Otherwise, scalar.</span>
+</span><span id="line-51">
+</span><span id="line-52"><span class="sd">              | where</span>
+</span><span id="line-53"><span class="sd">              |</span>
+</span><span id="line-54"><span class="sd">              | :math:`N = \text{ number of points}`</span>
+</span><span id="line-55"><span class="sd">              | :math:`N = \text{ number of offset dimensions}`</span>
+</span><span id="line-56"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-57">        <span class="k">if</span> <span class="n">mask</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-58">            <span class="n">prediction</span> <span class="o">=</span> <span class="n">prediction</span><span class="p">[</span><span class="n">mask</span><span class="p">]</span>
+</span><span id="line-59">            <span class="n">target</span> <span class="o">=</span> <span class="n">target</span><span class="p">[</span><span class="n">mask</span><span class="p">]</span>
+</span><span id="line-60">
+</span><span id="line-61">        <span class="n">norm</span> <span class="o">=</span> <span class="p">(</span><span class="n">prediction</span> <span class="o">-</span> <span class="n">target</span><span class="p">)</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_p</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="line-62">
+</span><span id="line-63">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_reduce_loss</span><span class="p">(</span><span class="n">norm</span><span class="p">)</span></div>
 </div>
 
 </span></code></pre></div>
@@ -256,7 +257,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jun 26, 2024.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jun 27, 2024.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.3.7</a></p>
 </div>

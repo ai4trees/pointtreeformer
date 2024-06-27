@@ -47,7 +47,7 @@ class JaccardLoss(SemanticSegmentationLoss):
     Args:
         apply_softmax: Whether the predictions passed to the loss function are raw logits that have not yet been
             normalized by applying the softmax function. Defaults to `True`.
-        epsilon: Laplacian smoothing term to avoid divisions by zero. Defaults to `1e-7`.
+        epsilon: Laplacian smoothing term to avoid divisions by zero. Defaults to `1e-8`.
         generalized: Whether to use generalized Jaccard loss instead of Jaccard loss. Defaults to `False`.
         label_smoothing: Amount of label smoothing. Label smoothing creates a probabilistic label tensor in which each
             class is given a uniform base probability, and the probability of the target class is reduced accordingly.
@@ -82,7 +82,7 @@ class JaccardLoss(SemanticSegmentationLoss):
     def __init__(
         self,
         apply_softmax: bool = True,
-        epsilon: float = 1e-7,
+        epsilon: float = 1e-8,
         generalized: bool = False,
         label_smoothing: float = 0.0,
         power: float = 1.0,
