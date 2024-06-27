@@ -1,0 +1,86 @@
+""" ScoreNet architecture. """
+
+from typing import List, Optional, Union
+
+import torch
+
+from pointtorch.operations.torch import max_pooling
+
+from ._point_mlp import PointMLP
+from .u_net import UNet
+
+
+class ScoreNet(torch.nn.Module):
+    """
+    ScoreNet architecture that can predict the quality of instance proposals in instance segmentation tasks. The
+    architecture was proposed in `Jiang, Li, et al. "Pointgroup: Dual-Set Point Grouping for 3D Instance \
+    Segmentation." Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern recognition. 2020. \
+    <https://doi.org/10.1109/CVPR42600.2020.00492>`__.
+
+    Args:
+        input_channels: Number of input channels.
+        blocks: The number of encoder blocks including the bottlneck block. The number of decoder blocks is
+            :code:`blocks - 1`. Defaults to 2.
+        encoder_channels: The number of feature channels to be output by each encoder block including the bottleneck
+            block. Either a single integer value or a list of integers can be specified. If a single value is provided,
+            the number of feature channels is increased by the number of feature channels of the first encoder block in
+            each subsequent encoder block. The number of feature channels for the first encoder block defaults to 32. If
+            a list of values is provided and :code:`blocks` is not :code:`None`, it must have :code:`blocks` entries.
+    """
+
+    def __init__(
+        self,
+        input_channels: int,
+        blocks: Optional[int] = None,
+        encoder_channels: Optional[Union[List[int], int]] = None,
+    ):
+        super().__init__()
+
+        if blocks is not None:
+            self._blocks = blocks
+        elif encoder_channels is not None and isinstance(encoder_channels, list):
+            self._blocks = len(encoder_channels)
+        else:
+            self._blocks = 2
+
+        if encoder_channels is None:
+            encoder_channels = [input_channels, input_channels * 2]
+        elif isinstance(encoder_channels, int):
+            encoder_channels = [encoder_channels * (i + 1) for i in range(self._blocks)]
+
+        self.u_net = UNet(input_channels, blocks=blocks, encoder_channels=encoder_channels, use_input_conv=False)
+        self.head = torch.nn.Sequential(
+            PointMLP([input_channels, 1], last_layer_with_activation=False), torch.nn.Sigmoid()
+        )
+
+    def forward(
+        self, instance_features: torch.Tensor, instance_indices: torch.Tensor, instance_sizes: torch.Tensor
+    ) -> torch.Tensor:
+        r"""
+        Forward pass of the ScoreNet model.
+
+        Args:
+            cluster_features: Coordinates and backbone features of the points of all instance proposals.
+            cluster_indices: Indices indicating to which instance proposal each input point belongs.
+            point_cloud_sizes: Number of points contained in each input instance proposal.
+
+        Returns:
+            Predicted quality score for each instance proposal.
+
+
+        Shape:
+            - :code:`instance_features`: :math:`(N)`
+            - :code:`instance_indices`: :math:`(N)`
+            - :code:`instance_sizes`: :math:`(I)`
+            - Output: :math:`(I)`
+
+            | where
+            |
+            | :math:`N = \text{ number of points}`
+            | :math:`I = \text{ number of instance proposals}`
+        """
+
+        instance_features = self.u_net(instance_features, instance_indices, instance_sizes)
+        instance_features = max_pooling(instance_features, instance_indices)
+
+        return self.head(instance_features)

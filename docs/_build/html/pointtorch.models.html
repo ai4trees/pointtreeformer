@@ -201,16 +201,16 @@ decoder blocks.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>input_dim</strong> – Number of feature dimensions of the input points.</p></li>
-<li><p><strong>blocks</strong> – The number of encoder including the bottlneck block. The number of decoder blocks is <code class="code docutils literal notranslate"><span class="pre">blocks</span> <span class="pre">-</span> <span class="pre">1</span></code>.
-Defaults to 4.</p></li>
+<li><p><strong>blocks</strong> – The number of encoder blocks including the bottlneck block. The number of decoder blocks is
+<code class="code docutils literal notranslate"><span class="pre">blocks</span> <span class="pre">-</span> <span class="pre">1</span></code>. Defaults to 4.</p></li>
 <li><p><strong>encoder_layers</strong> – The number of residual blocks per encoder block. Defaults to <span class="math notranslate nohighlight">\((2, 2, 2, 2)\)</span>.</p></li>
-<li><p><strong>encoder_channels</strong> – The number of feature channels to be output by each encoder block including the bottlneck
+<li><p><strong>encoder_channels</strong> – The number of feature channels to be output by each encoder block including the bottleneck
 block. Either a single integer value or a list of integers can be specified. If a single value is provided,
 the number of feature channels is increased by the number of feature channels of the first encoder block in
 each subsequent encoder block. The number of feature channels for the first encoder block defaults to 32. If
-a list of values is provided, it must have <code class="code docutils literal notranslate"><span class="pre">blocks</span></code> entries.</p></li>
+a list of values is provided and <code class="code docutils literal notranslate"><span class="pre">blocks</span></code> is not <code class="code docutils literal notranslate"><span class="pre">None</span></code>, it must have <code class="code docutils literal notranslate"><span class="pre">blocks</span></code> entries.</p></li>
 <li><p><strong>decoder_layers</strong> – The number of residual blocks per decoder block. Defaults to <span class="math notranslate nohighlight">\((2, 2, 2, 2)\)</span>.</p></li>
-<li><p><strong>encoder_channels</strong> – The number of feature channels to be output by each decoder block. By default, the number of
+<li><p><strong>decoder_channels</strong> – The number of feature channels to be output by each decoder block. By default, the number of
 feature channels is set to the same name of feature channels as for the corresponding encoder block.</p></li>
 <li><p><strong>kernel_size</strong> – The kernel size used for the initial input convolution and intermediate convolution steps. Defaults
 to 3.</p></li>
@@ -490,16 +490,16 @@ decoder blocks.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>input_dim</strong> – Number of feature dimensions of the input points.</p></li>
-<li><p><strong>blocks</strong> – The number of encoder including the bottlneck block. The number of decoder blocks is <code class="code docutils literal notranslate"><span class="pre">blocks</span> <span class="pre">-</span> <span class="pre">1</span></code>.
-Defaults to 4.</p></li>
+<li><p><strong>blocks</strong> – The number of encoder blocks including the bottlneck block. The number of decoder blocks is
+<code class="code docutils literal notranslate"><span class="pre">blocks</span> <span class="pre">-</span> <span class="pre">1</span></code>. Defaults to 4.</p></li>
 <li><p><strong>encoder_layers</strong> – The number of residual blocks per encoder block. Defaults to <span class="math notranslate nohighlight">\((2, 2, 2, 2)\)</span>.</p></li>
-<li><p><strong>encoder_channels</strong> – The number of feature channels to be output by each encoder block including the bottlneck
+<li><p><strong>encoder_channels</strong> – The number of feature channels to be output by each encoder block including the bottleneck
 block. Either a single integer value or a list of integers can be specified. If a single value is provided,
 the number of feature channels is increased by the number of feature channels of the first encoder block in
 each subsequent encoder block. The number of feature channels for the first encoder block defaults to 32. If
-a list of values is provided, it must have <code class="code docutils literal notranslate"><span class="pre">blocks</span></code> entries.</p></li>
+a list of values is provided and <code class="code docutils literal notranslate"><span class="pre">blocks</span></code> is not <code class="code docutils literal notranslate"><span class="pre">None</span></code>, it must have <code class="code docutils literal notranslate"><span class="pre">blocks</span></code> entries.</p></li>
 <li><p><strong>decoder_layers</strong> – The number of residual blocks per decoder block. Defaults to <span class="math notranslate nohighlight">\((2, 2, 2, 2)\)</span>.</p></li>
-<li><p><strong>encoder_channels</strong> – The number of feature channels to be output by each decoder block. By default, the number of
+<li><p><strong>decoder_channels</strong> – The number of feature channels to be output by each decoder block. By default, the number of
 feature channels is set to the same name of feature channels as for the corresponding encoder block.</p></li>
 <li><p><strong>kernel_size</strong> – The kernel size used for the initial input convolution and intermediate convolution steps. Defaults
 to 3.</p></li>

@@ -388,16 +388,16 @@ class UNet(torch.nn.Module):
 
     Args:
         input_dim: Number of feature dimensions of the input points.
-        blocks: The number of encoder including the bottlneck block. The number of decoder blocks is :code:`blocks - 1`.
-            Defaults to 4.
+        blocks: The number of encoder blocks including the bottlneck block. The number of decoder blocks is
+            :code:`blocks - 1`. Defaults to 4.
         encoder_layers: The number of residual blocks per encoder block. Defaults to :math:`(2, 2, 2, 2)`.
-        encoder_channels: The number of feature channels to be output by each encoder block including the bottlneck
+        encoder_channels: The number of feature channels to be output by each encoder block including the bottleneck
             block. Either a single integer value or a list of integers can be specified. If a single value is provided,
             the number of feature channels is increased by the number of feature channels of the first encoder block in
             each subsequent encoder block. The number of feature channels for the first encoder block defaults to 32. If
-            a list of values is provided, it must have :code:`blocks` entries.
+            a list of values is provided and :code:`blocks` is not :code:`None`, it must have :code:`blocks` entries.
         decoder_layers: The number of residual blocks per decoder block. Defaults to :math:`(2, 2, 2, 2)`.
-        encoder_channels: The number of feature channels to be output by each decoder block. By default, the number of
+        decoder_channels: The number of feature channels to be output by each decoder block. By default, the number of
             feature channels is set to the same name of feature channels as for the corresponding encoder block.
         kernel_size: The kernel size used for the initial input convolution and intermediate convolution steps. Defaults
             to 3.

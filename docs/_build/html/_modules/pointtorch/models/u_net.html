@@ -605,16 +605,16 @@
 </span><span id="line-388">
 </span><span id="line-389"><span class="sd">    Args:</span>
 </span><span id="line-390"><span class="sd">        input_dim: Number of feature dimensions of the input points.</span>
-</span><span id="line-391"><span class="sd">        blocks: The number of encoder including the bottlneck block. The number of decoder blocks is :code:`blocks - 1`.</span>
-</span><span id="line-392"><span class="sd">            Defaults to 4.</span>
+</span><span id="line-391"><span class="sd">        blocks: The number of encoder blocks including the bottlneck block. The number of decoder blocks is</span>
+</span><span id="line-392"><span class="sd">            :code:`blocks - 1`. Defaults to 4.</span>
 </span><span id="line-393"><span class="sd">        encoder_layers: The number of residual blocks per encoder block. Defaults to :math:`(2, 2, 2, 2)`.</span>
-</span><span id="line-394"><span class="sd">        encoder_channels: The number of feature channels to be output by each encoder block including the bottlneck</span>
+</span><span id="line-394"><span class="sd">        encoder_channels: The number of feature channels to be output by each encoder block including the bottleneck</span>
 </span><span id="line-395"><span class="sd">            block. Either a single integer value or a list of integers can be specified. If a single value is provided,</span>
 </span><span id="line-396"><span class="sd">            the number of feature channels is increased by the number of feature channels of the first encoder block in</span>
 </span><span id="line-397"><span class="sd">            each subsequent encoder block. The number of feature channels for the first encoder block defaults to 32. If</span>
-</span><span id="line-398"><span class="sd">            a list of values is provided, it must have :code:`blocks` entries.</span>
+</span><span id="line-398"><span class="sd">            a list of values is provided and :code:`blocks` is not :code:`None`, it must have :code:`blocks` entries.</span>
 </span><span id="line-399"><span class="sd">        decoder_layers: The number of residual blocks per decoder block. Defaults to :math:`(2, 2, 2, 2)`.</span>
-</span><span id="line-400"><span class="sd">        encoder_channels: The number of feature channels to be output by each decoder block. By default, the number of</span>
+</span><span id="line-400"><span class="sd">        decoder_channels: The number of feature channels to be output by each decoder block. By default, the number of</span>
 </span><span id="line-401"><span class="sd">            feature channels is set to the same name of feature channels as for the corresponding encoder block.</span>
 </span><span id="line-402"><span class="sd">        kernel_size: The kernel size used for the initial input convolution and intermediate convolution steps. Defaults</span>
 </span><span id="line-403"><span class="sd">            to 3.</span>
