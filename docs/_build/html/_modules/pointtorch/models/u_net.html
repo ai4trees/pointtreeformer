@@ -562,370 +562,386 @@
 </span><span id="line-352">
 </span><span id="line-353">        <span class="n">output</span><span class="p">:</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseConvTensor</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">deconvolution</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
 </span><span id="line-354">
-</span><span id="line-355">        <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;skip_tensor.features&quot;</span><span class="p">,</span> <span class="n">skip_tensor</span><span class="o">.</span><span class="n">features</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
-</span><span id="line-356">        <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;output.features&quot;</span><span class="p">,</span> <span class="n">output</span><span class="o">.</span><span class="n">features</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
-</span><span id="line-357">
-</span><span id="line-358">        <span class="n">out_feats</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">((</span><span class="n">skip_tensor</span><span class="o">.</span><span class="n">features</span><span class="p">,</span> <span class="n">output</span><span class="o">.</span><span class="n">features</span><span class="p">),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="line-359">        <span class="n">output</span> <span class="o">=</span> <span class="n">output</span><span class="o">.</span><span class="n">replace_feature</span><span class="p">(</span><span class="n">out_feats</span><span class="p">)</span>
-</span><span id="line-360">        <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;conv&quot;</span><span class="p">)</span>
-</span><span id="line-361">        <span class="n">output</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">conv</span><span class="p">(</span><span class="n">output</span><span class="p">)</span>
-</span><span id="line-362">
-</span><span id="line-363">        <span class="k">return</span> <span class="n">output</span></div>
+</span><span id="line-355">        <span class="n">out_feats</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">((</span><span class="n">skip_tensor</span><span class="o">.</span><span class="n">features</span><span class="p">,</span> <span class="n">output</span><span class="o">.</span><span class="n">features</span><span class="p">),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="line-356">        <span class="n">output</span> <span class="o">=</span> <span class="n">output</span><span class="o">.</span><span class="n">replace_feature</span><span class="p">(</span><span class="n">out_feats</span><span class="p">)</span>
+</span><span id="line-357">        <span class="n">output</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">conv</span><span class="p">(</span><span class="n">output</span><span class="p">)</span>
+</span><span id="line-358">
+</span><span id="line-359">        <span class="k">return</span> <span class="n">output</span></div>
 </div>
 
-</span><span id="line-364">
+</span><span id="line-360">
+</span><span id="line-361">
+</span><span id="line-362"><span class="c1"># The following calculations do not account for the input convolutions which further increase the receptive field.</span>
+</span><span id="line-363"><span class="c1"># receptive field of ublock with n = len(nPlanes): (1 + block_reps * ((kernel_size - 1) * 2) * 2^(n-1)) + block_reps *</span>
+</span><span id="line-364"><span class="c1"># ((kernel_size - 1) * 2) * (2^(n-1) - 1) (proof by induction)</span>
 </span><span id="line-365">
-</span><span id="line-366"><span class="c1"># The following calculations do not account for the input convolutions which further increase the receptive field.</span>
-</span><span id="line-367"><span class="c1"># receptive field of ublock with n = len(nPlanes): (1 + block_reps * ((kernel_size - 1) * 2) * 2^(n-1)) + block_reps *</span>
-</span><span id="line-368"><span class="c1"># ((kernel_size - 1) * 2) * (2^(n-1) - 1) (proof by induction)</span>
-</span><span id="line-369">
-</span><span id="line-370"><span class="c1"># derivation for block_reps = 2 and kernel_size = 3</span>
-</span><span id="line-371"><span class="c1"># derivation: 9 * 2 + 8</span>
-</span><span id="line-372"><span class="c1"># derivation: (9 * 2 + 8) * 2 + 8</span>
-</span><span id="line-373"><span class="c1"># derivation: ((9 * 2 + 8) * 2 + 8) * 2 + 8</span>
-</span><span id="line-374"><span class="c1"># derivation: (((9 * 2 + 8) * 2 + 8) * 2 + 8) * 2 + 8</span>
-</span><span id="line-375"><span class="c1"># etc ...</span>
-</span><span id="line-376">
-</span><span id="line-377">
-</span><span id="line-378"><span class="c1"># for standard configuration of n = 7, it follows that RF = 9 * 2^6 + 8 * (2^6 - 1) = 1080x1080x1080</span>
-</span><span id="line-379"><span class="c1"># for kernel size of 5 instead of 3 it follows for standard configuration that RF = 17 * 2^6 + 16 * (2^6 - 1)</span>
-</span><span id="line-380"><span class="c1"># for kernel size of 3 and n = 2, it follows that RF = 9 * 2^1 + 8 * (2^1 - 1) = 26</span>
+</span><span id="line-366"><span class="c1"># derivation for block_reps = 2 and kernel_size = 3</span>
+</span><span id="line-367"><span class="c1"># derivation: 9 * 2 + 8</span>
+</span><span id="line-368"><span class="c1"># derivation: (9 * 2 + 8) * 2 + 8</span>
+</span><span id="line-369"><span class="c1"># derivation: ((9 * 2 + 8) * 2 + 8) * 2 + 8</span>
+</span><span id="line-370"><span class="c1"># derivation: (((9 * 2 + 8) * 2 + 8) * 2 + 8) * 2 + 8</span>
+</span><span id="line-371"><span class="c1"># etc ...</span>
+</span><span id="line-372">
+</span><span id="line-373">
+</span><span id="line-374"><span class="c1"># for standard configuration of n = 7, it follows that RF = 9 * 2^6 + 8 * (2^6 - 1) = 1080x1080x1080</span>
+</span><span id="line-375"><span class="c1"># for kernel size of 5 instead of 3 it follows for standard configuration that RF = 17 * 2^6 + 16 * (2^6 - 1)</span>
+</span><span id="line-376"><span class="c1"># for kernel size of 3 and n = 2, it follows that RF = 9 * 2^1 + 8 * (2^1 - 1) = 26</span>
 <div class="viewcode-block" id="UNet">
 <a class="viewcode-back" href="../../../pointtorch.models.html#pointtorch.models.UNet">[docs]</a>
-</span><span id="line-381"><span class="k">class</span> <span class="nc">UNet</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
-</span><span id="line-382"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-383"><span class="sd">    U-Net architecture. The implementation is based on that from `Henrich, Jonathan, et al. &quot;TreeLearn: A \</span>
-</span><span id="line-384"><span class="sd">    Comprehensive Deep Learning Method for Segmenting Individual Trees from Forest Point Clouds.&quot; arXiv preprint \</span>
-</span><span id="line-385"><span class="sd">    arXiv:2309.08471 (2023). &lt;https://arxiv.org/abs/2309.08471&gt;`__. It uses voxelization and sparse convolutions to</span>
-</span><span id="line-386"><span class="sd">    deal with high resolution point clouds with many empty voxels. After the U-Net operations, the features from each</span>
-</span><span id="line-387"><span class="sd">    voxel are mapped back to the individual points and the final segmentation logits are obtained by a pointwise MLP.</span>
-</span><span id="line-388"><span class="sd">    This module consists of a contracting and expansive path with skip connections between corresponding encoder and</span>
-</span><span id="line-389"><span class="sd">    decoder blocks.</span>
-</span><span id="line-390">
-</span><span id="line-391"><span class="sd">    The implementation currently only supports devices with a CUDA GPU.</span>
-</span><span id="line-392">
-</span><span id="line-393"><span class="sd">    Args:</span>
-</span><span id="line-394"><span class="sd">        input_dim: Number of feature dimensions of the input points.</span>
-</span><span id="line-395"><span class="sd">        segmentation_head: Segmentation head that processes the features output by the backbone model.</span>
-</span><span id="line-396"><span class="sd">        blocks: The number of encoder including the bottlneck block. The number of decoder blocks is :code:`blocks - 1`.</span>
-</span><span id="line-397"><span class="sd">            Defaults to 4.</span>
-</span><span id="line-398"><span class="sd">        encoder_layers: The number of residual blocks per encoder block. Defaults to :math:`(2, 2, 2, 2)`.</span>
-</span><span id="line-399"><span class="sd">        encoder_channels: The number of feature channels to be output by each encoder block including the bottlneck</span>
-</span><span id="line-400"><span class="sd">            block. Either a single integer value or a list of integers can be specified. If a single value is provided,</span>
-</span><span id="line-401"><span class="sd">            the number of feature channels is increased by the number of feature channels of the first encoder block in</span>
-</span><span id="line-402"><span class="sd">            each subsequent encoder block. The number of feature channels for the first encoder block defaults to 32. If</span>
-</span><span id="line-403"><span class="sd">            a list of values is provided, it must have :code:`blocks` entries.</span>
-</span><span id="line-404"><span class="sd">        decoder_layers: The number of residual blocks per decoder block. Defaults to :math:`(2, 2, 2, 2)`.</span>
-</span><span id="line-405"><span class="sd">        encoder_channels: The number of feature channels to be output by each decoder block. By default, the number of</span>
-</span><span id="line-406"><span class="sd">            feature channels is set to the same name of feature channels as for the corresponding encoder block.</span>
-</span><span id="line-407"><span class="sd">        kernel_size: The kernel size used for the initial input convolution and intermediate convolution steps. Defaults</span>
-</span><span id="line-408"><span class="sd">            to 3.</span>
-</span><span id="line-409"><span class="sd">        spatial_shape: Default spatial shape of batches.</span>
-</span><span id="line-410"><span class="sd">        maximum_number_of_points_per_voxel: Number of points that are sampled from each voxel to compute its mean</span>
-</span><span id="line-411"><span class="sd">            features.</span>
-</span><span id="line-412"><span class="sd">        voxel_size: The size of each voxel for the voxelization. Defaults to 0.1 m.</span>
-</span><span id="line-413"><span class="sd">    &quot;&quot;&quot;</span>
-</span><span id="line-414">
-</span><span id="line-415">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals, too-many-branches, too-many-statements</span>
-</span><span id="line-416">        <span class="bp">self</span><span class="p">,</span>
-</span><span id="line-417">        <span class="n">input_dim</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-</span><span id="line-418">        <span class="n">segmentation_head</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">,</span>
-</span><span id="line-419">        <span class="n">blocks</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-420">        <span class="n">encoder_layers</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-421">        <span class="n">encoder_channels</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span> <span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-422">        <span class="n">decoder_layers</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-423">        <span class="n">decoder_channels</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-424">        <span class="n">kernel_size</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-425">        <span class="n">spatial_shape</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="o">...</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-426">        <span class="n">maximum_number_of_points_per_voxel</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-427">        <span class="n">voxel_size</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-428">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-429">
-</span><span id="line-430">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
-</span><span id="line-431">        <span class="bp">self</span><span class="o">.</span><span class="n">voxel_size</span> <span class="o">=</span> <span class="mf">0.1</span> <span class="k">if</span> <span class="n">voxel_size</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">voxel_size</span>
-</span><span id="line-432">
-</span><span id="line-433">        <span class="k">if</span> <span class="n">blocks</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-434">            <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">=</span> <span class="n">blocks</span>
-</span><span id="line-435">        <span class="k">elif</span> <span class="n">encoder_layers</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-436">            <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">encoder_layers</span><span class="p">)</span>
-</span><span id="line-437">        <span class="k">elif</span> <span class="n">encoder_channels</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">encoder_channels</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
-</span><span id="line-438">            <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">encoder_channels</span><span class="p">)</span>
-</span><span id="line-439">        <span class="k">elif</span> <span class="n">decoder_layers</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-440">            <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">decoder_layers</span><span class="p">)</span>
-</span><span id="line-441">        <span class="k">elif</span> <span class="n">decoder_channels</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-442">            <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">decoder_channels</span><span class="p">)</span>
-</span><span id="line-443">        <span class="k">else</span><span class="p">:</span>
-</span><span id="line-444">            <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">=</span> <span class="mi">4</span>
-</span><span id="line-445">
-</span><span id="line-446">        <span class="k">if</span> <span class="n">encoder_layers</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-447">            <span class="n">encoder_layers</span> <span class="o">=</span> <span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span>
-</span><span id="line-448">        <span class="k">if</span> <span class="n">encoder_channels</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-449">            <span class="n">encoder_channels</span> <span class="o">=</span> <span class="p">[</span><span class="mi">32</span> <span class="o">*</span> <span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span><span class="p">)]</span>
-</span><span id="line-450">        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">encoder_channels</span><span class="p">,</span> <span class="nb">int</span><span class="p">):</span>
-</span><span id="line-451">            <span class="n">encoder_channels</span> <span class="o">=</span> <span class="p">[</span><span class="n">encoder_channels</span> <span class="o">*</span> <span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span><span class="p">)]</span>
-</span><span id="line-452">
-</span><span id="line-453">        <span class="k">if</span> <span class="n">decoder_layers</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-454">            <span class="n">decoder_layers</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">reversed</span><span class="p">(</span><span class="n">encoder_layers</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]))</span>
-</span><span id="line-455">        <span class="k">if</span> <span class="n">decoder_channels</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-456">            <span class="n">decoder_channels</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">reversed</span><span class="p">(</span><span class="n">encoder_channels</span><span class="p">))</span>
-</span><span id="line-457">
-</span><span id="line-458">        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">encoder_layers</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span><span class="p">:</span>
-</span><span id="line-459">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-</span><span id="line-460">                <span class="s2">&quot;The specified number of layers per encoder block is not equal to the number of encoder blocks.&quot;</span>
-</span><span id="line-461">            <span class="p">)</span>
-</span><span id="line-462">        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">encoder_channels</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span><span class="p">:</span>
-</span><span id="line-463">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-</span><span id="line-464">                <span class="s2">&quot;The specified number of channels per encoder block is not equal to the number of encoder blocks.&quot;</span>
-</span><span id="line-465">            <span class="p">)</span>
-</span><span id="line-466">        <span class="c1"># the bottleneck block is included in the encoder blocks, so the number of entries for the decoder blocks is 1</span>
-</span><span id="line-467">        <span class="c1"># less</span>
-</span><span id="line-468">        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">decoder_layers</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">-</span> <span class="mi">1</span><span class="p">:</span>
-</span><span id="line-469">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-</span><span id="line-470">                <span class="s2">&quot;The specified number of layers per decoder block is not equal to the number of decoder blocks.&quot;</span>
-</span><span id="line-471">            <span class="p">)</span>
-</span><span id="line-472">        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">decoder_channels</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span><span class="p">:</span>
-</span><span id="line-473">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-</span><span id="line-474">                <span class="s2">&quot;The specified number of channels per decoder block is not equal to the number of decoder blocks.&quot;</span>
-</span><span id="line-475">            <span class="p">)</span>
-</span><span id="line-476">
-</span><span id="line-477">        <span class="k">if</span> <span class="n">maximum_number_of_points_per_voxel</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-478">            <span class="bp">self</span><span class="o">.</span><span class="n">max_num_points_per_voxel</span> <span class="o">=</span> <span class="mi">3</span>
-</span><span id="line-479">        <span class="k">else</span><span class="p">:</span>
-</span><span id="line-480">            <span class="bp">self</span><span class="o">.</span><span class="n">max_num_points_per_voxel</span> <span class="o">=</span> <span class="n">maximum_number_of_points_per_voxel</span>
-</span><span id="line-481">        <span class="n">kernel_size</span> <span class="o">=</span> <span class="mi">3</span> <span class="k">if</span> <span class="n">kernel_size</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">kernel_size</span>
-</span><span id="line-482">        <span class="bp">self</span><span class="o">.</span><span class="n">input_dim</span> <span class="o">=</span> <span class="n">input_dim</span>
-</span><span id="line-483">
-</span><span id="line-484">        <span class="bp">self</span><span class="o">.</span><span class="n">spatial_shape</span> <span class="o">=</span> <span class="n">spatial_shape</span>
-</span><span id="line-485">
-</span><span id="line-486">        <span class="n">norm_fn</span> <span class="o">=</span> <span class="n">functools</span><span class="o">.</span><span class="n">partial</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">BatchNorm1d</span><span class="p">,</span> <span class="n">eps</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">,</span> <span class="n">momentum</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span>
-</span><span id="line-487">
-</span><span id="line-488">        <span class="bp">self</span><span class="o">.</span><span class="n">input_conv</span> <span class="o">=</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseSequential</span><span class="p">(</span>
-</span><span id="line-489">            <span class="n">spconv</span><span class="o">.</span><span class="n">SubMConv3d</span><span class="p">(</span>
-</span><span id="line-490">                <span class="bp">self</span><span class="o">.</span><span class="n">input_dim</span><span class="p">,</span>
-</span><span id="line-491">                <span class="n">encoder_channels</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
-</span><span id="line-492">                <span class="n">kernel_size</span><span class="o">=</span><span class="n">kernel_size</span><span class="p">,</span>
-</span><span id="line-493">                <span class="n">padding</span><span class="o">=</span><span class="p">(</span><span class="nb">int</span><span class="p">((</span><span class="n">kernel_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)),</span>
-</span><span id="line-494">                <span class="n">bias</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-</span><span id="line-495">                <span class="n">indice_key</span><span class="o">=</span><span class="s2">&quot;subm1&quot;</span><span class="p">,</span>
-</span><span id="line-496">            <span class="p">)</span>
-</span><span id="line-497">        <span class="p">)</span>
-</span><span id="line-498">
-</span><span id="line-499">        <span class="n">encoder_blocks</span><span class="p">:</span> <span class="n">OrderedDict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">]</span> <span class="o">=</span> <span class="n">OrderedDict</span><span class="p">()</span>
-</span><span id="line-500">        <span class="n">decoder_blocks</span><span class="p">:</span> <span class="n">OrderedDict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">]</span> <span class="o">=</span> <span class="n">OrderedDict</span><span class="p">()</span>
-</span><span id="line-501">
-</span><span id="line-502">        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">-</span> <span class="mi">1</span><span class="p">):</span>
-</span><span id="line-503">            <span class="n">encoder_blocks</span><span class="p">[</span><span class="sa">f</span><span class="s2">&quot;layer_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">UNetEncoder</span><span class="p">(</span>
-</span><span id="line-504">                <span class="n">encoder_channels</span><span class="p">[</span><span class="n">i</span><span class="p">],</span>
-</span><span id="line-505">                <span class="n">encoder_channels</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span>
-</span><span id="line-506">                <span class="n">norm_fn</span><span class="p">,</span>
-</span><span id="line-507">                <span class="n">encoder_layers</span><span class="p">[</span><span class="n">i</span><span class="p">],</span>
-</span><span id="line-508">                <span class="n">ResidualBlock</span><span class="p">,</span>
-</span><span id="line-509">                <span class="n">kernel_size</span><span class="p">,</span>
-</span><span id="line-510">                <span class="n">indice_key_id</span><span class="o">=</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>
-</span><span id="line-511">            <span class="p">)</span>
-</span><span id="line-512">        <span class="bp">self</span><span class="o">.</span><span class="n">encoder</span> <span class="o">=</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseSequential</span><span class="p">(</span><span class="n">encoder_blocks</span><span class="p">)</span>
-</span><span id="line-513">
-</span><span id="line-514">        <span class="bp">self</span><span class="o">.</span><span class="n">bottleneck</span> <span class="o">=</span> <span class="n">UNetEncoder</span><span class="p">(</span>
-</span><span id="line-515">            <span class="n">encoder_channels</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span>
-</span><span id="line-516">            <span class="n">encoder_channels</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span>
-</span><span id="line-517">            <span class="n">norm_fn</span><span class="p">,</span>
-</span><span id="line-518">            <span class="n">encoder_layers</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span>
-</span><span id="line-519">            <span class="n">ResidualBlock</span><span class="p">,</span>
-</span><span id="line-520">            <span class="n">kernel_size</span><span class="p">,</span>
-</span><span id="line-521">            <span class="n">indice_key_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span><span class="p">,</span>
-</span><span id="line-522">            <span class="n">downsample</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-</span><span id="line-523">        <span class="p">)</span>
-</span><span id="line-524">
-</span><span id="line-525">        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">-</span> <span class="mi">1</span><span class="p">):</span>
-</span><span id="line-526">            <span class="n">decoder_blocks</span><span class="p">[</span><span class="sa">f</span><span class="s2">&quot;layer_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">UNetDecoder</span><span class="p">(</span>
-</span><span id="line-527">                <span class="n">decoder_channels</span><span class="p">[</span><span class="n">i</span><span class="p">],</span>
-</span><span id="line-528">                <span class="n">decoder_channels</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span>
-</span><span id="line-529">                <span class="n">norm_fn</span><span class="p">,</span>
-</span><span id="line-530">                <span class="n">decoder_layers</span><span class="p">[</span><span class="n">i</span><span class="p">],</span>
-</span><span id="line-531">                <span class="n">ResidualBlock</span><span class="p">,</span>
-</span><span id="line-532">                <span class="n">kernel_size</span><span class="p">,</span>
-</span><span id="line-533">                <span class="n">indice_key_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">-</span> <span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span>
-</span><span id="line-534">            <span class="p">)</span>
-</span><span id="line-535">        <span class="bp">self</span><span class="o">.</span><span class="n">decoder</span> <span class="o">=</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseSequential</span><span class="p">(</span><span class="n">decoder_blocks</span><span class="p">)</span>
-</span><span id="line-536">
-</span><span id="line-537">        <span class="bp">self</span><span class="o">.</span><span class="n">output_layer</span> <span class="o">=</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseSequential</span><span class="p">(</span><span class="n">norm_fn</span><span class="p">(</span><span class="n">decoder_channels</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]),</span> <span class="n">nn</span><span class="o">.</span><span class="n">ReLU</span><span class="p">())</span>
-</span><span id="line-538">
-</span><span id="line-539">        <span class="bp">self</span><span class="o">.</span><span class="n">segmentation_head</span> <span class="o">=</span> <span class="n">segmentation_head</span>
-</span><span id="line-540">
-</span><span id="line-541">        <span class="bp">self</span><span class="o">.</span><span class="n">init_weights</span><span class="p">()</span>
-</span><span id="line-542">
-<div class="viewcode-block" id="UNet.init_weights">
-<a class="viewcode-back" href="../../../pointtorch.models.html#pointtorch.models.UNet.init_weights">[docs]</a>
-</span><span id="line-543">    <span class="k">def</span> <span class="nf">init_weights</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-544"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-545"><span class="sd">        Initalizes weights and biases to pre-determined values for BatchNorm1d and PointBasedMLP modules.</span>
-</span><span id="line-546"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-547">        <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">modules</span><span class="p">():</span>
-</span><span id="line-548">            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">BatchNorm1d</span><span class="p">):</span>
-</span><span id="line-549">                <span class="n">nn</span><span class="o">.</span><span class="n">init</span><span class="o">.</span><span class="n">constant_</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">weight</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
-</span><span id="line-550">                <span class="n">nn</span><span class="o">.</span><span class="n">init</span><span class="o">.</span><span class="n">constant_</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">bias</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
-</span><span id="line-551">            <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">PointBasedMLP</span><span class="p">):</span>
-</span><span id="line-552">                <span class="n">m</span><span class="o">.</span><span class="n">init_weights</span><span class="p">()</span></div>
+</span><span id="line-377"><span class="k">class</span> <span class="nc">UNet</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
+</span><span id="line-378"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-379"><span class="sd">    U-Net architecture. The implementation is based on that from `Henrich, Jonathan, et al. &quot;TreeLearn: A \</span>
+</span><span id="line-380"><span class="sd">    Comprehensive Deep Learning Method for Segmenting Individual Trees from Forest Point Clouds.&quot; arXiv preprint \</span>
+</span><span id="line-381"><span class="sd">    arXiv:2309.08471 (2023). &lt;https://arxiv.org/abs/2309.08471&gt;`__. It uses voxelization and sparse convolutions to</span>
+</span><span id="line-382"><span class="sd">    deal with high resolution point clouds with many empty voxels. After the U-Net operations, the features from each</span>
+</span><span id="line-383"><span class="sd">    voxel are mapped back to the individual points and the final segmentation logits are obtained by a pointwise MLP.</span>
+</span><span id="line-384"><span class="sd">    This module consists of a contracting and expansive path with skip connections between corresponding encoder and</span>
+</span><span id="line-385"><span class="sd">    decoder blocks.</span>
+</span><span id="line-386">
+</span><span id="line-387"><span class="sd">    The implementation currently only supports devices with a CUDA GPU.</span>
+</span><span id="line-388">
+</span><span id="line-389"><span class="sd">    Args:</span>
+</span><span id="line-390"><span class="sd">        input_dim: Number of feature dimensions of the input points.</span>
+</span><span id="line-391"><span class="sd">        blocks: The number of encoder including the bottlneck block. The number of decoder blocks is :code:`blocks - 1`.</span>
+</span><span id="line-392"><span class="sd">            Defaults to 4.</span>
+</span><span id="line-393"><span class="sd">        encoder_layers: The number of residual blocks per encoder block. Defaults to :math:`(2, 2, 2, 2)`.</span>
+</span><span id="line-394"><span class="sd">        encoder_channels: The number of feature channels to be output by each encoder block including the bottlneck</span>
+</span><span id="line-395"><span class="sd">            block. Either a single integer value or a list of integers can be specified. If a single value is provided,</span>
+</span><span id="line-396"><span class="sd">            the number of feature channels is increased by the number of feature channels of the first encoder block in</span>
+</span><span id="line-397"><span class="sd">            each subsequent encoder block. The number of feature channels for the first encoder block defaults to 32. If</span>
+</span><span id="line-398"><span class="sd">            a list of values is provided, it must have :code:`blocks` entries.</span>
+</span><span id="line-399"><span class="sd">        decoder_layers: The number of residual blocks per decoder block. Defaults to :math:`(2, 2, 2, 2)`.</span>
+</span><span id="line-400"><span class="sd">        encoder_channels: The number of feature channels to be output by each decoder block. By default, the number of</span>
+</span><span id="line-401"><span class="sd">            feature channels is set to the same name of feature channels as for the corresponding encoder block.</span>
+</span><span id="line-402"><span class="sd">        kernel_size: The kernel size used for the initial input convolution and intermediate convolution steps. Defaults</span>
+</span><span id="line-403"><span class="sd">            to 3.</span>
+</span><span id="line-404"><span class="sd">        spatial_shape: Default spatial shape of batches.</span>
+</span><span id="line-405"><span class="sd">        maximum_number_of_points_per_voxel: Number of points that are sampled from each voxel to compute its mean</span>
+</span><span id="line-406"><span class="sd">            features.</span>
+</span><span id="line-407"><span class="sd">        use_input_conv: Whether a convolution should be applied before passing the model inputs to the first encoder</span>
+</span><span id="line-408"><span class="sd">            block. This can be used to map input feature channels to the number of input feature channels expected by</span>
+</span><span id="line-409"><span class="sd">            the first encoder block. This option must be enabled when the number of input features and the number of</span>
+</span><span id="line-410"><span class="sd">            feature channels used in the first encoder block are different. Defaults to :code:`True`.</span>
+</span><span id="line-411"><span class="sd">        voxel_size: The size of each voxel for the voxelization. Defaults to 0.1 m.</span>
+</span><span id="line-412"><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="line-413">
+</span><span id="line-414">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals, too-many-branches, too-many-statements</span>
+</span><span id="line-415">        <span class="bp">self</span><span class="p">,</span>
+</span><span id="line-416">        <span class="n">input_dim</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+</span><span id="line-417">        <span class="n">blocks</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-418">        <span class="n">encoder_layers</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-419">        <span class="n">encoder_channels</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span> <span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-420">        <span class="n">decoder_layers</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-421">        <span class="n">decoder_channels</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-422">        <span class="n">kernel_size</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-423">        <span class="n">spatial_shape</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="o">...</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-424">        <span class="n">maximum_number_of_points_per_voxel</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-425">        <span class="n">use_input_conv</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+</span><span id="line-426">        <span class="n">voxel_size</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-427">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-428">
+</span><span id="line-429">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+</span><span id="line-430">        <span class="bp">self</span><span class="o">.</span><span class="n">voxel_size</span> <span class="o">=</span> <span class="mf">0.1</span> <span class="k">if</span> <span class="n">voxel_size</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">voxel_size</span>
+</span><span id="line-431">
+</span><span id="line-432">        <span class="k">if</span> <span class="n">blocks</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-433">            <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">=</span> <span class="n">blocks</span>
+</span><span id="line-434">        <span class="k">elif</span> <span class="n">encoder_layers</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-435">            <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">encoder_layers</span><span class="p">)</span>
+</span><span id="line-436">        <span class="k">elif</span> <span class="n">encoder_channels</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">encoder_channels</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+</span><span id="line-437">            <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">encoder_channels</span><span class="p">)</span>
+</span><span id="line-438">        <span class="k">elif</span> <span class="n">decoder_layers</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-439">            <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">decoder_layers</span><span class="p">)</span>
+</span><span id="line-440">        <span class="k">elif</span> <span class="n">decoder_channels</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-441">            <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">decoder_channels</span><span class="p">)</span>
+</span><span id="line-442">        <span class="k">else</span><span class="p">:</span>
+</span><span id="line-443">            <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">=</span> <span class="mi">4</span>
+</span><span id="line-444">
+</span><span id="line-445">        <span class="k">if</span> <span class="n">encoder_layers</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-446">            <span class="n">encoder_layers</span> <span class="o">=</span> <span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span>
+</span><span id="line-447">        <span class="k">if</span> <span class="n">encoder_channels</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-448">            <span class="n">encoder_channels</span> <span class="o">=</span> <span class="p">[</span><span class="mi">32</span> <span class="o">*</span> <span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span><span class="p">)]</span>
+</span><span id="line-449">        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">encoder_channels</span><span class="p">,</span> <span class="nb">int</span><span class="p">):</span>
+</span><span id="line-450">            <span class="n">encoder_channels</span> <span class="o">=</span> <span class="p">[</span><span class="n">encoder_channels</span> <span class="o">*</span> <span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span><span class="p">)]</span>
+</span><span id="line-451">
+</span><span id="line-452">        <span class="k">if</span> <span class="n">decoder_layers</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-453">            <span class="n">decoder_layers</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">reversed</span><span class="p">(</span><span class="n">encoder_layers</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]))</span>
+</span><span id="line-454">        <span class="k">if</span> <span class="n">decoder_channels</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-455">            <span class="n">decoder_channels</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">reversed</span><span class="p">(</span><span class="n">encoder_channels</span><span class="p">))</span>
+</span><span id="line-456">
+</span><span id="line-457">        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">encoder_layers</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span><span class="p">:</span>
+</span><span id="line-458">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+</span><span id="line-459">                <span class="s2">&quot;The specified number of layers per encoder block is not equal to the number of encoder blocks.&quot;</span>
+</span><span id="line-460">            <span class="p">)</span>
+</span><span id="line-461">        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">encoder_channels</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span><span class="p">:</span>
+</span><span id="line-462">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+</span><span id="line-463">                <span class="s2">&quot;The specified number of channels per encoder block is not equal to the number of encoder blocks.&quot;</span>
+</span><span id="line-464">            <span class="p">)</span>
+</span><span id="line-465">        <span class="c1"># the bottleneck block is included in the encoder blocks, so the number of entries for the decoder blocks is 1</span>
+</span><span id="line-466">        <span class="c1"># less</span>
+</span><span id="line-467">        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">decoder_layers</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">-</span> <span class="mi">1</span><span class="p">:</span>
+</span><span id="line-468">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+</span><span id="line-469">                <span class="s2">&quot;The specified number of layers per decoder block is not equal to the number of decoder blocks.&quot;</span>
+</span><span id="line-470">            <span class="p">)</span>
+</span><span id="line-471">        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">decoder_channels</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span><span class="p">:</span>
+</span><span id="line-472">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+</span><span id="line-473">                <span class="s2">&quot;The specified number of channels per decoder block is not equal to the number of decoder blocks.&quot;</span>
+</span><span id="line-474">            <span class="p">)</span>
+</span><span id="line-475">
+</span><span id="line-476">        <span class="k">if</span> <span class="n">maximum_number_of_points_per_voxel</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-477">            <span class="bp">self</span><span class="o">.</span><span class="n">max_num_points_per_voxel</span> <span class="o">=</span> <span class="mi">3</span>
+</span><span id="line-478">        <span class="k">else</span><span class="p">:</span>
+</span><span id="line-479">            <span class="bp">self</span><span class="o">.</span><span class="n">max_num_points_per_voxel</span> <span class="o">=</span> <span class="n">maximum_number_of_points_per_voxel</span>
+</span><span id="line-480">        <span class="n">kernel_size</span> <span class="o">=</span> <span class="mi">3</span> <span class="k">if</span> <span class="n">kernel_size</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">kernel_size</span>
+</span><span id="line-481">        <span class="bp">self</span><span class="o">.</span><span class="n">input_dim</span> <span class="o">=</span> <span class="n">input_dim</span>
+</span><span id="line-482">
+</span><span id="line-483">        <span class="bp">self</span><span class="o">.</span><span class="n">spatial_shape</span> <span class="o">=</span> <span class="n">spatial_shape</span>
+</span><span id="line-484">
+</span><span id="line-485">        <span class="n">norm_fn</span> <span class="o">=</span> <span class="n">functools</span><span class="o">.</span><span class="n">partial</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">BatchNorm1d</span><span class="p">,</span> <span class="n">eps</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">,</span> <span class="n">momentum</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span>
+</span><span id="line-486">
+</span><span id="line-487">        <span class="bp">self</span><span class="o">.</span><span class="n">input_conv</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="line-488">        <span class="k">if</span> <span class="n">use_input_conv</span><span class="p">:</span>
+</span><span id="line-489">            <span class="bp">self</span><span class="o">.</span><span class="n">input_conv</span> <span class="o">=</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseSequential</span><span class="p">(</span>
+</span><span id="line-490">                <span class="n">spconv</span><span class="o">.</span><span class="n">SubMConv3d</span><span class="p">(</span>
+</span><span id="line-491">                    <span class="bp">self</span><span class="o">.</span><span class="n">input_dim</span><span class="p">,</span>
+</span><span id="line-492">                    <span class="n">encoder_channels</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+</span><span id="line-493">                    <span class="n">kernel_size</span><span class="o">=</span><span class="n">kernel_size</span><span class="p">,</span>
+</span><span id="line-494">                    <span class="n">padding</span><span class="o">=</span><span class="p">(</span><span class="nb">int</span><span class="p">((</span><span class="n">kernel_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)),</span>
+</span><span id="line-495">                    <span class="n">bias</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+</span><span id="line-496">                    <span class="n">indice_key</span><span class="o">=</span><span class="s2">&quot;subm1&quot;</span><span class="p">,</span>
+</span><span id="line-497">                <span class="p">)</span>
+</span><span id="line-498">            <span class="p">)</span>
+</span><span id="line-499">        <span class="k">else</span><span class="p">:</span>
+</span><span id="line-500">            <span class="k">if</span> <span class="n">input_dim</span> <span class="o">!=</span> <span class="n">encoder_channels</span><span class="p">[</span><span class="mi">0</span><span class="p">]:</span>
+</span><span id="line-501">                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+</span><span id="line-502">                    <span class="s2">&quot;The input dimensionality must be equal to the number of channels of the first </span><span class="se">\</span>
+</span><span id="line-503"><span class="s2">                                 encoder layer if &#39;use_input_conv&#39; is set to False.&quot;</span>
+</span><span id="line-504">                <span class="p">)</span>
+</span><span id="line-505">
+</span><span id="line-506">        <span class="n">encoder_blocks</span><span class="p">:</span> <span class="n">OrderedDict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">]</span> <span class="o">=</span> <span class="n">OrderedDict</span><span class="p">()</span>
+</span><span id="line-507">        <span class="n">decoder_blocks</span><span class="p">:</span> <span class="n">OrderedDict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">]</span> <span class="o">=</span> <span class="n">OrderedDict</span><span class="p">()</span>
+</span><span id="line-508">
+</span><span id="line-509">        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">-</span> <span class="mi">1</span><span class="p">):</span>
+</span><span id="line-510">            <span class="n">encoder_blocks</span><span class="p">[</span><span class="sa">f</span><span class="s2">&quot;layer_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">UNetEncoder</span><span class="p">(</span>
+</span><span id="line-511">                <span class="n">encoder_channels</span><span class="p">[</span><span class="n">i</span><span class="p">],</span>
+</span><span id="line-512">                <span class="n">encoder_channels</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span>
+</span><span id="line-513">                <span class="n">norm_fn</span><span class="p">,</span>
+</span><span id="line-514">                <span class="n">encoder_layers</span><span class="p">[</span><span class="n">i</span><span class="p">],</span>
+</span><span id="line-515">                <span class="n">ResidualBlock</span><span class="p">,</span>
+</span><span id="line-516">                <span class="n">kernel_size</span><span class="p">,</span>
+</span><span id="line-517">                <span class="n">indice_key_id</span><span class="o">=</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>
+</span><span id="line-518">            <span class="p">)</span>
+</span><span id="line-519">        <span class="bp">self</span><span class="o">.</span><span class="n">encoder</span> <span class="o">=</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseSequential</span><span class="p">(</span><span class="n">encoder_blocks</span><span class="p">)</span>
+</span><span id="line-520">
+</span><span id="line-521">        <span class="bp">self</span><span class="o">.</span><span class="n">bottleneck</span> <span class="o">=</span> <span class="n">UNetEncoder</span><span class="p">(</span>
+</span><span id="line-522">            <span class="n">encoder_channels</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span>
+</span><span id="line-523">            <span class="n">encoder_channels</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span>
+</span><span id="line-524">            <span class="n">norm_fn</span><span class="p">,</span>
+</span><span id="line-525">            <span class="n">encoder_layers</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span>
+</span><span id="line-526">            <span class="n">ResidualBlock</span><span class="p">,</span>
+</span><span id="line-527">            <span class="n">kernel_size</span><span class="p">,</span>
+</span><span id="line-528">            <span class="n">indice_key_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span><span class="p">,</span>
+</span><span id="line-529">            <span class="n">downsample</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+</span><span id="line-530">        <span class="p">)</span>
+</span><span id="line-531">
+</span><span id="line-532">        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">-</span> <span class="mi">1</span><span class="p">):</span>
+</span><span id="line-533">            <span class="n">decoder_blocks</span><span class="p">[</span><span class="sa">f</span><span class="s2">&quot;layer_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">UNetDecoder</span><span class="p">(</span>
+</span><span id="line-534">                <span class="n">decoder_channels</span><span class="p">[</span><span class="n">i</span><span class="p">],</span>
+</span><span id="line-535">                <span class="n">decoder_channels</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span>
+</span><span id="line-536">                <span class="n">norm_fn</span><span class="p">,</span>
+</span><span id="line-537">                <span class="n">decoder_layers</span><span class="p">[</span><span class="n">i</span><span class="p">],</span>
+</span><span id="line-538">                <span class="n">ResidualBlock</span><span class="p">,</span>
+</span><span id="line-539">                <span class="n">kernel_size</span><span class="p">,</span>
+</span><span id="line-540">                <span class="n">indice_key_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">-</span> <span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span>
+</span><span id="line-541">            <span class="p">)</span>
+</span><span id="line-542">        <span class="bp">self</span><span class="o">.</span><span class="n">decoder</span> <span class="o">=</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseSequential</span><span class="p">(</span><span class="n">decoder_blocks</span><span class="p">)</span>
+</span><span id="line-543">
+</span><span id="line-544">        <span class="bp">self</span><span class="o">.</span><span class="n">_output_channels</span> <span class="o">=</span> <span class="n">decoder_channels</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+</span><span id="line-545">        <span class="bp">self</span><span class="o">.</span><span class="n">output_layer</span> <span class="o">=</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseSequential</span><span class="p">(</span><span class="n">norm_fn</span><span class="p">(</span><span class="n">decoder_channels</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]),</span> <span class="n">nn</span><span class="o">.</span><span class="n">ReLU</span><span class="p">())</span>
+</span><span id="line-546">
+</span><span id="line-547">        <span class="bp">self</span><span class="o">.</span><span class="n">init_weights</span><span class="p">()</span>
+</span><span id="line-548">
+<div class="viewcode-block" id="UNet.output_channels">
+<a class="viewcode-back" href="../../../pointtorch.models.html#pointtorch.models.UNet.output_channels">[docs]</a>
+</span><span id="line-549">    <span class="k">def</span> <span class="nf">output_channels</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+</span><span id="line-550"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Returns the number of feature channels output by the model.&quot;&quot;&quot;</span>
+</span><span id="line-551">
+</span><span id="line-552">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_output_channels</span></div>
 
 </span><span id="line-553">
+<div class="viewcode-block" id="UNet.init_weights">
+<a class="viewcode-back" href="../../../pointtorch.models.html#pointtorch.models.UNet.init_weights">[docs]</a>
+</span><span id="line-554">    <span class="k">def</span> <span class="nf">init_weights</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-555"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-556"><span class="sd">        Initalizes weights and biases to pre-determined values for BatchNorm1d and PointBasedMLP modules.</span>
+</span><span id="line-557"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-558">        <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">modules</span><span class="p">():</span>
+</span><span id="line-559">            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">BatchNorm1d</span><span class="p">):</span>
+</span><span id="line-560">                <span class="n">nn</span><span class="o">.</span><span class="n">init</span><span class="o">.</span><span class="n">constant_</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">weight</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="line-561">                <span class="n">nn</span><span class="o">.</span><span class="n">init</span><span class="o">.</span><span class="n">constant_</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">bias</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+</span><span id="line-562">            <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">PointBasedMLP</span><span class="p">):</span>
+</span><span id="line-563">                <span class="n">m</span><span class="o">.</span><span class="n">init_weights</span><span class="p">()</span></div>
+
+</span><span id="line-564">
 <div class="viewcode-block" id="UNet.forward">
 <a class="viewcode-back" href="../../../pointtorch.models.html#pointtorch.models.UNet.forward">[docs]</a>
-</span><span id="line-554">    <span class="k">def</span> <span class="nf">forward</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals</span>
-</span><span id="line-555">        <span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">batch_indices</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">point_cloud_sizes</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span>
-</span><span id="line-556">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]]:</span>
-</span><span id="line-557"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-558"><span class="sd">        Forward pass of U.Net architecture.</span>
-</span><span id="line-559">
-</span><span id="line-560"><span class="sd">        Args:</span>
-</span><span id="line-561"><span class="sd">            x: Input tensor.</span>
-</span><span id="line-562"><span class="sd">            batch_indices: Indices indicating to which input point cloud each point in the batch belongs.</span>
-</span><span id="line-563"><span class="sd">            point_cloud_sizes: Number of points contained in each input point cloud.</span>
-</span><span id="line-564">
-</span><span id="line-565"><span class="sd">        Returns:</span>
-</span><span id="line-566"><span class="sd">            Task-specific segmentation outputs as returned by the task-specific segmentation head.</span>
-</span><span id="line-567">
-</span><span id="line-568"><span class="sd">        Shape:</span>
-</span><span id="line-569"><span class="sd">            - :code:`x`: :math:`(N, D)`</span>
-</span><span id="line-570"><span class="sd">            - :code:`batch_indices`: :math:`(N)`</span>
-</span><span id="line-571"><span class="sd">            - :code:`point_cloud_sizes`: :math:`(B)`</span>
-</span><span id="line-572">
-</span><span id="line-573"><span class="sd">            | where</span>
-</span><span id="line-574"><span class="sd">            |</span>
-</span><span id="line-575"><span class="sd">            | :math:`N = \text{ number of points}`</span>
-</span><span id="line-576"><span class="sd">            | :math:`D = \text{ number of input feature channels}`</span>
-</span><span id="line-577"><span class="sd">            | :math:`B = \text{ batch size}`</span>
-</span><span id="line-578"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-579">
-</span><span id="line-580">        <span class="n">batch_size</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">point_cloud_sizes</span><span class="p">)</span>
-</span><span id="line-581">        <span class="n">voxel_feats</span><span class="p">,</span> <span class="n">voxel_coords</span><span class="p">,</span> <span class="n">v2p_map</span><span class="p">,</span> <span class="n">spatial_shape</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">voxelize</span><span class="p">(</span>
-</span><span id="line-582">            <span class="n">x</span><span class="p">,</span> <span class="n">batch_indices</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">max_num_points_per_voxel</span>
-</span><span id="line-583">        <span class="p">)</span>
-</span><span id="line-584">
-</span><span id="line-585">        <span class="n">input_tensor</span> <span class="o">=</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseConvTensor</span><span class="p">(</span><span class="n">voxel_feats</span><span class="p">,</span> <span class="n">voxel_coords</span><span class="o">.</span><span class="n">int</span><span class="p">(),</span> <span class="n">spatial_shape</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">)</span>
-</span><span id="line-586">
-</span><span id="line-587">        <span class="n">output</span><span class="p">:</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseConvTensor</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">input_conv</span><span class="p">(</span><span class="n">input_tensor</span><span class="p">)</span>
-</span><span id="line-588">
-</span><span id="line-589">        <span class="n">skip_connections</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">spconv</span><span class="o">.</span><span class="n">SparseConvTensor</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="line-565">    <span class="k">def</span> <span class="nf">forward</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals</span>
+</span><span id="line-566">        <span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">batch_indices</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">point_cloud_sizes</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span>
+</span><span id="line-567">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]]:</span>
+</span><span id="line-568"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-569"><span class="sd">        Forward pass of U.Net architecture.</span>
+</span><span id="line-570">
+</span><span id="line-571"><span class="sd">        Args:</span>
+</span><span id="line-572"><span class="sd">            x: Input tensor.</span>
+</span><span id="line-573"><span class="sd">            batch_indices: Indices indicating to which input point cloud each point in the batch belongs.</span>
+</span><span id="line-574"><span class="sd">            point_cloud_sizes: Number of points contained in each input point cloud.</span>
+</span><span id="line-575">
+</span><span id="line-576"><span class="sd">        Returns:</span>
+</span><span id="line-577"><span class="sd">            Task-specific segmentation outputs as returned by the task-specific segmentation head.</span>
+</span><span id="line-578">
+</span><span id="line-579"><span class="sd">        Shape:</span>
+</span><span id="line-580"><span class="sd">            - :code:`x`: :math:`(N, D)`</span>
+</span><span id="line-581"><span class="sd">            - :code:`batch_indices`: :math:`(N)`</span>
+</span><span id="line-582"><span class="sd">            - :code:`point_cloud_sizes`: :math:`(B)`</span>
+</span><span id="line-583">
+</span><span id="line-584"><span class="sd">            | where</span>
+</span><span id="line-585"><span class="sd">            |</span>
+</span><span id="line-586"><span class="sd">            | :math:`N = \text{ number of points}`</span>
+</span><span id="line-587"><span class="sd">            | :math:`D = \text{ number of input feature channels}`</span>
+</span><span id="line-588"><span class="sd">            | :math:`B = \text{ batch size}`</span>
+</span><span id="line-589"><span class="sd">        &quot;&quot;&quot;</span>
 </span><span id="line-590">
-</span><span id="line-591">        <span class="c1"># encoder</span>
-</span><span id="line-592">        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">-</span> <span class="mi">1</span><span class="p">):</span>
-</span><span id="line-593">            <span class="n">output</span><span class="p">,</span> <span class="n">skip_features</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">encoder</span><span class="p">[</span><span class="n">i</span><span class="p">](</span><span class="n">output</span><span class="p">)</span>
-</span><span id="line-594">            <span class="n">skip_connections</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-</span><span id="line-595">                <span class="n">spconv</span><span class="o">.</span><span class="n">SparseConvTensor</span><span class="p">(</span>
-</span><span id="line-596">                    <span class="n">skip_features</span><span class="o">.</span><span class="n">features</span><span class="p">,</span> <span class="n">skip_features</span><span class="o">.</span><span class="n">indices</span><span class="p">,</span> <span class="n">skip_features</span><span class="o">.</span><span class="n">spatial_shape</span><span class="p">,</span> <span class="n">skip_features</span><span class="o">.</span><span class="n">batch_size</span>
-</span><span id="line-597">                <span class="p">)</span>
-</span><span id="line-598">            <span class="p">)</span>
+</span><span id="line-591">        <span class="n">batch_size</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">point_cloud_sizes</span><span class="p">)</span>
+</span><span id="line-592">        <span class="n">voxel_feats</span><span class="p">,</span> <span class="n">voxel_coords</span><span class="p">,</span> <span class="n">v2p_map</span><span class="p">,</span> <span class="n">spatial_shape</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">voxelize</span><span class="p">(</span>
+</span><span id="line-593">            <span class="n">x</span><span class="p">,</span> <span class="n">batch_indices</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">max_num_points_per_voxel</span>
+</span><span id="line-594">        <span class="p">)</span>
+</span><span id="line-595">
+</span><span id="line-596">        <span class="n">sparse_x</span><span class="p">:</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseConvTensor</span> <span class="o">=</span> <span class="n">spconv</span><span class="o">.</span><span class="n">SparseConvTensor</span><span class="p">(</span>
+</span><span id="line-597">            <span class="n">voxel_feats</span><span class="p">,</span> <span class="n">voxel_coords</span><span class="o">.</span><span class="n">int</span><span class="p">(),</span> <span class="n">spatial_shape</span><span class="p">,</span> <span class="n">batch_size</span>
+</span><span id="line-598">        <span class="p">)</span>
 </span><span id="line-599">
-</span><span id="line-600">        <span class="n">output</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">bottleneck</span><span class="p">(</span><span class="n">output</span><span class="p">)</span>
-</span><span id="line-601">        <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;decoder 1&quot;</span><span class="p">)</span>
+</span><span id="line-600">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">input_conv</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-601">            <span class="n">sparse_x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">input_conv</span><span class="p">(</span><span class="n">sparse_x</span><span class="p">)</span>
 </span><span id="line-602">
-</span><span id="line-603">        <span class="c1"># decoder</span>
-</span><span id="line-604">        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">-</span> <span class="mi">1</span><span class="p">):</span>
-</span><span id="line-605">            <span class="n">skip_features</span> <span class="o">=</span> <span class="n">skip_connections</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
-</span><span id="line-606">            <span class="n">output</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">decoder</span><span class="p">[</span><span class="n">i</span><span class="p">](</span><span class="n">output</span><span class="p">,</span> <span class="n">skip_features</span><span class="p">)</span>
-</span><span id="line-607">
-</span><span id="line-608">        <span class="n">output</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">output_layer</span><span class="p">(</span><span class="n">output</span><span class="p">)</span>
-</span><span id="line-609">
-</span><span id="line-610">        <span class="n">output_feats</span> <span class="o">=</span> <span class="n">output</span><span class="o">.</span><span class="n">features</span><span class="p">[</span><span class="n">v2p_map</span><span class="p">]</span>
-</span><span id="line-611">
-</span><span id="line-612">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">segmentation_head</span><span class="p">(</span><span class="n">output_feats</span><span class="p">)</span></div>
-
+</span><span id="line-603">        <span class="n">skip_connections</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">spconv</span><span class="o">.</span><span class="n">SparseConvTensor</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="line-604">
+</span><span id="line-605">        <span class="c1"># encoder</span>
+</span><span id="line-606">        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">-</span> <span class="mi">1</span><span class="p">):</span>
+</span><span id="line-607">            <span class="n">sparse_x</span><span class="p">,</span> <span class="n">skip_features</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">encoder</span><span class="p">[</span><span class="n">i</span><span class="p">](</span><span class="n">sparse_x</span><span class="p">)</span>
+</span><span id="line-608">            <span class="n">skip_connections</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+</span><span id="line-609">                <span class="n">spconv</span><span class="o">.</span><span class="n">SparseConvTensor</span><span class="p">(</span>
+</span><span id="line-610">                    <span class="n">skip_features</span><span class="o">.</span><span class="n">features</span><span class="p">,</span> <span class="n">skip_features</span><span class="o">.</span><span class="n">indices</span><span class="p">,</span> <span class="n">skip_features</span><span class="o">.</span><span class="n">spatial_shape</span><span class="p">,</span> <span class="n">skip_features</span><span class="o">.</span><span class="n">batch_size</span>
+</span><span id="line-611">                <span class="p">)</span>
+</span><span id="line-612">            <span class="p">)</span>
 </span><span id="line-613">
+</span><span id="line-614">        <span class="n">sparse_x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">bottleneck</span><span class="p">(</span><span class="n">sparse_x</span><span class="p">)</span>
+</span><span id="line-615">
+</span><span id="line-616">        <span class="c1"># decoder</span>
+</span><span id="line-617">        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_blocks</span> <span class="o">-</span> <span class="mi">1</span><span class="p">):</span>
+</span><span id="line-618">            <span class="n">skip_features</span> <span class="o">=</span> <span class="n">skip_connections</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
+</span><span id="line-619">            <span class="n">sparse_x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">decoder</span><span class="p">[</span><span class="n">i</span><span class="p">](</span><span class="n">sparse_x</span><span class="p">,</span> <span class="n">skip_features</span><span class="p">)</span>
+</span><span id="line-620">
+</span><span id="line-621">        <span class="n">sparse_x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">output_layer</span><span class="p">(</span><span class="n">sparse_x</span><span class="p">)</span>
+</span><span id="line-622">
+</span><span id="line-623">        <span class="n">output_feats</span> <span class="o">=</span> <span class="n">sparse_x</span><span class="o">.</span><span class="n">features</span><span class="p">[</span><span class="n">v2p_map</span><span class="p">]</span>
+</span><span id="line-624">
+</span><span id="line-625">        <span class="k">return</span> <span class="n">output_feats</span></div>
+
+</span><span id="line-626">
 <div class="viewcode-block" id="UNet.voxelize">
 <a class="viewcode-back" href="../../../pointtorch.models.html#pointtorch.models.UNet.voxelize">[docs]</a>
-</span><span id="line-614">    <span class="k">def</span> <span class="nf">voxelize</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals</span>
-</span><span id="line-615">        <span class="bp">self</span><span class="p">,</span> <span class="n">feats</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">batch_indices</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">epsilon</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span>
-</span><span id="line-616">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
-</span><span id="line-617"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-618"><span class="sd">        Assigns each point to a voxel.</span>
-</span><span id="line-619">
-</span><span id="line-620"><span class="sd">        Args:</span>
-</span><span id="line-621"><span class="sd">            feats: Input features.</span>
-</span><span id="line-622"><span class="sd">            batch_indices: Indices indicating to which input point cloud each point in the batch belongs.</span>
-</span><span id="line-623"><span class="sd">            batch_size: Batch size.</span>
-</span><span id="line-624"><span class="sd">            k: The number of points per voxel that represent its features.</span>
-</span><span id="line-625"><span class="sd">            epsilon: Small offset value to be used to extend the range of the voxel grid so that no new voxel cells are</span>
-</span><span id="line-626"><span class="sd">                created for points that lie exactly on the boundary of the voxel grid.</span>
-</span><span id="line-627">
-</span><span id="line-628"><span class="sd">        Returns:</span>
-</span><span id="line-629"><span class="sd">            A tuple consisting of four tensors: The first tensor are the features of the voxels. The second tensor are</span>
-</span><span id="line-630"><span class="sd">                the corresponding grid cells of the voxels. The third tensor are the grid cell indices of each point</span>
-</span><span id="line-631"><span class="sd">                in the input tensor. The fourth tensor are the number of grid cells in each dimension.</span>
+</span><span id="line-627">    <span class="k">def</span> <span class="nf">voxelize</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals</span>
+</span><span id="line-628">        <span class="bp">self</span><span class="p">,</span> <span class="n">feats</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">batch_indices</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">epsilon</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span>
+</span><span id="line-629">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
+</span><span id="line-630"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-631"><span class="sd">        Assigns each point to a voxel.</span>
 </span><span id="line-632">
-</span><span id="line-633"><span class="sd">        Shape:</span>
-</span><span id="line-634"><span class="sd">            - :code:`feats`: :math:`(N, D)`</span>
-</span><span id="line-635"><span class="sd">            - :code:`batch_indices`: :math:`(N)`</span>
-</span><span id="line-636"><span class="sd">            - Output: The first element of the tuple has shape :math:`(V, k, D)`. The second has shape :math:`(V, 4)`</span>
-</span><span id="line-637"><span class="sd">              where the first entry of each row is the batch index, and the last three entries are the grid cell</span>
-</span><span id="line-638"><span class="sd">              positions. The third has shape :math:`(N)`. The fourth has shape :math:`(3)`.</span>
-</span><span id="line-639">
-</span><span id="line-640"><span class="sd">            | where</span>
-</span><span id="line-641"><span class="sd">            |</span>
-</span><span id="line-642"><span class="sd">            | :math:`N = \text{ number of points}`</span>
-</span><span id="line-643"><span class="sd">            | :math:`D = \text{ number of input feature channels}`</span>
-</span><span id="line-644"><span class="sd">            | :math:`V = \text{ number of filled voxels}`</span>
-</span><span id="line-645"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-646">        <span class="n">voxel_coords</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="line-647">        <span class="n">voxel_feats</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="line-648">        <span class="n">v2p_maps</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="line-649">        <span class="n">total_len_voxels</span> <span class="o">=</span> <span class="mi">0</span>
-</span><span id="line-650">        <span class="k">for</span> <span class="n">batch_idx</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">batch_size</span><span class="p">):</span>
-</span><span id="line-651">            <span class="n">feats_one_element</span> <span class="o">=</span> <span class="n">feats</span><span class="p">[</span><span class="n">batch_indices</span> <span class="o">==</span> <span class="n">batch_idx</span><span class="p">]</span>
-</span><span id="line-652">            <span class="n">min_range</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">feats_one_element</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">3</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">values</span>
-</span><span id="line-653">            <span class="n">max_range</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">feats_one_element</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">3</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">values</span> <span class="o">+</span> <span class="n">epsilon</span>
-</span><span id="line-654">
-</span><span id="line-655">            <span class="n">voxelizer</span> <span class="o">=</span> <span class="n">PointToVoxel</span><span class="p">(</span>
-</span><span id="line-656">                <span class="n">vsize_xyz</span><span class="o">=</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">voxel_size</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">voxel_size</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">voxel_size</span><span class="p">],</span>
-</span><span id="line-657">                <span class="n">coors_range_xyz</span><span class="o">=</span><span class="n">min_range</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span> <span class="o">+</span> <span class="n">max_range</span><span class="o">.</span><span class="n">tolist</span><span class="p">(),</span>
-</span><span id="line-658">                <span class="n">num_point_features</span><span class="o">=</span><span class="n">feats</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span>
-</span><span id="line-659">                <span class="n">max_num_voxels</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">feats</span><span class="p">),</span>
-</span><span id="line-660">                <span class="n">max_num_points_per_voxel</span><span class="o">=</span><span class="n">k</span><span class="p">,</span>
-</span><span id="line-661">                <span class="n">device</span><span class="o">=</span><span class="n">feats</span><span class="o">.</span><span class="n">device</span><span class="p">,</span>
-</span><span id="line-662">            <span class="p">)</span>
-</span><span id="line-663">            <span class="n">voxel_feat</span><span class="p">,</span> <span class="n">voxel_coord</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">v2p_map</span> <span class="o">=</span> <span class="n">voxelizer</span><span class="o">.</span><span class="n">generate_voxel_with_id</span><span class="p">(</span><span class="n">feats_one_element</span><span class="p">)</span>
-</span><span id="line-664">            <span class="k">assert</span> <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">v2p_map</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span>
-</span><span id="line-665">            <span class="n">voxel_coord</span><span class="p">[:,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">]]</span> <span class="o">=</span> <span class="n">voxel_coord</span><span class="p">[:,</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]</span>
-</span><span id="line-666">            <span class="n">voxel_coord</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span>
-</span><span id="line-667">                <span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">voxel_coord</span><span class="p">),</span> <span class="mi">1</span><span class="p">),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">batch_idx</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">feats</span><span class="o">.</span><span class="n">device</span><span class="p">),</span> <span class="n">voxel_coord</span><span class="p">),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span>
-</span><span id="line-668">            <span class="p">)</span>
-</span><span id="line-669">            <span class="c1"># get mean feature of voxel</span>
-</span><span id="line-670">            <span class="n">zero_rows</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">voxel_feat</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span> <span class="o">==</span> <span class="n">voxel_feat</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
-</span><span id="line-671">            <span class="n">voxel_feat</span><span class="p">[</span><span class="n">zero_rows</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="s2">&quot;nan&quot;</span><span class="p">)</span>
-</span><span id="line-672">            <span class="n">voxel_feat</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nanmean</span><span class="p">(</span><span class="n">voxel_feat</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="line-673">
-</span><span id="line-674">            <span class="c1"># the approach of setting values to nan fails, if a there is a voxel containing only</span>
-</span><span id="line-675">            <span class="c1"># the point at the position (0, 0, 0). So the following code checks if there is at most</span>
-</span><span id="line-676">            <span class="c1"># one voxel containing only the point at position (0, 0, 0), and if so, resets the</span>
-</span><span id="line-677">            <span class="c1"># voxel feature value at the according position.</span>
-</span><span id="line-678">            <span class="n">nan_voxels</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">voxel_feat</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)))[</span><span class="mi">0</span><span class="p">]</span>
-</span><span id="line-679">            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">nan_voxels</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-</span><span id="line-680">                <span class="k">assert</span> <span class="p">(</span>
-</span><span id="line-681">                    <span class="nb">len</span><span class="p">(</span><span class="n">nan_voxels</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span>
-</span><span id="line-682">                <span class="p">),</span> <span class="s2">&quot;only one voxel with features as nan (the voxel containing the point with </span><span class="se">\</span>
-</span><span id="line-683"><span class="s2">                    the position (0, 0, 0)) should be able to exist&quot;</span>
-</span><span id="line-684">
-</span><span id="line-685">                <span class="n">nan_voxel</span> <span class="o">=</span> <span class="n">nan_voxels</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-</span><span id="line-686">                <span class="n">nan_voxel_point</span> <span class="o">=</span> <span class="n">feats_one_element</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">v2p_map</span> <span class="o">==</span> <span class="n">nan_voxel</span><span class="p">)[</span><span class="mi">0</span><span class="p">]]</span>
-</span><span id="line-687">                <span class="n">zero_point</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">feats</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">device</span><span class="o">=</span><span class="n">feats_one_element</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
-</span><span id="line-688">                <span class="k">assert</span> <span class="p">(</span>
-</span><span id="line-689">                    <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">nan_voxel_point</span> <span class="o">==</span> <span class="n">zero_point</span><span class="p">)</span> <span class="o">==</span> <span class="n">feats</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
-</span><span id="line-690">                <span class="p">),</span> <span class="s2">&quot;the voxel containing a nan value </span><span class="se">\</span>
-</span><span id="line-691"><span class="s2">                    may only contain point with the position (0, 0, 0)&quot;</span>
-</span><span id="line-692">
-</span><span id="line-693">                <span class="n">voxel_feat</span><span class="p">[</span><span class="n">nan_voxel</span><span class="p">]</span> <span class="o">=</span> <span class="n">zero_point</span>
-</span><span id="line-694">
-</span><span id="line-695">            <span class="n">voxel_feat</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">hstack</span><span class="p">([</span><span class="n">voxel_feat</span><span class="p">[:,</span> <span class="mi">3</span><span class="p">:],</span> <span class="n">voxel_feat</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]])</span>
-</span><span id="line-696">
-</span><span id="line-697">            <span class="n">voxel_coords</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">voxel_coord</span><span class="p">)</span>
-</span><span id="line-698">            <span class="n">voxel_feats</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">voxel_feat</span><span class="p">)</span>
-</span><span id="line-699">            <span class="n">v2p_maps</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">v2p_map</span> <span class="o">+</span> <span class="n">total_len_voxels</span><span class="p">)</span>
-</span><span id="line-700">            <span class="n">total_len_voxels</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">voxel_coord</span><span class="p">)</span>
-</span><span id="line-701">        <span class="n">voxel_coords_tensor</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">voxel_coords</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-</span><span id="line-702">        <span class="n">voxel_feats_tensor</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">voxel_feats</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-</span><span id="line-703">        <span class="n">point_to_voxel_maps_tensor</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">v2p_maps</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-</span><span id="line-704">        <span class="n">spatial_shape</span> <span class="o">=</span> <span class="n">voxel_coords_tensor</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">values</span> <span class="o">+</span> <span class="mi">1</span>
+</span><span id="line-633"><span class="sd">        Args:</span>
+</span><span id="line-634"><span class="sd">            feats: Input features.</span>
+</span><span id="line-635"><span class="sd">            batch_indices: Indices indicating to which input point cloud each point in the batch belongs.</span>
+</span><span id="line-636"><span class="sd">            batch_size: Batch size.</span>
+</span><span id="line-637"><span class="sd">            k: The number of points per voxel that represent its features.</span>
+</span><span id="line-638"><span class="sd">            epsilon: Small offset value to be used to extend the range of the voxel grid so that no new voxel cells are</span>
+</span><span id="line-639"><span class="sd">                created for points that lie exactly on the boundary of the voxel grid.</span>
+</span><span id="line-640">
+</span><span id="line-641"><span class="sd">        Returns:</span>
+</span><span id="line-642"><span class="sd">            A tuple consisting of four tensors: The first tensor are the features of the voxels. The second tensor are</span>
+</span><span id="line-643"><span class="sd">                the corresponding grid cells of the voxels. The third tensor are the grid cell indices of each point</span>
+</span><span id="line-644"><span class="sd">                in the input tensor. The fourth tensor are the number of grid cells in each dimension.</span>
+</span><span id="line-645">
+</span><span id="line-646"><span class="sd">        Shape:</span>
+</span><span id="line-647"><span class="sd">            - :code:`feats`: :math:`(N, D)`</span>
+</span><span id="line-648"><span class="sd">            - :code:`batch_indices`: :math:`(N)`</span>
+</span><span id="line-649"><span class="sd">            - Output: The first element of the tuple has shape :math:`(V, k, D)`. The second has shape :math:`(V, 4)`</span>
+</span><span id="line-650"><span class="sd">              where the first entry of each row is the batch index, and the last three entries are the grid cell</span>
+</span><span id="line-651"><span class="sd">              positions. The third has shape :math:`(N)`. The fourth has shape :math:`(3)`.</span>
+</span><span id="line-652">
+</span><span id="line-653"><span class="sd">            | where</span>
+</span><span id="line-654"><span class="sd">            |</span>
+</span><span id="line-655"><span class="sd">            | :math:`N = \text{ number of points}`</span>
+</span><span id="line-656"><span class="sd">            | :math:`D = \text{ number of input feature channels}`</span>
+</span><span id="line-657"><span class="sd">            | :math:`V = \text{ number of filled voxels}`</span>
+</span><span id="line-658"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-659">        <span class="n">voxel_coords</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="line-660">        <span class="n">voxel_feats</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="line-661">        <span class="n">v2p_maps</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="line-662">        <span class="n">total_len_voxels</span> <span class="o">=</span> <span class="mi">0</span>
+</span><span id="line-663">        <span class="k">for</span> <span class="n">batch_idx</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">batch_size</span><span class="p">):</span>
+</span><span id="line-664">            <span class="n">feats_one_element</span> <span class="o">=</span> <span class="n">feats</span><span class="p">[</span><span class="n">batch_indices</span> <span class="o">==</span> <span class="n">batch_idx</span><span class="p">]</span>
+</span><span id="line-665">            <span class="n">min_range</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">feats_one_element</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">3</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">values</span>
+</span><span id="line-666">            <span class="n">max_range</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">feats_one_element</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">3</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">values</span> <span class="o">+</span> <span class="n">epsilon</span>
+</span><span id="line-667">
+</span><span id="line-668">            <span class="n">voxelizer</span> <span class="o">=</span> <span class="n">PointToVoxel</span><span class="p">(</span>
+</span><span id="line-669">                <span class="n">vsize_xyz</span><span class="o">=</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">voxel_size</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">voxel_size</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">voxel_size</span><span class="p">],</span>
+</span><span id="line-670">                <span class="n">coors_range_xyz</span><span class="o">=</span><span class="n">min_range</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span> <span class="o">+</span> <span class="n">max_range</span><span class="o">.</span><span class="n">tolist</span><span class="p">(),</span>
+</span><span id="line-671">                <span class="n">num_point_features</span><span class="o">=</span><span class="n">feats</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span>
+</span><span id="line-672">                <span class="n">max_num_voxels</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">feats</span><span class="p">),</span>
+</span><span id="line-673">                <span class="n">max_num_points_per_voxel</span><span class="o">=</span><span class="n">k</span><span class="p">,</span>
+</span><span id="line-674">                <span class="n">device</span><span class="o">=</span><span class="n">feats</span><span class="o">.</span><span class="n">device</span><span class="p">,</span>
+</span><span id="line-675">            <span class="p">)</span>
+</span><span id="line-676">            <span class="n">voxel_feat</span><span class="p">,</span> <span class="n">voxel_coord</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">v2p_map</span> <span class="o">=</span> <span class="n">voxelizer</span><span class="o">.</span><span class="n">generate_voxel_with_id</span><span class="p">(</span><span class="n">feats_one_element</span><span class="p">)</span>
+</span><span id="line-677">            <span class="k">assert</span> <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">v2p_map</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span>
+</span><span id="line-678">            <span class="n">voxel_coord</span><span class="p">[:,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">]]</span> <span class="o">=</span> <span class="n">voxel_coord</span><span class="p">[:,</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]</span>
+</span><span id="line-679">            <span class="n">voxel_coord</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span>
+</span><span id="line-680">                <span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">voxel_coord</span><span class="p">),</span> <span class="mi">1</span><span class="p">),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">batch_idx</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">feats</span><span class="o">.</span><span class="n">device</span><span class="p">),</span> <span class="n">voxel_coord</span><span class="p">),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span>
+</span><span id="line-681">            <span class="p">)</span>
+</span><span id="line-682">            <span class="c1"># get mean feature of voxel</span>
+</span><span id="line-683">            <span class="n">zero_rows</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">voxel_feat</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span> <span class="o">==</span> <span class="n">voxel_feat</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+</span><span id="line-684">            <span class="n">voxel_feat</span><span class="p">[</span><span class="n">zero_rows</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="s2">&quot;nan&quot;</span><span class="p">)</span>
+</span><span id="line-685">            <span class="n">voxel_feat</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nanmean</span><span class="p">(</span><span class="n">voxel_feat</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="line-686">
+</span><span id="line-687">            <span class="c1"># the approach of setting values to nan fails, if a there is a voxel containing only</span>
+</span><span id="line-688">            <span class="c1"># the point at the position (0, 0, 0). So the following code checks if there is at most</span>
+</span><span id="line-689">            <span class="c1"># one voxel containing only the point at position (0, 0, 0), and if so, resets the</span>
+</span><span id="line-690">            <span class="c1"># voxel feature value at the according position.</span>
+</span><span id="line-691">            <span class="n">nan_voxels</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">voxel_feat</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)))[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="line-692">            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">nan_voxels</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="line-693">                <span class="k">assert</span> <span class="p">(</span>
+</span><span id="line-694">                    <span class="nb">len</span><span class="p">(</span><span class="n">nan_voxels</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span>
+</span><span id="line-695">                <span class="p">),</span> <span class="s2">&quot;only one voxel with features as nan (the voxel containing the point with </span><span class="se">\</span>
+</span><span id="line-696"><span class="s2">                    the position (0, 0, 0)) should be able to exist&quot;</span>
+</span><span id="line-697">
+</span><span id="line-698">                <span class="n">nan_voxel</span> <span class="o">=</span> <span class="n">nan_voxels</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="line-699">                <span class="n">nan_voxel_point</span> <span class="o">=</span> <span class="n">feats_one_element</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">v2p_map</span> <span class="o">==</span> <span class="n">nan_voxel</span><span class="p">)[</span><span class="mi">0</span><span class="p">]]</span>
+</span><span id="line-700">                <span class="n">zero_point</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">feats</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">device</span><span class="o">=</span><span class="n">feats_one_element</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+</span><span id="line-701">                <span class="k">assert</span> <span class="p">(</span>
+</span><span id="line-702">                    <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">nan_voxel_point</span> <span class="o">==</span> <span class="n">zero_point</span><span class="p">)</span> <span class="o">==</span> <span class="n">feats</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+</span><span id="line-703">                <span class="p">),</span> <span class="s2">&quot;the voxel containing a nan value </span><span class="se">\</span>
+</span><span id="line-704"><span class="s2">                    may only contain point with the position (0, 0, 0)&quot;</span>
 </span><span id="line-705">
-</span><span id="line-706">        <span class="k">return</span> <span class="n">voxel_feats_tensor</span><span class="p">,</span> <span class="n">voxel_coords_tensor</span><span class="p">,</span> <span class="n">point_to_voxel_maps_tensor</span><span class="p">,</span> <span class="n">spatial_shape</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span></div>
+</span><span id="line-706">                <span class="n">voxel_feat</span><span class="p">[</span><span class="n">nan_voxel</span><span class="p">]</span> <span class="o">=</span> <span class="n">zero_point</span>
+</span><span id="line-707">
+</span><span id="line-708">            <span class="n">voxel_feat</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">hstack</span><span class="p">([</span><span class="n">voxel_feat</span><span class="p">[:,</span> <span class="mi">3</span><span class="p">:],</span> <span class="n">voxel_feat</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]])</span>
+</span><span id="line-709">
+</span><span id="line-710">            <span class="n">voxel_coords</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">voxel_coord</span><span class="p">)</span>
+</span><span id="line-711">            <span class="n">voxel_feats</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">voxel_feat</span><span class="p">)</span>
+</span><span id="line-712">            <span class="n">v2p_maps</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">v2p_map</span> <span class="o">+</span> <span class="n">total_len_voxels</span><span class="p">)</span>
+</span><span id="line-713">            <span class="n">total_len_voxels</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">voxel_coord</span><span class="p">)</span>
+</span><span id="line-714">        <span class="n">voxel_coords_tensor</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">voxel_coords</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="line-715">        <span class="n">voxel_feats_tensor</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">voxel_feats</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="line-716">        <span class="n">point_to_voxel_maps_tensor</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">v2p_maps</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="line-717">        <span class="n">spatial_shape</span> <span class="o">=</span> <span class="n">voxel_coords_tensor</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">values</span> <span class="o">+</span> <span class="mi">1</span>
+</span><span id="line-718">
+</span><span id="line-719">        <span class="k">return</span> <span class="n">voxel_feats_tensor</span><span class="p">,</span> <span class="n">voxel_coords_tensor</span><span class="p">,</span> <span class="n">point_to_voxel_maps_tensor</span><span class="p">,</span> <span class="n">spatial_shape</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span></div>
 </div>
 
 </span></code></pre></div>

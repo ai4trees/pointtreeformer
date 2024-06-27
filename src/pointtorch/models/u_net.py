@@ -352,12 +352,8 @@ class UNetDecoder(nn.Module):
 
         output: spconv.SparseConvTensor = self.deconvolution(x)
 
-        print("skip_tensor.features", skip_tensor.features.shape)
-        print("output.features", output.features.shape)
-
         out_feats = torch.cat((skip_tensor.features, output.features), dim=1)
         output = output.replace_feature(out_feats)
-        print("conv")
         output = self.conv(output)
 
         return output
@@ -392,7 +388,6 @@ class UNet(torch.nn.Module):
 
     Args:
         input_dim: Number of feature dimensions of the input points.
-        segmentation_head: Segmentation head that processes the features output by the backbone model.
         blocks: The number of encoder including the bottlneck block. The number of decoder blocks is :code:`blocks - 1`.
             Defaults to 4.
         encoder_layers: The number of residual blocks per encoder block. Defaults to :math:`(2, 2, 2, 2)`.
@@ -409,13 +404,16 @@ class UNet(torch.nn.Module):
         spatial_shape: Default spatial shape of batches.
         maximum_number_of_points_per_voxel: Number of points that are sampled from each voxel to compute its mean
             features.
+        use_input_conv: Whether a convolution should be applied before passing the model inputs to the first encoder
+            block. This can be used to map input feature channels to the number of input feature channels expected by
+            the first encoder block. This option must be enabled when the number of input features and the number of
+            feature channels used in the first encoder block are different. Defaults to :code:`True`.
         voxel_size: The size of each voxel for the voxelization. Defaults to 0.1 m.
     """
 
     def __init__(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self,
         input_dim: int,
-        segmentation_head: torch.nn.Module,
         blocks: Optional[int] = None,
         encoder_layers: Optional[List[int]] = None,
         encoder_channels: Optional[Union[List[int], int]] = None,
@@ -424,6 +422,7 @@ class UNet(torch.nn.Module):
         kernel_size: Optional[int] = None,
         spatial_shape: Optional[Tuple[float, ...]] = None,
         maximum_number_of_points_per_voxel: Optional[int] = None,
+        use_input_conv: bool = True,
         voxel_size: Optional[float] = None,
     ) -> None:
 
@@ -485,16 +484,24 @@ class UNet(torch.nn.Module):
 
         norm_fn = functools.partial(nn.BatchNorm1d, eps=1e-4, momentum=0.1)
 
-        self.input_conv = spconv.SparseSequential(
-            spconv.SubMConv3d(
-                self.input_dim,
-                encoder_channels[0],
-                kernel_size=kernel_size,
-                padding=(int((kernel_size - 1) / 2)),
-                bias=False,
-                indice_key="subm1",
+        self.input_conv: Optional[torch.nn.Module] = None
+        if use_input_conv:
+            self.input_conv = spconv.SparseSequential(
+                spconv.SubMConv3d(
+                    self.input_dim,
+                    encoder_channels[0],
+                    kernel_size=kernel_size,
+                    padding=(int((kernel_size - 1) / 2)),
+                    bias=False,
+                    indice_key="subm1",
+                )
             )
-        )
+        else:
+            if input_dim != encoder_channels[0]:
+                raise ValueError(
+                    "The input dimensionality must be equal to the number of channels of the first \
+                                 encoder layer if 'use_input_conv' is set to False."
+                )
 
         encoder_blocks: OrderedDict[str, nn.Module] = OrderedDict()
         decoder_blocks: OrderedDict[str, nn.Module] = OrderedDict()
@@ -534,11 +541,15 @@ class UNet(torch.nn.Module):
             )
         self.decoder = spconv.SparseSequential(decoder_blocks)
 
+        self._output_channels = decoder_channels[-1]
         self.output_layer = spconv.SparseSequential(norm_fn(decoder_channels[-1]), nn.ReLU())
 
-        self.segmentation_head = segmentation_head
-
         self.init_weights()
+
+    def output_channels(self) -> int:
+        """Returns the number of feature channels output by the model."""
+
+        return self._output_channels
 
     def init_weights(self) -> None:
         """
@@ -582,34 +593,36 @@ class UNet(torch.nn.Module):
             x, batch_indices, batch_size, k=self.max_num_points_per_voxel
         )
 
-        input_tensor = spconv.SparseConvTensor(voxel_feats, voxel_coords.int(), spatial_shape, batch_size)
+        sparse_x: spconv.SparseConvTensor = spconv.SparseConvTensor(
+            voxel_feats, voxel_coords.int(), spatial_shape, batch_size
+        )
 
-        output: spconv.SparseConvTensor = self.input_conv(input_tensor)
+        if self.input_conv is not None:
+            sparse_x = self.input_conv(sparse_x)
 
         skip_connections: List[spconv.SparseConvTensor] = []
 
         # encoder
         for i in range(self._blocks - 1):
-            output, skip_features = self.encoder[i](output)
+            sparse_x, skip_features = self.encoder[i](sparse_x)
             skip_connections.append(
                 spconv.SparseConvTensor(
                     skip_features.features, skip_features.indices, skip_features.spatial_shape, skip_features.batch_size
                 )
             )
 
-        output = self.bottleneck(output)
-        print("decoder 1")
+        sparse_x = self.bottleneck(sparse_x)
 
         # decoder
         for i in range(self._blocks - 1):
             skip_features = skip_connections.pop()
-            output = self.decoder[i](output, skip_features)
+            sparse_x = self.decoder[i](sparse_x, skip_features)
 
-        output = self.output_layer(output)
+        sparse_x = self.output_layer(sparse_x)
 
-        output_feats = output.features[v2p_map]
+        output_feats = sparse_x.features[v2p_map]
 
-        return self.segmentation_head(output_feats)
+        return output_feats
 
     def voxelize(  # pylint: disable=too-many-locals
         self, feats: torch.Tensor, batch_indices: torch.Tensor, batch_size: int, k: int, epsilon: float = 1.0

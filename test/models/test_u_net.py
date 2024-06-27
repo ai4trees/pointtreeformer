@@ -13,22 +13,23 @@ from pointtorch.models.u_net import PointBasedMLP
 class TestUNet:
     """Tests for the pointtorch.models.UNet class."""
 
+    @pytest.mark.parametrize("use_input_conv", [True, False])
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else [])
-    def test_overfitting(self, device: str):  # pylint: disable=too-many-locals
+    def test_overfitting(self, use_input_conv: bool, device: str):  # pylint: disable=too-many-locals
 
         print("########## Overfitting tests for U-Net ##########")
-        input_dim = 3
+        input_dim = 3 if use_input_conv else 32
         num_classes = 4
         encoder_channels = 32
         norm_fn = functools.partial(torch.nn.BatchNorm1d, eps=1e-4, momentum=0.1)
-        segmentation_head = PointBasedMLP(encoder_channels, num_classes, norm_fn=norm_fn)
-        u_net = UNet(input_dim, segmentation_head).to(device)
+        segmentation_head = PointBasedMLP(encoder_channels, num_classes, norm_fn=norm_fn).to(device)
+        u_net = UNet(input_dim, use_input_conv=use_input_conv).to(device)
 
         criterion = CrossEntropyLoss().to(device)
         optimizer = torch.optim.Adam(u_net.parameters(), lr=0.001)
 
         batch_size = 150
-        training_coords = torch.randn(batch_size, 3, device=device)
+        training_points = torch.randn(batch_size, input_dim, device=device)
         labels = torch.randint(0, num_classes - 1, [batch_size], dtype=torch.long, device=device)
 
         batch_indices = torch.tensor([0] * (batch_size // 2) + [1] * (batch_size // 2), dtype=torch.long, device=device)
@@ -37,7 +38,8 @@ class TestUNet:
         start_accuracy = 0.0
 
         for epoch in range(10):
-            predictions = u_net(training_coords, batch_indices, point_cloud_sizes=neighborhood_sizes)
+            predictions = u_net(training_points, batch_indices, point_cloud_sizes=neighborhood_sizes)
+            predictions = segmentation_head(predictions)
             predictions = predictions.reshape(-1, num_classes)
 
             loss = criterion(predictions, labels)
