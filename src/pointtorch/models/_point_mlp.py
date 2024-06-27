@@ -3,7 +3,8 @@
 __all__ = ["PointMLP"]
 
 from collections import OrderedDict
-from typing import List, Optional, Type, Tuple
+import functools
+from typing import cast, List, Optional, Type, Tuple
 
 import torch
 from torch import nn
@@ -18,31 +19,49 @@ class PointMLP(nn.Sequential):
             of :code:`channels` is equal to the number of layers + 1.
         activation_fn: Activation function that should be applied after each linear layer. Defaults to :code:`None`,
             which means that LeakyReLU with a negative slope of 0.2 is used.
-        bias: Whether a bias should be used in the linear layers. Defaults to :code:`False`.
+        bias: Whether a learnable bias should be used in the linear layers. If :code:`norm_fn` is a batch normalization
+            layer, it is recommended to set this to :code:`False`, since the batch normalization will cancel out the
+            bias anyways. Defaults to :code:`False`.
         norm_fn: Function that should be used for normalizing the values after each linear layer. Defaults to
             :code:`None`, which means that batch normalization is applied.
+        last_layer_with_activation: Whether the last layer of the multi-layer perceptron should be followed by
+            normalization and activation layers. Defaults to :code:`True`.
+        last_layer_bias: Whether a learnable bias should be used in the last layer of the multi-layer perceptron.
+            Defaults to :code:`False`.
     """
 
     def __init__(
         self,
         channels: List[int],
         activation_fn: Optional[Type[torch.nn.Module]] = None,
-        bias=False,
+        bias: bool = False,
         norm_fn: Optional[Type[torch.nn.Module]] = None,
+        last_layer_with_activation: bool = True,
+        last_layer_bias: bool = False,
     ):
         if activation_fn is None:
-            activation_layer: torch.nn.Module = nn.LeakyReLU(negative_slope=0.2)
+            activation_layer: torch.nn.Module = nn.ReLU()
         else:
             activation_layer = activation_fn()
 
         if norm_fn is None:
-            norm_fn = torch.nn.BatchNorm1d
+            norm_fn = functools.partial(torch.nn.BatchNorm1d, eps=1e-4, momentum=0.1)  # type: ignore[assignment]
+        norm_fn = cast(Type[torch.nn.Module], norm_fn)
 
         modules: List[Tuple[str, nn.Module]] = []
-        for i in range(len(channels) - 1):
-            modules.append((f"linear_{i}", nn.Linear(channels[i], channels[i + 1], bias=bias)))
+        if last_layer_with_activation:
+            num_layers_with_activation = len(channels) - 1
+        else:
+            num_layers_with_activation = len(channels) - 2
+        for i in range(num_layers_with_activation):
+            use_bias = last_layer_bias if i == len(channels) - 2 else bias
+            modules.append((f"linear_{i}", nn.Linear(channels[i], channels[i + 1], bias=use_bias)))
             modules.append((f"norm_{i}", norm_fn(channels[i + 1])))
             modules.append((f"relu_{i}", activation_layer))
+        if not last_layer_with_activation:
+            modules.append(
+                (f"linear_{num_layers_with_activation}", nn.Linear(channels[-2], channels[-1], bias=last_layer_bias))
+            )
         module_sequence = OrderedDict(modules)
 
         super().__init__(module_sequence)
