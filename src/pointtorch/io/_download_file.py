@@ -2,11 +2,15 @@
 
 __all__ = ["DownloadProgressBar", "download_file"]
 
+import logging
 import pathlib
 from typing import Optional, Union
-import urllib
+from urllib import request, error as urllib_error
 
 from tqdm import tqdm
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
 
 
 class DownloadProgressBar:  # pylint: disable=too-few-public-methods
@@ -66,10 +70,20 @@ def download_file(
     """
 
     try:
-        prog_bar = DownloadProgressBar(desc=progress_bar_desc) if progress_bar else None
-        file_path, _ = urllib.request.urlretrieve(url, file_path, prog_bar)
-    except (urllib.error.URLError, urllib.error.HTTPError) as error:
-        if isinstance(error, urllib.error.HTTPError):
+        # only if the server provides a a content-length header, the file size is known in advance
+        # therefore, a progress bar is only created when such a header is provided
+        has_content_length_header = False
+        with request.urlopen(url) as response:
+            headers = response.info()
+            if headers.get("Content-Length") is not None:
+                has_content_length_header = True
+        prog_bar = DownloadProgressBar(desc=progress_bar_desc) if (progress_bar and has_content_length_header) else None
+        if progress_bar and prog_bar is None:
+            logger.info(progress_bar_desc)
+
+        file_path, _ = request.urlretrieve(url, file_path, prog_bar)
+    except (urllib_error.URLError, urllib_error.HTTPError) as error:
+        if isinstance(error, urllib_error.HTTPError):
             reason = f"{error.reason}, Status: {error.status}"
         else:
             reason = str(error.reason)
