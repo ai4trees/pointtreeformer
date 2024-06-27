@@ -262,8 +262,8 @@
 <a class="viewcode-back" href="../../../../pointtorch.operations.torch.html#pointtorch.operations.torch.region_growing">[docs]</a>
 </span><span id="line-79"><span class="k">def</span> <span class="nf">region_growing</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals</span>
 </span><span id="line-80">    <span class="n">coords</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-81">    <span class="n">labels</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-82">    <span class="n">batch_indices</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-81">    <span class="n">batch_indices</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-82">    <span class="n">labels</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="line-83">    <span class="n">ignore_labels</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="line-84">    <span class="n">k</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">16</span><span class="p">,</span>
 </span><span id="line-85">    <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.02</span><span class="p">,</span>
@@ -272,15 +272,15 @@
 </span><span id="line-88"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="line-89"><span class="sd">    Region growing clustering algorithm as proposed in `Li Jiang, Hengshuang Zhao, Shaoshuai Shi, Shu Liu, Chi-Wing \</span>
 </span><span id="line-90"><span class="sd">    Fu, Jiaya Jia. &quot;Pointgroup: Dual-set point grouping for 3d instance segmentation.&quot; Proceedings of the IEEE/CVF \</span>
-</span><span id="line-91"><span class="sd">    Conference on Computer Vision and Pattern Recognition. 2020. &lt;https://arxiv.org/pdf/2004.01658.pdf&gt;`__. Points with</span>
-</span><span id="line-92"><span class="sd">    different labels are clustered separately. The implementation is based on the `torch-points3d\</span>
+</span><span id="line-91"><span class="sd">    Conference on Computer Vision and Pattern Recognition. 2020. &lt;https://doi.org/10.1109/CVPR42600.2020.00492&gt;`__.</span>
+</span><span id="line-92"><span class="sd">    Points with different labels are clustered separately. The implementation is based on the `torch-points3d\</span>
 </span><span id="line-93"><span class="sd">    &lt;https://github.com/torch-points3d/torch-points-kernels/blob/401531936524c64beb8ee75dc468ed3427f3ad0b/\</span>
 </span><span id="line-94"><span class="sd">    torch_points_kernels/cluster.py#L48&gt;`__ package.</span>
 </span><span id="line-95">
 </span><span id="line-96"><span class="sd">    Args:</span>
 </span><span id="line-97"><span class="sd">        coords: Point coordinates.</span>
-</span><span id="line-98"><span class="sd">        labels: Labels of each point.</span>
-</span><span id="line-99"><span class="sd">        batch_indices: Indices indicating to which input point cloud each point in the batch belongs.</span>
+</span><span id="line-98"><span class="sd">        batch_indices: Indices indicating to which input point cloud each point in the batch belongs.</span>
+</span><span id="line-99"><span class="sd">        labels: Labels of each point.</span>
 </span><span id="line-100"><span class="sd">        ignore_labels: Labels that should be ignored, no region growing will be performed on those.</span>
 </span><span id="line-101"><span class="sd">        k: Maximum number of neighbors to consider for each point. Defaults to 16.</span>
 </span><span id="line-102"><span class="sd">        radius: Radius for the neighbor search. Defaults to 0.02.</span>
@@ -300,41 +300,43 @@
 </span><span id="line-116"><span class="sd">          | :math:`N = \text{ number of points}`</span>
 </span><span id="line-117"><span class="sd">    &quot;&quot;&quot;</span>
 </span><span id="line-118">
-</span><span id="line-119">    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">labels</span><span class="p">):</span>
+</span><span id="line-119">    <span class="k">if</span> <span class="n">labels</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">labels</span><span class="p">):</span>
 </span><span id="line-120">        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;Coordinates and labels must have the same length.&quot;</span><span class="p">)</span>
 </span><span id="line-121">
-</span><span id="line-122">    <span class="k">if</span> <span class="n">ignore_labels</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-123">        <span class="n">ignore_labels</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="line-124">
-</span><span id="line-125">    <span class="n">unique_labels</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">labels</span><span class="p">)</span>
-</span><span id="line-126">    <span class="n">clusters</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="line-127">    <span class="n">indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords</span><span class="p">))</span>
-</span><span id="line-128">    <span class="k">for</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">unique_labels</span><span class="p">:</span>
-</span><span id="line-129">        <span class="k">if</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">ignore_labels</span><span class="p">:</span>
-</span><span id="line-130">            <span class="k">continue</span>
-</span><span id="line-131">
-</span><span id="line-132">        <span class="c1"># Build clusters for a given label (ignore other points)</span>
-</span><span id="line-133">        <span class="n">label_mask</span> <span class="o">=</span> <span class="n">labels</span> <span class="o">==</span> <span class="n">label</span>
-</span><span id="line-134">        <span class="n">local_indices</span> <span class="o">=</span> <span class="n">indices</span><span class="p">[</span><span class="n">label_mask</span><span class="p">]</span>
-</span><span id="line-135">
-</span><span id="line-136">        <span class="c1"># Remap batch to a continuous sequence</span>
-</span><span id="line-137">        <span class="n">local_batch_indices</span> <span class="o">=</span> <span class="n">batch_indices</span><span class="p">[</span><span class="n">label_mask</span><span class="p">]</span>
-</span><span id="line-138">        <span class="n">remaped_batch_indices</span> <span class="o">=</span> <span class="n">make_labels_consecutive</span><span class="p">(</span><span class="n">local_batch_indices</span><span class="p">)</span>
-</span><span id="line-139">
-</span><span id="line-140">        <span class="n">label_clusters</span> <span class="o">=</span> <span class="n">grow_proximity</span><span class="p">(</span>
-</span><span id="line-141">            <span class="n">coords</span><span class="p">[</span><span class="n">label_mask</span><span class="p">,</span> <span class="p">:],</span>
-</span><span id="line-142">            <span class="n">remaped_batch_indices</span><span class="p">,</span>
-</span><span id="line-143">            <span class="n">k</span><span class="o">=</span><span class="n">k</span><span class="p">,</span>
-</span><span id="line-144">            <span class="n">radius</span><span class="o">=</span><span class="n">radius</span><span class="p">,</span>
-</span><span id="line-145">            <span class="n">min_cluster_size</span><span class="o">=</span><span class="n">min_cluster_size</span><span class="p">,</span>
-</span><span id="line-146">        <span class="p">)</span>
-</span><span id="line-147">
-</span><span id="line-148">        <span class="c1"># Remap indices to original coordinates</span>
-</span><span id="line-149">        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">label_clusters</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-</span><span id="line-150">            <span class="k">for</span> <span class="n">cluster</span> <span class="ow">in</span> <span class="n">label_clusters</span><span class="p">:</span>
-</span><span id="line-151">                <span class="n">clusters</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">local_indices</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">cluster</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">coords</span><span class="o">.</span><span class="n">device</span><span class="p">)])</span>
-</span><span id="line-152">
-</span><span id="line-153">    <span class="k">return</span> <span class="n">clusters</span></div>
+</span><span id="line-122">    <span class="k">if</span> <span class="n">labels</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-123">        <span class="n">labels</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">batch_indices</span><span class="p">)</span>
+</span><span id="line-124">    <span class="k">if</span> <span class="n">ignore_labels</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-125">        <span class="n">ignore_labels</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="line-126">
+</span><span id="line-127">    <span class="n">unique_labels</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">labels</span><span class="p">)</span>
+</span><span id="line-128">    <span class="n">clusters</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="line-129">    <span class="n">indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords</span><span class="p">))</span>
+</span><span id="line-130">    <span class="k">for</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">unique_labels</span><span class="p">:</span>
+</span><span id="line-131">        <span class="k">if</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">ignore_labels</span><span class="p">:</span>
+</span><span id="line-132">            <span class="k">continue</span>
+</span><span id="line-133">
+</span><span id="line-134">        <span class="c1"># Build clusters for a given label (ignore other points)</span>
+</span><span id="line-135">        <span class="n">label_mask</span> <span class="o">=</span> <span class="n">labels</span> <span class="o">==</span> <span class="n">label</span>
+</span><span id="line-136">        <span class="n">local_indices</span> <span class="o">=</span> <span class="n">indices</span><span class="p">[</span><span class="n">label_mask</span><span class="p">]</span>
+</span><span id="line-137">
+</span><span id="line-138">        <span class="c1"># Remap batch to a continuous sequence</span>
+</span><span id="line-139">        <span class="n">local_batch_indices</span> <span class="o">=</span> <span class="n">batch_indices</span><span class="p">[</span><span class="n">label_mask</span><span class="p">]</span>
+</span><span id="line-140">        <span class="n">remaped_batch_indices</span> <span class="o">=</span> <span class="n">make_labels_consecutive</span><span class="p">(</span><span class="n">local_batch_indices</span><span class="p">)</span>
+</span><span id="line-141">
+</span><span id="line-142">        <span class="n">label_clusters</span> <span class="o">=</span> <span class="n">grow_proximity</span><span class="p">(</span>
+</span><span id="line-143">            <span class="n">coords</span><span class="p">[</span><span class="n">label_mask</span><span class="p">,</span> <span class="p">:],</span>
+</span><span id="line-144">            <span class="n">remaped_batch_indices</span><span class="p">,</span>
+</span><span id="line-145">            <span class="n">k</span><span class="o">=</span><span class="n">k</span><span class="p">,</span>
+</span><span id="line-146">            <span class="n">radius</span><span class="o">=</span><span class="n">radius</span><span class="p">,</span>
+</span><span id="line-147">            <span class="n">min_cluster_size</span><span class="o">=</span><span class="n">min_cluster_size</span><span class="p">,</span>
+</span><span id="line-148">        <span class="p">)</span>
+</span><span id="line-149">
+</span><span id="line-150">        <span class="c1"># Remap indices to original coordinates</span>
+</span><span id="line-151">        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">label_clusters</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="line-152">            <span class="k">for</span> <span class="n">cluster</span> <span class="ow">in</span> <span class="n">label_clusters</span><span class="p">:</span>
+</span><span id="line-153">                <span class="n">clusters</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">local_indices</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">cluster</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">coords</span><span class="o">.</span><span class="n">device</span><span class="p">)])</span>
+</span><span id="line-154">
+</span><span id="line-155">    <span class="k">return</span> <span class="n">clusters</span></div>
 
 </span></code></pre></div>
     </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">

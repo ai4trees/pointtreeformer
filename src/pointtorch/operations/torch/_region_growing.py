@@ -78,8 +78,8 @@ def grow_proximity(
 
 def region_growing(  # pylint: disable=too-many-locals
     coords: torch.Tensor,
-    labels: torch.Tensor,
     batch_indices: torch.Tensor,
+    labels: Optional[torch.Tensor] = None,
     ignore_labels: Optional[List[int]] = None,
     k: int = 16,
     radius: float = 0.02,
@@ -88,15 +88,15 @@ def region_growing(  # pylint: disable=too-many-locals
     r"""
     Region growing clustering algorithm as proposed in `Li Jiang, Hengshuang Zhao, Shaoshuai Shi, Shu Liu, Chi-Wing \
     Fu, Jiaya Jia. "Pointgroup: Dual-set point grouping for 3d instance segmentation." Proceedings of the IEEE/CVF \
-    Conference on Computer Vision and Pattern Recognition. 2020. <https://arxiv.org/pdf/2004.01658.pdf>`__. Points with
-    different labels are clustered separately. The implementation is based on the `torch-points3d\
+    Conference on Computer Vision and Pattern Recognition. 2020. <https://doi.org/10.1109/CVPR42600.2020.00492>`__.
+    Points with different labels are clustered separately. The implementation is based on the `torch-points3d\
     <https://github.com/torch-points3d/torch-points-kernels/blob/401531936524c64beb8ee75dc468ed3427f3ad0b/\
     torch_points_kernels/cluster.py#L48>`__ package.
 
     Args:
         coords: Point coordinates.
-        labels: Labels of each point.
         batch_indices: Indices indicating to which input point cloud each point in the batch belongs.
+        labels: Labels of each point.
         ignore_labels: Labels that should be ignored, no region growing will be performed on those.
         k: Maximum number of neighbors to consider for each point. Defaults to 16.
         radius: Radius for the neighbor search. Defaults to 0.02.
@@ -116,9 +116,11 @@ def region_growing(  # pylint: disable=too-many-locals
           | :math:`N = \text{ number of points}`
     """
 
-    if len(coords) != len(labels):
+    if labels is not None and len(coords) != len(labels):
         raise ValueError("Coordinates and labels must have the same length.")
 
+    if labels is None:
+        labels = torch.zeros_like(batch_indices)
     if ignore_labels is None:
         ignore_labels = []
 

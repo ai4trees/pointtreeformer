@@ -17,7 +17,7 @@ class TestRegionGrowing:
         labels = torch.tensor([1, 1, 1, 2, 2, 2])
         batch_indices = torch.tensor([0, 0, 0, 1, 1, 1])
 
-        clusters = region_growing(coords, labels, batch_indices, k=4, radius=1, min_cluster_size=2)
+        clusters = region_growing(coords, batch_indices, labels=labels, k=4, radius=1, min_cluster_size=2)
 
         expected_clusters = [torch.tensor([0, 1]), torch.tensor([4, 5])]
         assert len(clusters) == len(expected_clusters)
@@ -32,7 +32,7 @@ class TestRegionGrowing:
         batch_indices = torch.tensor([0, 0, 0, 1, 1, 1])
 
         clusters = region_growing(
-            coords, labels, batch_indices, k=4, radius=1, min_cluster_size=2, ignore_labels=[3, 4]
+            coords, batch_indices, labels=labels, k=4, radius=1, min_cluster_size=2, ignore_labels=[3, 4]
         )
 
         expected_clusters = [torch.tensor([0, 1]), torch.tensor([4, 5])]
@@ -47,4 +47,4 @@ class TestRegionGrowing:
         batch_indices = torch.zeros(num_points, dtype=torch.long)
 
         with pytest.raises(ValueError):
-            region_growing(coords, labels, batch_indices)
+            region_growing(coords, batch_indices, labels=labels)
