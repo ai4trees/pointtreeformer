@@ -2,7 +2,7 @@
 
 __all__ = ["InstanceEmbeddingHead"]
 
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional
 
 from sklearn.cluster import MeanShift
 import torch
@@ -42,10 +42,11 @@ class InstanceEmbeddingHead(PointMLP):
     def __init__(
         self,
         input_channels: int,
+        class_to_id: Optional[Dict[str, int]] = None,
         cluster_bandwidth: float = 0.6,
         embedding_dim: int = 5,
         hidden_layers: int = 1,
-        ignore_class_ids: Optional[List[int]] = None,
+        ignore_classes: Optional[List[str]] = None,
         invalid_instance_id: int = -1,
         loss_weight: float = 1.0,
         loss_delta_var: float = 0.5,
@@ -63,7 +64,13 @@ class InstanceEmbeddingHead(PointMLP):
         self._mean_shift = MeanShift(bandwidth=cluster_bandwidth, bin_seeding=True, n_jobs=-1)
         self._min_cluster_size = min_cluster_size
 
-        self._ignore_class_ids = torch.tensor(ignore_class_ids, dtype=torch.long)
+        if ignore_classes is not None:
+            if class_to_id is None:
+                raise ValueError("'class_to_id' must be set when 'ignore_class_ids' is not None.")
+            ignore_class_ids = [class_to_id[class_name] for class_name in ignore_classes]
+            self.register_buffer("ignore_class_ids", torch.tensor(ignore_class_ids, dtype=torch.long))
+        else:
+            self.register_buffer("ignore_class_ids", torch.empty((0,), dtype=torch.long))
         self._invalid_instance_id = invalid_instance_id
 
         self._loss = DiscriminativeLoss(
@@ -97,8 +104,6 @@ class InstanceEmbeddingHead(PointMLP):
         """
 
         mask = target == self._invalid_instance_id
-        if self._ignore_class_ids is not None:
-            mask = torch.logical_or(mask, torch.isin(target, self._ignore_class_ids, invert=True))
 
         return self._loss_weight * self._loss(prediction, target, batch_indices, mask=mask)
 
@@ -107,7 +112,7 @@ class InstanceEmbeddingHead(PointMLP):
         embeddings: torch.Tensor,
         batch_indices: torch.Tensor,
         semantic_segmentation_labels: Optional[torch.Tensor] = None,
-    ) -> Tuple[torch.Tensor, torch.Tensor]:
+    ) -> List[torch.Tensor]:
         r"""
         Generates instance proposals by clustering the predicted embedding vectors using the mean-shift algorithm.
 
@@ -118,14 +123,13 @@ class InstanceEmbeddingHead(PointMLP):
                 :code:`None`.
 
         Returns:
-            Tuple of two tensors. The first is contains the instance proposals where each proposal is represented by the
-            indices of the points belonging to the respective instance. The second tensor contains the number of points
-            belonging to each instance.
+            List of instance proposals where each proposal is represented by the indices of the points belonging to the
+            respective instance.
 
         Shape:
             - | :attr:`embeddings`: :math:`(N, D)`
             - | :attr:`semantic_segmentation_labels`: :math:`(N)`
-            - | Output: The first tensor has shape :math:`(N_1 + ... + N_I)` and the second has shape :math:`(I)`.
+            - | Output: The list of tensors has shape `(N_1, ..., N_I)`.
               |
               | where
               |
@@ -137,8 +141,8 @@ class InstanceEmbeddingHead(PointMLP):
 
         device = embeddings.device
         indices = torch.arange(len(embeddings), device=device, dtype=torch.long)
-        if self._ignore_class_ids is not None and semantic_segmentation_labels is not None:
-            mask = torch.isin(semantic_segmentation_labels, self._ignore_class_ids, invert=True)
+        if semantic_segmentation_labels is not None:
+            mask = torch.isin(semantic_segmentation_labels, self.ignore_class_ids, invert=True)
             indices = indices[mask]
             embeddings = embeddings[mask]
             batch_indices = batch_indices[mask]
@@ -147,14 +151,14 @@ class InstanceEmbeddingHead(PointMLP):
         cluster_sizes = []
         for batch_idx in torch.unique(batch_indices):
             mask_batch_item = batch_indices == batch_idx
-            cluster_labels_np = self._mean_shift.fit(embeddings[mask_batch_item].cpu().numpy())
+            cluster_labels_np = self._mean_shift.fit(embeddings[mask_batch_item].detach().cpu().numpy()).labels_
             cluster_labels = torch.from_numpy(cluster_labels_np).to(device)
 
             for cluster_label in torch.unique(cluster_labels):
                 if cluster_label == -1:
                     continue
-                cluster_indices = indices[cluster_labels == cluster_label]
+                cluster_indices = indices[mask_batch_item][cluster_labels == cluster_label]
                 clusters.append(cluster_indices)
                 cluster_sizes.append(len(cluster_indices))
 
-        return torch.concatenate(clusters), torch.tensor(cluster_indices, device=device, dtype=torch.long)
+        return clusters

@@ -2,7 +2,7 @@
 
 __all__ = ["InstanceOffsetHead"]
 
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional
 
 import torch
 
@@ -41,11 +41,12 @@ class InstanceOffsetHead(PointMLP):
     def __init__(
         self,
         input_channels: int,
+        class_to_id: Optional[Dict[str, int]] = None,
         cluster_k: int = 200,
         cluster_radius: float = 0.3,
         min_cluster_size: int = 10,
         hidden_layers: int = 1,
-        ignore_class_ids: Optional[List[int]] = None,
+        ignore_classes: Optional[List[str]] = None,
         invalid_instance_id: int = -1,
         offset_dim: int = 3,
         loss_norm: int = 1,
@@ -65,7 +66,14 @@ class InstanceOffsetHead(PointMLP):
         self._cluster_radius = cluster_radius
         self._min_cluster_size = min_cluster_size
 
-        self._ignore_class_ids = torch.tensor(ignore_class_ids, dtype=torch.long)
+        if ignore_classes is not None:
+            if class_to_id is None:
+                raise ValueError("'class_to_id' must be set when 'ignore_class_ids' is not None.")
+            ignore_class_ids = [class_to_id[class_name] for class_name in ignore_classes]
+            self.register_buffer("ignore_class_ids", torch.tensor(ignore_class_ids, dtype=torch.long))
+        else:
+            self.register_buffer("ignore_class_ids", torch.empty((0,), dtype=torch.long))
+
         self._invalid_instance_id = invalid_instance_id
 
         self._regression_loss = OffsetRegressionLoss(p=loss_norm)
@@ -73,7 +81,7 @@ class InstanceOffsetHead(PointMLP):
         self._direction_loss_weight = direction_loss_weight
         self._loss_weight = loss_weight
 
-    def compute_loss(self, prediction: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+    def compute_loss(self, prediction: torch.Tensor, offset_target: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
         r"""
         Computes the combined loss consisting of a regression and a direction loss term.
 
@@ -96,11 +104,9 @@ class InstanceOffsetHead(PointMLP):
         """
 
         mask = target == self._invalid_instance_id
-        if self._ignore_class_ids is not None:
-            mask = torch.logical_or(mask, torch.isin(target, self._ignore_class_ids, invert=True))
 
-        regression_loss = self._regression_loss(prediction, target, mask=mask)
-        direction_loss = self._direction_loss_weight * self._direction_loss(prediction, target, mask=mask)
+        regression_loss = self._regression_loss(prediction, offset_target, mask=mask)
+        direction_loss = self._direction_loss_weight * self._direction_loss(prediction, offset_target, mask=mask)
         return self._loss_weight * (regression_loss + direction_loss)
 
     def get_instance_proposals(
@@ -109,7 +115,8 @@ class InstanceOffsetHead(PointMLP):
         offsets: torch.Tensor,
         batch_indices: torch.Tensor,
         semantic_segmentation_labels: Optional[torch.Tensor] = None,
-    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        **kwargs,  # pylint: disable=unused-argument
+    ) -> List[torch.Tensor]:
         r"""
         Generates instance proposals using a region growing algorithm.
 
@@ -121,15 +128,14 @@ class InstanceOffsetHead(PointMLP):
                 :code:`None`.
 
         Returns:
-            Tuple of two tensors. The first is contains the instance proposals where each proposal is represented by the
-            indices of the points belonging to the respective instance. The second tensor contains the number of points
-            belonging to each instance.
+            List of instance proposals where each proposal is represented by the indices of the points belonging to the
+            respective instance.
 
         Shape:
             - | :attr:`coords`: :math:`(N, 3)`
             - | :attr:`offsets`: :math:`(N, D)`
             - | :attr:`semantic_segmentation_labels`: :math:`(N)`
-            - | Output: The first tensor has shape :math:`(N_1 + ... + N_I)` and the second has shape :math:`(I)`.
+            - | Output: The list of tensors has shape `(N_1, ..., N_I)`.
               |
               | where
               |
@@ -143,14 +149,10 @@ class InstanceOffsetHead(PointMLP):
             coords[:, : self._offset_dim] + offsets,
             batch_indices,
             labels=semantic_segmentation_labels,
-            ignore_labels=self._ignore_class_ids,
+            ignore_labels=self.ignore_class_ids,
             radius=self._cluster_radius,
             k=self._cluster_k,
             min_cluster_size=self._min_cluster_size,
         )
 
-        instance_proposal_sizes = torch.tensor(
-            [len(proposal) for proposal in instance_proposals], device=coords.device, dtype=torch.long
-        )
-
-        return torch.concatenate(instance_proposals), instance_proposal_sizes
+        return instance_proposals
