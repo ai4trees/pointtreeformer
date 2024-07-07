@@ -313,7 +313,7 @@
 </span><span id="line-126">
 </span><span id="line-127">    <span class="n">unique_labels</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">labels</span><span class="p">)</span>
 </span><span id="line-128">    <span class="n">clusters</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="line-129">    <span class="n">indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords</span><span class="p">))</span>
+</span><span id="line-129">    <span class="n">indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">coords</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
 </span><span id="line-130">    <span class="k">for</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">unique_labels</span><span class="p">:</span>
 </span><span id="line-131">        <span class="k">if</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">ignore_labels</span><span class="p">:</span>
 </span><span id="line-132">            <span class="k">continue</span>

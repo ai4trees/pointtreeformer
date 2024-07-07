@@ -126,7 +126,7 @@ def region_growing(  # pylint: disable=too-many-locals
 
     unique_labels = torch.unique(labels)
     clusters = []
-    indices = torch.arange(0, len(coords))
+    indices = torch.arange(0, len(coords), device=coords.device)
     for label in unique_labels:
         if label in ignore_labels:
             continue
