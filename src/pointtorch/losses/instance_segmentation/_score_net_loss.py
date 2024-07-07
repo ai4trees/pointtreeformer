@@ -5,7 +5,7 @@ __all__ = ["ScoreNetLoss"]
 from typing import Literal
 import torch
 
-from pointtorch.operations.torch import ravel_multi_index
+from pointtorch.operations.torch import ravel_multi_index, make_labels_consecutive
 from ._instance_segmentation_loss import InstanceSegmentationLoss
 
 
@@ -34,13 +34,14 @@ class ScoreNetLoss(InstanceSegmentationLoss):
         lower_threshold: float = 0.25,
         upper_threshold: float = 0.75,
         epsilon: float = 1e-8,
+        **kwargs,  # pylint: disable=unused-argument
     ):
         super().__init__(reduction=reduction)
 
         self._invalid_instance_id = invalid_instance_id
         self._upper_threshold = upper_threshold
         self._lower_threshold = lower_threshold
-        self._cross_entropy_loss = torch.nn.BCELoss(reduction=reduction)
+        self._cross_entropy_loss = torch.nn.BCEWithLogitsLoss(reduction=reduction)
         self._epsilon = epsilon
 
     def clip_soft_labels(self, scores: torch.Tensor) -> torch.Tensor:
@@ -102,6 +103,9 @@ class ScoreNetLoss(InstanceSegmentationLoss):
 
         device = target_instance_ids.device
 
+        if not (target_instance_ids != self._invalid_instance_id).any():
+            return self.clip_soft_labels(torch.zeros(len(instance_proposal_sizes), device=device, dtype=torch.float))
+
         unique_target_instance_ids, target_sizes = torch.unique(target_instance_ids, return_counts=True, sorted=True)
 
         if self._invalid_instance_id in unique_target_instance_ids:
@@ -121,6 +125,7 @@ class ScoreNetLoss(InstanceSegmentationLoss):
         valid_mask = target_instance_ids_per_proposal != self._invalid_instance_id
         proposal_indices = proposal_indices[valid_mask]
         target_instance_ids_per_proposal = target_instance_ids_per_proposal[valid_mask]
+        target_instance_ids_per_proposal = make_labels_consecutive(target_instance_ids_per_proposal)
 
         intersection = torch.zeros((num_proposals * num_targets), device=device, dtype=torch.float)
         index = ravel_multi_index(
@@ -154,8 +159,9 @@ class ScoreNetLoss(InstanceSegmentationLoss):
 
         Args:
             predicted_scores: Quality scores predicted by ScoreNet for each instance proposal.
-            instance_proposals: List of instance proposals, where each proposal is represented by a list of indices of
+            instance_proposals: Tensor of instance proposals, where each proposal is represented by a set of indices of
                 the points belonging to that instance proposal.
+            instance_proposal_sizes: Number of points belonging to each instance proposal.
             target_instance_ids: Ground truth instance IDs for each point.
 
         Returns:

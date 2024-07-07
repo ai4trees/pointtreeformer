@@ -12,6 +12,12 @@ from pointtorch.losses.instance_segmentation import ScoreNetLoss
 class TestScoreNetLoss:
     """Tests for pointtorch.losses.instance_segmentation.ScoreNetLoss."""
 
+    @staticmethod
+    def _inverse_sigmoid(x: torch.Tensor) -> torch.Tensor:
+        """Inverses the sigmoid function."""
+
+        return torch.log(x / (1 - x))
+
     @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
     def test_clip_soft_labels(self, device: str):
         score_net_loss = ScoreNetLoss(lower_threshold=0.25, upper_threshold=0.75)
@@ -27,7 +33,7 @@ class TestScoreNetLoss:
         instance_proposal_sizes = torch.tensor([4, 3], device=device, dtype=torch.long)
         target_instance_ids = torch.tensor([2, 0, 1, 1, 1, -1, -1, 2, 2], device=device, dtype=torch.long)
         instance_proposals = torch.tensor([1, 2, 3, 4, 6, 7, 8])
-        predicted_scores = torch.tensor([0.75, 0.5], device=device, dtype=torch.float)
+        predicted_scores = self._inverse_sigmoid(torch.tensor([0.75, 0.5], device=device, dtype=torch.float))
 
         expected_target_scores = numpy.array([1, 0.5], dtype=numpy.float32)
         expected_loss = -1 * numpy.array(
@@ -58,7 +64,7 @@ class TestScoreNetLoss:
         instance_proposal_sizes = torch.tensor([4, 3], device=device, dtype=torch.long)
         target_instance_ids = torch.tensor([2, 0, 1, 1, 1, -1, -1, 2, 2], device=device, dtype=torch.long)
         instance_proposals = torch.tensor([1, 2, 3, 4, 6, 7, 8])
-        predicted_scores = torch.tensor([0.75, 0.5], device=device, dtype=torch.float)
+        predicted_scores = self._inverse_sigmoid(torch.tensor([0.75, 0.5], device=device, dtype=torch.float))
 
         expected_target_scores = numpy.array([0.75, 0.5], dtype=numpy.float32)
         expected_loss = -1 * numpy.array(

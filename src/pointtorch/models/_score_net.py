@@ -1,5 +1,7 @@
 """ ScoreNet architecture. """
 
+__all__ = ["ScoreNet"]
+
 from typing import List, Optional, Union
 
 import torch
@@ -33,6 +35,7 @@ class ScoreNet(torch.nn.Module):
         input_channels: int,
         blocks: Optional[int] = None,
         encoder_channels: Optional[Union[List[int], int]] = None,
+        **kwargs,  # pylint: disable=unused-argument
     ):
         super().__init__()
 
@@ -49,9 +52,7 @@ class ScoreNet(torch.nn.Module):
             encoder_channels = [encoder_channels * (i + 1) for i in range(self._blocks)]
 
         self.u_net = UNet(input_channels, blocks=blocks, encoder_channels=encoder_channels, use_input_conv=False)
-        self.head = torch.nn.Sequential(
-            PointMLP([input_channels, 1], last_layer_with_activation=False), torch.nn.Sigmoid()
-        )
+        self.head = PointMLP([input_channels, 1], last_layer_with_activation=False)
 
     def forward(
         self, instance_features: torch.Tensor, instance_indices: torch.Tensor, instance_sizes: torch.Tensor

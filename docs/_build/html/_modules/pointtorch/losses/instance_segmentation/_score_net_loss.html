@@ -190,7 +190,7 @@
 </span><span id="line-5"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">Literal</span>
 </span><span id="line-6"><span class="kn">import</span> <span class="nn">torch</span>
 </span><span id="line-7">
-</span><span id="line-8"><span class="kn">from</span> <span class="nn">pointtorch.operations.torch</span> <span class="kn">import</span> <span class="n">ravel_multi_index</span>
+</span><span id="line-8"><span class="kn">from</span> <span class="nn">pointtorch.operations.torch</span> <span class="kn">import</span> <span class="n">ravel_multi_index</span><span class="p">,</span> <span class="n">make_labels_consecutive</span>
 </span><span id="line-9"><span class="kn">from</span> <span class="nn">._instance_segmentation_loss</span> <span class="kn">import</span> <span class="n">InstanceSegmentationLoss</span>
 </span><span id="line-10">
 </span><span id="line-11">
@@ -221,157 +221,163 @@
 </span><span id="line-34">        <span class="n">lower_threshold</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.25</span><span class="p">,</span>
 </span><span id="line-35">        <span class="n">upper_threshold</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.75</span><span class="p">,</span>
 </span><span id="line-36">        <span class="n">epsilon</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-8</span><span class="p">,</span>
-</span><span id="line-37">    <span class="p">):</span>
-</span><span id="line-38">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">reduction</span><span class="o">=</span><span class="n">reduction</span><span class="p">)</span>
-</span><span id="line-39">
-</span><span id="line-40">        <span class="bp">self</span><span class="o">.</span><span class="n">_invalid_instance_id</span> <span class="o">=</span> <span class="n">invalid_instance_id</span>
-</span><span id="line-41">        <span class="bp">self</span><span class="o">.</span><span class="n">_upper_threshold</span> <span class="o">=</span> <span class="n">upper_threshold</span>
-</span><span id="line-42">        <span class="bp">self</span><span class="o">.</span><span class="n">_lower_threshold</span> <span class="o">=</span> <span class="n">lower_threshold</span>
-</span><span id="line-43">        <span class="bp">self</span><span class="o">.</span><span class="n">_cross_entropy_loss</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">BCELoss</span><span class="p">(</span><span class="n">reduction</span><span class="o">=</span><span class="n">reduction</span><span class="p">)</span>
-</span><span id="line-44">        <span class="bp">self</span><span class="o">.</span><span class="n">_epsilon</span> <span class="o">=</span> <span class="n">epsilon</span>
-</span><span id="line-45">
+</span><span id="line-37">        <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>  <span class="c1"># pylint: disable=unused-argument</span>
+</span><span id="line-38">    <span class="p">):</span>
+</span><span id="line-39">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">reduction</span><span class="o">=</span><span class="n">reduction</span><span class="p">)</span>
+</span><span id="line-40">
+</span><span id="line-41">        <span class="bp">self</span><span class="o">.</span><span class="n">_invalid_instance_id</span> <span class="o">=</span> <span class="n">invalid_instance_id</span>
+</span><span id="line-42">        <span class="bp">self</span><span class="o">.</span><span class="n">_upper_threshold</span> <span class="o">=</span> <span class="n">upper_threshold</span>
+</span><span id="line-43">        <span class="bp">self</span><span class="o">.</span><span class="n">_lower_threshold</span> <span class="o">=</span> <span class="n">lower_threshold</span>
+</span><span id="line-44">        <span class="bp">self</span><span class="o">.</span><span class="n">_cross_entropy_loss</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">BCEWithLogitsLoss</span><span class="p">(</span><span class="n">reduction</span><span class="o">=</span><span class="n">reduction</span><span class="p">)</span>
+</span><span id="line-45">        <span class="bp">self</span><span class="o">.</span><span class="n">_epsilon</span> <span class="o">=</span> <span class="n">epsilon</span>
+</span><span id="line-46">
 <div class="viewcode-block" id="ScoreNetLoss.clip_soft_labels">
 <a class="viewcode-back" href="../../../../pointtorch.losses.instance_segmentation.html#pointtorch.losses.instance_segmentation.ScoreNetLoss.clip_soft_labels">[docs]</a>
-</span><span id="line-46">    <span class="k">def</span> <span class="nf">clip_soft_labels</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scores</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
-</span><span id="line-47"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-48"><span class="sd">        Clips and rescales the target IoU scores based on :code:`lower_threshold` and :code:`upper_threshold`.</span>
-</span><span id="line-49">
-</span><span id="line-50"><span class="sd">        Args:</span>
-</span><span id="line-51"><span class="sd">            scores: IoU scores to be clipped.</span>
-</span><span id="line-52">
-</span><span id="line-53"><span class="sd">        Returns:</span>
-</span><span id="line-54"><span class="sd">            Clipped IoU scores.</span>
-</span><span id="line-55">
-</span><span id="line-56"><span class="sd">        Shape:</span>
-</span><span id="line-57"><span class="sd">            - :attr:`scores`: :math:`(I)`</span>
-</span><span id="line-58"><span class="sd">            - Output: Same shape as the input.</span>
-</span><span id="line-59">
-</span><span id="line-60"><span class="sd">              | where</span>
-</span><span id="line-61"><span class="sd">              |</span>
-</span><span id="line-62"><span class="sd">              | :math:`I = \text{ number of instances}`</span>
-</span><span id="line-63"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-64">
-</span><span id="line-65">        <span class="n">upper_mask</span> <span class="o">=</span> <span class="n">scores</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">_upper_threshold</span>
-</span><span id="line-66">        <span class="n">lower_mask</span> <span class="o">=</span> <span class="n">scores</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lower_threshold</span>
-</span><span id="line-67">        <span class="n">interval_mask</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">logical_and</span><span class="p">((</span><span class="n">lower_mask</span> <span class="o">==</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="n">upper_mask</span> <span class="o">==</span> <span class="mi">0</span><span class="p">))</span>
-</span><span id="line-68">
-</span><span id="line-69">        <span class="n">clipped_scores</span> <span class="o">=</span> <span class="n">upper_mask</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
-</span><span id="line-70">
-</span><span id="line-71">        <span class="n">scaling_factor</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">/</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_upper_threshold</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lower_threshold</span><span class="p">)</span>
-</span><span id="line-72">        <span class="n">clipped_scores</span><span class="p">[</span><span class="n">interval_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">scaling_factor</span> <span class="o">*</span> <span class="p">(</span><span class="n">scores</span><span class="p">[</span><span class="n">interval_mask</span><span class="p">]</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lower_threshold</span><span class="p">)</span>
-</span><span id="line-73">
-</span><span id="line-74">        <span class="k">return</span> <span class="n">clipped_scores</span></div>
+</span><span id="line-47">    <span class="k">def</span> <span class="nf">clip_soft_labels</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scores</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
+</span><span id="line-48"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-49"><span class="sd">        Clips and rescales the target IoU scores based on :code:`lower_threshold` and :code:`upper_threshold`.</span>
+</span><span id="line-50">
+</span><span id="line-51"><span class="sd">        Args:</span>
+</span><span id="line-52"><span class="sd">            scores: IoU scores to be clipped.</span>
+</span><span id="line-53">
+</span><span id="line-54"><span class="sd">        Returns:</span>
+</span><span id="line-55"><span class="sd">            Clipped IoU scores.</span>
+</span><span id="line-56">
+</span><span id="line-57"><span class="sd">        Shape:</span>
+</span><span id="line-58"><span class="sd">            - :attr:`scores`: :math:`(I)`</span>
+</span><span id="line-59"><span class="sd">            - Output: Same shape as the input.</span>
+</span><span id="line-60">
+</span><span id="line-61"><span class="sd">              | where</span>
+</span><span id="line-62"><span class="sd">              |</span>
+</span><span id="line-63"><span class="sd">              | :math:`I = \text{ number of instances}`</span>
+</span><span id="line-64"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-65">
+</span><span id="line-66">        <span class="n">upper_mask</span> <span class="o">=</span> <span class="n">scores</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">_upper_threshold</span>
+</span><span id="line-67">        <span class="n">lower_mask</span> <span class="o">=</span> <span class="n">scores</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lower_threshold</span>
+</span><span id="line-68">        <span class="n">interval_mask</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">logical_and</span><span class="p">((</span><span class="n">lower_mask</span> <span class="o">==</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="n">upper_mask</span> <span class="o">==</span> <span class="mi">0</span><span class="p">))</span>
+</span><span id="line-69">
+</span><span id="line-70">        <span class="n">clipped_scores</span> <span class="o">=</span> <span class="n">upper_mask</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
+</span><span id="line-71">
+</span><span id="line-72">        <span class="n">scaling_factor</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">/</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_upper_threshold</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lower_threshold</span><span class="p">)</span>
+</span><span id="line-73">        <span class="n">clipped_scores</span><span class="p">[</span><span class="n">interval_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">scaling_factor</span> <span class="o">*</span> <span class="p">(</span><span class="n">scores</span><span class="p">[</span><span class="n">interval_mask</span><span class="p">]</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lower_threshold</span><span class="p">)</span>
+</span><span id="line-74">
+</span><span id="line-75">        <span class="k">return</span> <span class="n">clipped_scores</span></div>
 
-</span><span id="line-75">
+</span><span id="line-76">
 <div class="viewcode-block" id="ScoreNetLoss.compute_target_scores">
 <a class="viewcode-back" href="../../../../pointtorch.losses.instance_segmentation.html#pointtorch.losses.instance_segmentation.ScoreNetLoss.compute_target_scores">[docs]</a>
-</span><span id="line-76">    <span class="k">def</span> <span class="nf">compute_target_scores</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals</span>
-</span><span id="line-77">        <span class="bp">self</span><span class="p">,</span> <span class="n">instance_proposals</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">instance_proposal_sizes</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">target_instance_ids</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span>
-</span><span id="line-78">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
-</span><span id="line-79"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-80"><span class="sd">        Calculates the clipped IoU scores of the instance proposals with the ground truth instances. These scores are</span>
-</span><span id="line-81"><span class="sd">        used as targets in the loss calculation.</span>
-</span><span id="line-82">
-</span><span id="line-83"><span class="sd">        Args:</span>
-</span><span id="line-84"><span class="sd">            instance_proposals: List of instance proposals, where each proposal is represented by a list of indices of</span>
-</span><span id="line-85"><span class="sd">                the points belonging to that instance proposal.</span>
-</span><span id="line-86"><span class="sd">            target_instance_ids: Ground truth instance IDs for each point.</span>
-</span><span id="line-87">
-</span><span id="line-88"><span class="sd">        Returns:</span>
-</span><span id="line-89"><span class="sd">            Clipped target IoU scores.</span>
-</span><span id="line-90">
-</span><span id="line-91"><span class="sd">        Shape:</span>
-</span><span id="line-92"><span class="sd">            - :attr:`instance_proposals`: List of :math:`I` tensors of shape :math:`(N_i)`.</span>
-</span><span id="line-93"><span class="sd">            - :attr:`target_instance_ids`: :math:`(N)`</span>
-</span><span id="line-94"><span class="sd">            - Output: :math:`(I)`.</span>
-</span><span id="line-95">
-</span><span id="line-96"><span class="sd">              | where</span>
-</span><span id="line-97"><span class="sd">              |</span>
-</span><span id="line-98"><span class="sd">              | :math:`N = \text{ number of points}`</span>
-</span><span id="line-99"><span class="sd">              | :math:`I = \text{ number of predicted instances}`</span>
-</span><span id="line-100"><span class="sd">              | :math:`N_i = \text{ number of points belonging to the i-th instance}`</span>
-</span><span id="line-101"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-102">
-</span><span id="line-103">        <span class="n">device</span> <span class="o">=</span> <span class="n">target_instance_ids</span><span class="o">.</span><span class="n">device</span>
-</span><span id="line-104">
-</span><span id="line-105">        <span class="n">unique_target_instance_ids</span><span class="p">,</span> <span class="n">target_sizes</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">target_instance_ids</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="nb">sorted</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</span><span id="line-106">
-</span><span id="line-107">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_invalid_instance_id</span> <span class="ow">in</span> <span class="n">unique_target_instance_ids</span><span class="p">:</span>
-</span><span id="line-108">            <span class="n">valid_mask</span> <span class="o">=</span> <span class="n">unique_target_instance_ids</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_invalid_instance_id</span>
-</span><span id="line-109">            <span class="n">target_sizes</span> <span class="o">=</span> <span class="n">target_sizes</span><span class="p">[</span><span class="n">valid_mask</span><span class="p">]</span>
-</span><span id="line-110">            <span class="n">unique_target_instance_ids</span> <span class="o">=</span> <span class="n">unique_target_instance_ids</span><span class="p">[</span><span class="n">valid_mask</span><span class="p">]</span>
-</span><span id="line-111">
-</span><span id="line-112">        <span class="n">num_proposals</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">instance_proposal_sizes</span><span class="p">)</span>
-</span><span id="line-113">        <span class="n">num_targets</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">unique_target_instance_ids</span><span class="p">)</span>
-</span><span id="line-114">
-</span><span id="line-115">        <span class="n">target_instance_ids_per_proposal</span> <span class="o">=</span> <span class="n">target_instance_ids</span><span class="p">[</span><span class="n">instance_proposals</span><span class="p">]</span>
-</span><span id="line-116">
-</span><span id="line-117">        <span class="n">proposal_indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">repeat_interleave</span><span class="p">(</span>
-</span><span id="line-118">            <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">num_proposals</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">),</span> <span class="n">instance_proposal_sizes</span>
-</span><span id="line-119">        <span class="p">)</span>
+</span><span id="line-77">    <span class="k">def</span> <span class="nf">compute_target_scores</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals</span>
+</span><span id="line-78">        <span class="bp">self</span><span class="p">,</span> <span class="n">instance_proposals</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">instance_proposal_sizes</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">target_instance_ids</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span>
+</span><span id="line-79">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
+</span><span id="line-80"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-81"><span class="sd">        Calculates the clipped IoU scores of the instance proposals with the ground truth instances. These scores are</span>
+</span><span id="line-82"><span class="sd">        used as targets in the loss calculation.</span>
+</span><span id="line-83">
+</span><span id="line-84"><span class="sd">        Args:</span>
+</span><span id="line-85"><span class="sd">            instance_proposals: List of instance proposals, where each proposal is represented by a list of indices of</span>
+</span><span id="line-86"><span class="sd">                the points belonging to that instance proposal.</span>
+</span><span id="line-87"><span class="sd">            target_instance_ids: Ground truth instance IDs for each point.</span>
+</span><span id="line-88">
+</span><span id="line-89"><span class="sd">        Returns:</span>
+</span><span id="line-90"><span class="sd">            Clipped target IoU scores.</span>
+</span><span id="line-91">
+</span><span id="line-92"><span class="sd">        Shape:</span>
+</span><span id="line-93"><span class="sd">            - :attr:`instance_proposals`: List of :math:`I` tensors of shape :math:`(N_i)`.</span>
+</span><span id="line-94"><span class="sd">            - :attr:`target_instance_ids`: :math:`(N)`</span>
+</span><span id="line-95"><span class="sd">            - Output: :math:`(I)`.</span>
+</span><span id="line-96">
+</span><span id="line-97"><span class="sd">              | where</span>
+</span><span id="line-98"><span class="sd">              |</span>
+</span><span id="line-99"><span class="sd">              | :math:`N = \text{ number of points}`</span>
+</span><span id="line-100"><span class="sd">              | :math:`I = \text{ number of predicted instances}`</span>
+</span><span id="line-101"><span class="sd">              | :math:`N_i = \text{ number of points belonging to the i-th instance}`</span>
+</span><span id="line-102"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-103">
+</span><span id="line-104">        <span class="n">device</span> <span class="o">=</span> <span class="n">target_instance_ids</span><span class="o">.</span><span class="n">device</span>
+</span><span id="line-105">
+</span><span id="line-106">        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">target_instance_ids</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_invalid_instance_id</span><span class="p">)</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+</span><span id="line-107">            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">clip_soft_labels</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">instance_proposal_sizes</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float</span><span class="p">))</span>
+</span><span id="line-108">
+</span><span id="line-109">        <span class="n">unique_target_instance_ids</span><span class="p">,</span> <span class="n">target_sizes</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">target_instance_ids</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="nb">sorted</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="line-110">
+</span><span id="line-111">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_invalid_instance_id</span> <span class="ow">in</span> <span class="n">unique_target_instance_ids</span><span class="p">:</span>
+</span><span id="line-112">            <span class="n">valid_mask</span> <span class="o">=</span> <span class="n">unique_target_instance_ids</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_invalid_instance_id</span>
+</span><span id="line-113">            <span class="n">target_sizes</span> <span class="o">=</span> <span class="n">target_sizes</span><span class="p">[</span><span class="n">valid_mask</span><span class="p">]</span>
+</span><span id="line-114">            <span class="n">unique_target_instance_ids</span> <span class="o">=</span> <span class="n">unique_target_instance_ids</span><span class="p">[</span><span class="n">valid_mask</span><span class="p">]</span>
+</span><span id="line-115">
+</span><span id="line-116">        <span class="n">num_proposals</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">instance_proposal_sizes</span><span class="p">)</span>
+</span><span id="line-117">        <span class="n">num_targets</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">unique_target_instance_ids</span><span class="p">)</span>
+</span><span id="line-118">
+</span><span id="line-119">        <span class="n">target_instance_ids_per_proposal</span> <span class="o">=</span> <span class="n">target_instance_ids</span><span class="p">[</span><span class="n">instance_proposals</span><span class="p">]</span>
 </span><span id="line-120">
-</span><span id="line-121">        <span class="n">valid_mask</span> <span class="o">=</span> <span class="n">target_instance_ids_per_proposal</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_invalid_instance_id</span>
-</span><span id="line-122">        <span class="n">proposal_indices</span> <span class="o">=</span> <span class="n">proposal_indices</span><span class="p">[</span><span class="n">valid_mask</span><span class="p">]</span>
-</span><span id="line-123">        <span class="n">target_instance_ids_per_proposal</span> <span class="o">=</span> <span class="n">target_instance_ids_per_proposal</span><span class="p">[</span><span class="n">valid_mask</span><span class="p">]</span>
+</span><span id="line-121">        <span class="n">proposal_indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">repeat_interleave</span><span class="p">(</span>
+</span><span id="line-122">            <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">num_proposals</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">),</span> <span class="n">instance_proposal_sizes</span>
+</span><span id="line-123">        <span class="p">)</span>
 </span><span id="line-124">
-</span><span id="line-125">        <span class="n">intersection</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">num_proposals</span> <span class="o">*</span> <span class="n">num_targets</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float</span><span class="p">)</span>
-</span><span id="line-126">        <span class="n">index</span> <span class="o">=</span> <span class="n">ravel_multi_index</span><span class="p">(</span>
-</span><span id="line-127">            <span class="n">torch</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">proposal_indices</span><span class="p">,</span> <span class="n">target_instance_ids_per_proposal</span><span class="p">]),</span>
-</span><span id="line-128">            <span class="n">torch</span><span class="o">.</span><span class="n">Size</span><span class="p">((</span><span class="n">num_proposals</span><span class="p">,</span> <span class="n">num_targets</span><span class="p">)),</span>
-</span><span id="line-129">        <span class="p">)</span>
-</span><span id="line-130">
-</span><span id="line-131">        <span class="n">intersection</span><span class="o">.</span><span class="n">scatter_add_</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">index</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">index</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float</span><span class="p">))</span>
-</span><span id="line-132">        <span class="n">intersection</span> <span class="o">=</span> <span class="n">intersection</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">num_proposals</span><span class="p">,</span> <span class="n">num_targets</span><span class="p">)</span>
-</span><span id="line-133">
-</span><span id="line-134">        <span class="n">union</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full_like</span><span class="p">(</span><span class="n">intersection</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_epsilon</span><span class="p">)</span>
-</span><span id="line-135">        <span class="n">union</span> <span class="o">+=</span> <span class="n">instance_proposal_sizes</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="line-136">        <span class="n">union</span> <span class="o">+=</span> <span class="n">target_sizes</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
-</span><span id="line-137">        <span class="n">union</span> <span class="o">-=</span> <span class="n">intersection</span>
-</span><span id="line-138">        <span class="n">ious</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">amax</span><span class="p">(</span><span class="n">intersection</span> <span class="o">/</span> <span class="n">union</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="line-139">
-</span><span id="line-140">        <span class="n">ious</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">clip_soft_labels</span><span class="p">(</span><span class="n">ious</span><span class="p">)</span>
-</span><span id="line-141">
-</span><span id="line-142">        <span class="k">return</span> <span class="n">ious</span></div>
+</span><span id="line-125">        <span class="n">valid_mask</span> <span class="o">=</span> <span class="n">target_instance_ids_per_proposal</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_invalid_instance_id</span>
+</span><span id="line-126">        <span class="n">proposal_indices</span> <span class="o">=</span> <span class="n">proposal_indices</span><span class="p">[</span><span class="n">valid_mask</span><span class="p">]</span>
+</span><span id="line-127">        <span class="n">target_instance_ids_per_proposal</span> <span class="o">=</span> <span class="n">target_instance_ids_per_proposal</span><span class="p">[</span><span class="n">valid_mask</span><span class="p">]</span>
+</span><span id="line-128">        <span class="n">target_instance_ids_per_proposal</span> <span class="o">=</span> <span class="n">make_labels_consecutive</span><span class="p">(</span><span class="n">target_instance_ids_per_proposal</span><span class="p">)</span>
+</span><span id="line-129">
+</span><span id="line-130">        <span class="n">intersection</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">num_proposals</span> <span class="o">*</span> <span class="n">num_targets</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float</span><span class="p">)</span>
+</span><span id="line-131">        <span class="n">index</span> <span class="o">=</span> <span class="n">ravel_multi_index</span><span class="p">(</span>
+</span><span id="line-132">            <span class="n">torch</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">proposal_indices</span><span class="p">,</span> <span class="n">target_instance_ids_per_proposal</span><span class="p">]),</span>
+</span><span id="line-133">            <span class="n">torch</span><span class="o">.</span><span class="n">Size</span><span class="p">((</span><span class="n">num_proposals</span><span class="p">,</span> <span class="n">num_targets</span><span class="p">)),</span>
+</span><span id="line-134">        <span class="p">)</span>
+</span><span id="line-135">
+</span><span id="line-136">        <span class="n">intersection</span><span class="o">.</span><span class="n">scatter_add_</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">index</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">index</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float</span><span class="p">))</span>
+</span><span id="line-137">        <span class="n">intersection</span> <span class="o">=</span> <span class="n">intersection</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">num_proposals</span><span class="p">,</span> <span class="n">num_targets</span><span class="p">)</span>
+</span><span id="line-138">
+</span><span id="line-139">        <span class="n">union</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full_like</span><span class="p">(</span><span class="n">intersection</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_epsilon</span><span class="p">)</span>
+</span><span id="line-140">        <span class="n">union</span> <span class="o">+=</span> <span class="n">instance_proposal_sizes</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="line-141">        <span class="n">union</span> <span class="o">+=</span> <span class="n">target_sizes</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="line-142">        <span class="n">union</span> <span class="o">-=</span> <span class="n">intersection</span>
+</span><span id="line-143">        <span class="n">ious</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">amax</span><span class="p">(</span><span class="n">intersection</span> <span class="o">/</span> <span class="n">union</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="line-144">
+</span><span id="line-145">        <span class="n">ious</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">clip_soft_labels</span><span class="p">(</span><span class="n">ious</span><span class="p">)</span>
+</span><span id="line-146">
+</span><span id="line-147">        <span class="k">return</span> <span class="n">ious</span></div>
 
-</span><span id="line-143">
+</span><span id="line-148">
 <div class="viewcode-block" id="ScoreNetLoss.forward">
 <a class="viewcode-back" href="../../../../pointtorch.losses.instance_segmentation.html#pointtorch.losses.instance_segmentation.ScoreNetLoss.forward">[docs]</a>
-</span><span id="line-144">    <span class="k">def</span> <span class="nf">forward</span><span class="p">(</span>
-</span><span id="line-145">        <span class="bp">self</span><span class="p">,</span>
-</span><span id="line-146">        <span class="n">predicted_scores</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-147">        <span class="n">instance_proposals</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-148">        <span class="n">instance_proposal_sizes</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-149">        <span class="n">target_instance_ids</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-150">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
-</span><span id="line-151"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-152"><span class="sd">        Calculates the loss that regresses the quality scores predicted by ScoreNet to the actual IoU scores with the</span>
-</span><span id="line-153"><span class="sd">        ground truth instances.</span>
-</span><span id="line-154">
-</span><span id="line-155"><span class="sd">        Args:</span>
-</span><span id="line-156"><span class="sd">            predicted_scores: Quality scores predicted by ScoreNet for each instance proposal.</span>
-</span><span id="line-157"><span class="sd">            instance_proposals: List of instance proposals, where each proposal is represented by a list of indices of</span>
-</span><span id="line-158"><span class="sd">                the points belonging to that instance proposal.</span>
-</span><span id="line-159"><span class="sd">            target_instance_ids: Ground truth instance IDs for each point.</span>
-</span><span id="line-160">
-</span><span id="line-161"><span class="sd">        Returns:</span>
-</span><span id="line-162"><span class="sd">            Loss value.</span>
-</span><span id="line-163">
-</span><span id="line-164"><span class="sd">        Shape:</span>
-</span><span id="line-165"><span class="sd">            - :attr:`predicted_scores`: :math:`(I)`.</span>
-</span><span id="line-166"><span class="sd">            - :attr:`instance_proposals`: List of :math:`I` tensors of shape :math:`(N_i)`.</span>
-</span><span id="line-167"><span class="sd">            - :attr:`target_instance_ids`: :math:`(N)`</span>
-</span><span id="line-168"><span class="sd">            - Output: :math:`(I)` if :attr:`self.reduction` is `&quot;none&quot;`. Otherwise, scalar.</span>
+</span><span id="line-149">    <span class="k">def</span> <span class="nf">forward</span><span class="p">(</span>
+</span><span id="line-150">        <span class="bp">self</span><span class="p">,</span>
+</span><span id="line-151">        <span class="n">predicted_scores</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-152">        <span class="n">instance_proposals</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-153">        <span class="n">instance_proposal_sizes</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-154">        <span class="n">target_instance_ids</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-155">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
+</span><span id="line-156"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-157"><span class="sd">        Calculates the loss that regresses the quality scores predicted by ScoreNet to the actual IoU scores with the</span>
+</span><span id="line-158"><span class="sd">        ground truth instances.</span>
+</span><span id="line-159">
+</span><span id="line-160"><span class="sd">        Args:</span>
+</span><span id="line-161"><span class="sd">            predicted_scores: Quality scores predicted by ScoreNet for each instance proposal.</span>
+</span><span id="line-162"><span class="sd">            instance_proposals: Tensor of instance proposals, where each proposal is represented by a set of indices of</span>
+</span><span id="line-163"><span class="sd">                the points belonging to that instance proposal.</span>
+</span><span id="line-164"><span class="sd">            instance_proposal_sizes: Number of points belonging to each instance proposal.</span>
+</span><span id="line-165"><span class="sd">            target_instance_ids: Ground truth instance IDs for each point.</span>
+</span><span id="line-166">
+</span><span id="line-167"><span class="sd">        Returns:</span>
+</span><span id="line-168"><span class="sd">            Loss value.</span>
 </span><span id="line-169">
-</span><span id="line-170"><span class="sd">              | where</span>
-</span><span id="line-171"><span class="sd">              |</span>
-</span><span id="line-172"><span class="sd">              | :math:`N = \text{ number of points}`</span>
-</span><span id="line-173"><span class="sd">              | :math:`I = \text{ number of predicted instances}`</span>
-</span><span id="line-174"><span class="sd">              | :math:`N_i = \text{ number of points belonging to the i-th instance}`</span>
-</span><span id="line-175"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-176">
-</span><span id="line-177">        <span class="n">target_scores</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">compute_target_scores</span><span class="p">(</span><span class="n">instance_proposals</span><span class="p">,</span> <span class="n">instance_proposal_sizes</span><span class="p">,</span> <span class="n">target_instance_ids</span><span class="p">)</span>
-</span><span id="line-178">
-</span><span id="line-179">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cross_entropy_loss</span><span class="p">(</span><span class="n">predicted_scores</span><span class="p">,</span> <span class="n">target_scores</span><span class="p">)</span></div>
+</span><span id="line-170"><span class="sd">        Shape:</span>
+</span><span id="line-171"><span class="sd">            - :attr:`predicted_scores`: :math:`(I)`.</span>
+</span><span id="line-172"><span class="sd">            - :attr:`instance_proposals`: List of :math:`I` tensors of shape :math:`(N_i)`.</span>
+</span><span id="line-173"><span class="sd">            - :attr:`target_instance_ids`: :math:`(N)`</span>
+</span><span id="line-174"><span class="sd">            - Output: :math:`(I)` if :attr:`self.reduction` is `&quot;none&quot;`. Otherwise, scalar.</span>
+</span><span id="line-175">
+</span><span id="line-176"><span class="sd">              | where</span>
+</span><span id="line-177"><span class="sd">              |</span>
+</span><span id="line-178"><span class="sd">              | :math:`N = \text{ number of points}`</span>
+</span><span id="line-179"><span class="sd">              | :math:`I = \text{ number of predicted instances}`</span>
+</span><span id="line-180"><span class="sd">              | :math:`N_i = \text{ number of points belonging to the i-th instance}`</span>
+</span><span id="line-181"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-182">
+</span><span id="line-183">        <span class="n">target_scores</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">compute_target_scores</span><span class="p">(</span><span class="n">instance_proposals</span><span class="p">,</span> <span class="n">instance_proposal_sizes</span><span class="p">,</span> <span class="n">target_instance_ids</span><span class="p">)</span>
+</span><span id="line-184">
+</span><span id="line-185">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cross_entropy_loss</span><span class="p">(</span><span class="n">predicted_scores</span><span class="p">,</span> <span class="n">target_scores</span><span class="p">)</span></div>
 </div>
 
 </span></code></pre></div>
