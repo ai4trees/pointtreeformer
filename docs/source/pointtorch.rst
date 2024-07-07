@@ -5,6 +5,7 @@ pointtorch
    :maxdepth: 4
    :titlesonly:
 
+   pointtorch.applications
    pointtorch.config
    pointtorch.core
    pointtorch.dataloading
