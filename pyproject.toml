@@ -19,6 +19,7 @@ keywords = ["point cloud", "deep learning"]
 requires-python = ">=3.9"
 dependencies = [
     "fire",
+    "hydra-core",
     "inflection",
     "jakteristics",
     "laspy",
@@ -30,6 +31,7 @@ dependencies = [
     "pandas",
     "spconv-cu117",
     "tabulate",
+    "omegaconf",
     "tqdm",
     "wandb"
 ]

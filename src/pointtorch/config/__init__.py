@@ -1,5 +1,6 @@
 """ Utilities for configuring the package setup. """
 
-__all__ = ["open3d_is_available", "pytorch3d_is_available"]
+from ._config import *
+from ._optional_dependencies import *
 
-from ._config import open3d_is_available, pytorch3d_is_available
+__all__ = [name for name in globals().keys() if not name.startswith("_")]

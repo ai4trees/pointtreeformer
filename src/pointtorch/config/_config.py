@@ -1,35 +1,252 @@
-""" Utilities for configuring the package setup. """
+""" Configuration objects. """
 
-__all__ = ["open3d_is_available", "pytorch3d_is_available"]
+__all__ = [
+    "DataModuleConfig",
+    "DataloaderConfig",
+    "InstanceSegmentationConfig",
+    "BackboneModelConfig",
+    "SemanticSegmentationHeadConfig",
+    "CoarseSemanticSegmentationHeadConfig",
+    "InstanceEmbeddingHeadConfig",
+    "InstanceOffsetHeadConfig",
+    "ScoreNetConfig",
+    "ModelConfig",
+    "TrainingConfig",
+    "EvaluationConfig",
+    "PredictConfig",
+]
+
+# pylint: disable=too-many-instance-attributes
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List, Optional, Union
+
+from omegaconf import MISSING
 
 
-def open3d_is_available():
+@dataclass
+class DataModuleConfig:
     """
-    Returns: `True` if Open3D is installed and `False` otherwise.
+    Data module configuration.
     """
 
-    open3d_available = False
-    try:
-        import open3d as _  # pylint: disable=import-outside-toplevel
+    name: str = MISSING
+    directory: str = MISSING
+    buffer_width: float = 2.5
+    classes_to_drop: Optional[List[str]] = None
+    semantic_segmentation_target_column: str = "classification"
+    columns: Optional[List[str]] = None
+    columns_to_normalize: Optional[List[str]] = None
+    downsampling_voxel_size: Optional[float] = None
+    features_to_add: Optional[List[str]] = None
+    instance_segmentation_target_column: str = "instance_id"
+    invalid_instance_id: int = -1
+    num_processes: int = 4
+    overwrite_cache: bool = False
+    remap_classes: Optional[Dict[str, List[str]]] = None
+    train_val_split: str = "random"
+    val_size: float = 0.25
 
-        open3d_available = True
-    except (ModuleNotFoundError, TypeError):
-        pass
 
-    return open3d_available
-
-
-def pytorch3d_is_available() -> bool:
+@dataclass
+class DataloaderConfig:
     """
-    Returns: `True` if PyTorch3D is installed and `False` otherwise.
+    Dataloader configuration.
     """
 
-    pytorch3d_available = False
-    try:
-        import pytorch3d as _  # pylint: disable=import-outside-toplevel
+    batch_size: int = MISSING
+    tile_width: float = MISSING
+    buffer_width: float = MISSING
+    load_files_async: bool = True
+    max_points_per_tile: Optional[int] = None
+    num_workers: int = 1
 
-        pytorch3d_available = True
-    except (ModuleNotFoundError, TypeError):
-        pass
 
-    return pytorch3d_available
+@dataclass
+class InstanceSegmentationConfig:
+    """
+    Instance segmentation configuration.
+    """
+
+    invalid_instance_id: int = -1
+    threshold_non_max_suppression: float = 0.3
+    use_coarse_segmentation_for_instance_masking: bool = False
+    matching_criterion: Optional[str] = "overlap_smaller"
+    matching_threshold: float = 0.1
+
+
+@dataclass
+class BackboneModelConfig:
+    """
+    Backbone model configuration.
+    """
+
+    input_columns: List[str] = MISSING
+    voxel_size: float = MISSING
+    blocks: Optional[int] = None
+    encoder_layers: Optional[List[int]] = None
+    encoder_channels: Optional[List[int]] = None
+    decoder_layers: Optional[List[int]] = None
+    decoder_channels: Optional[List[int]] = None
+    kernel_size: Optional[int] = None
+    maximum_number_of_points_per_voxel: Optional[int] = None
+
+
+@dataclass
+class SemanticSegmentationHeadConfig:
+    """
+    Configuration for a semantic segmentation head.
+    """
+
+    hidden_layers: int = 0
+    label_smoothing: float = 0.0
+    loss: str = "cross_entropy"
+    loss_exponent: float = 1.0
+    loss_weight: float = 1.0
+
+
+@dataclass
+class CoarseSemanticSegmentationHeadConfig:
+    """
+    Configuration for a coarse semantic segmentation head.
+    """
+
+    classes_to_aggregate: Dict[str, List[str]] = MISSING
+    hidden_layers: int = 0
+    label_smoothing: float = 0.0
+    loss: str = "cross_entropy"
+    loss_exponent: float = 1.0
+    loss_weight: float = 1.0
+
+
+@dataclass
+class InstanceEmbeddingHeadConfig:
+    """
+    Configuration for an instance embedding head.
+    """
+
+    cluster_bandwidth: float = 0.6
+    embedding_dim: int = 5
+    hidden_layers: int = 1
+    ignore_classes: Optional[List[str]] = None
+    loss_weight: float = 1.0
+    loss_delta_var: float = 0.5
+    loss_delta_dist: float = 1.5
+    loss_regularization_weight: float = 0.001
+    min_cluster_size: int = 10
+
+
+@dataclass
+class InstanceOffsetHeadConfig:
+    """
+    Configuration for an instance offset head.
+    """
+
+    cluster_k: int = 200
+    cluster_radius: float = 0.3
+    min_cluster_size: int = 10
+    hidden_layers: int = 1
+    ignore_classes: Optional[List[str]] = None
+    offset_dim: int = 3
+    loss_norm: int = 1
+    loss_weight: float = 1.0
+    direction_loss_weight: float = 1.0
+
+
+@dataclass
+class ScoreNetConfig:
+    """
+    Configuration of the ScoreNet module.
+    """
+
+    blocks: Optional[int] = None
+    encoder_channels: Optional[List[int]] = None
+    lower_threshold: float = 0.25
+    upper_threshold: float = 0.75
+    loss_weight: float = 1.0
+
+
+@dataclass
+class ModelConfig:
+    """
+    Model configuration.
+    """
+
+    backbone_model: BackboneModelConfig = MISSING
+    learning_rate: float = MISSING
+    learning_rate_scheduler: Optional[str] = None
+    learning_rate_scheduler_min_lr: Optional[float] = None
+    learning_rate_scheduler_warmup: int = 0
+    semantic_segmentation_head: Optional[SemanticSegmentationHeadConfig] = None
+    coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None
+    instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None
+    instance_offset_head: Optional[InstanceOffsetHeadConfig] = None
+    score_net: Optional[ScoreNetConfig] = None
+    save_input_dir: Optional[str] = None
+
+
+@dataclass
+class TrainingConfig:
+    """
+    Training configuration.
+    """
+
+    project_name: str = MISSING
+    run_name: str = MISSING
+    task: str = MISSING
+    dataset: DataModuleConfig = MISSING
+    dataloading: DataloaderConfig = MISSING
+    model: ModelConfig = MISSING
+    checkpoint_dir: str = MISSING
+    epochs: int = MISSING
+    precision: str = "16-mixed"
+    cache_dir: Optional[str] = None
+    log_dir: Optional[str] = None
+    seed: Optional[int] = 42
+    instance_segmentation: Optional[InstanceSegmentationConfig] = None
+    fast_dev_run: Union[int, bool] = False
+    num_sanity_val_steps: Optional[int] = 2
+    accumulate_grad_batches: int = 1
+    gradient_clip_val: Union[int, float, None] = None
+    gradient_clip_algorithm: Optional[str] = None
+    deterministic: str = "none"
+    ckpt_path: Union[str, Path, None] = None
+
+
+@dataclass
+class EvaluationConfig:
+    """
+    Evaluation configuration.
+    """
+
+    project_name: str = MISSING
+    run_name: str = MISSING
+    dataset: DataModuleConfig = MISSING
+    dataloading: DataloaderConfig = MISSING
+    ckpt_path: Union[str, Path] = MISSING
+    subset: str = "test"
+    precision: str = "16-mixed"
+    cache_dir: Optional[str] = None
+    log_dir: Optional[str] = None
+    seed: Optional[int] = 42
+    deterministic: str = "none"
+
+
+@dataclass
+class PredictConfig:
+    """
+    Prediction configuration.
+    """
+
+    dataset: DataModuleConfig = MISSING
+    dataloading: DataloaderConfig = MISSING
+    ckpt_path: Union[str, Path] = MISSING
+    output_dir: Union[str, Path] = MISSING
+    output_format: Optional[str] = None
+    subsets: Optional[List[str]] = None
+    precision: str = "16-mixed"
+    cache_dir: Optional[str] = None
+    log_dir: Optional[str] = None
+    seed: Optional[int] = 42
+    deterministic: str = "none"
