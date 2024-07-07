@@ -130,12 +130,14 @@ class DiscriminativeLoss(InstanceSegmentationLoss):
             loss_dist = torch.tensor(0, device=device, dtype=torch.float)
             loss_reg = torch.tensor(0, device=device, dtype=torch.float)
         else:
-            cluster_means = scatter(prediction, inverse_indices, dim=0, reduce="sum") / (counts + self._epsilon)
+            cluster_means = scatter(prediction, inverse_indices, dim=0, reduce="sum") / (
+                counts.unsqueeze(-1) + self._epsilon
+            )
             cluster_means_per_point = cluster_means[inverse_indices]
 
             ### Calculate loss_var
             distance = torch.norm(prediction - cluster_means_per_point, p=1, dim=1)
-            distance = torch.clip(distance - self._delta_v, min=0.0)
+            distance = torch.clip(distance - self._delta_var, min=0.0)
             distance = torch.square(distance)
             loss_var = scatter(distance, inverse_indices, dim=0, reduce="sum")
             loss_var = loss_var / (counts + 1e-8)
@@ -147,7 +149,7 @@ class DiscriminativeLoss(InstanceSegmentationLoss):
                 # Filter out zeros from same cluster subtraction
                 cluster_mean_dists = cluster_mean_dists[torch.eye(num_instances, device=device).reshape(-1) == 0]
 
-                cluster_mean_dists = torch.clip(2 * self._delta_d - cluster_mean_dists, min=0.0)
+                cluster_mean_dists = torch.clip(2 * self._delta_dist - cluster_mean_dists, min=0.0)
                 cluster_mean_dists = torch.square(cluster_mean_dists)
                 loss_dist = torch.mean(cluster_mean_dists)
             else:
