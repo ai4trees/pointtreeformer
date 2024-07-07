@@ -193,7 +193,6 @@ class TreeLearnDataModule(PointCloudDataModule):
             remap_classes,
         )
 
-        self._name = "TreeLearn"
         self._use_automatic_labels = use_automatic_labels
         self._use_voxelized_test_set = use_voxelized_test_set
         self.preprocess()
@@ -212,6 +211,7 @@ class TreeLearnDataModule(PointCloudDataModule):
         Raises:
             RuntimeError: If downloading or unzipping the downloaded files fails.
         """
+        name = self.__class__.__name__.removesuffix("DataModule")
 
         for file_name, file_info in TreeLearnDataModule.files.items():
             file_path = self._unprocessed_dir / file_name
@@ -223,7 +223,7 @@ class TreeLearnDataModule(PointCloudDataModule):
                 cast(str, file_info["url"]),
                 file_path,
                 progress_bar=True,
-                progress_bar_desc=f"Download {file_name} from {self._name} dataset",
+                progress_bar_desc=f"Download {file_name} from {name} dataset",
             )
 
     def _unprocessed_class_map(self) -> Dict[int, str]:

@@ -314,7 +314,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
     def _remapped_class_map(  # pylint: disable=too-many-branches, disable=too-many-locals
         self,
-    ) -> Tuple[Dict[int, str], Dict[int, int], Dict[str, List[str]]]:
+    ) -> Tuple[Dict[int, str], numpy.ndarray, Dict[str, List[str]]]:
         """
         Remaps class IDs of a point cloud based on :code:`self._remap_classes`.
 
@@ -325,7 +325,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         remapped_class_map = {}
         remap_classes_inverse = {}
-        class_id_remapping = {}
+        class_id_remapping = numpy.zeros(len(self._unprocessed_class_map()), dtype=numpy.int64)
         remapped_classes_with_instance_labels = {}
         if self._remap_classes is not None:
             for aggregated_class_name, classes_to_aggregate in self._remap_classes.items():
@@ -437,12 +437,12 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             The point cloud with remapped class IDs.
         """
 
-        if self._remap_classes is None:
+        if self._remap_classes is None and self._classes_to_drop is None:
             return point_cloud
 
         if self._semantic_segmentation_target_column in point_cloud.columns:
             original_class_ids = point_cloud[self._semantic_segmentation_target_column].to_numpy()
-            remapped_class_ids = numpy.vectorize(self._class_id_mapping.get)(original_class_ids)
+            remapped_class_ids = self._class_id_mapping[original_class_ids]
             point_cloud[self._semantic_segmentation_target_column] = remapped_class_ids
 
         return point_cloud
@@ -698,12 +698,12 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             if file_path_full.exists() and file_path_downsampled.exists() and not self._overwrite_cache:
                 continue
             point_cloud = read(unprocessed_file_path)
-            point_cloud.identifier = relative_path
+            point_cloud.identifier = relative_path.split(".")[0]
 
             point_cloud = self._rename_columns(point_cloud)
             point_cloud = self._filter_columns(point_cloud)
-            point_cloud = self._remap_class_ids(point_cloud)
             point_cloud = self._drop_classes(point_cloud)
+            point_cloud = self._remap_class_ids(point_cloud)
             point_cloud = self._remap_instance_ids(point_cloud)
             point_cloud = self._add_features(point_cloud)
             point_cloud = self._normalize_columns(point_cloud, min_max_values)
@@ -712,6 +712,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
             is_in_downsampled = numpy.zeros(len(point_cloud), dtype=bool)
             is_in_downsampled[indices] = True
+
+            point_cloud["is_in_downsampled"] = is_in_downsampled
 
             os.makedirs(str(file_path_full.parent), exist_ok=True)
             point_cloud.to(file_path_full)

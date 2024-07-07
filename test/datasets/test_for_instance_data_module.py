@@ -40,8 +40,8 @@ class TestForInstanceDataModule:
         self, unprocessed_dir: str, point_cloud: PointCloud, for_instance_data_module: ForInstanceDataModule
     ):
         del for_instance_data_module
-        file_path_1_train = Path(unprocessed_dir, "subset1/file_1_train.laz")
-        file_path_1_val = Path(unprocessed_dir, "subset1/file_1_val.laz")
+        file_path_1_train = Path(unprocessed_dir, "subset1/file_1_train_50.laz")
+        file_path_1_val = Path(unprocessed_dir, "subset1/file_1_val_50.laz")
         point_cloud_1_train = read(file_path_1_train)
         point_cloud_1_val = read(file_path_1_val)
 

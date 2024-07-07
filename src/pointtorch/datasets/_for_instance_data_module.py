@@ -74,7 +74,8 @@ class ForInstanceDataModule(PointCloudDataModule):
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
         seed: Optional[int] = None,
-        val_size: float = 0.3,
+        train_val_split: Literal["random", "original", "original_modified"] = "random",
+        val_size: float = 0.25,
         url: str = "https://zenodo.org/records/8287792/files/FORinstance_dataset.zip",
     ) -> None:
         super().__init__(
@@ -94,8 +95,8 @@ class ForInstanceDataModule(PointCloudDataModule):
         )
         self._buffer_width = buffer_width
         self._url = url
-        self._name = "FOR-Instance"
         self._seed = seed
+        self._train_val_split = train_val_split
         self._val_size = val_size
         self._train_files: List[str] = []
         self._val_files: List[str] = []
@@ -111,7 +112,7 @@ class ForInstanceDataModule(PointCloudDataModule):
 
         return {
             0: "Unclassified",
-            1: "Low-vegetation",
+            1: "Low vegetation",
             2: "Terrain",
             3: "Out points",
             4: "Stem",
@@ -205,7 +206,7 @@ class ForInstanceDataModule(PointCloudDataModule):
         if not self.is_downloaded():
             self._download()
 
-        self._train_val_split()
+        self._split_train_val()
 
     def is_downloaded(self) -> bool:
         """Checks whether all files of the FOR-Instance dataset are already downloaded and cached."""
@@ -232,11 +233,12 @@ class ForInstanceDataModule(PointCloudDataModule):
             RuntimeError: If downloading or unzipping the downloaded files fails.
         """
 
+        name = self.__class__.__name__.removesuffix("DataModule")
         zip_file_path = self._unprocessed_dir / "for_instance.zip"
-        download_file(self._url, zip_file_path, progress_bar_desc=f"Download {self._name} dataset")
-        unzip(zip_file_path, self._unprocessed_dir, progress_bar_desc=f"Extract {self._name} dataset")
+        download_file(self._url, zip_file_path, progress_bar_desc=f"Download {name} dataset")
+        unzip(zip_file_path, self._unprocessed_dir, progress_bar_desc=f"Extract {name} dataset")
 
-    def _train_val_split(self):  # pylint: disable=too-many-locals
+    def _split_train_val(self):  # pylint: disable=too-many-locals
         """
         Splits the files of the FOR-Instance dataset provided for method development into a training set and a
         validation set.
@@ -246,39 +248,92 @@ class ForInstanceDataModule(PointCloudDataModule):
 
         new_split = []
 
-        for subset in split["folder"].unique():
-            subset_files = split.loc[split["path"].str.startswith(subset)]
-            dev_files = subset_files.loc[subset_files["split"] == "dev"]
-
-            # some files listed in data_split_metadata.csv are not included in the public dataset
-            file_exists = numpy.zeros(len(dev_files), dtype=bool)
-            for idx, file in enumerate(list(dev_files["path"])):
-                file_exists[idx] = (self._unprocessed_dir / file).exists()
-            dev_files = dev_files[file_exists]
-
-            if len(dev_files) == 0:
-                continue
-
-            if len(dev_files) == 1:
-                dev_file = dev_files.iloc[0]
-                train_file_name, val_file_name = self.split_file(
-                    dev_file["path"], test_size=self._val_size, buffer_width=self._buffer_width
+        if self._train_val_split in ["original", "original_modified"]:
+            new_split.append(
+                pandas.DataFrame(
+                    [
+                        {"path": "CULS/plot_1_annotated.las", "folder": "CULS", "split": "train"},
+                        {"path": "NIBIO/plot_10_annotated.las", "folder": "NIBIO", "split": "train"},
+                        {"path": "NIBIO/plot_11_annotated.las", "folder": "NIBIO", "split": "train"},
+                        {"path": "NIBIO/plot_12_annotated.las", "folder": "NIBIO", "split": "train"},
+                        {"path": "NIBIO/plot_21_annotated.las", "folder": "NIBIO", "split": "train"},
+                        {"path": "NIBIO/plot_3_annotated.las", "folder": "NIBIO", "split": "train"},
+                        {"path": "NIBIO/plot_4_annotated.las", "folder": "NIBIO", "split": "train"},
+                        {"path": "NIBIO/plot_6_annotated.las", "folder": "NIBIO", "split": "train"},
+                        {"path": "NIBIO/plot_7_annotated.las", "folder": "NIBIO", "split": "train"},
+                        {"path": "NIBIO/plot_7_annotated.las", "folder": "NIBIO", "split": "train"},
+                        {"path": "SCION/plot_39_annotated.las", "folder": "SCION", "split": "train"},
+                        {"path": "SCION/plot_87_annotated.las", "folder": "SCION", "split": "train"},
+                        {"path": "CULS/plot_3_annotated.las", "folder": "CULS", "split": "val"},
+                        {"path": "NIBIO/plot_13_annotated.las", "folder": "NIBIO", "split": "val"},
+                        {"path": "NIBIO/plot_19_annotated.las", "folder": "NIBIO", "split": "val"},
+                        {"path": "NIBIO/plot_16_annotated.las", "folder": "NIBIO", "split": "val"},
+                        {"path": "NIBIO/plot_2_annotated.las", "folder": "NIBIO", "split": "val"},
+                        {"path": "NIBIO/plot_8_annotated.las", "folder": "NIBIO", "split": "val"},
+                        {"path": "NIBIO/plot_9_annotated.las", "folder": "NIBIO", "split": "val"},
+                        {"path": "SCION/plot_35_annotated.las", "folder": "SCION", "split": "val"},
+                    ]
                 )
-                train_file = dev_file.to_dict()
-                train_file["path"] = train_file_name
-                train_file["split"] = "train"
-                new_split.append(pandas.DataFrame([train_file]))
+            )
+        if self._train_val_split == "original":
+            new_split.append(
+                pandas.DataFrame(
+                    [
+                        {"path": "RMIT/train.las", "folder": "RMIT", "split": "train"},
+                        {"path": "TUWIEN/train.las", "folder": "TUWIEN", "split": "train"},
+                    ]
+                )
+            )
+        elif self._train_val_split == "original_modified":
+            for file_path, folder in [("RMIT/train.las", "RMIT"), ("TUWIEN/train.las", "TUWIEN")]:
+                train_file_name, val_file_name = self.split_file(
+                    file_path, test_size=self._val_size, buffer_width=self._buffer_width
+                )
+                new_split.append(
+                    pandas.DataFrame(
+                        [
+                            {"path": train_file_name, "folder": folder, "split": "train"},
+                            {"path": val_file_name, "folder": folder, "split": "val"},
+                        ]
+                    )
+                )
 
-                val_file = dev_file.to_dict()
-                val_file["path"] = val_file_name
-                val_file["split"] = "val"
-                new_split.append(pandas.DataFrame([val_file]))
-            else:
-                train_files, val_files = train_test_split(dev_files, test_size=self._val_size, random_state=self._seed)
-                train_files["split"] = "train"
-                val_files["split"] = "val"
-                new_split.append(train_files)
-                new_split.append(val_files)
+        if self._train_val_split == "random":
+            for subset in split["folder"].unique():
+                subset_files = split.loc[split["path"].str.startswith(subset)]
+                dev_files = subset_files.loc[subset_files["split"] == "dev"]
+
+                # some files listed in data_split_metadata.csv are not included in the public dataset
+                file_exists = numpy.zeros(len(dev_files), dtype=bool)
+                for idx, file in enumerate(list(dev_files["path"])):
+                    file_exists[idx] = (self._unprocessed_dir / file).exists()
+                dev_files = dev_files[file_exists]
+
+                if len(dev_files) == 0:
+                    continue
+
+                if len(dev_files) == 1:
+                    dev_file = dev_files.iloc[0]
+                    train_file_name, val_file_name = self.split_file(
+                        dev_file["path"], test_size=self._val_size, buffer_width=self._buffer_width
+                    )
+                    train_file = dev_file.to_dict()
+                    train_file["path"] = train_file_name
+                    train_file["split"] = "train"
+
+                    val_file = dev_file.to_dict()
+                    val_file["path"] = val_file_name
+                    val_file["split"] = "val"
+
+                    new_split.append(pandas.DataFrame([train_file, val_file]))
+                else:
+                    train_files, val_files = train_test_split(
+                        dev_files, test_size=self._val_size, random_state=self._seed
+                    )
+                    train_files["split"] = "train"
+                    val_files["split"] = "val"
+                    new_split.append(train_files)
+                    new_split.append(val_files)
 
         test_files = split.loc[split["split"] == "test"]
         file_exists = numpy.zeros(len(test_files), dtype=bool)
@@ -307,8 +362,16 @@ class ForInstanceDataModule(PointCloudDataModule):
         Returns:
             Path of the training file and the test file relative to :code:`self._unprocessed_dir`.
         """
-        absolute_file_path = self._unprocessed_dir / file_path
-        point_cloud = read(absolute_file_path)
+
+        train_size_str = f"{round(1 - self._val_size,3):0.2f}".split(".")[-1]
+        val_size_str = f"{round(self._val_size,3):0.2f}".split(".")[-1]
+        train_file_name = ".".join(file_path.split(".")[:-1]) + f"_train_{train_size_str}." + file_path.split(".")[-1]
+        val_file_name = ".".join(file_path.split(".")[:-1]) + f"_val_{val_size_str}." + file_path.split(".")[-1]
+
+        if (self._unprocessed_dir / train_file_name).exists() and (self._unprocessed_dir / train_file_name).exists():
+            return train_file_name, val_file_name
+
+        point_cloud = read(self._unprocessed_dir / file_path)
         bounding_box, _, transformed_coords = fit_oriented_bounding_box(point_cloud.xyz(), dim=2)
 
         split_fraction = 1 - test_size
@@ -320,12 +383,10 @@ class ForInstanceDataModule(PointCloudDataModule):
             transformed_coords[:, 0] > bounding_box.min[0] + bounding_box.extent()[0] * split_fraction + buffer_width
         ]
 
-        train_file_name = ".".join(file_path.split(".")[:-1]) + "_train." + file_path.split(".")[-1]
         out_file_path = self._unprocessed_dir / train_file_name
         os.makedirs(out_file_path.parent, exist_ok=True)
         train_point_cloud.to(out_file_path)
 
-        val_file_name = ".".join(file_path.split(".")[:-1]) + "_val." + file_path.split(".")[-1]
         out_file_path = self._unprocessed_dir / val_file_name
         os.makedirs(out_file_path.parent, exist_ok=True)
         val_point_cloud.to(out_file_path)

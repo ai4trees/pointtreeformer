@@ -43,8 +43,8 @@ class TestPointCloudDataModule:
             for path in for_instance_data_module._unprocessed_test_file_paths()  # pylint: disable=protected-access
         ]
 
-        assert Path(unprocessed_dir) / "subset1/file_1_train.laz" in unprocessed_train_file_paths
-        assert Path(unprocessed_dir) / "subset1/file_1_val.laz" in unprocessed_val_file_paths
+        assert Path(unprocessed_dir) / "subset1/file_1_train_75.laz" in unprocessed_train_file_paths
+        assert Path(unprocessed_dir) / "subset1/file_1_val_25.laz" in unprocessed_val_file_paths
         assert Path(unprocessed_dir) / "subset1/file_2.laz" in unprocessed_test_file_paths
 
         assert Path(unprocessed_dir) / "subset2/file_1.laz" in unprocessed_train_file_paths
@@ -67,11 +67,11 @@ class TestPointCloudDataModule:
             for path in for_instance_data_module.file_paths(subset="test", downsampled=downsampled)
         ]
 
-        r = re.compile(f".*/{resolution}/subset1/file_1_train.h5")
+        r = re.compile(f".*/{resolution}/subset1/file_1_train_75.h5")
         assert len(list(filter(r.match, preprocessed_train_file_paths))) == 1
         r = re.compile(f".*/{resolution}/subset2/file_1.h5")
         assert len(list(filter(r.match, preprocessed_train_file_paths))) == 1
-        r = re.compile(f".*/{resolution}/subset1/file_1_val.h5")
+        r = re.compile(f".*/{resolution}/subset1/file_1_val_25.h5")
         assert len(list(filter(r.match, preprocessed_val_file_paths))) == 1
         r = re.compile(f".*/{resolution}/subset2/file_2.h5")
         assert len(list(filter(r.match, preprocessed_val_file_paths))) == 1
@@ -87,7 +87,7 @@ class TestPointCloudDataModule:
                 {"remap_classes": None},
                 {
                     0: "Unclassified",
-                    1: "Low-vegetation",
+                    1: "Low vegetation",
                     2: "Terrain",
                     3: "Out points",
                     4: "Stem",
@@ -98,7 +98,7 @@ class TestPointCloudDataModule:
                 "Tree",
             ),
             (
-                {"classes_to_drop": ["Low-vegetation", "Stem"]},
+                {"classes_to_drop": ["Low vegetation", "Stem"]},
                 {
                     0: "Unclassified",
                     1: "Terrain",
@@ -106,14 +106,14 @@ class TestPointCloudDataModule:
                     3: "Live branches",
                     4: "Woody branches",
                 },
-                numpy.array([0, 5, 6, 0]),
+                numpy.array([0, 3, 4, 0]),
                 "Tree",
             ),
             (
                 {"classes_to_drop": ["Stem", "Live branches", "Woody branches"]},
                 {
                     0: "Unclassified",
-                    1: "Low-vegetation",
+                    1: "Low vegetation",
                     2: "Terrain",
                     3: "Out points",
                 },
@@ -123,7 +123,7 @@ class TestPointCloudDataModule:
             (
                 {
                     "remap_classes": {
-                        "Other": ["Unclassified", "Low-vegetation"],
+                        "Other": ["Unclassified", "Low vegetation"],
                         "TreeRenamed": ["Stem", "Live branches", "Woody branches", "Tree"],
                     }
                 },
@@ -195,7 +195,7 @@ class TestPointCloudDataModule:
                 columns_to_normalize=["unknown_column"],
                 classes_to_drop=[
                     "Unclassified",
-                    "Low-vegetation",
+                    "Low vegetation",
                     "Terrain",
                     "Out points",
                     "Stem",
@@ -252,11 +252,11 @@ class TestPointCloudDataModule:
         [
             (
                 {"semantic_segmentation_target_column": "semantic_target"},
-                ["x", "y", "z", "intensity", "semantic_target", "instance_id"],
+                ["x", "y", "z", "intensity", "semantic_target", "instance_id", "is_in_downsampled"],
             ),
             (
                 {"instance_segmentation_target_column": "segment_id"},
-                ["x", "y", "z", "intensity", "classification", "segment_id"],
+                ["x", "y", "z", "intensity", "classification", "segment_id", "is_in_downsampled"],
             ),
         ],
         indirect=["for_instance_data_module"],
@@ -269,9 +269,12 @@ class TestPointCloudDataModule:
     @pytest.mark.parametrize(
         "for_instance_data_module, expected_columns",
         [
-            ({"columns": None}, ["x", "y", "z", "intensity", "classification", "instance_id"]),
-            ({"columns": ["intensity"]}, ["x", "y", "z", "intensity", "classification", "instance_id"]),
-            ({"columns": ["x", "y", "z"]}, ["x", "y", "z", "classification", "instance_id"]),
+            ({"columns": None}, ["x", "y", "z", "intensity", "classification", "instance_id", "is_in_downsampled"]),
+            (
+                {"columns": ["intensity"]},
+                ["x", "y", "z", "intensity", "classification", "instance_id", "is_in_downsampled"],
+            ),
+            ({"columns": ["x", "y", "z"]}, ["x", "y", "z", "classification", "instance_id", "is_in_downsampled"]),
         ],
         indirect=["for_instance_data_module"],
     )
@@ -366,7 +369,7 @@ class TestPointCloudDataModule:
 
         assert stats_subset_2_file_1["Total"] == 9
         assert stats_subset_2_file_1["Unclassified"] == 2
-        assert stats_subset_2_file_1["Low-vegetation"] == 1
+        assert stats_subset_2_file_1["Low vegetation"] == 1
         assert stats_subset_2_file_1["Live branches"] == 1
         assert stats_subset_2_file_1["Woody branches"] == 1
         assert stats_subset_2_file_1["Stem"] == 4
