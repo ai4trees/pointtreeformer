@@ -52,14 +52,19 @@ class CoarseClassificationHead(PointMLP):
             last_layer_bias=True,
         )
 
-        self._class_remapping = torch.full((num_coarse_classes,), dtype=torch.long, fill_value=-1)
+        self.register_buffer("class_remapping", torch.full((len(class_to_id),), dtype=torch.long, fill_value=-1))
         self._class_map: Dict[int, str] = {}
-        for class_idx, (aggregated_class_name, original_class_names) in enumerate(classes_to_aggregate.values()):
-            self._id_to_class[class_idx] = aggregated_class_name
+        for class_idx, (aggregated_class_name, original_class_names) in enumerate(classes_to_aggregate.items()):
+            self._class_map[class_idx] = aggregated_class_name
             for original_class_name in original_class_names:
-                self._class_remapping[class_to_id[original_class_name]] = class_idx
+                if original_class_name not in class_to_id:
+                    raise ValueError(
+                        f"The class '{original_class_name}' used in the config of the"
+                        + "CoarseSegmentationHead does not exist."
+                    )
+                self.class_remapping[class_to_id[original_class_name]] = class_idx
 
-        if (self._class_remapping == -1).any():
+        if (self.class_remapping == -1).any():
             raise ValueError("Some classes are missing in the class remapping.")
 
         self._loss: SemanticSegmentationLoss
@@ -79,7 +84,7 @@ class CoarseClassificationHead(PointMLP):
 
         return self._class_map
 
-    def compute_loss(self, prediction: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+    def compute_loss(self, prediction: torch.Tensor, coarse_target: torch.Tensor) -> torch.Tensor:
         r"""
         Computes the classification loss.
 
@@ -102,5 +107,4 @@ class CoarseClassificationHead(PointMLP):
               | :math:`C = \text{ number of classes}`
         """
 
-        coarse_target = self._class_remapping[target]
         return self._loss_weight * self._loss(prediction, coarse_target)

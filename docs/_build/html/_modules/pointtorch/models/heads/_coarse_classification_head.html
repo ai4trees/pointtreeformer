@@ -239,63 +239,67 @@
 </span><span id="line-52">            <span class="n">last_layer_bias</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 </span><span id="line-53">        <span class="p">)</span>
 </span><span id="line-54">
-</span><span id="line-55">        <span class="bp">self</span><span class="o">.</span><span class="n">_class_remapping</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="n">num_coarse_classes</span><span class="p">,),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="line-55">        <span class="bp">self</span><span class="o">.</span><span class="n">register_buffer</span><span class="p">(</span><span class="s2">&quot;class_remapping&quot;</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">class_to_id</span><span class="p">),),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=-</span><span class="mi">1</span><span class="p">))</span>
 </span><span id="line-56">        <span class="bp">self</span><span class="o">.</span><span class="n">_class_map</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-</span><span id="line-57">        <span class="k">for</span> <span class="n">class_idx</span><span class="p">,</span> <span class="p">(</span><span class="n">aggregated_class_name</span><span class="p">,</span> <span class="n">original_class_names</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">classes_to_aggregate</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
-</span><span id="line-58">            <span class="bp">self</span><span class="o">.</span><span class="n">_id_to_class</span><span class="p">[</span><span class="n">class_idx</span><span class="p">]</span> <span class="o">=</span> <span class="n">aggregated_class_name</span>
+</span><span id="line-57">        <span class="k">for</span> <span class="n">class_idx</span><span class="p">,</span> <span class="p">(</span><span class="n">aggregated_class_name</span><span class="p">,</span> <span class="n">original_class_names</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">classes_to_aggregate</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
+</span><span id="line-58">            <span class="bp">self</span><span class="o">.</span><span class="n">_class_map</span><span class="p">[</span><span class="n">class_idx</span><span class="p">]</span> <span class="o">=</span> <span class="n">aggregated_class_name</span>
 </span><span id="line-59">            <span class="k">for</span> <span class="n">original_class_name</span> <span class="ow">in</span> <span class="n">original_class_names</span><span class="p">:</span>
-</span><span id="line-60">                <span class="bp">self</span><span class="o">.</span><span class="n">_class_remapping</span><span class="p">[</span><span class="n">class_to_id</span><span class="p">[</span><span class="n">original_class_name</span><span class="p">]]</span> <span class="o">=</span> <span class="n">class_idx</span>
-</span><span id="line-61">
-</span><span id="line-62">        <span class="k">if</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_class_remapping</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
-</span><span id="line-63">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;Some classes are missing in the class remapping.&quot;</span><span class="p">)</span>
-</span><span id="line-64">
-</span><span id="line-65">        <span class="bp">self</span><span class="o">.</span><span class="n">_loss</span><span class="p">:</span> <span class="n">SemanticSegmentationLoss</span>
-</span><span id="line-66">        <span class="k">if</span> <span class="n">loss</span> <span class="o">==</span> <span class="s2">&quot;focal&quot;</span><span class="p">:</span>
-</span><span id="line-67">            <span class="bp">self</span><span class="o">.</span><span class="n">_loss</span> <span class="o">=</span> <span class="n">FocalLoss</span><span class="p">(</span><span class="n">gamma</span><span class="o">=</span><span class="n">loss_exponent</span><span class="p">,</span> <span class="n">label_smoothing</span><span class="o">=</span><span class="n">label_smoothing</span><span class="p">)</span>
-</span><span id="line-68">        <span class="k">elif</span> <span class="n">loss</span> <span class="o">==</span> <span class="s2">&quot;jaccard&quot;</span><span class="p">:</span>
-</span><span id="line-69">            <span class="bp">self</span><span class="o">.</span><span class="n">_loss</span> <span class="o">=</span> <span class="n">JaccardLoss</span><span class="p">(</span><span class="n">label_smoothing</span><span class="o">=</span><span class="n">label_smoothing</span><span class="p">,</span> <span class="n">power</span><span class="o">=</span><span class="n">loss_exponent</span><span class="p">)</span>
-</span><span id="line-70">        <span class="k">else</span><span class="p">:</span>
-</span><span id="line-71">            <span class="bp">self</span><span class="o">.</span><span class="n">_loss</span> <span class="o">=</span> <span class="n">CrossEntropyLoss</span><span class="p">(</span><span class="n">label_smoothing</span><span class="o">=</span><span class="n">label_smoothing</span><span class="p">)</span>
-</span><span id="line-72">        <span class="bp">self</span><span class="o">.</span><span class="n">_loss_weight</span> <span class="o">=</span> <span class="n">loss_weight</span>
-</span><span id="line-73">
+</span><span id="line-60">                <span class="k">if</span> <span class="n">original_class_name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">class_to_id</span><span class="p">:</span>
+</span><span id="line-61">                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+</span><span id="line-62">                        <span class="sa">f</span><span class="s2">&quot;The class &#39;</span><span class="si">{</span><span class="n">original_class_name</span><span class="si">}</span><span class="s2">&#39; used in the config of the&quot;</span>
+</span><span id="line-63">                        <span class="o">+</span> <span class="s2">&quot;CoarseSegmentationHead does not exist.&quot;</span>
+</span><span id="line-64">                    <span class="p">)</span>
+</span><span id="line-65">                <span class="bp">self</span><span class="o">.</span><span class="n">class_remapping</span><span class="p">[</span><span class="n">class_to_id</span><span class="p">[</span><span class="n">original_class_name</span><span class="p">]]</span> <span class="o">=</span> <span class="n">class_idx</span>
+</span><span id="line-66">
+</span><span id="line-67">        <span class="k">if</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">class_remapping</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+</span><span id="line-68">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;Some classes are missing in the class remapping.&quot;</span><span class="p">)</span>
+</span><span id="line-69">
+</span><span id="line-70">        <span class="bp">self</span><span class="o">.</span><span class="n">_loss</span><span class="p">:</span> <span class="n">SemanticSegmentationLoss</span>
+</span><span id="line-71">        <span class="k">if</span> <span class="n">loss</span> <span class="o">==</span> <span class="s2">&quot;focal&quot;</span><span class="p">:</span>
+</span><span id="line-72">            <span class="bp">self</span><span class="o">.</span><span class="n">_loss</span> <span class="o">=</span> <span class="n">FocalLoss</span><span class="p">(</span><span class="n">gamma</span><span class="o">=</span><span class="n">loss_exponent</span><span class="p">,</span> <span class="n">label_smoothing</span><span class="o">=</span><span class="n">label_smoothing</span><span class="p">)</span>
+</span><span id="line-73">        <span class="k">elif</span> <span class="n">loss</span> <span class="o">==</span> <span class="s2">&quot;jaccard&quot;</span><span class="p">:</span>
+</span><span id="line-74">            <span class="bp">self</span><span class="o">.</span><span class="n">_loss</span> <span class="o">=</span> <span class="n">JaccardLoss</span><span class="p">(</span><span class="n">label_smoothing</span><span class="o">=</span><span class="n">label_smoothing</span><span class="p">,</span> <span class="n">power</span><span class="o">=</span><span class="n">loss_exponent</span><span class="p">)</span>
+</span><span id="line-75">        <span class="k">else</span><span class="p">:</span>
+</span><span id="line-76">            <span class="bp">self</span><span class="o">.</span><span class="n">_loss</span> <span class="o">=</span> <span class="n">CrossEntropyLoss</span><span class="p">(</span><span class="n">label_smoothing</span><span class="o">=</span><span class="n">label_smoothing</span><span class="p">)</span>
+</span><span id="line-77">        <span class="bp">self</span><span class="o">.</span><span class="n">_loss_weight</span> <span class="o">=</span> <span class="n">loss_weight</span>
+</span><span id="line-78">
 <div class="viewcode-block" id="CoarseClassificationHead.class_map">
 <a class="viewcode-back" href="../../../../pointtorch.models.heads.html#pointtorch.models.heads.CoarseClassificationHead.class_map">[docs]</a>
-</span><span id="line-74">    <span class="k">def</span> <span class="nf">class_map</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
-</span><span id="line-75"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-76"><span class="sd">        Returns:</span>
-</span><span id="line-77"><span class="sd">            Mapping of numeric class IDs to class names.</span>
-</span><span id="line-78"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-79">
-</span><span id="line-80">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_class_map</span></div>
+</span><span id="line-79">    <span class="k">def</span> <span class="nf">class_map</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-80"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-81"><span class="sd">        Returns:</span>
+</span><span id="line-82"><span class="sd">            Mapping of numeric class IDs to class names.</span>
+</span><span id="line-83"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-84">
+</span><span id="line-85">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_class_map</span></div>
 
-</span><span id="line-81">
+</span><span id="line-86">
 <div class="viewcode-block" id="CoarseClassificationHead.compute_loss">
 <a class="viewcode-back" href="../../../../pointtorch.models.heads.html#pointtorch.models.heads.CoarseClassificationHead.compute_loss">[docs]</a>
-</span><span id="line-82">    <span class="k">def</span> <span class="nf">compute_loss</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">prediction</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">target</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
-</span><span id="line-83"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-84"><span class="sd">        Computes the classification loss.</span>
-</span><span id="line-85">
-</span><span id="line-86"><span class="sd">        Args:</span>
-</span><span id="line-87"><span class="sd">            prediction: The prediction tensor. Each element is expected to be a raw logit value.</span>
-</span><span id="line-88"><span class="sd">            target: The target tensor, where each element is a class index of integer type (label encoding). The target</span>
-</span><span id="line-89"><span class="sd">                tensor is expected to contain the fine-grained class IDs and the aggregation is done internally.</span>
+</span><span id="line-87">    <span class="k">def</span> <span class="nf">compute_loss</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">prediction</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">coarse_target</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
+</span><span id="line-88"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-89"><span class="sd">        Computes the classification loss.</span>
 </span><span id="line-90">
-</span><span id="line-91"><span class="sd">        Returns:</span>
-</span><span id="line-92"><span class="sd">            Loss value.</span>
-</span><span id="line-93">
-</span><span id="line-94"><span class="sd">        Shape:</span>
-</span><span id="line-95"><span class="sd">            - | :attr:`prediction`: :math:`(N, C)`</span>
-</span><span id="line-96"><span class="sd">            - | :attr:`target`: :math:`(N)`</span>
-</span><span id="line-97"><span class="sd">            - | Output: Scalar.</span>
-</span><span id="line-98"><span class="sd">              |</span>
-</span><span id="line-99"><span class="sd">              | where</span>
-</span><span id="line-100"><span class="sd">              |</span>
-</span><span id="line-101"><span class="sd">              | :math:`N = \text{ number of points}`</span>
-</span><span id="line-102"><span class="sd">              | :math:`C = \text{ number of classes}`</span>
-</span><span id="line-103"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-104">
-</span><span id="line-105">        <span class="n">coarse_target</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_class_remapping</span><span class="p">[</span><span class="n">target</span><span class="p">]</span>
-</span><span id="line-106">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_loss_weight</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_loss</span><span class="p">(</span><span class="n">prediction</span><span class="p">,</span> <span class="n">coarse_target</span><span class="p">)</span></div>
+</span><span id="line-91"><span class="sd">        Args:</span>
+</span><span id="line-92"><span class="sd">            prediction: The prediction tensor. Each element is expected to be a raw logit value.</span>
+</span><span id="line-93"><span class="sd">            target: The target tensor, where each element is a class index of integer type (label encoding). The target</span>
+</span><span id="line-94"><span class="sd">                tensor is expected to contain the fine-grained class IDs and the aggregation is done internally.</span>
+</span><span id="line-95">
+</span><span id="line-96"><span class="sd">        Returns:</span>
+</span><span id="line-97"><span class="sd">            Loss value.</span>
+</span><span id="line-98">
+</span><span id="line-99"><span class="sd">        Shape:</span>
+</span><span id="line-100"><span class="sd">            - | :attr:`prediction`: :math:`(N, C)`</span>
+</span><span id="line-101"><span class="sd">            - | :attr:`target`: :math:`(N)`</span>
+</span><span id="line-102"><span class="sd">            - | Output: Scalar.</span>
+</span><span id="line-103"><span class="sd">              |</span>
+</span><span id="line-104"><span class="sd">              | where</span>
+</span><span id="line-105"><span class="sd">              |</span>
+</span><span id="line-106"><span class="sd">              | :math:`N = \text{ number of points}`</span>
+</span><span id="line-107"><span class="sd">              | :math:`C = \text{ number of classes}`</span>
+</span><span id="line-108"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-109">
+</span><span id="line-110">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_loss_weight</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_loss</span><span class="p">(</span><span class="n">prediction</span><span class="p">,</span> <span class="n">coarse_target</span><span class="p">)</span></div>
 </div>
 
 </span></code></pre></div>
