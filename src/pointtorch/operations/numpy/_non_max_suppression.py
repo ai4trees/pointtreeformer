@@ -1,8 +1,46 @@
 """ Non-maximum suppression. """
 
-__all__ = ["non_max_suppression"]
+__all__ = ["non_max_suppression", "compute_pairwise_ious"]
 
 import numpy
+
+
+def compute_pairwise_ious(instances: numpy.ndarray, instance_sizes: numpy.ndarray, eps: float = 1e-8) -> numpy.ndarray:
+    r"""
+    Computes pairwise intersection over union (IoU) between instances.
+
+    Args:
+        instances: List of instances where each instance is represented by a set of point indices.
+        instance_sizes: Number of points belonging to each instance.
+
+    Returns:
+        Pairwise IoU scores.
+
+    Shape:
+        - :attr:`instances`: :math:`(N_1 + ... + N_I)`
+        - :attr:`instance_sizes`: :math:`(I)`
+        - Output: :math:`(I, I)`
+
+          | where
+          |
+          | :math:`I = \text{ number of instances}`
+          | :math:`N_i = \text{ number of points belonging to the i-th instance}`
+    """
+
+    if len(instance_sizes) == 0:
+        return numpy.empty((0, 0), dtype=numpy.float32)
+
+    split_instances = numpy.split(instances, instance_sizes[:-1])
+
+    ious = numpy.zeros((len(instance_sizes), len(instance_sizes)), dtype=numpy.float64)
+
+    for idx_1, instance_proposal in enumerate(split_instances):
+        for idx_2, second_instance_proposal in enumerate(split_instances):
+            intersection = len(numpy.intersect1d(instance_proposal, second_instance_proposal))
+            union = len(instance_proposal) + len(second_instance_proposal) - intersection
+            ious[idx_1, idx_2] = intersection / (union + eps)
+
+    return ious
 
 
 def non_max_suppression(ious: numpy.ndarray, scores: numpy.ndarray, iou_threshold: float) -> numpy.ndarray:

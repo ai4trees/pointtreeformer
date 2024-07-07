@@ -136,6 +136,43 @@
 <span id="pointtorch-operations-numpy"></span><h1>pointtorch.operations.numpy<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#module-pointtorch.operations.numpy"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></h1>
 <p>Point cloud processing operations for the use with <a class="reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.array.html" rel="nofollow noopener">numpy arrays<svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>.</p>
 <dl class="py function">
+<dt class="sig sig-object py" id="pointtorch.operations.numpy.compute_pairwise_ious">
+<span class="sig-prename descclassname"><span class="pre">pointtorch.operations.numpy.</span></span><span class="sig-name descname"><span class="pre">compute_pairwise_ious</span></span><span class="sig-paren">(</span>
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">instances</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">instance_sizes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">eps</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1e-08</span></span></em>,</dd>
+</dl>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="reference internal" href="_modules/pointtorch/operations/numpy/_non_max_suppression.html#compute_pairwise_ious"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.numpy.compute_pairwise_ious" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.numpy.compute_pairwise_ious'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Computes pairwise intersection over union (IoU) between instances.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>instances</strong> – List of instances where each instance is represented by a set of point indices.</p></li>
+<li><p><strong>instance_sizes</strong> – Number of points belonging to each instance.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Pairwise IoU scores.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">instances</span></code>: <span class="math notranslate nohighlight">\((N_1 + ... + N_I)\)</span></p></li>
+<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">instance_sizes</span></code>: <span class="math notranslate nohighlight">\((I)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((I, I)\)</span></p>
+<div class="line-block">
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(I = \text{ number of instances}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(N_i = \text{ number of points belonging to the i-th instance}\)</span></div>
+</div>
+</li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py function">
 <dt class="sig sig-object py" id="pointtorch.operations.numpy.fit_oriented_bounding_box">
 <span class="sig-prename descclassname"><span class="pre">pointtorch.operations.numpy.</span></span><span class="sig-name descname"><span class="pre">fit_oriented_bounding_box</span></span><span class="sig-paren">(</span>
 <dl>
@@ -312,6 +349,7 @@ the coordinate origin.</p></li>
 </div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
+<li><a :data-current="activeSection === '#pointtorch.operations.numpy.compute_pairwise_ious'" class="reference internal" href="#pointtorch.operations.numpy.compute_pairwise_ious"><code class="docutils literal notranslate"><span class="pre">compute_pairwise_ious()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.operations.numpy.fit_oriented_bounding_box'" class="reference internal" href="#pointtorch.operations.numpy.fit_oriented_bounding_box"><code class="docutils literal notranslate"><span class="pre">fit_oriented_bounding_box()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.operations.numpy.make_labels_consecutive'" class="reference internal" href="#pointtorch.operations.numpy.make_labels_consecutive"><code class="docutils literal notranslate"><span class="pre">make_labels_consecutive()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.operations.numpy.non_max_suppression'" class="reference internal" href="#pointtorch.operations.numpy.non_max_suppression"><code class="docutils literal notranslate"><span class="pre">non_max_suppression()</span></code></a></li>
