@@ -10,7 +10,7 @@ import torch
 from torch import nn
 
 
-class PointMLP(nn.Sequential):
+class PointMLP(torch.nn.Module):
     """
     Point-based multi-layer perceptron.
 
@@ -39,6 +39,7 @@ class PointMLP(nn.Sequential):
         last_layer_with_activation: bool = True,
         last_layer_bias: bool = False,
     ):
+        super().__init__()
         if activation_fn is None:
             activation_layer: torch.nn.Module = nn.ReLU()
         else:
@@ -64,4 +65,27 @@ class PointMLP(nn.Sequential):
             )
         module_sequence = OrderedDict(modules)
 
-        super().__init__(module_sequence)
+        self.layers = nn.Sequential(module_sequence)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        r"""
+        Forward method of the PointMLP module.
+
+        Args:
+            x: Input features.
+
+        Returns:
+            Transformed features.
+
+        Shape:
+            - :code:`x`: :math:`(N, D)`
+            - Output: :math:`(N, D')`
+
+            | where
+            |
+            | :math:`N = \text{ number of points}`
+            | :math:`D = \text{ number of input feature channels}`
+            | :math:`D' = \text{ number of output feature channels}`
+        """
+
+        return self.layers(x)

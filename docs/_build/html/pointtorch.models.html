@@ -151,7 +151,7 @@
 <dd><em class="sig-param"><span class="n"><span class="pre">last_layer_bias</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>,</dd>
 </dl>
 <span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/models/_point_mlp.html#PointMLP"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.models.PointMLP" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.models.PointMLP'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Sequential</span></code></p>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></p>
 <p>Point-based multi-layer perceptron.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -172,6 +172,33 @@ Defaults to <code class="code docutils literal notranslate"><span class="pre">Fa
 </ul>
 </dd>
 </dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="pointtorch.models.PointMLP.forward">
+<span class="sig-name descname"><span class="pre">forward</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/models/_point_mlp.html#PointMLP.forward"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.models.PointMLP.forward" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.models.PointMLP.forward'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
+<dd><p>Forward method of the PointMLP module.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>x</strong> – Input features.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Transformed features.</p>
+</dd>
+</dl>
+<dl>
+<dt>Shape:</dt><dd><ul class="simple">
+<li><p><code class="code docutils literal notranslate"><span class="pre">x</span></code>: <span class="math notranslate nohighlight">\((N, D)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((N, D')\)</span></p></li>
+</ul>
+<div class="line-block">
+<div class="line">where</div>
+<div class="line"><br/></div>
+<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of points}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(D = \text{ number of input feature channels}\)</span></div>
+<div class="line"><span class="math notranslate nohighlight">\(D' = \text{ number of output feature channels}\)</span></div>
+</div>
+</dd>
+</dl>
+</dd></dl>
 </dd></dl>
 <dl class="py class">
 <dt class="sig sig-object py" id="pointtorch.models.UNet">
@@ -780,7 +807,10 @@ before downsampling and the second tensor the transformed features after downsam
 </div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
-<li><a :data-current="activeSection === '#pointtorch.models.PointMLP'" class="reference internal" href="#pointtorch.models.PointMLP"><code class="docutils literal notranslate"><span class="pre">PointMLP</span></code></a></li>
+<li><a :data-current="activeSection === '#pointtorch.models.PointMLP'" class="reference internal" href="#pointtorch.models.PointMLP"><code class="docutils literal notranslate"><span class="pre">PointMLP</span></code></a><ul>
+<li><a :data-current="activeSection === '#pointtorch.models.PointMLP.forward'" class="reference internal" href="#pointtorch.models.PointMLP.forward"><code class="docutils literal notranslate"><span class="pre">PointMLP.forward()</span></code></a></li>
+</ul>
+</li>
 <li><a :data-current="activeSection === '#pointtorch.models.UNet'" class="reference internal" href="#pointtorch.models.UNet"><code class="docutils literal notranslate"><span class="pre">UNet</span></code></a><ul>
 <li><a :data-current="activeSection === '#pointtorch.models.UNet.forward'" class="reference internal" href="#pointtorch.models.UNet.forward"><code class="docutils literal notranslate"><span class="pre">UNet.forward()</span></code></a></li>
 <li><a :data-current="activeSection === '#pointtorch.models.UNet.init_weights'" class="reference internal" href="#pointtorch.models.UNet.init_weights"><code class="docutils literal notranslate"><span class="pre">UNet.init_weights()</span></code></a></li>

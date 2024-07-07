@@ -197,7 +197,7 @@
 </span><span id="line-12">
 <div class="viewcode-block" id="PointMLP">
 <a class="viewcode-back" href="../../../pointtorch.models.html#pointtorch.models.PointMLP">[docs]</a>
-</span><span id="line-13"><span class="k">class</span> <span class="nc">PointMLP</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Sequential</span><span class="p">):</span>
+</span><span id="line-13"><span class="k">class</span> <span class="nc">PointMLP</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
 </span><span id="line-14"><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="line-15"><span class="sd">    Point-based multi-layer perceptron.</span>
 </span><span id="line-16">
@@ -226,32 +226,59 @@
 </span><span id="line-39">        <span class="n">last_layer_with_activation</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
 </span><span id="line-40">        <span class="n">last_layer_bias</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 </span><span id="line-41">    <span class="p">):</span>
-</span><span id="line-42">        <span class="k">if</span> <span class="n">activation_fn</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-43">            <span class="n">activation_layer</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">ReLU</span><span class="p">()</span>
-</span><span id="line-44">        <span class="k">else</span><span class="p">:</span>
-</span><span id="line-45">            <span class="n">activation_layer</span> <span class="o">=</span> <span class="n">activation_fn</span><span class="p">()</span>
-</span><span id="line-46">
-</span><span id="line-47">        <span class="k">if</span> <span class="n">norm_fn</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-48">            <span class="n">norm_fn</span> <span class="o">=</span> <span class="n">functools</span><span class="o">.</span><span class="n">partial</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">BatchNorm1d</span><span class="p">,</span> <span class="n">eps</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">,</span> <span class="n">momentum</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span>  <span class="c1"># type: ignore[assignment]</span>
-</span><span id="line-49">        <span class="n">norm_fn</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">Type</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">],</span> <span class="n">norm_fn</span><span class="p">)</span>
-</span><span id="line-50">
-</span><span id="line-51">        <span class="n">modules</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="line-52">        <span class="k">if</span> <span class="n">last_layer_with_activation</span><span class="p">:</span>
-</span><span id="line-53">            <span class="n">num_layers_with_activation</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">channels</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
-</span><span id="line-54">        <span class="k">else</span><span class="p">:</span>
-</span><span id="line-55">            <span class="n">num_layers_with_activation</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">channels</span><span class="p">)</span> <span class="o">-</span> <span class="mi">2</span>
-</span><span id="line-56">        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">num_layers_with_activation</span><span class="p">):</span>
-</span><span id="line-57">            <span class="n">use_bias</span> <span class="o">=</span> <span class="n">last_layer_bias</span> <span class="k">if</span> <span class="n">i</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">channels</span><span class="p">)</span> <span class="o">-</span> <span class="mi">2</span> <span class="k">else</span> <span class="n">bias</span>
-</span><span id="line-58">            <span class="n">modules</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="sa">f</span><span class="s2">&quot;linear_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">channels</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">channels</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="n">bias</span><span class="o">=</span><span class="n">use_bias</span><span class="p">)))</span>
-</span><span id="line-59">            <span class="n">modules</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="sa">f</span><span class="s2">&quot;norm_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">norm_fn</span><span class="p">(</span><span class="n">channels</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">])))</span>
-</span><span id="line-60">            <span class="n">modules</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="sa">f</span><span class="s2">&quot;relu_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">activation_layer</span><span class="p">))</span>
-</span><span id="line-61">        <span class="k">if</span> <span class="ow">not</span> <span class="n">last_layer_with_activation</span><span class="p">:</span>
-</span><span id="line-62">            <span class="n">modules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-</span><span id="line-63">                <span class="p">(</span><span class="sa">f</span><span class="s2">&quot;linear_</span><span class="si">{</span><span class="n">num_layers_with_activation</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">channels</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">],</span> <span class="n">channels</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">bias</span><span class="o">=</span><span class="n">last_layer_bias</span><span class="p">))</span>
-</span><span id="line-64">            <span class="p">)</span>
-</span><span id="line-65">        <span class="n">module_sequence</span> <span class="o">=</span> <span class="n">OrderedDict</span><span class="p">(</span><span class="n">modules</span><span class="p">)</span>
-</span><span id="line-66">
-</span><span id="line-67">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">module_sequence</span><span class="p">)</span></div>
+</span><span id="line-42">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+</span><span id="line-43">        <span class="k">if</span> <span class="n">activation_fn</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-44">            <span class="n">activation_layer</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">ReLU</span><span class="p">()</span>
+</span><span id="line-45">        <span class="k">else</span><span class="p">:</span>
+</span><span id="line-46">            <span class="n">activation_layer</span> <span class="o">=</span> <span class="n">activation_fn</span><span class="p">()</span>
+</span><span id="line-47">
+</span><span id="line-48">        <span class="k">if</span> <span class="n">norm_fn</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-49">            <span class="n">norm_fn</span> <span class="o">=</span> <span class="n">functools</span><span class="o">.</span><span class="n">partial</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">BatchNorm1d</span><span class="p">,</span> <span class="n">eps</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">,</span> <span class="n">momentum</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span>  <span class="c1"># type: ignore[assignment]</span>
+</span><span id="line-50">        <span class="n">norm_fn</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">Type</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">],</span> <span class="n">norm_fn</span><span class="p">)</span>
+</span><span id="line-51">
+</span><span id="line-52">        <span class="n">modules</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="line-53">        <span class="k">if</span> <span class="n">last_layer_with_activation</span><span class="p">:</span>
+</span><span id="line-54">            <span class="n">num_layers_with_activation</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">channels</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+</span><span id="line-55">        <span class="k">else</span><span class="p">:</span>
+</span><span id="line-56">            <span class="n">num_layers_with_activation</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">channels</span><span class="p">)</span> <span class="o">-</span> <span class="mi">2</span>
+</span><span id="line-57">        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">num_layers_with_activation</span><span class="p">):</span>
+</span><span id="line-58">            <span class="n">use_bias</span> <span class="o">=</span> <span class="n">last_layer_bias</span> <span class="k">if</span> <span class="n">i</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">channels</span><span class="p">)</span> <span class="o">-</span> <span class="mi">2</span> <span class="k">else</span> <span class="n">bias</span>
+</span><span id="line-59">            <span class="n">modules</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="sa">f</span><span class="s2">&quot;linear_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">channels</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">channels</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="n">bias</span><span class="o">=</span><span class="n">use_bias</span><span class="p">)))</span>
+</span><span id="line-60">            <span class="n">modules</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="sa">f</span><span class="s2">&quot;norm_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">norm_fn</span><span class="p">(</span><span class="n">channels</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">])))</span>
+</span><span id="line-61">            <span class="n">modules</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="sa">f</span><span class="s2">&quot;relu_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">activation_layer</span><span class="p">))</span>
+</span><span id="line-62">        <span class="k">if</span> <span class="ow">not</span> <span class="n">last_layer_with_activation</span><span class="p">:</span>
+</span><span id="line-63">            <span class="n">modules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+</span><span id="line-64">                <span class="p">(</span><span class="sa">f</span><span class="s2">&quot;linear_</span><span class="si">{</span><span class="n">num_layers_with_activation</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">channels</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">],</span> <span class="n">channels</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">bias</span><span class="o">=</span><span class="n">last_layer_bias</span><span class="p">))</span>
+</span><span id="line-65">            <span class="p">)</span>
+</span><span id="line-66">        <span class="n">module_sequence</span> <span class="o">=</span> <span class="n">OrderedDict</span><span class="p">(</span><span class="n">modules</span><span class="p">)</span>
+</span><span id="line-67">
+</span><span id="line-68">        <span class="bp">self</span><span class="o">.</span><span class="n">layers</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Sequential</span><span class="p">(</span><span class="n">module_sequence</span><span class="p">)</span>
+</span><span id="line-69">
+<div class="viewcode-block" id="PointMLP.forward">
+<a class="viewcode-back" href="../../../pointtorch.models.html#pointtorch.models.PointMLP.forward">[docs]</a>
+</span><span id="line-70">    <span class="k">def</span> <span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
+</span><span id="line-71"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-72"><span class="sd">        Forward method of the PointMLP module.</span>
+</span><span id="line-73">
+</span><span id="line-74"><span class="sd">        Args:</span>
+</span><span id="line-75"><span class="sd">            x: Input features.</span>
+</span><span id="line-76">
+</span><span id="line-77"><span class="sd">        Returns:</span>
+</span><span id="line-78"><span class="sd">            Transformed features.</span>
+</span><span id="line-79">
+</span><span id="line-80"><span class="sd">        Shape:</span>
+</span><span id="line-81"><span class="sd">            - :code:`x`: :math:`(N, D)`</span>
+</span><span id="line-82"><span class="sd">            - Output: :math:`(N, D&#39;)`</span>
+</span><span id="line-83">
+</span><span id="line-84"><span class="sd">            | where</span>
+</span><span id="line-85"><span class="sd">            |</span>
+</span><span id="line-86"><span class="sd">            | :math:`N = \text{ number of points}`</span>
+</span><span id="line-87"><span class="sd">            | :math:`D = \text{ number of input feature channels}`</span>
+</span><span id="line-88"><span class="sd">            | :math:`D&#39; = \text{ number of output feature channels}`</span>
+</span><span id="line-89"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-90">
+</span><span id="line-91">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">layers</span><span class="p">(</span><span class="n">x</span><span class="p">)</span></div>
+</div>
 
 </span></code></pre></div>
     </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
