@@ -3,6 +3,8 @@
 __all__ = ["PanopticSegmentationDataset"]
 
 import hashlib
+import math
+import os
 from pathlib import Path
 import pickle
 from typing import Callable, Dict, List, Literal, Optional, Union
@@ -82,6 +84,8 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         invalid_instance_id: int = -1,
     ):
 
+        if cache_dir is not None:
+            os.makedirs(cache_dir, exist_ok=True)
         self.point_cloud = point_cloud
         self._kd_tree = self._create_or_load_kd_tree(cache_dir=cache_dir, overwrite_cache=overwrite_cache)
         self._task = task
@@ -240,6 +244,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             `"panoptic_segmentation"`, the dictionary additionally contains the key `"instance_segmentation_target"`
             containing offset vectors between each point and the corresponing instance center, shape :math:`(N, 3)`. For
             points not assigned to any instance, the offset vector is set to :math:`[-1, -1, -1]`.
+
+        Raises:
+            ValueError: If the requested tile is empty.
         """
 
         if isinstance(index_or_point, int):
@@ -252,7 +259,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         if self._train:
             tile_indices = numpy.array(
-                self._kd_tree.query_ball_point(point, self._query_radius + self._buffer_width, p=2)
+                self._kd_tree.query_ball_point(point, numpy.sqrt(2) * (self._query_radius + self._buffer_width), p=2)
             )
             rotation = RandomRotate(self.generator)
             points: PointCloud = self.point_cloud.iloc[tile_indices].copy()  # type: ignore[assignment]
@@ -267,60 +274,73 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             )
 
         if self._mask_column is not None:
-            mask = self.point_cloud.iloc[tile_indices][self._mask_column]
-            selected_indices = tile_indices[mask]
-            not_selected_indices = tile_indices[~mask]
+            mask = self.point_cloud.iloc[tile_indices][self._mask_column].to_numpy(dtype=bool)
         else:
-            selected_indices = tile_indices
-            not_selected_indices = numpy.empty((0,), dtype=numpy.int64)
+            mask = numpy.ones(len(tile_indices), dtype=bool)
 
-        self.generator.shuffle(tile_indices)
+        permutation = self.generator.permutation(len(tile_indices))
+        tile_indices = tile_indices[permutation]
+        mask = mask[permutation]
 
-        if self._max_points_per_tile is not None and len(selected_indices) > self._max_points_per_tile:
-            not_selected_indices = numpy.concatenate(
-                [not_selected_indices, selected_indices[self._max_points_per_tile :]]
-            )
-            selected_indices = selected_indices[: self._max_points_per_tile]
+        points = self.point_cloud.iloc[tile_indices]  # type: ignore[assignment]
+        is_in_center = (numpy.abs(points.xyz()[:, :2] - point) <= self._query_radius).all(axis=-1)
+
+        if is_in_center.sum() == 0:
+            raise ValueError("An empty tile was encountered.")
+
+        if self._max_points_per_tile is not None and mask.sum() > self._max_points_per_tile:
+            center_points_to_draw = math.ceil(self._max_points_per_tile * is_in_center.sum() / len(is_in_center))
+            buffer_points_to_draw = self._max_points_per_tile - center_points_to_draw
+
+            center_mask = mask[is_in_center]
+            center_mask[center_points_to_draw:] = False
+            mask[is_in_center] = center_mask
+
+            buffer_mask = mask[~is_in_center]
+            buffer_mask[buffer_points_to_draw:] = False
+            mask[~is_in_center] = buffer_mask
 
         tile: Dict[str, Union[str, numpy.ndarray]] = {"dataset_id": str(self.point_cloud.identifier)}
 
-        indices_to_return = [("", selected_indices)]
+        indices_to_return = [("", points[mask], tile_indices[mask], is_in_center[mask])]
 
         if self._return_not_selected_points:
-            indices_to_return.append(("_not_selected", not_selected_indices))
+            # for non-selected points, points from the buffer region are discarded since these points are not passed
+            # through the model anyways
+            not_selected_mask = numpy.logical_and(~mask, is_in_center)
 
-        for suffix, indices in indices_to_return:
-            points = self.point_cloud.iloc[indices]
+            indices_to_return.append(
+                ("_not_selected", points[not_selected_mask], tile_indices[not_selected_mask], None)
+            )
+
+        for suffix, points, indices, is_in_center in indices_to_return:  # type: ignore[assignment]
 
             if self._transforms is not None and len(suffix) == 0:
                 for transform in self._transforms:
                     points = transform(points)
 
-            is_in_center = (numpy.abs(points.xyz()[:, :2] - point) <= self._query_radius).all(axis=-1)
-
-            if len(suffix) == 0:
+            if is_in_center is not None:
                 tile[f"is_in_center{suffix}"] = is_in_center
-            else:
-                points = points[is_in_center]
 
-            tile[f"points{suffix}"] = points[self._columns].to_numpy()
-            tile[f"indices{suffix}"] = numpy.array(indices)
+            tile[f"points{suffix}"] = points[self._columns].to_numpy(dtype=numpy.float32)
+            tile[f"indices{suffix}"] = numpy.array(indices, dtype=numpy.int64)
 
             for column in self._extra_columns:
                 tile[f"{column}{suffix}"] = points[column].to_numpy()
 
             if self._task in ["semantic_segmentation", "panoptic_segmentation"]:
-                labels = self.point_cloud.iloc[indices][self._semantic_segmentation_target_column].to_numpy()
+                labels = self.point_cloud.iloc[indices][self._semantic_segmentation_target_column].to_numpy(
+                    dtype=numpy.int64
+                )
                 tile[f"semantic_segmentation_target{suffix}"] = labels
             if self._task in ["instance_segmentation", "panoptic_segmentation"]:
-                instance_ids = self._remapped_instance_ids[indices]
+                instance_ids = self._remapped_instance_ids[indices].astype(numpy.int64)
 
                 points = self.point_cloud.iloc[indices].xyz()
                 offsets = self._instance_centers[instance_ids] - points
                 offsets[instance_ids == -1] = -1
-                tile[f"instance_segmentation_offset_target{suffix}"] = offsets
-                if not self._train:
-                    tile[f"instance_segmentation_target{suffix}"] = instance_ids
+                tile[f"instance_segmentation_offset_target{suffix}"] = offsets.astype(numpy.float32)
+                tile[f"instance_segmentation_target{suffix}"] = instance_ids
 
         return tile
 

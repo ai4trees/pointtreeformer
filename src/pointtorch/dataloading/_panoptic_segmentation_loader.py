@@ -98,6 +98,11 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         self._semantic_segmentation_target_column = semantic_segmentation_target_column
         self._dataset_kwargs = dataset_kwargs
 
+        self._dataset_sizes = {}
+        for file_path in self._file_paths:
+            point_cloud = read(file_path, columns=["x", "y", "z"])
+            self._dataset_sizes[point_cloud.identifier] = len(point_cloud)
+
         self._thread_pool = futures.ThreadPoolExecutor()
         self._next_dataset: Optional[futures.Future[PanopticSegmentationDataset]] = None
         self._loader: Optional[Iterable[VariablePointCloudLoader]] = None
@@ -159,6 +164,8 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
             columns_to_load.extend([column for column in self._columns if column not in columns_to_load])
         if self._extra_columns is not None:
             columns_to_load.extend([column for column in self._extra_columns if column not in columns_to_load])
+        if self._mask_column is not None:
+            columns_to_load.append(self._mask_column)
 
         point_cloud = read(self._file_paths[self._file_idx], columns=columns_to_load)
 
@@ -182,6 +189,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
             self._train,
             cache_dir=self._cache_dir,
             columns=self._columns,
+            extra_columns=self._extra_columns,
             generator=generator,
             mask_column=self._mask_column,
             max_points_per_tile=self._max_points_per_tile,
@@ -194,6 +202,19 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         )
 
         return dataset
+
+    def dataset_size(self, dataset_id: str) -> Optional[int]:
+        """
+        Returns the size of a given dataset.
+
+        Args:
+            dataset_id: ID of the dataset whose size should be returned.
+
+        Returns:
+            Number of points in the dataset.
+        """
+
+        return self._dataset_sizes.get(dataset_id)
 
     def _create_dataloader(
         self,

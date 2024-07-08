@@ -63,9 +63,9 @@ class HdfWriter(BasePointCloudWriter):
             z_max_resolution: Maximum resolution of the point cloud's z-coordinates in meter. Defaults to `None`.
         """
 
-        point_cloud.to_hdf(file_path, "point_cloud", format="t", data_columns=True, index=False)
+        point_cloud.to_hdf(file_path, key="point_cloud", format="t", data_columns=True, index=False)
 
-        pandas.DataFrame({"identifier": [identifier]}).to_hdf(file_path, "identifier", index=False)
+        pandas.DataFrame({"identifier": [identifier]}).to_hdf(file_path, key="identifier", index=False)
 
         max_resolutions = pandas.DataFrame(
             [
@@ -79,4 +79,4 @@ class HdfWriter(BasePointCloudWriter):
         max_resolutions["x_max_resolution"] = max_resolutions["x_max_resolution"].astype(numpy.float64)
         max_resolutions["y_max_resolution"] = max_resolutions["y_max_resolution"].astype(numpy.float64)
         max_resolutions["z_max_resolution"] = max_resolutions["z_max_resolution"].astype(numpy.float64)
-        max_resolutions.to_hdf(file_path, "max_resolution", index=False)
+        max_resolutions.to_hdf(file_path, key="max_resolution", index=False)

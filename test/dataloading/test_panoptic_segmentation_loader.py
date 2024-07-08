@@ -34,7 +34,7 @@ class TestPanopticSegmentationLoader:
         )
         for idx, data in enumerate(points):
             file_path = Path(cache_dir) / f"point_cloud_{idx}.h5"
-            point_cloud = PointCloud(data, columns=columns)
+            point_cloud = PointCloud(data, columns=columns, identifier=f"point_cloud_{idx}")
             point_cloud["classification"] = point_cloud["classification"].astype(int)
             point_cloud["instance_id"] = point_cloud["instance_id"].astype(int)
             point_cloud.to(file_path)
@@ -80,6 +80,8 @@ class TestPanopticSegmentationLoader:
             seed=seed,
             semantic_segmentation_target_column="classification",
         )
+
+        assert loader.dataset_size("point_cloud_1") == 4
 
         num_batches = 0
         for batch in loader:

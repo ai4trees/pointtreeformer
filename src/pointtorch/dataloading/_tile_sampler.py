@@ -54,7 +54,7 @@ class TileSampler(Sampler):
         shuffle: bool = False,
         random_shift: bool = False,
     ) -> None:
-        super().__init__()
+        super().__init__(data_source=coords)
 
         if tile_width <= 0:
             raise ValueError("The tile width must be a positive value.")
