@@ -12,10 +12,10 @@ class TestInstanceSegmentationMeanIoU:
     """Tests for pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanIoU."""
 
     @pytest.fixture(autouse=True)
-    def metric(self) -> InstanceSegmentationMeanIoU:
-        return InstanceSegmentationMeanIoU(invalid_instance_id=-1)
+    def metric(self, device: str) -> InstanceSegmentationMeanIoU:
+        return InstanceSegmentationMeanIoU(invalid_instance_id=-1).to(device)
 
-    def test_mixed_results(self, device: str, metric: InstanceSegmentationMeanIoU):
+    def test_mixed_results_no_reduce(self, device: str, metric: InstanceSegmentationMeanIoU):
         prediction_1 = torch.tensor([1, 1, -1, -1, 0], device=device)
         target_1 = torch.tensor([0, 0, 0, 2, 3], device=device)
 
@@ -26,6 +26,21 @@ class TestInstanceSegmentationMeanIoU:
         metric.update(prediction_2, target_2)
 
         expected_ious = numpy.array([3 / 5, 2 / 3])
+
+        mean_iou = metric.compute()
+        assert mean_iou.item() == pytest.approx(expected_ious.mean())
+
+    def test_mixed_results_reduce(self, device: str, metric: InstanceSegmentationMeanIoU):
+        prediction_1 = torch.tensor([1, 1, -1, -1, 0], device=device)
+        target_1 = torch.tensor([0, 0, 0, 2, 3], device=device)
+
+        prediction_2 = torch.tensor([3, 2, 3, 3], device=device)
+        target_2 = torch.tensor([1, 1, 1, 1], device=device)
+
+        metric.update(prediction_1, target_1, reduce=True)
+        metric.update(prediction_2, target_2, reduce=True)
+
+        expected_ious = numpy.array([2 / 3, 1, 3 / 4])
 
         mean_iou = metric.compute()
         assert mean_iou.item() == pytest.approx(expected_ious.mean())

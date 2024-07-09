@@ -413,7 +413,7 @@ class UNet(torch.nn.Module):
 
     def __init__(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self,
-        input_dim: int,
+        input_columns: Union[int, List[str]],
         blocks: Optional[int] = None,
         encoder_layers: Optional[List[int]] = None,
         encoder_channels: Optional[Union[List[int], int]] = None,
@@ -478,7 +478,7 @@ class UNet(torch.nn.Module):
         else:
             self.max_num_points_per_voxel = maximum_number_of_points_per_voxel
         kernel_size = 3 if kernel_size is None else kernel_size
-        self.input_dim = input_dim
+        self.input_dim = input_columns if isinstance(input_columns, int) else len(input_columns)
 
         self.spatial_shape = spatial_shape
 
@@ -497,7 +497,7 @@ class UNet(torch.nn.Module):
                 )
             )
         else:
-            if input_dim != encoder_channels[0]:
+            if self.input_dim != encoder_channels[0]:
                 raise ValueError(
                     "The input dimensionality must be equal to the number of channels of the first \
                                  encoder layer if 'use_input_conv' is set to False."

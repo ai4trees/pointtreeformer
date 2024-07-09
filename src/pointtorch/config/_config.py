@@ -72,7 +72,7 @@ class InstanceSegmentationConfig:
     invalid_instance_id: int = -1
     threshold_non_max_suppression: float = 0.3
     use_coarse_segmentation_for_instance_masking: bool = False
-    matching_criterion: Optional[str] = "overlap_smaller"
+    matching_criterion: str = "overlap_smaller"
     matching_threshold: float = 0.1
 
 
@@ -84,6 +84,7 @@ class BackboneModelConfig:
 
     input_columns: List[str] = MISSING
     voxel_size: float = MISSING
+    architecture: str = "u_net"
     blocks: Optional[int] = None
     encoder_layers: Optional[List[int]] = None
     encoder_channels: Optional[List[int]] = None
@@ -176,7 +177,7 @@ class ModelConfig:
     backbone_model: BackboneModelConfig = MISSING
     learning_rate: float = MISSING
     learning_rate_scheduler: Optional[str] = None
-    learning_rate_scheduler_min_lr: Optional[float] = None
+    learning_rate_scheduler_min_lr: float = 0.0
     learning_rate_scheduler_warmup: int = 0
     semantic_segmentation_head: Optional[SemanticSegmentationHeadConfig] = None
     coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None

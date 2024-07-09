@@ -28,10 +28,11 @@ dependencies = [
     "ninja",
     "numba",
     "numpy",
+    "omegaconf",
     "pandas",
     "spconv-cu117",
     "tabulate",
-    "omegaconf",
+    "timm",
     "tqdm",
     "wandb"
 ]

@@ -4,6 +4,7 @@ from ._collate_functions import *
 from ._variable_point_cloud_loader import *
 from ._panoptic_segmentation_dataset import *
 from ._panoptic_segmentation_loader import *
+from ._tile_merging import *
 from ._tile_sampler import *
 
 __all__ = [name for name in globals().keys() if not name.startswith("_")]

@@ -31,14 +31,31 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
 
         self.add_state("prediction", default=[], dist_reduce_fx="cat")
         self.add_state("target", default=[], dist_reduce_fx="cat")
+        self.add_state("metrics_tp_instances", default=[], dist_reduce_fx="cat")
+        self.true_positives = torch.tensor(0.0)
+        self.false_positives = torch.tensor(0.0)
+        self.false_negatives = torch.tensor(0.0)
+        self.add_state("true_positives", default=torch.tensor(0.0), dist_reduce_fx="sum")
+        self.add_state("false_positives", default=torch.tensor(0.0), dist_reduce_fx="sum")
+        self.add_state("false_negatives", default=torch.tensor(0.0), dist_reduce_fx="sum")
 
-    def update(self, prediction: torch.Tensor, target: torch.Tensor):  # pylint: disable=arguments-differ
+    def update(
+        self, prediction: torch.Tensor, target: torch.Tensor, reduce: bool = False
+    ):  # pylint: disable=arguments-differ
         r"""
         Updates the metric with additional predictions and targets.
 
         Args:
             prediction: Predicted instance IDs for each point.
             target: Ground truth instance IDs for each point.
+            reduce: Whether the state of this metric can be reduced after the current update. If the :code:`update`
+                method is called multiple times for different parts of the same point cloud and instances may be split
+                across multiple point cloud parts, this should only be set to :code:`True` for the call of
+                :code:`update` corresponding to the last point cloud part. If instances
+                are not split across multiple calls of :code:`update` , this option can always be set to :code:`True`
+                to avoid caching the predictions until :code:`compute` is called. Defaults to :code:`False`, which
+                always produces correct results but may lead to increased memory usage due to caching of the
+                predictions.
 
         Raises:
             ValueError: If the length of :code:`prediction` and :code:`target` do not match.
@@ -58,13 +75,34 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
         self.prediction.append(prediction)
         self.target.append(target)
 
+        if reduce:
+            self._reduce_metrics()
+
     def compute(self) -> torch.Tensor:
         """
         Computes and returns the mean IoU.
         """
 
+        self._reduce_metrics()
+
+        metrics_tp_instances = {}
+        for key in ["iou", "precision", "recall"]:
+            if len(self.metrics_tp_instances) > 0:
+                metrics_tp_instances[key] = torch.concatenate([x[key] for x in self.metrics_tp_instances])
+            else:
+                metrics_tp_instances[key] = torch.empty((0), device=self.true_positives.device, dtype=torch.float)
+
+        return self._compute(self.true_positives, self.false_positives, self.false_negatives, metrics_tp_instances)
+
+    def _reduce_metrics(self):
+        if len(self.prediction) == 0:
+            return
+
         prediction = dim_zero_cat(self.prediction)
         target = dim_zero_cat(self.target)
+
+        self.prediction.clear()
+        self.target.clear()
 
         prediction[prediction != self._invalid_instance_id] = make_labels_consecutive(
             prediction[prediction != self._invalid_instance_id]
@@ -75,22 +113,35 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
 
         matched_target_ids, matched_predicted_ids, metrics = match_instances(prediction, target)
 
-        return self._compute(matched_target_ids, matched_predicted_ids, metrics)
+        self.true_positives += (matched_target_ids != self._invalid_instance_id).sum()
+        self.false_positives += (matched_target_ids == self._invalid_instance_id).sum()
+        self.false_negatives += (matched_predicted_ids == self._invalid_instance_id).sum()
+
+        metrics_tp_instances = {}
+        for key, value in metrics.items():
+            metrics_tp_instances[key] = value[matched_target_ids != self._invalid_instance_id]
+
+        self.metrics_tp_instances.append(metrics_tp_instances)
 
     @abc.abstractmethod
     def _compute(
-        self, matched_target_ids: torch.Tensor, matched_predicted_ids: torch.Tensor, metrics: Dict[str, torch.Tensor]
+        self,
+        true_positives: torch.Tensor,
+        false_positives: torch.Tensor,
+        false_negatives: torch.Tensor,
+        metrics_tp_instances: Dict[str, torch.Tensor],
     ) -> torch.Tensor:
         """
         Computes and returns the metric.
 
         Args:
-            matched_target_ids: ID of the matching target instance for each predicted instance. Predicted instances that
-                are not matched to a target instance are assigned :code:`invalid_tree_id`.
+            true_positives: Number of true positive instances.
+            false_positives: Number of false positive instances.
+            false_negatives: Number of false negative instance.
             matched_predicted_ids: ID of the matching predicted instance for each target instance. Target instances that
                 are not matched to a predicted instance are assigned :code:`invalid_tree_id`.
-            metrics: Dictionary of matching metrics for each predicted instance.  The keys are `"iou"`, `"precision"`,
-                `"recall"`. The values are tensors whose length is equal to the number of predicted instances and that
-                contain the IoU, precision, and recall between the matched instances. For predicted instances not
-                matched to any target, the metric values are set to zero.
+            metrics_tp_instances: Dictionary of matching metrics for each predicted instance.  The keys are
+                `"iou"`, `"precision"`, `"recall"`. The values are tensors whose length is equal to the number of
+                correctly predicted instances and that contain the pointwise IoU, precision, and recall with regard to
+                the matched ground-truth instances.
         """
