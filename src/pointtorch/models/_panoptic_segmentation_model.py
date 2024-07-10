@@ -97,7 +97,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None,
         instance_offset_head: Optional[InstanceOffsetHeadConfig] = None,
         score_net: Optional[ScoreNetConfig] = None,
-        save_input_dir: bool = False,
+        save_input_dir: Optional[str] = None,
         learning_rate: float = 0.0001,
         learning_rate_scheduler: Optional[Literal["cosine_annealing"]] = None,
         learning_rate_scheduler_min_lr: float = 0.0,
@@ -414,7 +414,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             Training loss for the batch.
         """
 
-        if self.hparams["save_input_dir"]:
+        if self.hparams["save_input_dir"] is not None:
             self.save_inputs(batch, batch_idx)
 
         output = self(

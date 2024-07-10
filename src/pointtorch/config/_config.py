@@ -201,9 +201,9 @@ class TrainingConfig:
     model: ModelConfig = MISSING
     checkpoint_dir: str = MISSING
     epochs: int = MISSING
+    log_dir: str = MISSING
     precision: str = "16-mixed"
     cache_dir: Optional[str] = None
-    log_dir: Optional[str] = None
     seed: Optional[int] = 42
     instance_segmentation: Optional[InstanceSegmentationConfig] = None
     fast_dev_run: Union[int, bool] = False
@@ -226,10 +226,10 @@ class EvaluationConfig:
     dataset: DataModuleConfig = MISSING
     dataloading: DataloaderConfig = MISSING
     ckpt_path: Union[str, Path] = MISSING
+    log_dir: str = MISSING
     subset: str = "test"
     precision: str = "16-mixed"
     cache_dir: Optional[str] = None
-    log_dir: Optional[str] = None
     seed: Optional[int] = 42
     deterministic: str = "none"
 
@@ -244,10 +244,10 @@ class PredictConfig:
     dataloading: DataloaderConfig = MISSING
     ckpt_path: Union[str, Path] = MISSING
     output_dir: Union[str, Path] = MISSING
+    log_dir: str = MISSING
     output_format: Optional[str] = None
     subsets: Optional[List[str]] = None
     precision: str = "16-mixed"
     cache_dir: Optional[str] = None
-    log_dir: Optional[str] = None
     seed: Optional[int] = 42
     deterministic: str = "none"
