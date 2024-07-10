@@ -39,6 +39,4 @@ class InstanceDetectionF1Score(InstanceSegmentationMetric):
                 the matched ground-truth instances.
         """
 
-        print("self.true_positives", true_positives)
-
         return 2 * true_positives / (2 * true_positives + false_positives + false_negatives)

@@ -31,7 +31,9 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
 
         self.add_state("prediction", default=[], dist_reduce_fx="cat")
         self.add_state("target", default=[], dist_reduce_fx="cat")
-        self.add_state("metrics_tp_instances", default=[], dist_reduce_fx="cat")
+        self.add_state("iou_tp_instances", default=[], dist_reduce_fx="cat")
+        self.add_state("precision_tp_instances", default=[], dist_reduce_fx="cat")
+        self.add_state("recall_tp_instances", default=[], dist_reduce_fx="cat")
         self.true_positives = torch.tensor(0.0)
         self.false_positives = torch.tensor(0.0)
         self.false_negatives = torch.tensor(0.0)
@@ -86,13 +88,19 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
         self._reduce_metrics()
 
         metrics_tp_instances = {}
-        for key in ["iou", "precision", "recall"]:
-            if len(self.metrics_tp_instances) > 0:
-                metrics_tp_instances[key] = torch.concatenate([x[key] for x in self.metrics_tp_instances])
+        for key, vals in [
+            ("iou", self.iou_tp_instances),
+            ("precision", self.precision_tp_instances),
+            ("recall", self.recall_tp_instances),
+        ]:
+            if len(vals) > 0:
+                metrics_tp_instances[key] = torch.concatenate(vals)
             else:
                 metrics_tp_instances[key] = torch.empty((0), device=self.true_positives.device, dtype=torch.float)
 
-        return self._compute(self.true_positives, self.false_positives, self.false_negatives, metrics_tp_instances)
+        val = self._compute(self.true_positives, self.false_positives, self.false_negatives, metrics_tp_instances)
+
+        return val
 
     def _reduce_metrics(self):
         if len(self.prediction) == 0:
@@ -121,7 +129,9 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
         for key, value in metrics.items():
             metrics_tp_instances[key] = value[matched_target_ids != self._invalid_instance_id]
 
-        self.metrics_tp_instances.append(metrics_tp_instances)
+        self.iou_tp_instances.append(metrics_tp_instances["iou"])
+        self.precision_tp_instances.append(metrics_tp_instances["precision"])
+        self.recall_tp_instances.append(metrics_tp_instances["recall"])
 
     @abc.abstractmethod
     def _compute(

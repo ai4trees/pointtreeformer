@@ -375,8 +375,6 @@ class TestPanopticSegmentationDataset:
 
         tile = dataset[2]
 
-        print("tile", tile)
-
         assert tile["instance_segmentation_offset_target"][0, 0] == -1  # type: ignore[index]
 
     def test_limited_tile_size(self, point_cloud: PointCloud):
