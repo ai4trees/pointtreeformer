@@ -482,7 +482,7 @@ class UNet(torch.nn.Module):
 
         self.spatial_shape = spatial_shape
 
-        norm_fn = functools.partial(nn.BatchNorm1d, eps=1e-4, momentum=0.1)
+        norm_fn = functools.partial(nn.LayerNorm, eps=1e-4)
 
         self.input_conv: Optional[torch.nn.Module] = None
         if use_input_conv:
@@ -553,10 +553,10 @@ class UNet(torch.nn.Module):
 
     def init_weights(self) -> None:
         """
-        Initalizes weights and biases to pre-determined values for BatchNorm1d and PointBasedMLP modules.
+        Initalizes weights and biases to pre-determined values for normalization and PointBasedMLP modules.
         """
         for m in self.modules():
-            if isinstance(m, nn.BatchNorm1d):
+            if isinstance(m, (nn.BatchNorm1d, nn.LayerNorm)):
                 nn.init.constant_(m.weight, 1)
                 nn.init.constant_(m.bias, 0)
             elif isinstance(m, PointBasedMLP):

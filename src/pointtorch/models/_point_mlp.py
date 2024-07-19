@@ -23,7 +23,7 @@ class PointMLP(torch.nn.Module):
             layer, it is recommended to set this to :code:`False`, since the batch normalization will cancel out the
             bias anyways. Defaults to :code:`False`.
         norm_fn: Function that should be used for normalizing the values after each linear layer. Defaults to
-            :code:`None`, which means that batch normalization is applied.
+            :code:`None`, which means that layer normalization is applied.
         last_layer_with_activation: Whether the last layer of the multi-layer perceptron should be followed by
             normalization and activation layers. Defaults to :code:`True`.
         last_layer_bias: Whether a learnable bias should be used in the last layer of the multi-layer perceptron.
@@ -46,7 +46,7 @@ class PointMLP(torch.nn.Module):
             activation_layer = activation_fn()
 
         if norm_fn is None:
-            norm_fn = functools.partial(torch.nn.BatchNorm1d, eps=1e-4, momentum=0.1)  # type: ignore[assignment]
+            norm_fn = functools.partial(torch.nn.LayerNorm, eps=1e-4)  # type: ignore[assignment]
         norm_fn = cast(Type[torch.nn.Module], norm_fn)
 
         modules: List[Tuple[str, nn.Module]] = []
