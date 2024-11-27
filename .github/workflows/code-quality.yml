@@ -60,7 +60,7 @@ jobs:
           cd /github/workspace/
           python -m pip install --upgrade .'[dev, docs]'
           pylint src --rcfile=.rcfile
-          pylint test --rcfile=.rcfile --disable duplicate-code --disable missing-function-docstring
+          pylint test --rcfile=.rcfile --disable duplicate-code --disable missing-function-docstring --disable too-many-positional-arguments
   test:
     runs-on: ubuntu-latest
     container:

@@ -56,7 +56,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         dataset_kwargs: Additional keyword arguments to be passed to the :code:`PanopticSegmentationDataset`.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-positional-arguments
         self,
         batch_size: int,
         file_paths: Sequence[Union[str, Path]],
@@ -64,6 +64,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         tile_width: float,
         buffer_width: float,
         train: bool,
+        *,
         cache_dir: Optional[Union[str, Path]] = None,
         columns: Optional[List[str]] = None,
         extra_columns: Optional[List[str]] = None,

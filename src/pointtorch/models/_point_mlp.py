@@ -33,6 +33,7 @@ class PointMLP(torch.nn.Module):
     def __init__(
         self,
         channels: List[int],
+        *,
         activation_fn: Optional[Type[torch.nn.Module]] = None,
         bias: bool = False,
         norm_fn: Optional[Type[torch.nn.Module]] = None,

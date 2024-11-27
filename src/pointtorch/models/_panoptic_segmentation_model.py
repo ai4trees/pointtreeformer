@@ -92,6 +92,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         task: Literal["semantic_segmentation", "instance_segmentation", "panoptic_segmentation"],
         epochs: int,
         backbone_model: BackboneModelConfig,
+        *,
         semantic_segmentation_head: Optional[SemanticSegmentationHeadConfig] = None,
         coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None,
         instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None,
@@ -254,7 +255,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         if isinstance(scheduler, CosineLRScheduler):
             scheduler.step(epoch=self.current_epoch)
         elif isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
-            scheduler.step(metric)
+            scheduler.step(metric)  # type: ignore[arg-type]
         else:
             scheduler.step()
 
@@ -586,6 +587,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         dataset_id: str,
         dataset_size: int,
         device: Union[str, torch.device],
+        *,
         evaluation: bool = False,
     ) -> None:
         """
@@ -846,7 +848,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 setattr(self, key, buffer)
 
     @staticmethod
-    def interpolate_labels(
+    def interpolate_labels(  # pylint: disable=too-many-positional-arguments
         labels: Dict[str, torch.Tensor],
         keys: List[str],
         coords_predicted: torch.Tensor,

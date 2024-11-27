@@ -152,9 +152,7 @@ def voxel_downsampling(  # pylint: disable=too-many-locals, too-many-statements
             k=1,
         )
 
-        refined_indices = point_indices[refined_indices.flatten()].cpu().numpy()
-
-        selected_indices = numpy.concatenate([selected_indices, refined_indices])
+        selected_indices = numpy.concatenate([selected_indices, point_indices[refined_indices.flatten()].cpu().numpy()])
 
     if preserve_order:
         selected_indices.sort()

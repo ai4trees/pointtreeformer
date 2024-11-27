@@ -70,6 +70,7 @@ class VariablePointCloudLoader:
     def __init__(
         self,
         dataset: Dataset,
+        *,
         batch_size: Optional[int] = None,
         collate_fn: Callable = collate_variable_size_batch,
         max_points_per_batch: Optional[int] = None,

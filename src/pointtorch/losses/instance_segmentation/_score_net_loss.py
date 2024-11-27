@@ -29,6 +29,7 @@ class ScoreNetLoss(InstanceSegmentationLoss):
 
     def __init__(
         self,
+        *,
         invalid_instance_id: int = -1,
         reduction: Literal["mean", "sum", "none"] = "mean",
         lower_threshold: float = 0.25,

@@ -12,7 +12,7 @@ from ._neighbor_search import neighbor_search_cdist
 from ._pack_batch import pack_batch
 
 
-def knn_search(
+def knn_search(  # pylint: disable=too-many-positional-arguments
     coords_support_points: torch.Tensor,
     coords_query_points: torch.Tensor,
     batch_indices_support_points: torch.Tensor,
@@ -84,7 +84,7 @@ def knn_search(
     )
 
 
-def knn_search_cdist(
+def knn_search_cdist(  # pylint: disable=too-many-positional-arguments
     coords_support_points: torch.Tensor,
     coords_query_points: torch.Tensor,
     point_cloud_sizes_support_points: torch.Tensor,
@@ -141,7 +141,7 @@ def knn_search_cdist(
     )
 
 
-def knn_search_open3d(  # pylint: disable=too-many-locals
+def knn_search_open3d(  # pylint: disable=too-many-locals, too-many-positional-arguments
     coords_support_points: torch.Tensor,
     coords_query_points: torch.Tensor,
     point_cloud_sizes_support_points: torch.Tensor,
@@ -238,7 +238,7 @@ def knn_search_open3d(  # pylint: disable=too-many-locals
     return neighbor_indices, neighbor_distances
 
 
-def knn_search_pytorch3d(
+def knn_search_pytorch3d(  # pylint: disable=too-many-positional-arguments
     coords_support_points: torch.Tensor,
     coords_query_points: torch.Tensor,
     batch_indices_query_points: torch.Tensor,
@@ -340,7 +340,7 @@ def knn_search_pytorch3d(
     return neighbor_indices, neighbor_distances
 
 
-def knn_search_torch_cluster(  # pylint: disable=too-many-locals
+def knn_search_torch_cluster(  # pylint: disable=too-many-locals, too-many-positional-arguments
     coords_support_points: torch.Tensor,
     coords_query_points: torch.Tensor,
     batch_indices_support_points: torch.Tensor,

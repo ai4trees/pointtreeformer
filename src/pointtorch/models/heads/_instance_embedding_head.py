@@ -8,7 +8,7 @@ from sklearn.cluster import MeanShift
 import torch
 
 from pointtorch.losses.instance_segmentation import DiscriminativeLoss
-from pointtorch.models import PointMLP
+from .._point_mlp import PointMLP
 
 
 class InstanceEmbeddingHead(PointMLP):
@@ -42,6 +42,7 @@ class InstanceEmbeddingHead(PointMLP):
     def __init__(
         self,
         input_channels: int,
+        *,
         class_to_id: Optional[Dict[str, int]] = None,
         cluster_bandwidth: float = 0.6,
         embedding_dim: int = 5,

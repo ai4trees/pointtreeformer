@@ -81,6 +81,7 @@ class JaccardLoss(SemanticSegmentationLoss):
 
     def __init__(
         self,
+        *,
         apply_softmax: bool = True,
         epsilon: float = 1e-8,
         generalized: bool = False,

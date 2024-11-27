@@ -19,7 +19,7 @@ from ._neighbor_search import neighbor_search_cdist
 from ._pack_batch import pack_batch
 
 
-def radius_search(
+def radius_search(  # pylint: disable=too-many-positional-arguments
     coords_support_points: torch.Tensor,
     coords_query_points: torch.Tensor,
     batch_indices_support_points: torch.Tensor,
@@ -137,7 +137,7 @@ def radius_search(
     )
 
 
-def radius_search_cdist(
+def radius_search_cdist(  # pylint: disable=too-many-positional-arguments
     coords_support_points: torch.Tensor,
     coords_query_points: torch.Tensor,
     point_cloud_sizes_support_points: torch.Tensor,
@@ -215,7 +215,7 @@ def radius_search_cdist(
     return neighbor_indices
 
 
-def radius_search_open3d(  # pylint: disable=too-many-locals
+def radius_search_open3d(  # pylint: disable=too-many-locals, too-many-positional-arguments
     coords_support_points: torch.Tensor,
     coords_query_points: torch.Tensor,
     point_cloud_sizes_support_points: torch.Tensor,
@@ -334,7 +334,7 @@ def radius_search_open3d(  # pylint: disable=too-many-locals
     return neighbor_indices
 
 
-def radius_search_pytorch3d(  # pylint: disable=too-many-locals
+def radius_search_pytorch3d(  # pylint: disable=too-many-locals, too-many-positional-arguments
     coords_support_points: torch.Tensor,
     coords_query_points: torch.Tensor,
     point_cloud_sizes_support_points: torch.Tensor,
@@ -463,7 +463,7 @@ def radius_search_pytorch3d(  # pylint: disable=too-many-locals
     return neighbor_indices
 
 
-def radius_search_torch_cluster(  # pylint: disable=too-many-locals
+def radius_search_torch_cluster(  # pylint: disable=too-many-locals, too-many-positional-arguments
     coords_support_points: torch.Tensor,
     coords_query_points: torch.Tensor,
     batch_indices_support_points: torch.Tensor,
@@ -591,7 +591,7 @@ def radius_search_torch_cluster(  # pylint: disable=too-many-locals
         )
         neighbor_distances[mask] = torch.linalg.norm(  # pylint: disable=not-callable
             query_coords - support_coords, dim=-1
-        )  # pylint: disable=not-callable
+        )
         neighbor_distances = neighbor_distances.view(num_query_points, max_neighbors)
 
         if k is not None and k < max_neighbors:

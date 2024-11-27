@@ -16,6 +16,7 @@ def voxel_downsampling(  # pylint: disable=too-many-locals
     batch_indices: torch.Tensor,
     point_cloud_sizes: torch.Tensor,
     voxel_size: float,
+    *,
     features: Optional[torch.Tensor] = None,
     feature_aggregation: Literal["max", "mean", "min", "nearest_neighbor"] = "mean",
     point_aggregation: Literal["mean", "nearest_neighbor"] = "mean",

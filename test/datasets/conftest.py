@@ -102,7 +102,10 @@ def fixture_file_server(zip_file_path: str, httpserver: HTTPServer):
 def fixture_for_instance_data_module(
     request, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer
 ) -> ForInstanceDataModule:
-    data_module_kwargs = request.param if request is not None else {}
+    data_module_kwargs = request.param.copy() if request is not None else {}
+    if "buffer_width" not in data_module_kwargs:
+        data_module_kwargs["buffer_width"] = 0.5
+
     data_module = ForInstanceDataModule(
         unprocessed_dir,
         preprocessed_dir,

@@ -7,8 +7,8 @@ from typing import Dict, List, Optional
 import torch
 
 from pointtorch.losses.instance_segmentation import OffsetRegressionLoss, OffsetDirectionLoss
-from pointtorch.models import PointMLP
 from pointtorch.operations.torch import region_growing
+from .._point_mlp import PointMLP
 
 
 class InstanceOffsetHead(PointMLP):
@@ -41,6 +41,7 @@ class InstanceOffsetHead(PointMLP):
     def __init__(
         self,
         input_channels: int,
+        *,
         class_to_id: Optional[Dict[str, int]] = None,
         cluster_k: int = 200,
         cluster_radius: float = 0.3,

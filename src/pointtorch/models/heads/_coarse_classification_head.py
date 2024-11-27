@@ -8,7 +8,7 @@ from typing import Dict, List, Literal
 import torch
 
 from pointtorch.losses.semantic_segmentation import CrossEntropyLoss, FocalLoss, JaccardLoss, SemanticSegmentationLoss
-from pointtorch.models import PointMLP
+from .._point_mlp import PointMLP
 
 
 class CoarseClassificationHead(PointMLP):
@@ -37,6 +37,7 @@ class CoarseClassificationHead(PointMLP):
         input_channels: int,
         classes_to_aggregate: Dict[str, List[str]],
         class_to_id: Dict[str, int],
+        *,
         hidden_layers: int = 0,
         label_smoothing: float = 0.0,
         loss: Literal["focal", "jaccard", "cross_entropy"] = "cross_entropy",

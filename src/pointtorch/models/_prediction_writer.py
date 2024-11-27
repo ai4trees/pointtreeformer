@@ -62,7 +62,7 @@ class PredictionWriter(Callback):
         )
         point_cloud.to(self._output_dir / f"{datset_id}{file_extension}")
 
-    def on_predict_batch_start(
+    def on_predict_batch_start(  # pylint: disable=too-many-positional-arguments
         self,
         trainer: Trainer,
         pl_module: LightningModule,

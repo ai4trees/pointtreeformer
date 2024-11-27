@@ -45,8 +45,13 @@ class TestForInstanceDataModule:
         point_cloud_1_train = read(file_path_1_train)
         point_cloud_1_val = read(file_path_1_val)
 
-        numpy.testing.assert_array_equal(point_cloud.xyz()[4:], point_cloud_1_train.xyz())
-        numpy.testing.assert_array_equal(point_cloud.xyz()[:4], point_cloud_1_val.xyz())
+        # check which part of the point cloud became the training set (this is random)
+        if point_cloud_1_train.xyz()[0, 1] > 5:
+            numpy.testing.assert_array_equal(point_cloud.xyz()[4:], point_cloud_1_train.xyz())
+            numpy.testing.assert_array_equal(point_cloud.xyz()[:4], point_cloud_1_val.xyz())
+        else:
+            numpy.testing.assert_array_equal(point_cloud.xyz()[:4], point_cloud_1_train.xyz())
+            numpy.testing.assert_array_equal(point_cloud.xyz()[4:], point_cloud_1_val.xyz())
 
     def test_caching(  # pylint: disable=too-many-locals
         self, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer

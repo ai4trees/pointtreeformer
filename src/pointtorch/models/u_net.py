@@ -67,6 +67,7 @@ class ResidualBlock(SparseModule):
         out_channels: int,
         norm_fn: functools.partial,
         kernel_size: int,
+        *,
         indice_key: Optional[str] = None,
     ):
         super().__init__()
@@ -185,7 +186,7 @@ class UNetEncoder(nn.Module):
         downsample: Whether the encoder block should downsample its input. Defaults to :code:`True`.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-positional-arguments
         self,
         in_channels: int,
         out_channels: int,
@@ -193,6 +194,7 @@ class UNetEncoder(nn.Module):
         num_blocks: int,
         block: Type[nn.Module],
         kernel_size: int,
+        *,
         indice_key_id: int = 1,
         downsample: bool = True,
     ) -> None:
@@ -286,7 +288,7 @@ class UNetDecoder(nn.Module):
             of the decoder block.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-positional-arguments
         self,
         in_channels: int,
         out_channels: int,
@@ -294,6 +296,7 @@ class UNetDecoder(nn.Module):
         num_blocks: int,
         block: Type[nn.Module],
         kernel_size: int,
+        *,
         indice_key_id: int = 1,
     ) -> None:
 
@@ -414,6 +417,7 @@ class UNet(torch.nn.Module):
     def __init__(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self,
         input_columns: Union[int, List[str]],
+        *,
         blocks: Optional[int] = None,
         encoder_layers: Optional[List[int]] = None,
         encoder_channels: Optional[Union[List[int], int]] = None,
@@ -625,7 +629,7 @@ class UNet(torch.nn.Module):
         return output_feats
 
     def voxelize(  # pylint: disable=too-many-locals
-        self, feats: torch.Tensor, batch_indices: torch.Tensor, batch_size: int, k: int, epsilon: float = 1.0
+        self, feats: torch.Tensor, batch_indices: torch.Tensor, batch_size: int, k: int, *, epsilon: float = 1.0
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         r"""
         Assigns each point to a voxel.

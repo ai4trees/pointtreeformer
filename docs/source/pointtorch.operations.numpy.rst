@@ -1,5 +1,6 @@
-pointtorch.operations.numpy
-===========================
+pointtorch.operations.numpy package
+===================================
+
 .. automodule:: pointtorch.operations.numpy
    :members:
    :undoc-members:

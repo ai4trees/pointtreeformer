@@ -28,6 +28,7 @@ class RandomScale:  # pylint: disable=too-few-public-methods
 
     def __init__(
         self,
+        *,
         clip: Optional[float] = 2,
         generator: Optional[numpy.random.Generator] = None,
         inplace: bool = False,

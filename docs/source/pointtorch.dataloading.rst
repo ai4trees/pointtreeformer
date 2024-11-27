@@ -1,5 +1,6 @@
-pointtorch.dataloading
-======================
+pointtorch.dataloading package
+==============================
+
 .. automodule:: pointtorch.dataloading
    :members:
    :undoc-members:

@@ -1,9 +1,16 @@
-pointtorch
-==========
+pointtorch package
+==================
+
+.. automodule:: pointtorch
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+Subpackages
+-----------
 
 .. toctree::
    :maxdepth: 4
-   :titlesonly:
 
    pointtorch.applications
    pointtorch.config
@@ -15,9 +22,5 @@ pointtorch
    pointtorch.metrics
    pointtorch.models
    pointtorch.operations
+   pointtorch.pipelines
    pointtorch.transforms
-
-.. automodule:: pointtorch
-   :members:
-   :undoc-members:
-   :show-inheritance:

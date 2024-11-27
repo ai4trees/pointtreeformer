@@ -79,6 +79,7 @@ def grow_proximity(
 def region_growing(  # pylint: disable=too-many-locals
     coords: torch.Tensor,
     batch_indices: torch.Tensor,
+    *,
     labels: Optional[torch.Tensor] = None,
     ignore_labels: Optional[Union[torch.Tensor, List[int]]] = None,
     k: int = 16,

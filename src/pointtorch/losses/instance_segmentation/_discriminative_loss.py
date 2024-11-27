@@ -30,6 +30,7 @@ class DiscriminativeLoss(InstanceSegmentationLoss):
 
     def __init__(
         self,
+        *,
         delta_var: float = 0.5,
         delta_dist: float = 1.5,
         epsilon: float = 1e-8,

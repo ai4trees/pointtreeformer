@@ -62,13 +62,14 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         generator: Random generator used for data shuffling.
     """
 
-    def __init__(  # pylint: disable=too-many-arguments, too-many-locals
+    def __init__(  # pylint: disable=too-many-arguments, too-many-locals, too-many-positional-arguments
         self,
         point_cloud: PointCloud,
         task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
         tile_width: float,
         buffer_width: float,
         train: bool,
+        *,
         cache_dir: Optional[Union[str, Path]] = None,
         columns: Optional[List[str]] = None,
         extra_columns: Optional[List[str]] = None,

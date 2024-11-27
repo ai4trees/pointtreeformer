@@ -47,6 +47,7 @@ class CrossEntropyLoss(SemanticSegmentationLoss):
 
     def __init__(
         self,
+        *,
         apply_softmax: bool = True,
         clip_value: float = 100.0,
         label_smoothing: float = 0.0,

@@ -14,6 +14,7 @@ def neighbor_search_cdist(  # pylint: disable=too-many-locals
     coords_query_points: torch.Tensor,
     point_cloud_sizes_support_points: torch.Tensor,
     point_cloud_sizes_query_points: torch.Tensor,
+    *,
     radius: Optional[float] = None,
     k: Optional[int] = None,
     return_sorted: bool = False,

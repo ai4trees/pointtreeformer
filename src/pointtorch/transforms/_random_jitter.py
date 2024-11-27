@@ -31,6 +31,7 @@ class RandomJitter:  # pylint: disable=too-few-public-methods
 
     def __init__(
         self,
+        *,
         clip: Optional[float] = 0.05,
         generator: Optional[numpy.random.Generator] = None,
         inplace: bool = False,

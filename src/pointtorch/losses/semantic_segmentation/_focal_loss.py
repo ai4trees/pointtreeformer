@@ -55,6 +55,7 @@ class FocalLoss(SemanticSegmentationLoss):
 
     def __init__(
         self,
+        *,
         apply_softmax: bool = True,
         clip_value: float = 100.0,
         gamma: float = 2.0,

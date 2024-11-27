@@ -48,6 +48,7 @@ class TileSampler(Sampler):
         self,
         coords: numpy.ndarray,
         tile_width: float,
+        *,
         dim: Optional[int] = None,
         generator: Optional[numpy.random.Generator] = None,
         max_shift: Optional[float] = None,

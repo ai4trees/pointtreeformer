@@ -11,6 +11,7 @@ def tile_merging(  # pylint: disable=too-many-locals
     full_instance_ids: numpy.ndarray,
     tile_instance_ids: numpy.ndarray,
     point_indices: numpy.ndarray,
+    *,
     invalid_instance_id: int = -1,
     matching_criterion: Literal["iou", "overlap_smaller"] = "overlap_smaller",
     matching_threshold: float = 0.1,

@@ -83,6 +83,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         self,
         unprocessed_dir: Union[str, Path],
         preprocessed_dir: Union[str, Path],
+        *,
         classes_to_drop: Optional[List[str]] = None,
         semantic_segmentation_target_column: str = "classification",
         columns: Optional[List[str]] = None,

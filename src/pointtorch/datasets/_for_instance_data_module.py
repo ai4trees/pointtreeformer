@@ -61,6 +61,7 @@ class ForInstanceDataModule(PointCloudDataModule):
         self,
         unprocessed_dir: str,
         preprocessed_dir: str,
+        *,
         buffer_width: float = 2.5,
         classes_to_drop: Optional[List[str]] = None,
         semantic_segmentation_target_column: str = "classification",

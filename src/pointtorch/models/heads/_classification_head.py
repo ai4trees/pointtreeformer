@@ -7,7 +7,7 @@ from typing import Literal
 import torch
 
 from pointtorch.losses.semantic_segmentation import CrossEntropyLoss, FocalLoss, JaccardLoss, SemanticSegmentationLoss
-from pointtorch.models import PointMLP
+from .._point_mlp import PointMLP
 
 
 class ClassificationHead(PointMLP):
@@ -31,6 +31,7 @@ class ClassificationHead(PointMLP):
         self,
         input_channels: int,
         num_classes: int,
+        *,
         hidden_layers: int = 0,
         label_smoothing: float = 0.0,
         loss: Literal["cross_entropy", "focal", "jaccard"] = "cross_entropy",

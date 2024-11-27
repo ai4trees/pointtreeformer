@@ -14,4 +14,4 @@ max-public-methods=25
 reports=yes
 
 [SIMILARITIES]
-min-similarity-lines=12
+min-similarity-lines=20

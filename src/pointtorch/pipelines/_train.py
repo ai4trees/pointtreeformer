@@ -55,7 +55,7 @@ def train_model(config: TrainingConfig) -> None:
         "get_instance_center": functools.partial(
             get_tree_center,
             class_to_id=dict((v, k) for k, v in data_module.class_map().items()),
-            dataset=data_module.__class__.__name__.removesuffix("DataModule"),
+            dataset=data_module.__class__.__name__.removesuffix("DataModule"),  # type: ignore[arg-type]
         ),
         **cast(Dict[str, Any], config.dataloading),
     }
@@ -68,14 +68,14 @@ def train_model(config: TrainingConfig) -> None:
         file_paths=data_module.file_paths(subset="train", downsampled=False),
         train=False,
         mask_column="is_in_downsampled",
-        **dataloader_kwargs
+        **dataloader_kwargs,
     )
 
     val_data_loader = PanopticSegmentationLoader(
         file_paths=data_module.file_paths(subset="val", downsampled=False),
         train=False,
         mask_column="is_in_downsampled",
-        **dataloader_kwargs
+        **dataloader_kwargs,
     )
 
     # this is needed to handle the config objects passed by hydra because they are only duck-typed
