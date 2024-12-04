@@ -185,12 +185,16 @@ class TestVariablePointCloudLoader:
         [{"create_empty_batches": True}],
         indirect=["dataset"],
     )
-    def test_empty_batch(self, dataset: MockDataset):
+    @pytest.mark.parametrize("num_samples", [None, 2])
+    def test_empty_batch(self, dataset: MockDataset, num_samples: Optional[int]):
         dataloader = VariablePointCloudLoader(
             dataset,
             batch_size=2,
-            num_samples=10,
+            num_samples=num_samples,
         )
-        with pytest.raises(ValueError):
-            for _ in dataloader:
-                continue
+        batches = []
+
+        for batch in dataloader:
+            batches.append(batch)
+
+        assert len(batches) == 0

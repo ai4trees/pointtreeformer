@@ -329,7 +329,7 @@
 </span><span id="line-137">                <span class="n">next_point_cloud_size</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">next_point_cloud</span><span class="p">[</span><span class="s2">&quot;points&quot;</span><span class="p">])</span>
 </span><span id="line-138">
 </span><span id="line-139">                <span class="k">if</span> <span class="n">next_point_cloud_size</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-</span><span id="line-140">                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;Encountered an empty batch item&quot;</span><span class="p">)</span>
+</span><span id="line-140">                    <span class="k">continue</span>
 </span><span id="line-141">
 </span><span id="line-142">                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_batch_size</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-143">                    <span class="n">drawn_point_clouds</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">next_point_cloud</span><span class="p">)</span>
@@ -366,7 +366,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Nov 27, 2024.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Dec 04, 2024.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.4.7</a></p>
 </div>

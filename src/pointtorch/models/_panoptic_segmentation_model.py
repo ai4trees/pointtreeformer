@@ -9,6 +9,7 @@ from typing import cast, Any, Dict, List, Literal, Optional, Union
 from lightning.pytorch import LightningModule
 import numpy
 from timm.scheduler import CosineLRScheduler
+from timm.scheduler.scheduler import Scheduler as TimmScheduler
 import torch
 from torchmetrics import Metric
 from torchmetrics.classification import JaccardIndex, Precision, Recall
@@ -219,7 +220,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
     def configure_optimizers(  # type: ignore[override]
         self,
-    ) -> Dict[str, Union[torch.optim.Optimizer, torch.optim.lr_scheduler.LRScheduler]]:
+    ) -> Dict[str, Optional[Union[torch.optim.Optimizer, torch.optim.lr_scheduler.LRScheduler, TimmScheduler]]]:
         parameters = list(self.backbone_model.parameters())
         for model in [
             self.semantic_seg_head,

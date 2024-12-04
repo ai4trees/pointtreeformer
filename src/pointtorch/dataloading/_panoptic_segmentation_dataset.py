@@ -10,6 +10,7 @@ import pickle
 from typing import Callable, Dict, List, Literal, Optional, Union
 
 import numpy
+
 from scipy.spatial import KDTree
 from torch.utils.data import Dataset
 
@@ -247,7 +248,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             points not assigned to any instance, the offset vector is set to :math:`[-1, -1, -1]`.
 
         Raises:
-            ValueError: If the requested tile is empty.
+            ValueError: If the requested tile is empty, i.e., it does not contain any non-buffer points and
+                :code:`self.train` is not :code:`True`. During training, empty tiles can occur, due to data
+                augmentations and an empty dictionary is returned in this case.
         """
 
         if isinstance(index_or_point, int):
@@ -287,7 +290,13 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         is_in_center = (numpy.abs(points.xyz()[:, :2] - point) <= self._query_radius).all(axis=-1)
 
         if is_in_center.sum() == 0:
-            raise ValueError("An empty tile was encountered.")
+            if not self._train:
+                raise ValueError("An empty tile was encountered.")
+            empty_tile: Dict[str, Union[str, numpy.ndarray]] = {
+                "points": numpy.empty((0, 3), dtype=numpy.float32),
+                "indices": numpy.empty((0, 3), dtype=numpy.int64),
+            }
+            return empty_tile
 
         if self._max_points_per_tile is not None and mask.sum() > self._max_points_per_tile:
             center_points_to_draw = math.ceil(self._max_points_per_tile * is_in_center.sum() / len(is_in_center))
