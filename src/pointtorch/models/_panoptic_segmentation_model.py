@@ -76,6 +76,9 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         learning_rate_scheduler_min_lr: Minimum learning rate in case a learning rate scheduler is used. Defaults to 0.
         learning_rate_scheduler_warmup: Number of warmup epochs in case a learning rate scheduler is used. Defaults to
             0.
+        log_metrics_per_file: Whether the evaluation metrics for individual point cloud files should be logged. If set
+            to :code:`False`, only the evaluation metrics aggregated over the entire training or validation set are
+            logged. Defaults to :code:`False`.
         instance_segmentation_config: Configuration object containing settings specific to the instance segmentation
             task. Defaults to :code:`None`.
         id_to_class: Mapping from numeric semantic class IDs to class names. Defaults to :code:`None`. Must not be
@@ -104,6 +107,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         learning_rate_scheduler: Optional[Literal["cosine_annealing"]] = None,
         learning_rate_scheduler_min_lr: float = 0.0,
         learning_rate_scheduler_warmup: int = 0,
+        log_metrics_per_file: bool = False,
         instance_segmentation_config: Optional[InstanceSegmentationConfig] = None,
         id_to_class: Optional[Dict[int, str]] = None,
     ):
@@ -206,6 +210,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                     upper_threshold=score_net.upper_threshold,
                 )
 
+        self._log_metrics_per_file = log_metrics_per_file
         self.semantic_segmentation_metrics = torch.nn.ModuleDict()
         self.coarse_semantic_segmentation_metrics = torch.nn.ModuleDict()
         self.instance_segmentation_metrics = torch.nn.ModuleDict()
@@ -429,7 +434,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             ]
 
         loss = self.compute_loss(output, batch)
-        self.log("train/loss", loss, batch_size=len(batch["point_cloud_sizes"]))
+        self.log("train/loss", loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
 
         return loss
 
@@ -473,13 +478,49 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             ]
 
         loss = self.compute_loss(output, batch)
-        self.log("val/loss", loss, batch_size=len(batch["point_cloud_sizes"]))
+        self.log("val/loss", loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
 
         self.interpolate_and_save_labels("train" if dataloader_idx == 0 else "val", batch, output)
         assert len(numpy.unique(batch["dataset_id"])) == 1
         self.update_metrics("train" if dataloader_idx == 0 else "val", cast(str, batch["dataset_id"][0]))
 
         return loss
+
+    def on_validation_epoch_end(self):  # pylint: disable=too-many-branches
+        metrics_to_log = {}
+
+        if self.hparams.task in ["semantic_segmentation", "panoptic_segmentation"]:
+            for group_name, metric_group in self.semantic_segmentation_metrics.items():
+                if not self._log_metrics_per_file and "total" not in group_name:
+                    continue
+                for metric_name, metric in metric_group.items():
+                    metric_value = metric.compute()
+                    mean_metric_value = metric_value.mean()
+                    metrics_to_log[f"{group_name}/m_{metric_name}"] = mean_metric_value
+                    for class_id, class_name in self._id_to_class.items():
+                        class_name = class_name.replace(" ", "_").lower()
+                        metrics_to_log[f"{group_name}/{metric_name}_{class_name}"] = metric_value[class_id]
+
+            if self.coarse_semantic_seg_head is not None:
+                for group_name, metric_group in self.coarse_semantic_segmentation_metrics.items():
+                    if not self._log_metrics_per_file and "total" not in group_name:
+                        continue
+                    for metric_name, metric in metric_group.items():
+                        metric_value = metric.compute()
+                        mean_metric_value = metric_value.mean()
+                        metrics_to_log[f"{group_name}/coarse_{metric_name}"] = mean_metric_value
+                        for class_id, class_name in self.coarse_semantic_seg_head.class_map().items():
+                            class_name = class_name.replace(" ", "_").lower()
+                            metrics_to_log[f"{group_name}/coarse_{metric_name}_{class_name}"] = metric_value[class_id]
+
+        if self.hparams.task in ["instance_segmentation", "panoptic_segmentation"]:
+            for group_name, metric_group in self.instance_segmentation_metrics.items():
+                if not self._log_metrics_per_file and "total" not in group_name:
+                    continue
+                for metric_name, metric in metric_group.items():
+                    metrics_to_log[f"{group_name}/{metric_name}"] = metric.compute()
+
+        self.log_dict(metrics_to_log)
 
     def on_test_start(self) -> None:
         """
@@ -516,7 +557,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             ]
 
         loss = self.compute_loss(output, batch)
-        self.log("test/loss", loss, batch_size=len(batch["point_cloud_sizes"]))
+        self.log("test/loss", loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
 
         self.interpolate_and_save_labels("test", batch, output)
         assert len(numpy.unique(batch["dataset_id"])) == 1
@@ -622,7 +663,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 self.semantic_segmentation_metrics[f"{group}/total"] = torch.nn.ModuleDict(
                     self._create_semantic_segmentation_metrics()
                 ).to(device)
-            if f"{group}/{dataset_id}" not in self.semantic_segmentation_metrics:
+            if self._log_metrics_per_file and f"{group}/{dataset_id}" not in self.semantic_segmentation_metrics:
                 self.semantic_segmentation_metrics[f"{group}/{dataset_id}"] = torch.nn.ModuleDict(
                     self._create_semantic_segmentation_metrics()
                 ).to(device)
@@ -631,7 +672,10 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                     self.coarse_semantic_segmentation_metrics[f"{group}/total"] = torch.nn.ModuleDict(
                         self._create_semantic_segmentation_metrics()
                     ).to(device)
-                if f"{group}/{dataset_id}" not in self.coarse_semantic_segmentation_metrics:
+                if (
+                    self._log_metrics_per_file
+                    and f"{group}/{dataset_id}" not in self.coarse_semantic_segmentation_metrics
+                ):
                     self.coarse_semantic_segmentation_metrics[f"{group}/{dataset_id}"] = torch.nn.ModuleDict(
                         self._create_semantic_segmentation_metrics()
                     ).to(device)
@@ -640,7 +684,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 self.instance_segmentation_metrics[f"{group}/total"] = torch.nn.ModuleDict(
                     self._create_instance_segmentation_metrics()
                 ).to(device)
-            if f"{group}/{dataset_id}" not in self.instance_segmentation_metrics:
+            if self._log_metrics_per_file and f"{group}/{dataset_id}" not in self.instance_segmentation_metrics:
                 self.instance_segmentation_metrics[f"{group}/{dataset_id}"] = torch.nn.ModuleDict(
                     self._create_instance_segmentation_metrics()
                 ).to(device)
@@ -974,11 +1018,12 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                     torch.from_numpy(self.semantic_segmentation[group][dataset_id]).to(metric.device),
                     torch.from_numpy(self.semantic_segmentation_target[group][dataset_id]).to(metric.device),
                 )
-            for metric in self.semantic_segmentation_metrics[f"{group}/{dataset_id}"].values():
-                metric(
-                    torch.from_numpy(self.semantic_segmentation[group][dataset_id]).to(metric.device),
-                    torch.from_numpy(self.semantic_segmentation_target[group][dataset_id]).to(metric.device),
-                )
+            if self._log_metrics_per_file:
+                for metric in self.semantic_segmentation_metrics[f"{group}/{dataset_id}"].values():
+                    metric(
+                        torch.from_numpy(self.semantic_segmentation[group][dataset_id]).to(metric.device),
+                        torch.from_numpy(self.semantic_segmentation_target[group][dataset_id]).to(metric.device),
+                    )
 
             if self.coarse_semantic_seg_head is not None:
                 for metric in self.coarse_semantic_segmentation_metrics[f"{group}/total"].values():
@@ -986,11 +1031,14 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                         torch.from_numpy(self.coarse_semantic_segmentation[group][dataset_id]).to(metric.device),
                         torch.from_numpy(self.coarse_semantic_segmentation_target[group][dataset_id]).to(metric.device),
                     )
-                for metric in self.coarse_semantic_segmentation_metrics[f"{group}/{dataset_id}"].values():
-                    metric(
-                        torch.from_numpy(self.coarse_semantic_segmentation[group][dataset_id]).to(metric.device),
-                        torch.from_numpy(self.coarse_semantic_segmentation_target[group][dataset_id]).to(metric.device),
-                    )
+                if self._log_metrics_per_file:
+                    for metric in self.coarse_semantic_segmentation_metrics[f"{group}/{dataset_id}"].values():
+                        metric(
+                            torch.from_numpy(self.coarse_semantic_segmentation[group][dataset_id]).to(metric.device),
+                            torch.from_numpy(self.coarse_semantic_segmentation_target[group][dataset_id]).to(
+                                metric.device
+                            ),
+                        )
 
         if self.hparams["task"] in ["instance_segmentation", "panoptic_segmentation"]:
             for metric in self.instance_segmentation_metrics[f"{group}/total"].values():
@@ -999,9 +1047,10 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                     torch.from_numpy(self.instance_segmentation_target[group][dataset_id]).to(metric.device),
                     reduce=reduce,
                 )
-            for metric in self.instance_segmentation_metrics[f"{group}/{dataset_id}"].values():
-                metric(
-                    torch.from_numpy(self.instance_segmentation[group][dataset_id]).to(metric.device),
-                    torch.from_numpy(self.instance_segmentation_target[group][dataset_id]).to(metric.device),
-                    reduce=reduce,
-                )
+            if self._log_metrics_per_file:
+                for metric in self.instance_segmentation_metrics[f"{group}/{dataset_id}"].values():
+                    metric(
+                        torch.from_numpy(self.instance_segmentation[group][dataset_id]).to(metric.device),
+                        torch.from_numpy(self.instance_segmentation_target[group][dataset_id]).to(metric.device),
+                        reduce=reduce,
+                    )

@@ -122,7 +122,7 @@ def train_model(config: TrainingConfig) -> None:
         dirpath=config.checkpoint_dir,
         auto_insert_metric_name=False,
         filename=config.run_name + "{epoch}",
-        monitor="val/m_iou",
+        monitor="val/total/m_iou",
         mode="max",
         save_last=True,
         save_on_train_epoch_end=False,
