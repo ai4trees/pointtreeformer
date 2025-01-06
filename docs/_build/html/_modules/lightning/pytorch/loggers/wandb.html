@@ -205,702 +205,703 @@
 </span><span id="line-18">
 </span><span id="line-19"><span class="kn">import</span> <span class="nn">os</span>
 </span><span id="line-20"><span class="kn">from</span> <span class="nn">argparse</span> <span class="kn">import</span> <span class="n">Namespace</span>
-</span><span id="line-21"><span class="kn">from</span> <span class="nn">pathlib</span> <span class="kn">import</span> <span class="n">Path</span>
-</span><span id="line-22"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Dict</span><span class="p">,</span> <span class="n">List</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
-</span><span id="line-23">
-</span><span id="line-24"><span class="kn">import</span> <span class="nn">torch.nn</span> <span class="k">as</span> <span class="nn">nn</span>
-</span><span id="line-25"><span class="kn">from</span> <span class="nn">lightning_utilities.core.imports</span> <span class="kn">import</span> <span class="n">RequirementCache</span>
-</span><span id="line-26"><span class="kn">from</span> <span class="nn">torch</span> <span class="kn">import</span> <span class="n">Tensor</span>
-</span><span id="line-27"><span class="kn">from</span> <span class="nn">typing_extensions</span> <span class="kn">import</span> <span class="n">override</span>
-</span><span id="line-28">
-</span><span id="line-29"><span class="kn">from</span> <span class="nn">lightning.fabric.utilities.logger</span> <span class="kn">import</span> <span class="p">(</span>
-</span><span id="line-30">    <span class="n">_add_prefix</span><span class="p">,</span>
-</span><span id="line-31">    <span class="n">_convert_json_serializable</span><span class="p">,</span>
-</span><span id="line-32">    <span class="n">_convert_params</span><span class="p">,</span>
-</span><span id="line-33">    <span class="n">_sanitize_callable_params</span><span class="p">,</span>
-</span><span id="line-34"><span class="p">)</span>
-</span><span id="line-35"><span class="kn">from</span> <span class="nn">lightning.fabric.utilities.types</span> <span class="kn">import</span> <span class="n">_PATH</span>
-</span><span id="line-36"><span class="kn">from</span> <span class="nn">lightning.pytorch.callbacks.model_checkpoint</span> <span class="kn">import</span> <span class="n">ModelCheckpoint</span>
-</span><span id="line-37"><span class="kn">from</span> <span class="nn">lightning.pytorch.loggers.logger</span> <span class="kn">import</span> <span class="n">Logger</span><span class="p">,</span> <span class="n">rank_zero_experiment</span>
-</span><span id="line-38"><span class="kn">from</span> <span class="nn">lightning.pytorch.loggers.utilities</span> <span class="kn">import</span> <span class="n">_scan_checkpoints</span>
-</span><span id="line-39"><span class="kn">from</span> <span class="nn">lightning.pytorch.utilities.exceptions</span> <span class="kn">import</span> <span class="n">MisconfigurationException</span>
-</span><span id="line-40"><span class="kn">from</span> <span class="nn">lightning.pytorch.utilities.rank_zero</span> <span class="kn">import</span> <span class="n">rank_zero_only</span><span class="p">,</span> <span class="n">rank_zero_warn</span>
-</span><span id="line-41">
-</span><span id="line-42"><span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
-</span><span id="line-43">    <span class="kn">from</span> <span class="nn">wandb</span> <span class="kn">import</span> <span class="n">Artifact</span>
-</span><span id="line-44">    <span class="kn">from</span> <span class="nn">wandb.sdk.lib</span> <span class="kn">import</span> <span class="n">RunDisabled</span>
-</span><span id="line-45">    <span class="kn">from</span> <span class="nn">wandb.wandb_run</span> <span class="kn">import</span> <span class="n">Run</span>
-</span><span id="line-46">
-</span><span id="line-47"><span class="n">_WANDB_AVAILABLE</span> <span class="o">=</span> <span class="n">RequirementCache</span><span class="p">(</span><span class="s2">&quot;wandb&gt;=0.12.10&quot;</span><span class="p">)</span>
-</span><span id="line-48">
+</span><span id="line-21"><span class="kn">from</span> <span class="nn">collections.abc</span> <span class="kn">import</span> <span class="n">Mapping</span>
+</span><span id="line-22"><span class="kn">from</span> <span class="nn">pathlib</span> <span class="kn">import</span> <span class="n">Path</span>
+</span><span id="line-23"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+</span><span id="line-24">
+</span><span id="line-25"><span class="kn">import</span> <span class="nn">torch.nn</span> <span class="k">as</span> <span class="nn">nn</span>
+</span><span id="line-26"><span class="kn">from</span> <span class="nn">lightning_utilities.core.imports</span> <span class="kn">import</span> <span class="n">RequirementCache</span>
+</span><span id="line-27"><span class="kn">from</span> <span class="nn">torch</span> <span class="kn">import</span> <span class="n">Tensor</span>
+</span><span id="line-28"><span class="kn">from</span> <span class="nn">typing_extensions</span> <span class="kn">import</span> <span class="n">override</span>
+</span><span id="line-29">
+</span><span id="line-30"><span class="kn">from</span> <span class="nn">lightning.fabric.utilities.logger</span> <span class="kn">import</span> <span class="p">(</span>
+</span><span id="line-31">    <span class="n">_add_prefix</span><span class="p">,</span>
+</span><span id="line-32">    <span class="n">_convert_json_serializable</span><span class="p">,</span>
+</span><span id="line-33">    <span class="n">_convert_params</span><span class="p">,</span>
+</span><span id="line-34">    <span class="n">_sanitize_callable_params</span><span class="p">,</span>
+</span><span id="line-35"><span class="p">)</span>
+</span><span id="line-36"><span class="kn">from</span> <span class="nn">lightning.fabric.utilities.types</span> <span class="kn">import</span> <span class="n">_PATH</span>
+</span><span id="line-37"><span class="kn">from</span> <span class="nn">lightning.pytorch.callbacks.model_checkpoint</span> <span class="kn">import</span> <span class="n">ModelCheckpoint</span>
+</span><span id="line-38"><span class="kn">from</span> <span class="nn">lightning.pytorch.loggers.logger</span> <span class="kn">import</span> <span class="n">Logger</span><span class="p">,</span> <span class="n">rank_zero_experiment</span>
+</span><span id="line-39"><span class="kn">from</span> <span class="nn">lightning.pytorch.loggers.utilities</span> <span class="kn">import</span> <span class="n">_scan_checkpoints</span>
+</span><span id="line-40"><span class="kn">from</span> <span class="nn">lightning.pytorch.utilities.exceptions</span> <span class="kn">import</span> <span class="n">MisconfigurationException</span>
+</span><span id="line-41"><span class="kn">from</span> <span class="nn">lightning.pytorch.utilities.rank_zero</span> <span class="kn">import</span> <span class="n">rank_zero_only</span><span class="p">,</span> <span class="n">rank_zero_warn</span>
+</span><span id="line-42">
+</span><span id="line-43"><span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+</span><span id="line-44">    <span class="kn">from</span> <span class="nn">wandb</span> <span class="kn">import</span> <span class="n">Artifact</span>
+</span><span id="line-45">    <span class="kn">from</span> <span class="nn">wandb.sdk.lib</span> <span class="kn">import</span> <span class="n">RunDisabled</span>
+</span><span id="line-46">    <span class="kn">from</span> <span class="nn">wandb.wandb_run</span> <span class="kn">import</span> <span class="n">Run</span>
+</span><span id="line-47">
+</span><span id="line-48"><span class="n">_WANDB_AVAILABLE</span> <span class="o">=</span> <span class="n">RequirementCache</span><span class="p">(</span><span class="s2">&quot;wandb&gt;=0.12.10&quot;</span><span class="p">)</span>
 </span><span id="line-49">
+</span><span id="line-50">
 <div class="viewcode-block" id="WandbLogger">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger">[docs]</a>
-</span><span id="line-50"><span class="k">class</span> <span class="nc">WandbLogger</span><span class="p">(</span><span class="n">Logger</span><span class="p">):</span>
-</span><span id="line-51"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Log using `Weights and Biases &lt;https://docs.wandb.ai/integrations/lightning&gt;`_.</span>
-</span><span id="line-52">
-</span><span id="line-53"><span class="sd">    **Installation and set-up**</span>
-</span><span id="line-54">
-</span><span id="line-55"><span class="sd">    Install with pip:</span>
-</span><span id="line-56">
-</span><span id="line-57"><span class="sd">    .. code-block:: bash</span>
-</span><span id="line-58">
-</span><span id="line-59"><span class="sd">        pip install wandb</span>
-</span><span id="line-60">
-</span><span id="line-61"><span class="sd">    Create a `WandbLogger` instance:</span>
-</span><span id="line-62">
-</span><span id="line-63"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-64">
-</span><span id="line-65"><span class="sd">        from lightning.pytorch.loggers import WandbLogger</span>
-</span><span id="line-66">
-</span><span id="line-67"><span class="sd">        wandb_logger = WandbLogger(project=&quot;MNIST&quot;)</span>
-</span><span id="line-68">
-</span><span id="line-69"><span class="sd">    Pass the logger instance to the `Trainer`:</span>
-</span><span id="line-70">
-</span><span id="line-71"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-72">
-</span><span id="line-73"><span class="sd">        trainer = Trainer(logger=wandb_logger)</span>
-</span><span id="line-74">
-</span><span id="line-75"><span class="sd">    A new W&amp;B run will be created when training starts if you have not created one manually before with `wandb.init()`.</span>
-</span><span id="line-76">
-</span><span id="line-77"><span class="sd">    **Log metrics**</span>
-</span><span id="line-78">
-</span><span id="line-79"><span class="sd">    Log from :class:`~lightning.pytorch.core.LightningModule`:</span>
-</span><span id="line-80">
-</span><span id="line-81"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-82">
-</span><span id="line-83"><span class="sd">        class LitModule(LightningModule):</span>
-</span><span id="line-84"><span class="sd">            def training_step(self, batch, batch_idx):</span>
-</span><span id="line-85"><span class="sd">                self.log(&quot;train/loss&quot;, loss)</span>
-</span><span id="line-86">
-</span><span id="line-87"><span class="sd">    Use directly wandb module:</span>
-</span><span id="line-88">
-</span><span id="line-89"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-90">
-</span><span id="line-91"><span class="sd">        wandb.log({&quot;train/loss&quot;: loss})</span>
-</span><span id="line-92">
-</span><span id="line-93"><span class="sd">    **Log hyper-parameters**</span>
-</span><span id="line-94">
-</span><span id="line-95"><span class="sd">    Save :class:`~lightning.pytorch.core.LightningModule` parameters:</span>
-</span><span id="line-96">
-</span><span id="line-97"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-98">
-</span><span id="line-99"><span class="sd">        class LitModule(LightningModule):</span>
-</span><span id="line-100"><span class="sd">            def __init__(self, *args, **kwarg):</span>
-</span><span id="line-101"><span class="sd">                self.save_hyperparameters()</span>
-</span><span id="line-102">
-</span><span id="line-103"><span class="sd">    Add other config parameters:</span>
-</span><span id="line-104">
-</span><span id="line-105"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-106">
-</span><span id="line-107"><span class="sd">        # add one parameter</span>
-</span><span id="line-108"><span class="sd">        wandb_logger.experiment.config[&quot;key&quot;] = value</span>
-</span><span id="line-109">
-</span><span id="line-110"><span class="sd">        # add multiple parameters</span>
-</span><span id="line-111"><span class="sd">        wandb_logger.experiment.config.update({key1: val1, key2: val2})</span>
-</span><span id="line-112">
-</span><span id="line-113"><span class="sd">        # use directly wandb module</span>
-</span><span id="line-114"><span class="sd">        wandb.config[&quot;key&quot;] = value</span>
-</span><span id="line-115"><span class="sd">        wandb.config.update()</span>
-</span><span id="line-116">
-</span><span id="line-117"><span class="sd">    **Log gradients, parameters and model topology**</span>
-</span><span id="line-118">
-</span><span id="line-119"><span class="sd">    Call the `watch` method for automatically tracking gradients:</span>
-</span><span id="line-120">
-</span><span id="line-121"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-122">
-</span><span id="line-123"><span class="sd">        # log gradients and model topology</span>
-</span><span id="line-124"><span class="sd">        wandb_logger.watch(model)</span>
-</span><span id="line-125">
-</span><span id="line-126"><span class="sd">        # log gradients, parameter histogram and model topology</span>
-</span><span id="line-127"><span class="sd">        wandb_logger.watch(model, log=&quot;all&quot;)</span>
-</span><span id="line-128">
-</span><span id="line-129"><span class="sd">        # change log frequency of gradients and parameters (100 steps by default)</span>
-</span><span id="line-130"><span class="sd">        wandb_logger.watch(model, log_freq=500)</span>
-</span><span id="line-131">
-</span><span id="line-132"><span class="sd">        # do not log graph (in case of errors)</span>
-</span><span id="line-133"><span class="sd">        wandb_logger.watch(model, log_graph=False)</span>
-</span><span id="line-134">
-</span><span id="line-135"><span class="sd">    The `watch` method adds hooks to the model which can be removed at the end of training:</span>
-</span><span id="line-136">
-</span><span id="line-137"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-138">
-</span><span id="line-139"><span class="sd">        wandb_logger.experiment.unwatch(model)</span>
-</span><span id="line-140">
-</span><span id="line-141"><span class="sd">    **Log model checkpoints**</span>
-</span><span id="line-142">
-</span><span id="line-143"><span class="sd">    Log model checkpoints at the end of training:</span>
-</span><span id="line-144">
-</span><span id="line-145"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-146">
-</span><span id="line-147"><span class="sd">        wandb_logger = WandbLogger(log_model=True)</span>
-</span><span id="line-148">
-</span><span id="line-149"><span class="sd">    Log model checkpoints as they get created during training:</span>
-</span><span id="line-150">
-</span><span id="line-151"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-152">
-</span><span id="line-153"><span class="sd">        wandb_logger = WandbLogger(log_model=&quot;all&quot;)</span>
-</span><span id="line-154">
-</span><span id="line-155"><span class="sd">    Custom checkpointing can be set up through :class:`~lightning.pytorch.callbacks.ModelCheckpoint`:</span>
-</span><span id="line-156">
-</span><span id="line-157"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-158">
-</span><span id="line-159"><span class="sd">        # log model only if `val_accuracy` increases</span>
-</span><span id="line-160"><span class="sd">        wandb_logger = WandbLogger(log_model=&quot;all&quot;)</span>
-</span><span id="line-161"><span class="sd">        checkpoint_callback = ModelCheckpoint(monitor=&quot;val_accuracy&quot;, mode=&quot;max&quot;)</span>
-</span><span id="line-162"><span class="sd">        trainer = Trainer(logger=wandb_logger, callbacks=[checkpoint_callback])</span>
-</span><span id="line-163">
-</span><span id="line-164"><span class="sd">    `latest` and `best` aliases are automatically set to easily retrieve a model checkpoint:</span>
-</span><span id="line-165">
-</span><span id="line-166"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-167">
-</span><span id="line-168"><span class="sd">        # reference can be retrieved in artifacts panel</span>
-</span><span id="line-169"><span class="sd">        # &quot;VERSION&quot; can be a version (ex: &quot;v2&quot;) or an alias (&quot;latest or &quot;best&quot;)</span>
-</span><span id="line-170"><span class="sd">        checkpoint_reference = &quot;USER/PROJECT/MODEL-RUN_ID:VERSION&quot;</span>
-</span><span id="line-171">
-</span><span id="line-172"><span class="sd">        # download checkpoint locally (if not already cached)</span>
-</span><span id="line-173"><span class="sd">        run = wandb.init(project=&quot;MNIST&quot;)</span>
-</span><span id="line-174"><span class="sd">        artifact = run.use_artifact(checkpoint_reference, type=&quot;model&quot;)</span>
-</span><span id="line-175"><span class="sd">        artifact_dir = artifact.download()</span>
-</span><span id="line-176">
-</span><span id="line-177"><span class="sd">        # load checkpoint</span>
-</span><span id="line-178"><span class="sd">        model = LitModule.load_from_checkpoint(Path(artifact_dir) / &quot;model.ckpt&quot;)</span>
-</span><span id="line-179">
-</span><span id="line-180"><span class="sd">    **Log media**</span>
-</span><span id="line-181">
-</span><span id="line-182"><span class="sd">    Log text with:</span>
-</span><span id="line-183">
-</span><span id="line-184"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-185">
-</span><span id="line-186"><span class="sd">        # using columns and data</span>
-</span><span id="line-187"><span class="sd">        columns = [&quot;input&quot;, &quot;label&quot;, &quot;prediction&quot;]</span>
-</span><span id="line-188"><span class="sd">        data = [[&quot;cheese&quot;, &quot;english&quot;, &quot;english&quot;], [&quot;fromage&quot;, &quot;french&quot;, &quot;spanish&quot;]]</span>
-</span><span id="line-189"><span class="sd">        wandb_logger.log_text(key=&quot;samples&quot;, columns=columns, data=data)</span>
-</span><span id="line-190">
-</span><span id="line-191"><span class="sd">        # using a pandas DataFrame</span>
-</span><span id="line-192"><span class="sd">        wandb_logger.log_text(key=&quot;samples&quot;, dataframe=my_dataframe)</span>
-</span><span id="line-193">
-</span><span id="line-194"><span class="sd">    Log images with:</span>
-</span><span id="line-195">
-</span><span id="line-196"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-197">
-</span><span id="line-198"><span class="sd">        # using tensors, numpy arrays or PIL images</span>
-</span><span id="line-199"><span class="sd">        wandb_logger.log_image(key=&quot;samples&quot;, images=[img1, img2])</span>
-</span><span id="line-200">
-</span><span id="line-201"><span class="sd">        # adding captions</span>
-</span><span id="line-202"><span class="sd">        wandb_logger.log_image(key=&quot;samples&quot;, images=[img1, img2], caption=[&quot;tree&quot;, &quot;person&quot;])</span>
-</span><span id="line-203">
-</span><span id="line-204"><span class="sd">        # using file path</span>
-</span><span id="line-205"><span class="sd">        wandb_logger.log_image(key=&quot;samples&quot;, images=[&quot;img_1.jpg&quot;, &quot;img_2.jpg&quot;])</span>
-</span><span id="line-206">
-</span><span id="line-207"><span class="sd">    More arguments can be passed for logging segmentation masks and bounding boxes. Refer to</span>
-</span><span id="line-208"><span class="sd">    `Image Overlays documentation &lt;https://docs.wandb.ai/guides/track/log/media#image-overlays&gt;`_.</span>
-</span><span id="line-209">
-</span><span id="line-210"><span class="sd">    **Log Tables**</span>
-</span><span id="line-211">
-</span><span id="line-212"><span class="sd">    `W&amp;B Tables &lt;https://docs.wandb.ai/guides/tables/visualize-tables&gt;`_ can be used to log,</span>
-</span><span id="line-213"><span class="sd">    query and analyze tabular data.</span>
-</span><span id="line-214">
-</span><span id="line-215"><span class="sd">    They support any type of media (text, image, video, audio, molecule, html, etc) and are great for storing,</span>
-</span><span id="line-216"><span class="sd">    understanding and sharing any form of data, from datasets to model predictions.</span>
-</span><span id="line-217">
-</span><span id="line-218"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-219">
-</span><span id="line-220"><span class="sd">        columns = [&quot;caption&quot;, &quot;image&quot;, &quot;sound&quot;]</span>
-</span><span id="line-221"><span class="sd">        data = [[&quot;cheese&quot;, wandb.Image(img_1), wandb.Audio(snd_1)], [&quot;wine&quot;, wandb.Image(img_2), wandb.Audio(snd_2)]]</span>
-</span><span id="line-222"><span class="sd">        wandb_logger.log_table(key=&quot;samples&quot;, columns=columns, data=data)</span>
-</span><span id="line-223">
+</span><span id="line-51"><span class="k">class</span> <span class="nc">WandbLogger</span><span class="p">(</span><span class="n">Logger</span><span class="p">):</span>
+</span><span id="line-52"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Log using `Weights and Biases &lt;https://docs.wandb.ai/guides/integrations/lightning&gt;`_.</span>
+</span><span id="line-53">
+</span><span id="line-54"><span class="sd">    **Installation and set-up**</span>
+</span><span id="line-55">
+</span><span id="line-56"><span class="sd">    Install with pip:</span>
+</span><span id="line-57">
+</span><span id="line-58"><span class="sd">    .. code-block:: bash</span>
+</span><span id="line-59">
+</span><span id="line-60"><span class="sd">        pip install wandb</span>
+</span><span id="line-61">
+</span><span id="line-62"><span class="sd">    Create a `WandbLogger` instance:</span>
+</span><span id="line-63">
+</span><span id="line-64"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-65">
+</span><span id="line-66"><span class="sd">        from lightning.pytorch.loggers import WandbLogger</span>
+</span><span id="line-67">
+</span><span id="line-68"><span class="sd">        wandb_logger = WandbLogger(project=&quot;MNIST&quot;)</span>
+</span><span id="line-69">
+</span><span id="line-70"><span class="sd">    Pass the logger instance to the `Trainer`:</span>
+</span><span id="line-71">
+</span><span id="line-72"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-73">
+</span><span id="line-74"><span class="sd">        trainer = Trainer(logger=wandb_logger)</span>
+</span><span id="line-75">
+</span><span id="line-76"><span class="sd">    A new W&amp;B run will be created when training starts if you have not created one manually before with `wandb.init()`.</span>
+</span><span id="line-77">
+</span><span id="line-78"><span class="sd">    **Log metrics**</span>
+</span><span id="line-79">
+</span><span id="line-80"><span class="sd">    Log from :class:`~lightning.pytorch.core.LightningModule`:</span>
+</span><span id="line-81">
+</span><span id="line-82"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-83">
+</span><span id="line-84"><span class="sd">        class LitModule(LightningModule):</span>
+</span><span id="line-85"><span class="sd">            def training_step(self, batch, batch_idx):</span>
+</span><span id="line-86"><span class="sd">                self.log(&quot;train/loss&quot;, loss)</span>
+</span><span id="line-87">
+</span><span id="line-88"><span class="sd">    Use directly wandb module:</span>
+</span><span id="line-89">
+</span><span id="line-90"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-91">
+</span><span id="line-92"><span class="sd">        wandb.log({&quot;train/loss&quot;: loss})</span>
+</span><span id="line-93">
+</span><span id="line-94"><span class="sd">    **Log hyper-parameters**</span>
+</span><span id="line-95">
+</span><span id="line-96"><span class="sd">    Save :class:`~lightning.pytorch.core.LightningModule` parameters:</span>
+</span><span id="line-97">
+</span><span id="line-98"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-99">
+</span><span id="line-100"><span class="sd">        class LitModule(LightningModule):</span>
+</span><span id="line-101"><span class="sd">            def __init__(self, *args, **kwarg):</span>
+</span><span id="line-102"><span class="sd">                self.save_hyperparameters()</span>
+</span><span id="line-103">
+</span><span id="line-104"><span class="sd">    Add other config parameters:</span>
+</span><span id="line-105">
+</span><span id="line-106"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-107">
+</span><span id="line-108"><span class="sd">        # add one parameter</span>
+</span><span id="line-109"><span class="sd">        wandb_logger.experiment.config[&quot;key&quot;] = value</span>
+</span><span id="line-110">
+</span><span id="line-111"><span class="sd">        # add multiple parameters</span>
+</span><span id="line-112"><span class="sd">        wandb_logger.experiment.config.update({key1: val1, key2: val2})</span>
+</span><span id="line-113">
+</span><span id="line-114"><span class="sd">        # use directly wandb module</span>
+</span><span id="line-115"><span class="sd">        wandb.config[&quot;key&quot;] = value</span>
+</span><span id="line-116"><span class="sd">        wandb.config.update()</span>
+</span><span id="line-117">
+</span><span id="line-118"><span class="sd">    **Log gradients, parameters and model topology**</span>
+</span><span id="line-119">
+</span><span id="line-120"><span class="sd">    Call the `watch` method for automatically tracking gradients:</span>
+</span><span id="line-121">
+</span><span id="line-122"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-123">
+</span><span id="line-124"><span class="sd">        # log gradients and model topology</span>
+</span><span id="line-125"><span class="sd">        wandb_logger.watch(model)</span>
+</span><span id="line-126">
+</span><span id="line-127"><span class="sd">        # log gradients, parameter histogram and model topology</span>
+</span><span id="line-128"><span class="sd">        wandb_logger.watch(model, log=&quot;all&quot;)</span>
+</span><span id="line-129">
+</span><span id="line-130"><span class="sd">        # change log frequency of gradients and parameters (100 steps by default)</span>
+</span><span id="line-131"><span class="sd">        wandb_logger.watch(model, log_freq=500)</span>
+</span><span id="line-132">
+</span><span id="line-133"><span class="sd">        # do not log graph (in case of errors)</span>
+</span><span id="line-134"><span class="sd">        wandb_logger.watch(model, log_graph=False)</span>
+</span><span id="line-135">
+</span><span id="line-136"><span class="sd">    The `watch` method adds hooks to the model which can be removed at the end of training:</span>
+</span><span id="line-137">
+</span><span id="line-138"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-139">
+</span><span id="line-140"><span class="sd">        wandb_logger.experiment.unwatch(model)</span>
+</span><span id="line-141">
+</span><span id="line-142"><span class="sd">    **Log model checkpoints**</span>
+</span><span id="line-143">
+</span><span id="line-144"><span class="sd">    Log model checkpoints at the end of training:</span>
+</span><span id="line-145">
+</span><span id="line-146"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-147">
+</span><span id="line-148"><span class="sd">        wandb_logger = WandbLogger(log_model=True)</span>
+</span><span id="line-149">
+</span><span id="line-150"><span class="sd">    Log model checkpoints as they get created during training:</span>
+</span><span id="line-151">
+</span><span id="line-152"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-153">
+</span><span id="line-154"><span class="sd">        wandb_logger = WandbLogger(log_model=&quot;all&quot;)</span>
+</span><span id="line-155">
+</span><span id="line-156"><span class="sd">    Custom checkpointing can be set up through :class:`~lightning.pytorch.callbacks.ModelCheckpoint`:</span>
+</span><span id="line-157">
+</span><span id="line-158"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-159">
+</span><span id="line-160"><span class="sd">        # log model only if `val_accuracy` increases</span>
+</span><span id="line-161"><span class="sd">        wandb_logger = WandbLogger(log_model=&quot;all&quot;)</span>
+</span><span id="line-162"><span class="sd">        checkpoint_callback = ModelCheckpoint(monitor=&quot;val_accuracy&quot;, mode=&quot;max&quot;)</span>
+</span><span id="line-163"><span class="sd">        trainer = Trainer(logger=wandb_logger, callbacks=[checkpoint_callback])</span>
+</span><span id="line-164">
+</span><span id="line-165"><span class="sd">    `latest` and `best` aliases are automatically set to easily retrieve a model checkpoint:</span>
+</span><span id="line-166">
+</span><span id="line-167"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-168">
+</span><span id="line-169"><span class="sd">        # reference can be retrieved in artifacts panel</span>
+</span><span id="line-170"><span class="sd">        # &quot;VERSION&quot; can be a version (ex: &quot;v2&quot;) or an alias (&quot;latest or &quot;best&quot;)</span>
+</span><span id="line-171"><span class="sd">        checkpoint_reference = &quot;USER/PROJECT/MODEL-RUN_ID:VERSION&quot;</span>
+</span><span id="line-172">
+</span><span id="line-173"><span class="sd">        # download checkpoint locally (if not already cached)</span>
+</span><span id="line-174"><span class="sd">        run = wandb.init(project=&quot;MNIST&quot;)</span>
+</span><span id="line-175"><span class="sd">        artifact = run.use_artifact(checkpoint_reference, type=&quot;model&quot;)</span>
+</span><span id="line-176"><span class="sd">        artifact_dir = artifact.download()</span>
+</span><span id="line-177">
+</span><span id="line-178"><span class="sd">        # load checkpoint</span>
+</span><span id="line-179"><span class="sd">        model = LitModule.load_from_checkpoint(Path(artifact_dir) / &quot;model.ckpt&quot;)</span>
+</span><span id="line-180">
+</span><span id="line-181"><span class="sd">    **Log media**</span>
+</span><span id="line-182">
+</span><span id="line-183"><span class="sd">    Log text with:</span>
+</span><span id="line-184">
+</span><span id="line-185"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-186">
+</span><span id="line-187"><span class="sd">        # using columns and data</span>
+</span><span id="line-188"><span class="sd">        columns = [&quot;input&quot;, &quot;label&quot;, &quot;prediction&quot;]</span>
+</span><span id="line-189"><span class="sd">        data = [[&quot;cheese&quot;, &quot;english&quot;, &quot;english&quot;], [&quot;fromage&quot;, &quot;french&quot;, &quot;spanish&quot;]]</span>
+</span><span id="line-190"><span class="sd">        wandb_logger.log_text(key=&quot;samples&quot;, columns=columns, data=data)</span>
+</span><span id="line-191">
+</span><span id="line-192"><span class="sd">        # using a pandas DataFrame</span>
+</span><span id="line-193"><span class="sd">        wandb_logger.log_text(key=&quot;samples&quot;, dataframe=my_dataframe)</span>
+</span><span id="line-194">
+</span><span id="line-195"><span class="sd">    Log images with:</span>
+</span><span id="line-196">
+</span><span id="line-197"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-198">
+</span><span id="line-199"><span class="sd">        # using tensors, numpy arrays or PIL images</span>
+</span><span id="line-200"><span class="sd">        wandb_logger.log_image(key=&quot;samples&quot;, images=[img1, img2])</span>
+</span><span id="line-201">
+</span><span id="line-202"><span class="sd">        # adding captions</span>
+</span><span id="line-203"><span class="sd">        wandb_logger.log_image(key=&quot;samples&quot;, images=[img1, img2], caption=[&quot;tree&quot;, &quot;person&quot;])</span>
+</span><span id="line-204">
+</span><span id="line-205"><span class="sd">        # using file path</span>
+</span><span id="line-206"><span class="sd">        wandb_logger.log_image(key=&quot;samples&quot;, images=[&quot;img_1.jpg&quot;, &quot;img_2.jpg&quot;])</span>
+</span><span id="line-207">
+</span><span id="line-208"><span class="sd">    More arguments can be passed for logging segmentation masks and bounding boxes. Refer to</span>
+</span><span id="line-209"><span class="sd">    `Image Overlays documentation &lt;https://docs.wandb.ai/guides/track/log/media#image-overlays&gt;`_.</span>
+</span><span id="line-210">
+</span><span id="line-211"><span class="sd">    **Log Tables**</span>
+</span><span id="line-212">
+</span><span id="line-213"><span class="sd">    `W&amp;B Tables &lt;https://docs.wandb.ai/guides/tables/visualize-tables&gt;`_ can be used to log,</span>
+</span><span id="line-214"><span class="sd">    query and analyze tabular data.</span>
+</span><span id="line-215">
+</span><span id="line-216"><span class="sd">    They support any type of media (text, image, video, audio, molecule, html, etc) and are great for storing,</span>
+</span><span id="line-217"><span class="sd">    understanding and sharing any form of data, from datasets to model predictions.</span>
+</span><span id="line-218">
+</span><span id="line-219"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-220">
+</span><span id="line-221"><span class="sd">        columns = [&quot;caption&quot;, &quot;image&quot;, &quot;sound&quot;]</span>
+</span><span id="line-222"><span class="sd">        data = [[&quot;cheese&quot;, wandb.Image(img_1), wandb.Audio(snd_1)], [&quot;wine&quot;, wandb.Image(img_2), wandb.Audio(snd_2)]]</span>
+</span><span id="line-223"><span class="sd">        wandb_logger.log_table(key=&quot;samples&quot;, columns=columns, data=data)</span>
 </span><span id="line-224">
-</span><span id="line-225"><span class="sd">    **Downloading and Using Artifacts**</span>
-</span><span id="line-226">
-</span><span id="line-227"><span class="sd">    To download an artifact without starting a run, call the ``download_artifact``</span>
-</span><span id="line-228"><span class="sd">    function on the class:</span>
-</span><span id="line-229">
-</span><span id="line-230"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-231">
-</span><span id="line-232"><span class="sd">        from lightning.pytorch.loggers import WandbLogger</span>
-</span><span id="line-233">
-</span><span id="line-234"><span class="sd">        artifact_dir = WandbLogger.download_artifact(artifact=&quot;path/to/artifact&quot;)</span>
-</span><span id="line-235">
-</span><span id="line-236"><span class="sd">    To download an artifact and link it to an ongoing run call the ``download_artifact``</span>
-</span><span id="line-237"><span class="sd">    function on the logger instance:</span>
-</span><span id="line-238">
-</span><span id="line-239"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-240">
-</span><span id="line-241"><span class="sd">        class MyModule(LightningModule):</span>
-</span><span id="line-242"><span class="sd">            def any_lightning_module_function_or_hook(self):</span>
-</span><span id="line-243"><span class="sd">                self.logger.download_artifact(artifact=&quot;path/to/artifact&quot;)</span>
-</span><span id="line-244">
-</span><span id="line-245"><span class="sd">    To link an artifact from a previous run you can use ``use_artifact`` function:</span>
-</span><span id="line-246">
-</span><span id="line-247"><span class="sd">    .. code-block:: python</span>
-</span><span id="line-248">
-</span><span id="line-249"><span class="sd">        from lightning.pytorch.loggers import WandbLogger</span>
-</span><span id="line-250">
-</span><span id="line-251"><span class="sd">        wandb_logger = WandbLogger(project=&quot;my_project&quot;, name=&quot;my_run&quot;)</span>
-</span><span id="line-252"><span class="sd">        wandb_logger.use_artifact(artifact=&quot;path/to/artifact&quot;)</span>
-</span><span id="line-253">
-</span><span id="line-254"><span class="sd">    See Also:</span>
-</span><span id="line-255"><span class="sd">        - `Demo in Google Colab &lt;http://wandb.me/lightning&gt;`__ with hyperparameter search and model logging</span>
-</span><span id="line-256"><span class="sd">        - `W&amp;B Documentation &lt;https://docs.wandb.ai/integrations/lightning&gt;`__</span>
-</span><span id="line-257">
-</span><span id="line-258"><span class="sd">    Args:</span>
-</span><span id="line-259"><span class="sd">        name: Display name for the run.</span>
-</span><span id="line-260"><span class="sd">        save_dir: Path where data is saved.</span>
-</span><span id="line-261"><span class="sd">        version: Sets the version, mainly used to resume a previous run.</span>
-</span><span id="line-262"><span class="sd">        offline: Run offline (data can be streamed later to wandb servers).</span>
-</span><span id="line-263"><span class="sd">        dir: Same as save_dir.</span>
-</span><span id="line-264"><span class="sd">        id: Same as version.</span>
-</span><span id="line-265"><span class="sd">        anonymous: Enables or explicitly disables anonymous logging.</span>
-</span><span id="line-266"><span class="sd">        project: The name of the project to which this run will belong. If not set, the environment variable</span>
-</span><span id="line-267"><span class="sd">            `WANDB_PROJECT` will be used as a fallback. If both are not set, it defaults to ``&#39;lightning_logs&#39;``.</span>
-</span><span id="line-268"><span class="sd">        log_model: Log checkpoints created by :class:`~lightning.pytorch.callbacks.ModelCheckpoint`</span>
-</span><span id="line-269"><span class="sd">            as W&amp;B artifacts. `latest` and `best` aliases are automatically set.</span>
-</span><span id="line-270">
-</span><span id="line-271"><span class="sd">            * if ``log_model == &#39;all&#39;``, checkpoints are logged during training.</span>
-</span><span id="line-272"><span class="sd">            * if ``log_model == True``, checkpoints are logged at the end of training, except when</span>
-</span><span id="line-273"><span class="sd">              :paramref:`~lightning.pytorch.callbacks.ModelCheckpoint.save_top_k` ``== -1``</span>
-</span><span id="line-274"><span class="sd">              which also logs every checkpoint during training.</span>
-</span><span id="line-275"><span class="sd">            * if ``log_model == False`` (default), no checkpoint is logged.</span>
-</span><span id="line-276">
-</span><span id="line-277"><span class="sd">        prefix: A string to put at the beginning of metric keys.</span>
-</span><span id="line-278"><span class="sd">        experiment: WandB experiment object. Automatically set when creating a run.</span>
-</span><span id="line-279"><span class="sd">        checkpoint_name: Name of the model checkpoint artifact being logged.</span>
-</span><span id="line-280"><span class="sd">        \**kwargs: Arguments passed to :func:`wandb.init` like `entity`, `group`, `tags`, etc.</span>
-</span><span id="line-281">
-</span><span id="line-282"><span class="sd">    Raises:</span>
-</span><span id="line-283"><span class="sd">        ModuleNotFoundError:</span>
-</span><span id="line-284"><span class="sd">            If required WandB package is not installed on the device.</span>
-</span><span id="line-285"><span class="sd">        MisconfigurationException:</span>
-</span><span id="line-286"><span class="sd">            If both ``log_model`` and ``offline`` is set to ``True``.</span>
-</span><span id="line-287">
-</span><span id="line-288"><span class="sd">    &quot;&quot;&quot;</span>
-</span><span id="line-289">
-</span><span id="line-290">    <span class="n">LOGGER_JOIN_CHAR</span> <span class="o">=</span> <span class="s2">&quot;-&quot;</span>
-</span><span id="line-291">
-</span><span id="line-292">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span>
-</span><span id="line-293">        <span class="bp">self</span><span class="p">,</span>
-</span><span id="line-294">        <span class="n">name</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-295">        <span class="n">save_dir</span><span class="p">:</span> <span class="n">_PATH</span> <span class="o">=</span> <span class="s2">&quot;.&quot;</span><span class="p">,</span>
-</span><span id="line-296">        <span class="n">version</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-297">        <span class="n">offline</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-</span><span id="line-298">        <span class="nb">dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">_PATH</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-299">        <span class="nb">id</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-300">        <span class="n">anonymous</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-301">        <span class="n">project</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-302">        <span class="n">log_model</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;all&quot;</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-</span><span id="line-303">        <span class="n">experiment</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="s2">&quot;Run&quot;</span><span class="p">,</span> <span class="s2">&quot;RunDisabled&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-304">        <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span><span class="p">,</span>
-</span><span id="line-305">        <span class="n">checkpoint_name</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-306">        <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
-</span><span id="line-307">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-308">        <span class="k">if</span> <span class="ow">not</span> <span class="n">_WANDB_AVAILABLE</span><span class="p">:</span>
-</span><span id="line-309">            <span class="k">raise</span> <span class="ne">ModuleNotFoundError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">_WANDB_AVAILABLE</span><span class="p">))</span>
-</span><span id="line-310">
-</span><span id="line-311">        <span class="k">if</span> <span class="n">offline</span> <span class="ow">and</span> <span class="n">log_model</span><span class="p">:</span>
-</span><span id="line-312">            <span class="k">raise</span> <span class="n">MisconfigurationException</span><span class="p">(</span>
-</span><span id="line-313">                <span class="sa">f</span><span class="s2">&quot;Providing log_model=</span><span class="si">{</span><span class="n">log_model</span><span class="si">}</span><span class="s2"> and offline=</span><span class="si">{</span><span class="n">offline</span><span class="si">}</span><span class="s2"> is an invalid configuration&quot;</span>
-</span><span id="line-314">                <span class="s2">&quot; since model checkpoints cannot be uploaded in offline mode.</span><span class="se">\n</span><span class="s2">&quot;</span>
-</span><span id="line-315">                <span class="s2">&quot;Hint: Set `offline=False` to log your model.&quot;</span>
-</span><span id="line-316">            <span class="p">)</span>
-</span><span id="line-317">
-</span><span id="line-318">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
-</span><span id="line-319">        <span class="bp">self</span><span class="o">.</span><span class="n">_offline</span> <span class="o">=</span> <span class="n">offline</span>
-</span><span id="line-320">        <span class="bp">self</span><span class="o">.</span><span class="n">_log_model</span> <span class="o">=</span> <span class="n">log_model</span>
-</span><span id="line-321">        <span class="bp">self</span><span class="o">.</span><span class="n">_prefix</span> <span class="o">=</span> <span class="n">prefix</span>
-</span><span id="line-322">        <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="o">=</span> <span class="n">experiment</span>
-</span><span id="line-323">        <span class="bp">self</span><span class="o">.</span><span class="n">_logged_model_time</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-</span><span id="line-324">        <span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_callback</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">ModelCheckpoint</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
-</span><span id="line-325">
-</span><span id="line-326">        <span class="c1"># paths are processed as strings</span>
-</span><span id="line-327">        <span class="k">if</span> <span class="n">save_dir</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-328">            <span class="n">save_dir</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">fspath</span><span class="p">(</span><span class="n">save_dir</span><span class="p">)</span>
-</span><span id="line-329">        <span class="k">elif</span> <span class="nb">dir</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-330">            <span class="nb">dir</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">fspath</span><span class="p">(</span><span class="nb">dir</span><span class="p">)</span>
-</span><span id="line-331">
-</span><span id="line-332">        <span class="n">project</span> <span class="o">=</span> <span class="n">project</span> <span class="ow">or</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;WANDB_PROJECT&quot;</span><span class="p">,</span> <span class="s2">&quot;lightning_logs&quot;</span><span class="p">)</span>
-</span><span id="line-333">
-</span><span id="line-334">        <span class="c1"># set wandb init arguments</span>
-</span><span id="line-335">        <span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-</span><span id="line-336">            <span class="s2">&quot;name&quot;</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span>
-</span><span id="line-337">            <span class="s2">&quot;project&quot;</span><span class="p">:</span> <span class="n">project</span><span class="p">,</span>
-</span><span id="line-338">            <span class="s2">&quot;dir&quot;</span><span class="p">:</span> <span class="n">save_dir</span> <span class="ow">or</span> <span class="nb">dir</span><span class="p">,</span>
-</span><span id="line-339">            <span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="n">version</span> <span class="ow">or</span> <span class="nb">id</span><span class="p">,</span>
-</span><span id="line-340">            <span class="s2">&quot;resume&quot;</span><span class="p">:</span> <span class="s2">&quot;allow&quot;</span><span class="p">,</span>
-</span><span id="line-341">            <span class="s2">&quot;anonymous&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;allow&quot;</span> <span class="k">if</span> <span class="n">anonymous</span> <span class="k">else</span> <span class="kc">None</span><span class="p">),</span>
-</span><span id="line-342">        <span class="p">}</span>
-</span><span id="line-343">        <span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
-</span><span id="line-344">        <span class="c1"># extract parameters</span>
-</span><span id="line-345">        <span class="bp">self</span><span class="o">.</span><span class="n">_project</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;project&quot;</span><span class="p">)</span>
-</span><span id="line-346">        <span class="bp">self</span><span class="o">.</span><span class="n">_save_dir</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;dir&quot;</span><span class="p">)</span>
-</span><span id="line-347">        <span class="bp">self</span><span class="o">.</span><span class="n">_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;name&quot;</span><span class="p">)</span>
-</span><span id="line-348">        <span class="bp">self</span><span class="o">.</span><span class="n">_id</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;id&quot;</span><span class="p">)</span>
-</span><span id="line-349">        <span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_name</span> <span class="o">=</span> <span class="n">checkpoint_name</span>
-</span><span id="line-350">
-</span><span id="line-351">    <span class="k">def</span> <span class="nf">__getstate__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-</span><span id="line-352">        <span class="kn">import</span> <span class="nn">wandb</span>
-</span><span id="line-353">
-</span><span id="line-354">        <span class="c1"># Hack: If the &#39;spawn&#39; launch method is used, the logger will get pickled and this `__getstate__` gets called.</span>
-</span><span id="line-355">        <span class="c1"># We create an experiment here in the main process, and attach to it in the worker process.</span>
-</span><span id="line-356">        <span class="c1"># Using wandb-service, we persist the same experiment even if multiple `Trainer.fit/test/validate` calls</span>
-</span><span id="line-357">        <span class="c1"># are made.</span>
-</span><span id="line-358">        <span class="n">wandb</span><span class="o">.</span><span class="n">require</span><span class="p">(</span><span class="s2">&quot;service&quot;</span><span class="p">)</span>
-</span><span id="line-359">        <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span>
-</span><span id="line-360">
-</span><span id="line-361">        <span class="n">state</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-</span><span id="line-362">        <span class="c1"># args needed to reload correct experiment</span>
-</span><span id="line-363">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-364">            <span class="n">state</span><span class="p">[</span><span class="s2">&quot;_id&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="p">,</span> <span class="s2">&quot;id&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-</span><span id="line-365">            <span class="n">state</span><span class="p">[</span><span class="s2">&quot;_attach_id&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="p">,</span> <span class="s2">&quot;_attach_id&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-</span><span id="line-366">            <span class="n">state</span><span class="p">[</span><span class="s2">&quot;_name&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="o">.</span><span class="n">name</span>
-</span><span id="line-367">
-</span><span id="line-368">        <span class="c1"># cannot be pickled</span>
-</span><span id="line-369">        <span class="n">state</span><span class="p">[</span><span class="s2">&quot;_experiment&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
-</span><span id="line-370">        <span class="k">return</span> <span class="n">state</span>
-</span><span id="line-371">
-</span><span id="line-372">    <span class="nd">@property</span>
-</span><span id="line-373">    <span class="nd">@rank_zero_experiment</span>
-</span><span id="line-374">    <span class="k">def</span> <span class="nf">experiment</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="s2">&quot;Run&quot;</span><span class="p">,</span> <span class="s2">&quot;RunDisabled&quot;</span><span class="p">]:</span>
-</span><span id="line-375"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Actual wandb object. To use wandb features in your :class:`~lightning.pytorch.core.LightningModule` do the</span>
-</span><span id="line-376"><span class="sd">        following.</span>
-</span><span id="line-377">
-</span><span id="line-378"><span class="sd">        Example::</span>
-</span><span id="line-379">
-</span><span id="line-380"><span class="sd">        .. code-block:: python</span>
-</span><span id="line-381">
-</span><span id="line-382"><span class="sd">            self.logger.experiment.some_wandb_function()</span>
-</span><span id="line-383">
-</span><span id="line-384"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-385">        <span class="kn">import</span> <span class="nn">wandb</span>
-</span><span id="line-386">        <span class="kn">from</span> <span class="nn">wandb.sdk.lib</span> <span class="kn">import</span> <span class="n">RunDisabled</span>
-</span><span id="line-387">        <span class="kn">from</span> <span class="nn">wandb.wandb_run</span> <span class="kn">import</span> <span class="n">Run</span>
-</span><span id="line-388">
-</span><span id="line-389">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-390">            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_offline</span><span class="p">:</span>
-</span><span id="line-391">                <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">&quot;WANDB_MODE&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;dryrun&quot;</span>
-</span><span id="line-392">
-</span><span id="line-393">            <span class="n">attach_id</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">&quot;_attach_id&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-</span><span id="line-394">            <span class="k">if</span> <span class="n">wandb</span><span class="o">.</span><span class="n">run</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-395">                <span class="c1"># wandb process already created in this instance</span>
-</span><span id="line-396">                <span class="n">rank_zero_warn</span><span class="p">(</span>
-</span><span id="line-397">                    <span class="s2">&quot;There is a wandb run already in progress and newly created instances of `WandbLogger` will reuse&quot;</span>
-</span><span id="line-398">                    <span class="s2">&quot; this run. If this is not desired, call `wandb.finish()` before instantiating `WandbLogger`.&quot;</span>
-</span><span id="line-399">                <span class="p">)</span>
-</span><span id="line-400">                <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="o">=</span> <span class="n">wandb</span><span class="o">.</span><span class="n">run</span>
-</span><span id="line-401">            <span class="k">elif</span> <span class="n">attach_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">wandb</span><span class="p">,</span> <span class="s2">&quot;_attach&quot;</span><span class="p">):</span>
-</span><span id="line-402">                <span class="c1"># attach to wandb process referenced</span>
-</span><span id="line-403">                <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="o">=</span> <span class="n">wandb</span><span class="o">.</span><span class="n">_attach</span><span class="p">(</span><span class="n">attach_id</span><span class="p">)</span>
-</span><span id="line-404">            <span class="k">else</span><span class="p">:</span>
-</span><span id="line-405">                <span class="c1"># create new wandb process</span>
-</span><span id="line-406">                <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="o">=</span> <span class="n">wandb</span><span class="o">.</span><span class="n">init</span><span class="p">(</span><span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="p">)</span>
-</span><span id="line-407">
-</span><span id="line-408">                <span class="c1"># define default x-axis</span>
-</span><span id="line-409">                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="p">,</span> <span class="p">(</span><span class="n">Run</span><span class="p">,</span> <span class="n">RunDisabled</span><span class="p">))</span> <span class="ow">and</span> <span class="nb">getattr</span><span class="p">(</span>
-</span><span id="line-410">                    <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="p">,</span> <span class="s2">&quot;define_metric&quot;</span><span class="p">,</span> <span class="kc">None</span>
-</span><span id="line-411">                <span class="p">):</span>
-</span><span id="line-412">                    <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="o">.</span><span class="n">define_metric</span><span class="p">(</span><span class="s2">&quot;trainer/global_step&quot;</span><span class="p">)</span>
-</span><span id="line-413">                    <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="o">.</span><span class="n">define_metric</span><span class="p">(</span><span class="s2">&quot;*&quot;</span><span class="p">,</span> <span class="n">step_metric</span><span class="o">=</span><span class="s2">&quot;trainer/global_step&quot;</span><span class="p">,</span> <span class="n">step_sync</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</span><span id="line-414">
-</span><span id="line-415">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span>
-</span><span id="line-416">
+</span><span id="line-225">
+</span><span id="line-226"><span class="sd">    **Downloading and Using Artifacts**</span>
+</span><span id="line-227">
+</span><span id="line-228"><span class="sd">    To download an artifact without starting a run, call the ``download_artifact``</span>
+</span><span id="line-229"><span class="sd">    function on the class:</span>
+</span><span id="line-230">
+</span><span id="line-231"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-232">
+</span><span id="line-233"><span class="sd">        from lightning.pytorch.loggers import WandbLogger</span>
+</span><span id="line-234">
+</span><span id="line-235"><span class="sd">        artifact_dir = WandbLogger.download_artifact(artifact=&quot;path/to/artifact&quot;)</span>
+</span><span id="line-236">
+</span><span id="line-237"><span class="sd">    To download an artifact and link it to an ongoing run call the ``download_artifact``</span>
+</span><span id="line-238"><span class="sd">    function on the logger instance:</span>
+</span><span id="line-239">
+</span><span id="line-240"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-241">
+</span><span id="line-242"><span class="sd">        class MyModule(LightningModule):</span>
+</span><span id="line-243"><span class="sd">            def any_lightning_module_function_or_hook(self):</span>
+</span><span id="line-244"><span class="sd">                self.logger.download_artifact(artifact=&quot;path/to/artifact&quot;)</span>
+</span><span id="line-245">
+</span><span id="line-246"><span class="sd">    To link an artifact from a previous run you can use ``use_artifact`` function:</span>
+</span><span id="line-247">
+</span><span id="line-248"><span class="sd">    .. code-block:: python</span>
+</span><span id="line-249">
+</span><span id="line-250"><span class="sd">        from lightning.pytorch.loggers import WandbLogger</span>
+</span><span id="line-251">
+</span><span id="line-252"><span class="sd">        wandb_logger = WandbLogger(project=&quot;my_project&quot;, name=&quot;my_run&quot;)</span>
+</span><span id="line-253"><span class="sd">        wandb_logger.use_artifact(artifact=&quot;path/to/artifact&quot;)</span>
+</span><span id="line-254">
+</span><span id="line-255"><span class="sd">    See Also:</span>
+</span><span id="line-256"><span class="sd">        - `Demo in Google Colab &lt;http://wandb.me/lightning&gt;`__ with hyperparameter search and model logging</span>
+</span><span id="line-257"><span class="sd">        - `W&amp;B Documentation &lt;https://docs.wandb.ai/guides/integrations/lightning&gt;`__</span>
+</span><span id="line-258">
+</span><span id="line-259"><span class="sd">    Args:</span>
+</span><span id="line-260"><span class="sd">        name: Display name for the run.</span>
+</span><span id="line-261"><span class="sd">        save_dir: Path where data is saved.</span>
+</span><span id="line-262"><span class="sd">        version: Sets the version, mainly used to resume a previous run.</span>
+</span><span id="line-263"><span class="sd">        offline: Run offline (data can be streamed later to wandb servers).</span>
+</span><span id="line-264"><span class="sd">        dir: Same as save_dir.</span>
+</span><span id="line-265"><span class="sd">        id: Same as version.</span>
+</span><span id="line-266"><span class="sd">        anonymous: Enables or explicitly disables anonymous logging.</span>
+</span><span id="line-267"><span class="sd">        project: The name of the project to which this run will belong. If not set, the environment variable</span>
+</span><span id="line-268"><span class="sd">            `WANDB_PROJECT` will be used as a fallback. If both are not set, it defaults to ``&#39;lightning_logs&#39;``.</span>
+</span><span id="line-269"><span class="sd">        log_model: Log checkpoints created by :class:`~lightning.pytorch.callbacks.ModelCheckpoint`</span>
+</span><span id="line-270"><span class="sd">            as W&amp;B artifacts. `latest` and `best` aliases are automatically set.</span>
+</span><span id="line-271">
+</span><span id="line-272"><span class="sd">            * if ``log_model == &#39;all&#39;``, checkpoints are logged during training.</span>
+</span><span id="line-273"><span class="sd">            * if ``log_model == True``, checkpoints are logged at the end of training, except when</span>
+</span><span id="line-274"><span class="sd">              :paramref:`~lightning.pytorch.callbacks.ModelCheckpoint.save_top_k` ``== -1``</span>
+</span><span id="line-275"><span class="sd">              which also logs every checkpoint during training.</span>
+</span><span id="line-276"><span class="sd">            * if ``log_model == False`` (default), no checkpoint is logged.</span>
+</span><span id="line-277">
+</span><span id="line-278"><span class="sd">        prefix: A string to put at the beginning of metric keys.</span>
+</span><span id="line-279"><span class="sd">        experiment: WandB experiment object. Automatically set when creating a run.</span>
+</span><span id="line-280"><span class="sd">        checkpoint_name: Name of the model checkpoint artifact being logged.</span>
+</span><span id="line-281"><span class="sd">        \**kwargs: Arguments passed to :func:`wandb.init` like `entity`, `group`, `tags`, etc.</span>
+</span><span id="line-282">
+</span><span id="line-283"><span class="sd">    Raises:</span>
+</span><span id="line-284"><span class="sd">        ModuleNotFoundError:</span>
+</span><span id="line-285"><span class="sd">            If required WandB package is not installed on the device.</span>
+</span><span id="line-286"><span class="sd">        MisconfigurationException:</span>
+</span><span id="line-287"><span class="sd">            If both ``log_model`` and ``offline`` is set to ``True``.</span>
+</span><span id="line-288">
+</span><span id="line-289"><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="line-290">
+</span><span id="line-291">    <span class="n">LOGGER_JOIN_CHAR</span> <span class="o">=</span> <span class="s2">&quot;-&quot;</span>
+</span><span id="line-292">
+</span><span id="line-293">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span>
+</span><span id="line-294">        <span class="bp">self</span><span class="p">,</span>
+</span><span id="line-295">        <span class="n">name</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-296">        <span class="n">save_dir</span><span class="p">:</span> <span class="n">_PATH</span> <span class="o">=</span> <span class="s2">&quot;.&quot;</span><span class="p">,</span>
+</span><span id="line-297">        <span class="n">version</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-298">        <span class="n">offline</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="line-299">        <span class="nb">dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">_PATH</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-300">        <span class="nb">id</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-301">        <span class="n">anonymous</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-302">        <span class="n">project</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-303">        <span class="n">log_model</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;all&quot;</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="line-304">        <span class="n">experiment</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="s2">&quot;Run&quot;</span><span class="p">,</span> <span class="s2">&quot;RunDisabled&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-305">        <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span><span class="p">,</span>
+</span><span id="line-306">        <span class="n">checkpoint_name</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-307">        <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
+</span><span id="line-308">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-309">        <span class="k">if</span> <span class="ow">not</span> <span class="n">_WANDB_AVAILABLE</span><span class="p">:</span>
+</span><span id="line-310">            <span class="k">raise</span> <span class="ne">ModuleNotFoundError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">_WANDB_AVAILABLE</span><span class="p">))</span>
+</span><span id="line-311">
+</span><span id="line-312">        <span class="k">if</span> <span class="n">offline</span> <span class="ow">and</span> <span class="n">log_model</span><span class="p">:</span>
+</span><span id="line-313">            <span class="k">raise</span> <span class="n">MisconfigurationException</span><span class="p">(</span>
+</span><span id="line-314">                <span class="sa">f</span><span class="s2">&quot;Providing log_model=</span><span class="si">{</span><span class="n">log_model</span><span class="si">}</span><span class="s2"> and offline=</span><span class="si">{</span><span class="n">offline</span><span class="si">}</span><span class="s2"> is an invalid configuration&quot;</span>
+</span><span id="line-315">                <span class="s2">&quot; since model checkpoints cannot be uploaded in offline mode.</span><span class="se">\n</span><span class="s2">&quot;</span>
+</span><span id="line-316">                <span class="s2">&quot;Hint: Set `offline=False` to log your model.&quot;</span>
+</span><span id="line-317">            <span class="p">)</span>
+</span><span id="line-318">
+</span><span id="line-319">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+</span><span id="line-320">        <span class="bp">self</span><span class="o">.</span><span class="n">_offline</span> <span class="o">=</span> <span class="n">offline</span>
+</span><span id="line-321">        <span class="bp">self</span><span class="o">.</span><span class="n">_log_model</span> <span class="o">=</span> <span class="n">log_model</span>
+</span><span id="line-322">        <span class="bp">self</span><span class="o">.</span><span class="n">_prefix</span> <span class="o">=</span> <span class="n">prefix</span>
+</span><span id="line-323">        <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="o">=</span> <span class="n">experiment</span>
+</span><span id="line-324">        <span class="bp">self</span><span class="o">.</span><span class="n">_logged_model_time</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+</span><span id="line-325">        <span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_callback</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">ModelCheckpoint</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="line-326">
+</span><span id="line-327">        <span class="c1"># paths are processed as strings</span>
+</span><span id="line-328">        <span class="k">if</span> <span class="n">save_dir</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-329">            <span class="n">save_dir</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">fspath</span><span class="p">(</span><span class="n">save_dir</span><span class="p">)</span>
+</span><span id="line-330">        <span class="k">elif</span> <span class="nb">dir</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-331">            <span class="nb">dir</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">fspath</span><span class="p">(</span><span class="nb">dir</span><span class="p">)</span>
+</span><span id="line-332">
+</span><span id="line-333">        <span class="n">project</span> <span class="o">=</span> <span class="n">project</span> <span class="ow">or</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;WANDB_PROJECT&quot;</span><span class="p">,</span> <span class="s2">&quot;lightning_logs&quot;</span><span class="p">)</span>
+</span><span id="line-334">
+</span><span id="line-335">        <span class="c1"># set wandb init arguments</span>
+</span><span id="line-336">        <span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+</span><span id="line-337">            <span class="s2">&quot;name&quot;</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span>
+</span><span id="line-338">            <span class="s2">&quot;project&quot;</span><span class="p">:</span> <span class="n">project</span><span class="p">,</span>
+</span><span id="line-339">            <span class="s2">&quot;dir&quot;</span><span class="p">:</span> <span class="n">save_dir</span> <span class="ow">or</span> <span class="nb">dir</span><span class="p">,</span>
+</span><span id="line-340">            <span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="n">version</span> <span class="ow">or</span> <span class="nb">id</span><span class="p">,</span>
+</span><span id="line-341">            <span class="s2">&quot;resume&quot;</span><span class="p">:</span> <span class="s2">&quot;allow&quot;</span><span class="p">,</span>
+</span><span id="line-342">            <span class="s2">&quot;anonymous&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;allow&quot;</span> <span class="k">if</span> <span class="n">anonymous</span> <span class="k">else</span> <span class="kc">None</span><span class="p">),</span>
+</span><span id="line-343">        <span class="p">}</span>
+</span><span id="line-344">        <span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+</span><span id="line-345">        <span class="c1"># extract parameters</span>
+</span><span id="line-346">        <span class="bp">self</span><span class="o">.</span><span class="n">_project</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;project&quot;</span><span class="p">)</span>
+</span><span id="line-347">        <span class="bp">self</span><span class="o">.</span><span class="n">_save_dir</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;dir&quot;</span><span class="p">)</span>
+</span><span id="line-348">        <span class="bp">self</span><span class="o">.</span><span class="n">_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;name&quot;</span><span class="p">)</span>
+</span><span id="line-349">        <span class="bp">self</span><span class="o">.</span><span class="n">_id</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;id&quot;</span><span class="p">)</span>
+</span><span id="line-350">        <span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_name</span> <span class="o">=</span> <span class="n">checkpoint_name</span>
+</span><span id="line-351">
+</span><span id="line-352">    <span class="k">def</span> <span class="nf">__getstate__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+</span><span id="line-353">        <span class="kn">import</span> <span class="nn">wandb</span>
+</span><span id="line-354">
+</span><span id="line-355">        <span class="c1"># Hack: If the &#39;spawn&#39; launch method is used, the logger will get pickled and this `__getstate__` gets called.</span>
+</span><span id="line-356">        <span class="c1"># We create an experiment here in the main process, and attach to it in the worker process.</span>
+</span><span id="line-357">        <span class="c1"># Using wandb-service, we persist the same experiment even if multiple `Trainer.fit/test/validate` calls</span>
+</span><span id="line-358">        <span class="c1"># are made.</span>
+</span><span id="line-359">        <span class="n">wandb</span><span class="o">.</span><span class="n">require</span><span class="p">(</span><span class="s2">&quot;service&quot;</span><span class="p">)</span>
+</span><span id="line-360">        <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span>
+</span><span id="line-361">
+</span><span id="line-362">        <span class="n">state</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+</span><span id="line-363">        <span class="c1"># args needed to reload correct experiment</span>
+</span><span id="line-364">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-365">            <span class="n">state</span><span class="p">[</span><span class="s2">&quot;_id&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="p">,</span> <span class="s2">&quot;id&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+</span><span id="line-366">            <span class="n">state</span><span class="p">[</span><span class="s2">&quot;_attach_id&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="p">,</span> <span class="s2">&quot;_attach_id&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+</span><span id="line-367">            <span class="n">state</span><span class="p">[</span><span class="s2">&quot;_name&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="o">.</span><span class="n">name</span>
+</span><span id="line-368">
+</span><span id="line-369">        <span class="c1"># cannot be pickled</span>
+</span><span id="line-370">        <span class="n">state</span><span class="p">[</span><span class="s2">&quot;_experiment&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="line-371">        <span class="k">return</span> <span class="n">state</span>
+</span><span id="line-372">
+</span><span id="line-373">    <span class="nd">@property</span>
+</span><span id="line-374">    <span class="nd">@rank_zero_experiment</span>
+</span><span id="line-375">    <span class="k">def</span> <span class="nf">experiment</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="s2">&quot;Run&quot;</span><span class="p">,</span> <span class="s2">&quot;RunDisabled&quot;</span><span class="p">]:</span>
+</span><span id="line-376"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Actual wandb object. To use wandb features in your :class:`~lightning.pytorch.core.LightningModule` do the</span>
+</span><span id="line-377"><span class="sd">        following.</span>
+</span><span id="line-378">
+</span><span id="line-379"><span class="sd">        Example::</span>
+</span><span id="line-380">
+</span><span id="line-381"><span class="sd">        .. code-block:: python</span>
+</span><span id="line-382">
+</span><span id="line-383"><span class="sd">            self.logger.experiment.some_wandb_function()</span>
+</span><span id="line-384">
+</span><span id="line-385"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-386">        <span class="kn">import</span> <span class="nn">wandb</span>
+</span><span id="line-387">        <span class="kn">from</span> <span class="nn">wandb.sdk.lib</span> <span class="kn">import</span> <span class="n">RunDisabled</span>
+</span><span id="line-388">        <span class="kn">from</span> <span class="nn">wandb.wandb_run</span> <span class="kn">import</span> <span class="n">Run</span>
+</span><span id="line-389">
+</span><span id="line-390">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-391">            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_offline</span><span class="p">:</span>
+</span><span id="line-392">                <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">&quot;WANDB_MODE&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;dryrun&quot;</span>
+</span><span id="line-393">
+</span><span id="line-394">            <span class="n">attach_id</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">&quot;_attach_id&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+</span><span id="line-395">            <span class="k">if</span> <span class="n">wandb</span><span class="o">.</span><span class="n">run</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-396">                <span class="c1"># wandb process already created in this instance</span>
+</span><span id="line-397">                <span class="n">rank_zero_warn</span><span class="p">(</span>
+</span><span id="line-398">                    <span class="s2">&quot;There is a wandb run already in progress and newly created instances of `WandbLogger` will reuse&quot;</span>
+</span><span id="line-399">                    <span class="s2">&quot; this run. If this is not desired, call `wandb.finish()` before instantiating `WandbLogger`.&quot;</span>
+</span><span id="line-400">                <span class="p">)</span>
+</span><span id="line-401">                <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="o">=</span> <span class="n">wandb</span><span class="o">.</span><span class="n">run</span>
+</span><span id="line-402">            <span class="k">elif</span> <span class="n">attach_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">wandb</span><span class="p">,</span> <span class="s2">&quot;_attach&quot;</span><span class="p">):</span>
+</span><span id="line-403">                <span class="c1"># attach to wandb process referenced</span>
+</span><span id="line-404">                <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="o">=</span> <span class="n">wandb</span><span class="o">.</span><span class="n">_attach</span><span class="p">(</span><span class="n">attach_id</span><span class="p">)</span>
+</span><span id="line-405">            <span class="k">else</span><span class="p">:</span>
+</span><span id="line-406">                <span class="c1"># create new wandb process</span>
+</span><span id="line-407">                <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="o">=</span> <span class="n">wandb</span><span class="o">.</span><span class="n">init</span><span class="p">(</span><span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">_wandb_init</span><span class="p">)</span>
+</span><span id="line-408">
+</span><span id="line-409">                <span class="c1"># define default x-axis</span>
+</span><span id="line-410">                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="p">,</span> <span class="p">(</span><span class="n">Run</span><span class="p">,</span> <span class="n">RunDisabled</span><span class="p">))</span> <span class="ow">and</span> <span class="nb">getattr</span><span class="p">(</span>
+</span><span id="line-411">                    <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="p">,</span> <span class="s2">&quot;define_metric&quot;</span><span class="p">,</span> <span class="kc">None</span>
+</span><span id="line-412">                <span class="p">):</span>
+</span><span id="line-413">                    <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="o">.</span><span class="n">define_metric</span><span class="p">(</span><span class="s2">&quot;trainer/global_step&quot;</span><span class="p">)</span>
+</span><span id="line-414">                    <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="o">.</span><span class="n">define_metric</span><span class="p">(</span><span class="s2">&quot;*&quot;</span><span class="p">,</span> <span class="n">step_metric</span><span class="o">=</span><span class="s2">&quot;trainer/global_step&quot;</span><span class="p">,</span> <span class="n">step_sync</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="line-415">
+</span><span id="line-416">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span>
+</span><span id="line-417">
 <div class="viewcode-block" id="WandbLogger.watch">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger.watch">[docs]</a>
-</span><span id="line-417">    <span class="k">def</span> <span class="nf">watch</span><span class="p">(</span>
-</span><span id="line-418">        <span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">,</span> <span class="n">log</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;gradients&quot;</span><span class="p">,</span> <span class="n">log_freq</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span> <span class="n">log_graph</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
-</span><span id="line-419">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-420">        <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">watch</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">log</span><span class="o">=</span><span class="n">log</span><span class="p">,</span> <span class="n">log_freq</span><span class="o">=</span><span class="n">log_freq</span><span class="p">,</span> <span class="n">log_graph</span><span class="o">=</span><span class="n">log_graph</span><span class="p">)</span></div>
+</span><span id="line-418">    <span class="k">def</span> <span class="nf">watch</span><span class="p">(</span>
+</span><span id="line-419">        <span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">,</span> <span class="n">log</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;gradients&quot;</span><span class="p">,</span> <span class="n">log_freq</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span> <span class="n">log_graph</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+</span><span id="line-420">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-421">        <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">watch</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">log</span><span class="o">=</span><span class="n">log</span><span class="p">,</span> <span class="n">log_freq</span><span class="o">=</span><span class="n">log_freq</span><span class="p">,</span> <span class="n">log_graph</span><span class="o">=</span><span class="n">log_graph</span><span class="p">)</span></div>
 
-</span><span id="line-421">
+</span><span id="line-422">
 <div class="viewcode-block" id="WandbLogger.log_hyperparams">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger.log_hyperparams">[docs]</a>
-</span><span id="line-422">    <span class="nd">@override</span>
-</span><span id="line-423">    <span class="nd">@rank_zero_only</span>
-</span><span id="line-424">    <span class="k">def</span> <span class="nf">log_hyperparams</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">params</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">Namespace</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-425">        <span class="n">params</span> <span class="o">=</span> <span class="n">_convert_params</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
-</span><span id="line-426">        <span class="n">params</span> <span class="o">=</span> <span class="n">_sanitize_callable_params</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
-</span><span id="line-427">        <span class="n">params</span> <span class="o">=</span> <span class="n">_convert_json_serializable</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
-</span><span id="line-428">        <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">params</span><span class="p">,</span> <span class="n">allow_val_change</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
+</span><span id="line-423">    <span class="nd">@override</span>
+</span><span id="line-424">    <span class="nd">@rank_zero_only</span>
+</span><span id="line-425">    <span class="k">def</span> <span class="nf">log_hyperparams</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">params</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">Namespace</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-426">        <span class="n">params</span> <span class="o">=</span> <span class="n">_convert_params</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
+</span><span id="line-427">        <span class="n">params</span> <span class="o">=</span> <span class="n">_sanitize_callable_params</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
+</span><span id="line-428">        <span class="n">params</span> <span class="o">=</span> <span class="n">_convert_json_serializable</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
+</span><span id="line-429">        <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">params</span><span class="p">,</span> <span class="n">allow_val_change</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
 
-</span><span id="line-429">
+</span><span id="line-430">
 <div class="viewcode-block" id="WandbLogger.log_metrics">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger.log_metrics">[docs]</a>
-</span><span id="line-430">    <span class="nd">@override</span>
-</span><span id="line-431">    <span class="nd">@rank_zero_only</span>
-</span><span id="line-432">    <span class="k">def</span> <span class="nf">log_metrics</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">metrics</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">step</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-433">        <span class="k">assert</span> <span class="n">rank_zero_only</span><span class="o">.</span><span class="n">rank</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">&quot;experiment tried to log from global_rank != 0&quot;</span>
-</span><span id="line-434">
-</span><span id="line-435">        <span class="n">metrics</span> <span class="o">=</span> <span class="n">_add_prefix</span><span class="p">(</span><span class="n">metrics</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_prefix</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">LOGGER_JOIN_CHAR</span><span class="p">)</span>
-</span><span id="line-436">        <span class="k">if</span> <span class="n">step</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-437">            <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">metrics</span><span class="p">,</span> <span class="o">**</span><span class="p">{</span><span class="s2">&quot;trainer/global_step&quot;</span><span class="p">:</span> <span class="n">step</span><span class="p">}))</span>
-</span><span id="line-438">        <span class="k">else</span><span class="p">:</span>
-</span><span id="line-439">            <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">metrics</span><span class="p">)</span></div>
+</span><span id="line-431">    <span class="nd">@override</span>
+</span><span id="line-432">    <span class="nd">@rank_zero_only</span>
+</span><span id="line-433">    <span class="k">def</span> <span class="nf">log_metrics</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">metrics</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">step</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-434">        <span class="k">assert</span> <span class="n">rank_zero_only</span><span class="o">.</span><span class="n">rank</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">&quot;experiment tried to log from global_rank != 0&quot;</span>
+</span><span id="line-435">
+</span><span id="line-436">        <span class="n">metrics</span> <span class="o">=</span> <span class="n">_add_prefix</span><span class="p">(</span><span class="n">metrics</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_prefix</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">LOGGER_JOIN_CHAR</span><span class="p">)</span>
+</span><span id="line-437">        <span class="k">if</span> <span class="n">step</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-438">            <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">metrics</span><span class="p">,</span> <span class="o">**</span><span class="p">{</span><span class="s2">&quot;trainer/global_step&quot;</span><span class="p">:</span> <span class="n">step</span><span class="p">}))</span>
+</span><span id="line-439">        <span class="k">else</span><span class="p">:</span>
+</span><span id="line-440">            <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">metrics</span><span class="p">)</span></div>
 
-</span><span id="line-440">
+</span><span id="line-441">
 <div class="viewcode-block" id="WandbLogger.log_table">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger.log_table">[docs]</a>
-</span><span id="line-441">    <span class="nd">@rank_zero_only</span>
-</span><span id="line-442">    <span class="k">def</span> <span class="nf">log_table</span><span class="p">(</span>
-</span><span id="line-443">        <span class="bp">self</span><span class="p">,</span>
-</span><span id="line-444">        <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-</span><span id="line-445">        <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-446">        <span class="n">data</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-447">        <span class="n">dataframe</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-448">        <span class="n">step</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-449">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-450"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Log a Table containing any object type (text, image, audio, video, molecule, html, etc).</span>
-</span><span id="line-451">
-</span><span id="line-452"><span class="sd">        Can be defined either with `columns` and `data` or with `dataframe`.</span>
-</span><span id="line-453">
-</span><span id="line-454"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-455">        <span class="kn">import</span> <span class="nn">wandb</span>
-</span><span id="line-456">
-</span><span id="line-457">        <span class="n">metrics</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">wandb</span><span class="o">.</span><span class="n">Table</span><span class="p">(</span><span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="n">data</span><span class="p">,</span> <span class="n">dataframe</span><span class="o">=</span><span class="n">dataframe</span><span class="p">)}</span>
-</span><span id="line-458">        <span class="bp">self</span><span class="o">.</span><span class="n">log_metrics</span><span class="p">(</span><span class="n">metrics</span><span class="p">,</span> <span class="n">step</span><span class="p">)</span></div>
+</span><span id="line-442">    <span class="nd">@rank_zero_only</span>
+</span><span id="line-443">    <span class="k">def</span> <span class="nf">log_table</span><span class="p">(</span>
+</span><span id="line-444">        <span class="bp">self</span><span class="p">,</span>
+</span><span id="line-445">        <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="line-446">        <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-447">        <span class="n">data</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-448">        <span class="n">dataframe</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-449">        <span class="n">step</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-450">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-451"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Log a Table containing any object type (text, image, audio, video, molecule, html, etc).</span>
+</span><span id="line-452">
+</span><span id="line-453"><span class="sd">        Can be defined either with `columns` and `data` or with `dataframe`.</span>
+</span><span id="line-454">
+</span><span id="line-455"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-456">        <span class="kn">import</span> <span class="nn">wandb</span>
+</span><span id="line-457">
+</span><span id="line-458">        <span class="n">metrics</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">wandb</span><span class="o">.</span><span class="n">Table</span><span class="p">(</span><span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="n">data</span><span class="p">,</span> <span class="n">dataframe</span><span class="o">=</span><span class="n">dataframe</span><span class="p">)}</span>
+</span><span id="line-459">        <span class="bp">self</span><span class="o">.</span><span class="n">log_metrics</span><span class="p">(</span><span class="n">metrics</span><span class="p">,</span> <span class="n">step</span><span class="p">)</span></div>
 
-</span><span id="line-459">
+</span><span id="line-460">
 <div class="viewcode-block" id="WandbLogger.log_text">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger.log_text">[docs]</a>
-</span><span id="line-460">    <span class="nd">@rank_zero_only</span>
-</span><span id="line-461">    <span class="k">def</span> <span class="nf">log_text</span><span class="p">(</span>
-</span><span id="line-462">        <span class="bp">self</span><span class="p">,</span>
-</span><span id="line-463">        <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-</span><span id="line-464">        <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-465">        <span class="n">data</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-466">        <span class="n">dataframe</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-467">        <span class="n">step</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-468">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-469"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Log text as a Table.</span>
-</span><span id="line-470">
-</span><span id="line-471"><span class="sd">        Can be defined either with `columns` and `data` or with `dataframe`.</span>
-</span><span id="line-472">
-</span><span id="line-473"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-474">
-</span><span id="line-475">        <span class="bp">self</span><span class="o">.</span><span class="n">log_table</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">columns</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">dataframe</span><span class="p">,</span> <span class="n">step</span><span class="p">)</span></div>
+</span><span id="line-461">    <span class="nd">@rank_zero_only</span>
+</span><span id="line-462">    <span class="k">def</span> <span class="nf">log_text</span><span class="p">(</span>
+</span><span id="line-463">        <span class="bp">self</span><span class="p">,</span>
+</span><span id="line-464">        <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="line-465">        <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-466">        <span class="n">data</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-467">        <span class="n">dataframe</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-468">        <span class="n">step</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-469">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-470"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Log text as a Table.</span>
+</span><span id="line-471">
+</span><span id="line-472"><span class="sd">        Can be defined either with `columns` and `data` or with `dataframe`.</span>
+</span><span id="line-473">
+</span><span id="line-474"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-475">
+</span><span id="line-476">        <span class="bp">self</span><span class="o">.</span><span class="n">log_table</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">columns</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">dataframe</span><span class="p">,</span> <span class="n">step</span><span class="p">)</span></div>
 
-</span><span id="line-476">
+</span><span id="line-477">
 <div class="viewcode-block" id="WandbLogger.log_image">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger.log_image">[docs]</a>
-</span><span id="line-477">    <span class="nd">@rank_zero_only</span>
-</span><span id="line-478">    <span class="k">def</span> <span class="nf">log_image</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">images</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">step</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-479"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Log images (tensors, numpy arrays, PIL Images or file paths).</span>
-</span><span id="line-480">
-</span><span id="line-481"><span class="sd">        Optional kwargs are lists passed to each image (ex: caption, masks, boxes).</span>
-</span><span id="line-482">
-</span><span id="line-483"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-484">        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">images</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
-</span><span id="line-485">            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;Expected a list as &quot;images&quot;, found </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">images</span><span class="p">)</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
-</span><span id="line-486">        <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">images</span><span class="p">)</span>
-</span><span id="line-487">        <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-</span><span id="line-488">            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">!=</span> <span class="n">n</span><span class="p">:</span>
-</span><span id="line-489">                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Expected </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> items but only found </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span><span class="si">}</span><span class="s2"> for </span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="line-490">        <span class="n">kwarg_list</span> <span class="o">=</span> <span class="p">[{</span><span class="n">k</span><span class="p">:</span> <span class="n">kwargs</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="p">}</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">)]</span>
-</span><span id="line-491">
-</span><span id="line-492">        <span class="kn">import</span> <span class="nn">wandb</span>
-</span><span id="line-493">
-</span><span id="line-494">        <span class="n">metrics</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="p">[</span><span class="n">wandb</span><span class="o">.</span><span class="n">Image</span><span class="p">(</span><span class="n">img</span><span class="p">,</span> <span class="o">**</span><span class="n">kwarg</span><span class="p">)</span> <span class="k">for</span> <span class="n">img</span><span class="p">,</span> <span class="n">kwarg</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">images</span><span class="p">,</span> <span class="n">kwarg_list</span><span class="p">)]}</span>
-</span><span id="line-495">        <span class="bp">self</span><span class="o">.</span><span class="n">log_metrics</span><span class="p">(</span><span class="n">metrics</span><span class="p">,</span> <span class="n">step</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]</span></div>
+</span><span id="line-478">    <span class="nd">@rank_zero_only</span>
+</span><span id="line-479">    <span class="k">def</span> <span class="nf">log_image</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">images</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">step</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-480"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Log images (tensors, numpy arrays, PIL Images or file paths).</span>
+</span><span id="line-481">
+</span><span id="line-482"><span class="sd">        Optional kwargs are lists passed to each image (ex: caption, masks, boxes).</span>
+</span><span id="line-483">
+</span><span id="line-484"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-485">        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">images</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+</span><span id="line-486">            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;Expected a list as &quot;images&quot;, found </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">images</span><span class="p">)</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
+</span><span id="line-487">        <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">images</span><span class="p">)</span>
+</span><span id="line-488">        <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+</span><span id="line-489">            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">!=</span> <span class="n">n</span><span class="p">:</span>
+</span><span id="line-490">                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Expected </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> items but only found </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span><span class="si">}</span><span class="s2"> for </span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="line-491">        <span class="n">kwarg_list</span> <span class="o">=</span> <span class="p">[{</span><span class="n">k</span><span class="p">:</span> <span class="n">kwargs</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="p">}</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">)]</span>
+</span><span id="line-492">
+</span><span id="line-493">        <span class="kn">import</span> <span class="nn">wandb</span>
+</span><span id="line-494">
+</span><span id="line-495">        <span class="n">metrics</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="p">[</span><span class="n">wandb</span><span class="o">.</span><span class="n">Image</span><span class="p">(</span><span class="n">img</span><span class="p">,</span> <span class="o">**</span><span class="n">kwarg</span><span class="p">)</span> <span class="k">for</span> <span class="n">img</span><span class="p">,</span> <span class="n">kwarg</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">images</span><span class="p">,</span> <span class="n">kwarg_list</span><span class="p">)]}</span>
+</span><span id="line-496">        <span class="bp">self</span><span class="o">.</span><span class="n">log_metrics</span><span class="p">(</span><span class="n">metrics</span><span class="p">,</span> <span class="n">step</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]</span></div>
 
-</span><span id="line-496">
+</span><span id="line-497">
 <div class="viewcode-block" id="WandbLogger.log_audio">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger.log_audio">[docs]</a>
-</span><span id="line-497">    <span class="nd">@rank_zero_only</span>
-</span><span id="line-498">    <span class="k">def</span> <span class="nf">log_audio</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">audios</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">step</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-499"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Log audios (numpy arrays, or file paths).</span>
-</span><span id="line-500">
-</span><span id="line-501"><span class="sd">        Args:</span>
-</span><span id="line-502"><span class="sd">            key: The key to be used for logging the audio files</span>
-</span><span id="line-503"><span class="sd">            audios: The list of audio file paths, or numpy arrays to be logged</span>
-</span><span id="line-504"><span class="sd">            step: The step number to be used for logging the audio files</span>
-</span><span id="line-505"><span class="sd">            \**kwargs: Optional kwargs are lists passed to each ``Wandb.Audio`` instance (ex: caption, sample_rate).</span>
-</span><span id="line-506">
-</span><span id="line-507"><span class="sd">        Optional kwargs are lists passed to each audio (ex: caption, sample_rate).</span>
-</span><span id="line-508">
-</span><span id="line-509"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-510">        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">audios</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
-</span><span id="line-511">            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;Expected a list as &quot;audios&quot;, found </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">audios</span><span class="p">)</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
-</span><span id="line-512">        <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">audios</span><span class="p">)</span>
-</span><span id="line-513">        <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-</span><span id="line-514">            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">!=</span> <span class="n">n</span><span class="p">:</span>
-</span><span id="line-515">                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Expected </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> items but only found </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span><span class="si">}</span><span class="s2"> for </span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="line-516">        <span class="n">kwarg_list</span> <span class="o">=</span> <span class="p">[{</span><span class="n">k</span><span class="p">:</span> <span class="n">kwargs</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="p">}</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">)]</span>
-</span><span id="line-517">
-</span><span id="line-518">        <span class="kn">import</span> <span class="nn">wandb</span>
-</span><span id="line-519">
-</span><span id="line-520">        <span class="n">metrics</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="p">[</span><span class="n">wandb</span><span class="o">.</span><span class="n">Audio</span><span class="p">(</span><span class="n">audio</span><span class="p">,</span> <span class="o">**</span><span class="n">kwarg</span><span class="p">)</span> <span class="k">for</span> <span class="n">audio</span><span class="p">,</span> <span class="n">kwarg</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">audios</span><span class="p">,</span> <span class="n">kwarg_list</span><span class="p">)]}</span>
-</span><span id="line-521">        <span class="bp">self</span><span class="o">.</span><span class="n">log_metrics</span><span class="p">(</span><span class="n">metrics</span><span class="p">,</span> <span class="n">step</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]</span></div>
+</span><span id="line-498">    <span class="nd">@rank_zero_only</span>
+</span><span id="line-499">    <span class="k">def</span> <span class="nf">log_audio</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">audios</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">step</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-500"><span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Log audios (numpy arrays, or file paths).</span>
+</span><span id="line-501">
+</span><span id="line-502"><span class="sd">        Args:</span>
+</span><span id="line-503"><span class="sd">            key: The key to be used for logging the audio files</span>
+</span><span id="line-504"><span class="sd">            audios: The list of audio file paths, or numpy arrays to be logged</span>
+</span><span id="line-505"><span class="sd">            step: The step number to be used for logging the audio files</span>
+</span><span id="line-506"><span class="sd">            \**kwargs: Optional kwargs are lists passed to each ``Wandb.Audio`` instance (ex: caption, sample_rate).</span>
+</span><span id="line-507">
+</span><span id="line-508"><span class="sd">        Optional kwargs are lists passed to each audio (ex: caption, sample_rate).</span>
+</span><span id="line-509">
+</span><span id="line-510"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-511">        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">audios</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+</span><span id="line-512">            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;Expected a list as &quot;audios&quot;, found </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">audios</span><span class="p">)</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
+</span><span id="line-513">        <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">audios</span><span class="p">)</span>
+</span><span id="line-514">        <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+</span><span id="line-515">            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">!=</span> <span class="n">n</span><span class="p">:</span>
+</span><span id="line-516">                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Expected </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> items but only found </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span><span class="si">}</span><span class="s2"> for </span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="line-517">        <span class="n">kwarg_list</span> <span class="o">=</span> <span class="p">[{</span><span class="n">k</span><span class="p">:</span> <span class="n">kwargs</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="p">}</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">)]</span>
+</span><span id="line-518">
+</span><span id="line-519">        <span class="kn">import</span> <span class="nn">wandb</span>
+</span><span id="line-520">
+</span><span id="line-521">        <span class="n">metrics</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="p">[</span><span class="n">wandb</span><span class="o">.</span><span class="n">Audio</span><span class="p">(</span><span class="n">audio</span><span class="p">,</span> <span class="o">**</span><span class="n">kwarg</span><span class="p">)</span> <span class="k">for</span> <span class="n">audio</span><span class="p">,</span> <span class="n">kwarg</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">audios</span><span class="p">,</span> <span class="n">kwarg_list</span><span class="p">)]}</span>
+</span><span id="line-522">        <span class="bp">self</span><span class="o">.</span><span class="n">log_metrics</span><span class="p">(</span><span class="n">metrics</span><span class="p">,</span> <span class="n">step</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]</span></div>
 
-</span><span id="line-522">
+</span><span id="line-523">
 <div class="viewcode-block" id="WandbLogger.log_video">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger.log_video">[docs]</a>
-</span><span id="line-523">    <span class="nd">@rank_zero_only</span>
-</span><span id="line-524">    <span class="k">def</span> <span class="nf">log_video</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">videos</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">step</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-525"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Log videos (numpy arrays, or file paths).</span>
-</span><span id="line-526">
-</span><span id="line-527"><span class="sd">        Args:</span>
-</span><span id="line-528"><span class="sd">            key: The key to be used for logging the video files</span>
-</span><span id="line-529"><span class="sd">            videos: The list of video file paths, or numpy arrays to be logged</span>
-</span><span id="line-530"><span class="sd">            step: The step number to be used for logging the video files</span>
-</span><span id="line-531"><span class="sd">            **kwargs: Optional kwargs are lists passed to each Wandb.Video instance (ex: caption, fps, format).</span>
-</span><span id="line-532">
-</span><span id="line-533"><span class="sd">        Optional kwargs are lists passed to each video (ex: caption, fps, format).</span>
-</span><span id="line-534">
-</span><span id="line-535"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-536">        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">videos</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
-</span><span id="line-537">            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;Expected a list as &quot;videos&quot;, found </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">videos</span><span class="p">)</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
-</span><span id="line-538">        <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">videos</span><span class="p">)</span>
-</span><span id="line-539">        <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-</span><span id="line-540">            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">!=</span> <span class="n">n</span><span class="p">:</span>
-</span><span id="line-541">                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Expected </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> items but only found </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span><span class="si">}</span><span class="s2"> for </span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="line-542">        <span class="n">kwarg_list</span> <span class="o">=</span> <span class="p">[{</span><span class="n">k</span><span class="p">:</span> <span class="n">kwargs</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="p">}</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">)]</span>
-</span><span id="line-543">
-</span><span id="line-544">        <span class="kn">import</span> <span class="nn">wandb</span>
-</span><span id="line-545">
-</span><span id="line-546">        <span class="n">metrics</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="p">[</span><span class="n">wandb</span><span class="o">.</span><span class="n">Video</span><span class="p">(</span><span class="n">video</span><span class="p">,</span> <span class="o">**</span><span class="n">kwarg</span><span class="p">)</span> <span class="k">for</span> <span class="n">video</span><span class="p">,</span> <span class="n">kwarg</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">videos</span><span class="p">,</span> <span class="n">kwarg_list</span><span class="p">)]}</span>
-</span><span id="line-547">        <span class="bp">self</span><span class="o">.</span><span class="n">log_metrics</span><span class="p">(</span><span class="n">metrics</span><span class="p">,</span> <span class="n">step</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]</span></div>
+</span><span id="line-524">    <span class="nd">@rank_zero_only</span>
+</span><span id="line-525">    <span class="k">def</span> <span class="nf">log_video</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">videos</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">step</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-526"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Log videos (numpy arrays, or file paths).</span>
+</span><span id="line-527">
+</span><span id="line-528"><span class="sd">        Args:</span>
+</span><span id="line-529"><span class="sd">            key: The key to be used for logging the video files</span>
+</span><span id="line-530"><span class="sd">            videos: The list of video file paths, or numpy arrays to be logged</span>
+</span><span id="line-531"><span class="sd">            step: The step number to be used for logging the video files</span>
+</span><span id="line-532"><span class="sd">            **kwargs: Optional kwargs are lists passed to each Wandb.Video instance (ex: caption, fps, format).</span>
+</span><span id="line-533">
+</span><span id="line-534"><span class="sd">        Optional kwargs are lists passed to each video (ex: caption, fps, format).</span>
+</span><span id="line-535">
+</span><span id="line-536"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-537">        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">videos</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+</span><span id="line-538">            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;Expected a list as &quot;videos&quot;, found </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">videos</span><span class="p">)</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
+</span><span id="line-539">        <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">videos</span><span class="p">)</span>
+</span><span id="line-540">        <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+</span><span id="line-541">            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">!=</span> <span class="n">n</span><span class="p">:</span>
+</span><span id="line-542">                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Expected </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> items but only found </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span><span class="si">}</span><span class="s2"> for </span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="line-543">        <span class="n">kwarg_list</span> <span class="o">=</span> <span class="p">[{</span><span class="n">k</span><span class="p">:</span> <span class="n">kwargs</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="p">}</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">)]</span>
+</span><span id="line-544">
+</span><span id="line-545">        <span class="kn">import</span> <span class="nn">wandb</span>
+</span><span id="line-546">
+</span><span id="line-547">        <span class="n">metrics</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="p">[</span><span class="n">wandb</span><span class="o">.</span><span class="n">Video</span><span class="p">(</span><span class="n">video</span><span class="p">,</span> <span class="o">**</span><span class="n">kwarg</span><span class="p">)</span> <span class="k">for</span> <span class="n">video</span><span class="p">,</span> <span class="n">kwarg</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">videos</span><span class="p">,</span> <span class="n">kwarg_list</span><span class="p">)]}</span>
+</span><span id="line-548">        <span class="bp">self</span><span class="o">.</span><span class="n">log_metrics</span><span class="p">(</span><span class="n">metrics</span><span class="p">,</span> <span class="n">step</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]</span></div>
 
-</span><span id="line-548">
-</span><span id="line-549">    <span class="nd">@property</span>
-</span><span id="line-550">    <span class="nd">@override</span>
-</span><span id="line-551">    <span class="k">def</span> <span class="nf">save_dir</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-</span><span id="line-552"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Gets the save directory.</span>
-</span><span id="line-553">
-</span><span id="line-554"><span class="sd">        Returns:</span>
-</span><span id="line-555"><span class="sd">            The path to the save directory.</span>
-</span><span id="line-556">
-</span><span id="line-557"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-558">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_save_dir</span>
-</span><span id="line-559">
-</span><span id="line-560">    <span class="nd">@property</span>
-</span><span id="line-561">    <span class="nd">@override</span>
-</span><span id="line-562">    <span class="k">def</span> <span class="nf">name</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-</span><span id="line-563"><span class="w">        </span><span class="sd">&quot;&quot;&quot;The project name of this experiment.</span>
-</span><span id="line-564">
-</span><span id="line-565"><span class="sd">        Returns:</span>
-</span><span id="line-566"><span class="sd">            The name of the project the current experiment belongs to. This name is not the same as `wandb.Run`&#39;s</span>
-</span><span id="line-567"><span class="sd">            name. To access wandb&#39;s internal experiment name, use ``logger.experiment.name`` instead.</span>
-</span><span id="line-568">
-</span><span id="line-569"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-570">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_project</span>
-</span><span id="line-571">
-</span><span id="line-572">    <span class="nd">@property</span>
-</span><span id="line-573">    <span class="nd">@override</span>
-</span><span id="line-574">    <span class="k">def</span> <span class="nf">version</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-</span><span id="line-575"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Gets the id of the experiment.</span>
-</span><span id="line-576">
-</span><span id="line-577"><span class="sd">        Returns:</span>
-</span><span id="line-578"><span class="sd">            The id of the experiment if the experiment exists else the id given to the constructor.</span>
-</span><span id="line-579">
-</span><span id="line-580"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-581">        <span class="c1"># don&#39;t create an experiment if we don&#39;t have one</span>
-</span><span id="line-582">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="o">.</span><span class="n">id</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">_id</span>
-</span><span id="line-583">
+</span><span id="line-549">
+</span><span id="line-550">    <span class="nd">@property</span>
+</span><span id="line-551">    <span class="nd">@override</span>
+</span><span id="line-552">    <span class="k">def</span> <span class="nf">save_dir</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-553"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Gets the save directory.</span>
+</span><span id="line-554">
+</span><span id="line-555"><span class="sd">        Returns:</span>
+</span><span id="line-556"><span class="sd">            The path to the save directory.</span>
+</span><span id="line-557">
+</span><span id="line-558"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-559">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_save_dir</span>
+</span><span id="line-560">
+</span><span id="line-561">    <span class="nd">@property</span>
+</span><span id="line-562">    <span class="nd">@override</span>
+</span><span id="line-563">    <span class="k">def</span> <span class="nf">name</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-564"><span class="w">        </span><span class="sd">&quot;&quot;&quot;The project name of this experiment.</span>
+</span><span id="line-565">
+</span><span id="line-566"><span class="sd">        Returns:</span>
+</span><span id="line-567"><span class="sd">            The name of the project the current experiment belongs to. This name is not the same as `wandb.Run`&#39;s</span>
+</span><span id="line-568"><span class="sd">            name. To access wandb&#39;s internal experiment name, use ``logger.experiment.name`` instead.</span>
+</span><span id="line-569">
+</span><span id="line-570"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-571">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_project</span>
+</span><span id="line-572">
+</span><span id="line-573">    <span class="nd">@property</span>
+</span><span id="line-574">    <span class="nd">@override</span>
+</span><span id="line-575">    <span class="k">def</span> <span class="nf">version</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-576"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Gets the id of the experiment.</span>
+</span><span id="line-577">
+</span><span id="line-578"><span class="sd">        Returns:</span>
+</span><span id="line-579"><span class="sd">            The id of the experiment if the experiment exists else the id given to the constructor.</span>
+</span><span id="line-580">
+</span><span id="line-581"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-582">        <span class="c1"># don&#39;t create an experiment if we don&#39;t have one</span>
+</span><span id="line-583">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span><span class="o">.</span><span class="n">id</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">_id</span>
+</span><span id="line-584">
 <div class="viewcode-block" id="WandbLogger.after_save_checkpoint">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger.after_save_checkpoint">[docs]</a>
-</span><span id="line-584">    <span class="nd">@override</span>
-</span><span id="line-585">    <span class="k">def</span> <span class="nf">after_save_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">checkpoint_callback</span><span class="p">:</span> <span class="n">ModelCheckpoint</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-586">        <span class="c1"># log checkpoints as artifacts</span>
-</span><span id="line-587">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_log_model</span> <span class="o">==</span> <span class="s2">&quot;all&quot;</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">_log_model</span> <span class="ow">is</span> <span class="kc">True</span> <span class="ow">and</span> <span class="n">checkpoint_callback</span><span class="o">.</span><span class="n">save_top_k</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span><span class="p">:</span>
-</span><span id="line-588">            <span class="bp">self</span><span class="o">.</span><span class="n">_scan_and_log_checkpoints</span><span class="p">(</span><span class="n">checkpoint_callback</span><span class="p">)</span>
-</span><span id="line-589">        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">_log_model</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
-</span><span id="line-590">            <span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_callback</span> <span class="o">=</span> <span class="n">checkpoint_callback</span></div>
+</span><span id="line-585">    <span class="nd">@override</span>
+</span><span id="line-586">    <span class="k">def</span> <span class="nf">after_save_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">checkpoint_callback</span><span class="p">:</span> <span class="n">ModelCheckpoint</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-587">        <span class="c1"># log checkpoints as artifacts</span>
+</span><span id="line-588">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_log_model</span> <span class="o">==</span> <span class="s2">&quot;all&quot;</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">_log_model</span> <span class="ow">is</span> <span class="kc">True</span> <span class="ow">and</span> <span class="n">checkpoint_callback</span><span class="o">.</span><span class="n">save_top_k</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span><span class="p">:</span>
+</span><span id="line-589">            <span class="bp">self</span><span class="o">.</span><span class="n">_scan_and_log_checkpoints</span><span class="p">(</span><span class="n">checkpoint_callback</span><span class="p">)</span>
+</span><span id="line-590">        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">_log_model</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
+</span><span id="line-591">            <span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_callback</span> <span class="o">=</span> <span class="n">checkpoint_callback</span></div>
 
-</span><span id="line-591">
+</span><span id="line-592">
 <div class="viewcode-block" id="WandbLogger.download_artifact">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger.download_artifact">[docs]</a>
-</span><span id="line-592">    <span class="nd">@staticmethod</span>
-</span><span id="line-593">    <span class="nd">@rank_zero_only</span>
-</span><span id="line-594">    <span class="k">def</span> <span class="nf">download_artifact</span><span class="p">(</span>
-</span><span id="line-595">        <span class="n">artifact</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-</span><span id="line-596">        <span class="n">save_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">_PATH</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-597">        <span class="n">artifact_type</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-598">        <span class="n">use_artifact</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-</span><span id="line-599">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-</span><span id="line-600"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Downloads an artifact from the wandb server.</span>
-</span><span id="line-601">
-</span><span id="line-602"><span class="sd">        Args:</span>
-</span><span id="line-603"><span class="sd">            artifact: The path of the artifact to download.</span>
-</span><span id="line-604"><span class="sd">            save_dir: The directory to save the artifact to.</span>
-</span><span id="line-605"><span class="sd">            artifact_type: The type of artifact to download.</span>
-</span><span id="line-606"><span class="sd">            use_artifact: Whether to add an edge between the artifact graph.</span>
-</span><span id="line-607">
-</span><span id="line-608"><span class="sd">        Returns:</span>
-</span><span id="line-609"><span class="sd">            The path to the downloaded artifact.</span>
-</span><span id="line-610">
-</span><span id="line-611"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-612">        <span class="kn">import</span> <span class="nn">wandb</span>
-</span><span id="line-613">
-</span><span id="line-614">        <span class="k">if</span> <span class="n">wandb</span><span class="o">.</span><span class="n">run</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">use_artifact</span><span class="p">:</span>
-</span><span id="line-615">            <span class="n">artifact</span> <span class="o">=</span> <span class="n">wandb</span><span class="o">.</span><span class="n">run</span><span class="o">.</span><span class="n">use_artifact</span><span class="p">(</span><span class="n">artifact</span><span class="p">)</span>
-</span><span id="line-616">        <span class="k">else</span><span class="p">:</span>
-</span><span id="line-617">            <span class="n">api</span> <span class="o">=</span> <span class="n">wandb</span><span class="o">.</span><span class="n">Api</span><span class="p">()</span>
-</span><span id="line-618">            <span class="n">artifact</span> <span class="o">=</span> <span class="n">api</span><span class="o">.</span><span class="n">artifact</span><span class="p">(</span><span class="n">artifact</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="n">artifact_type</span><span class="p">)</span>
-</span><span id="line-619">
-</span><span id="line-620">        <span class="n">save_dir</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">save_dir</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">os</span><span class="o">.</span><span class="n">fspath</span><span class="p">(</span><span class="n">save_dir</span><span class="p">)</span>
-</span><span id="line-621">        <span class="k">return</span> <span class="n">artifact</span><span class="o">.</span><span class="n">download</span><span class="p">(</span><span class="n">root</span><span class="o">=</span><span class="n">save_dir</span><span class="p">)</span></div>
+</span><span id="line-593">    <span class="nd">@staticmethod</span>
+</span><span id="line-594">    <span class="nd">@rank_zero_only</span>
+</span><span id="line-595">    <span class="k">def</span> <span class="nf">download_artifact</span><span class="p">(</span>
+</span><span id="line-596">        <span class="n">artifact</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="line-597">        <span class="n">save_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">_PATH</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-598">        <span class="n">artifact_type</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-599">        <span class="n">use_artifact</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+</span><span id="line-600">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="line-601"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Downloads an artifact from the wandb server.</span>
+</span><span id="line-602">
+</span><span id="line-603"><span class="sd">        Args:</span>
+</span><span id="line-604"><span class="sd">            artifact: The path of the artifact to download.</span>
+</span><span id="line-605"><span class="sd">            save_dir: The directory to save the artifact to.</span>
+</span><span id="line-606"><span class="sd">            artifact_type: The type of artifact to download.</span>
+</span><span id="line-607"><span class="sd">            use_artifact: Whether to add an edge between the artifact graph.</span>
+</span><span id="line-608">
+</span><span id="line-609"><span class="sd">        Returns:</span>
+</span><span id="line-610"><span class="sd">            The path to the downloaded artifact.</span>
+</span><span id="line-611">
+</span><span id="line-612"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-613">        <span class="kn">import</span> <span class="nn">wandb</span>
+</span><span id="line-614">
+</span><span id="line-615">        <span class="k">if</span> <span class="n">wandb</span><span class="o">.</span><span class="n">run</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">use_artifact</span><span class="p">:</span>
+</span><span id="line-616">            <span class="n">artifact</span> <span class="o">=</span> <span class="n">wandb</span><span class="o">.</span><span class="n">run</span><span class="o">.</span><span class="n">use_artifact</span><span class="p">(</span><span class="n">artifact</span><span class="p">)</span>
+</span><span id="line-617">        <span class="k">else</span><span class="p">:</span>
+</span><span id="line-618">            <span class="n">api</span> <span class="o">=</span> <span class="n">wandb</span><span class="o">.</span><span class="n">Api</span><span class="p">()</span>
+</span><span id="line-619">            <span class="n">artifact</span> <span class="o">=</span> <span class="n">api</span><span class="o">.</span><span class="n">artifact</span><span class="p">(</span><span class="n">artifact</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="n">artifact_type</span><span class="p">)</span>
+</span><span id="line-620">
+</span><span id="line-621">        <span class="n">save_dir</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">save_dir</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">os</span><span class="o">.</span><span class="n">fspath</span><span class="p">(</span><span class="n">save_dir</span><span class="p">)</span>
+</span><span id="line-622">        <span class="k">return</span> <span class="n">artifact</span><span class="o">.</span><span class="n">download</span><span class="p">(</span><span class="n">root</span><span class="o">=</span><span class="n">save_dir</span><span class="p">)</span></div>
 
-</span><span id="line-622">
+</span><span id="line-623">
 <div class="viewcode-block" id="WandbLogger.use_artifact">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger.use_artifact">[docs]</a>
-</span><span id="line-623">    <span class="k">def</span> <span class="nf">use_artifact</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">artifact</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">artifact_type</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;Artifact&quot;</span><span class="p">:</span>
-</span><span id="line-624"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Logs to the wandb dashboard that the mentioned artifact is used by the run.</span>
-</span><span id="line-625">
-</span><span id="line-626"><span class="sd">        Args:</span>
-</span><span id="line-627"><span class="sd">            artifact: The path of the artifact.</span>
-</span><span id="line-628"><span class="sd">            artifact_type: The type of artifact being used.</span>
-</span><span id="line-629">
-</span><span id="line-630"><span class="sd">        Returns:</span>
-</span><span id="line-631"><span class="sd">            wandb Artifact object for the artifact.</span>
-</span><span id="line-632">
-</span><span id="line-633"><span class="sd">        &quot;&quot;&quot;</span>
-</span><span id="line-634">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">use_artifact</span><span class="p">(</span><span class="n">artifact</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="n">artifact_type</span><span class="p">)</span></div>
+</span><span id="line-624">    <span class="k">def</span> <span class="nf">use_artifact</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">artifact</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">artifact_type</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;Artifact&quot;</span><span class="p">:</span>
+</span><span id="line-625"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Logs to the wandb dashboard that the mentioned artifact is used by the run.</span>
+</span><span id="line-626">
+</span><span id="line-627"><span class="sd">        Args:</span>
+</span><span id="line-628"><span class="sd">            artifact: The path of the artifact.</span>
+</span><span id="line-629"><span class="sd">            artifact_type: The type of artifact being used.</span>
+</span><span id="line-630">
+</span><span id="line-631"><span class="sd">        Returns:</span>
+</span><span id="line-632"><span class="sd">            wandb Artifact object for the artifact.</span>
+</span><span id="line-633">
+</span><span id="line-634"><span class="sd">        &quot;&quot;&quot;</span>
+</span><span id="line-635">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">use_artifact</span><span class="p">(</span><span class="n">artifact</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="n">artifact_type</span><span class="p">)</span></div>
 
-</span><span id="line-635">
+</span><span id="line-636">
 <div class="viewcode-block" id="WandbLogger.finalize">
 <a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.WandbLogger.finalize">[docs]</a>
-</span><span id="line-636">    <span class="nd">@override</span>
-</span><span id="line-637">    <span class="nd">@rank_zero_only</span>
-</span><span id="line-638">    <span class="k">def</span> <span class="nf">finalize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">status</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-639">        <span class="k">if</span> <span class="n">status</span> <span class="o">!=</span> <span class="s2">&quot;success&quot;</span><span class="p">:</span>
-</span><span id="line-640">            <span class="c1"># Currently, checkpoints only get logged on success</span>
-</span><span id="line-641">            <span class="k">return</span>
-</span><span id="line-642">        <span class="c1"># log checkpoints as artifacts</span>
-</span><span id="line-643">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_callback</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-644">            <span class="bp">self</span><span class="o">.</span><span class="n">_scan_and_log_checkpoints</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_callback</span><span class="p">)</span></div>
+</span><span id="line-637">    <span class="nd">@override</span>
+</span><span id="line-638">    <span class="nd">@rank_zero_only</span>
+</span><span id="line-639">    <span class="k">def</span> <span class="nf">finalize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">status</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-640">        <span class="k">if</span> <span class="n">status</span> <span class="o">!=</span> <span class="s2">&quot;success&quot;</span><span class="p">:</span>
+</span><span id="line-641">            <span class="c1"># Currently, checkpoints only get logged on success</span>
+</span><span id="line-642">            <span class="k">return</span>
+</span><span id="line-643">        <span class="c1"># log checkpoints as artifacts</span>
+</span><span id="line-644">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_callback</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_experiment</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-645">            <span class="bp">self</span><span class="o">.</span><span class="n">_scan_and_log_checkpoints</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_callback</span><span class="p">)</span></div>
 
-</span><span id="line-645">
-</span><span id="line-646">    <span class="k">def</span> <span class="nf">_scan_and_log_checkpoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">checkpoint_callback</span><span class="p">:</span> <span class="n">ModelCheckpoint</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-647">        <span class="kn">import</span> <span class="nn">wandb</span>
-</span><span id="line-648">
-</span><span id="line-649">        <span class="c1"># get checkpoints to be saved with associated score</span>
-</span><span id="line-650">        <span class="n">checkpoints</span> <span class="o">=</span> <span class="n">_scan_checkpoints</span><span class="p">(</span><span class="n">checkpoint_callback</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_logged_model_time</span><span class="p">)</span>
-</span><span id="line-651">
-</span><span id="line-652">        <span class="c1"># log iteratively all new checkpoints</span>
-</span><span id="line-653">        <span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">tag</span> <span class="ow">in</span> <span class="n">checkpoints</span><span class="p">:</span>
-</span><span id="line-654">            <span class="n">metadata</span> <span class="o">=</span> <span class="p">{</span>
-</span><span id="line-655">                <span class="s2">&quot;score&quot;</span><span class="p">:</span> <span class="n">s</span><span class="o">.</span><span class="n">item</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">)</span> <span class="k">else</span> <span class="n">s</span><span class="p">,</span>
-</span><span id="line-656">                <span class="s2">&quot;original_filename&quot;</span><span class="p">:</span> <span class="n">Path</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
-</span><span id="line-657">                <span class="n">checkpoint_callback</span><span class="o">.</span><span class="vm">__class__</span><span class="o">.</span><span class="vm">__name__</span><span class="p">:</span> <span class="p">{</span>
-</span><span id="line-658">                    <span class="n">k</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">checkpoint_callback</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
-</span><span id="line-659">                    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">[</span>
-</span><span id="line-660">                        <span class="s2">&quot;monitor&quot;</span><span class="p">,</span>
-</span><span id="line-661">                        <span class="s2">&quot;mode&quot;</span><span class="p">,</span>
-</span><span id="line-662">                        <span class="s2">&quot;save_last&quot;</span><span class="p">,</span>
-</span><span id="line-663">                        <span class="s2">&quot;save_top_k&quot;</span><span class="p">,</span>
-</span><span id="line-664">                        <span class="s2">&quot;save_weights_only&quot;</span><span class="p">,</span>
-</span><span id="line-665">                        <span class="s2">&quot;_every_n_train_steps&quot;</span><span class="p">,</span>
-</span><span id="line-666">                    <span class="p">]</span>
-</span><span id="line-667">                    <span class="c1"># ensure it does not break if `ModelCheckpoint` args change</span>
-</span><span id="line-668">                    <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">checkpoint_callback</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
-</span><span id="line-669">                <span class="p">},</span>
-</span><span id="line-670">            <span class="p">}</span>
-</span><span id="line-671">            <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_name</span><span class="p">:</span>
-</span><span id="line-672">                <span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;model-</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">&quot;</span>
-</span><span id="line-673">            <span class="n">artifact</span> <span class="o">=</span> <span class="n">wandb</span><span class="o">.</span><span class="n">Artifact</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_name</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">&quot;model&quot;</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="n">metadata</span><span class="p">)</span>
-</span><span id="line-674">            <span class="n">artifact</span><span class="o">.</span><span class="n">add_file</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">&quot;model.ckpt&quot;</span><span class="p">)</span>
-</span><span id="line-675">            <span class="n">aliases</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;latest&quot;</span><span class="p">,</span> <span class="s2">&quot;best&quot;</span><span class="p">]</span> <span class="k">if</span> <span class="n">p</span> <span class="o">==</span> <span class="n">checkpoint_callback</span><span class="o">.</span><span class="n">best_model_path</span> <span class="k">else</span> <span class="p">[</span><span class="s2">&quot;latest&quot;</span><span class="p">]</span>
-</span><span id="line-676">            <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">log_artifact</span><span class="p">(</span><span class="n">artifact</span><span class="p">,</span> <span class="n">aliases</span><span class="o">=</span><span class="n">aliases</span><span class="p">)</span>
-</span><span id="line-677">            <span class="c1"># remember logged models - timestamp needed in case filename didn&#39;t change (lastkckpt or custom name)</span>
-</span><span id="line-678">            <span class="bp">self</span><span class="o">.</span><span class="n">_logged_model_time</span><span class="p">[</span><span class="n">p</span><span class="p">]</span> <span class="o">=</span> <span class="n">t</span></div>
+</span><span id="line-646">
+</span><span id="line-647">    <span class="k">def</span> <span class="nf">_scan_and_log_checkpoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">checkpoint_callback</span><span class="p">:</span> <span class="n">ModelCheckpoint</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-648">        <span class="kn">import</span> <span class="nn">wandb</span>
+</span><span id="line-649">
+</span><span id="line-650">        <span class="c1"># get checkpoints to be saved with associated score</span>
+</span><span id="line-651">        <span class="n">checkpoints</span> <span class="o">=</span> <span class="n">_scan_checkpoints</span><span class="p">(</span><span class="n">checkpoint_callback</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_logged_model_time</span><span class="p">)</span>
+</span><span id="line-652">
+</span><span id="line-653">        <span class="c1"># log iteratively all new checkpoints</span>
+</span><span id="line-654">        <span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">tag</span> <span class="ow">in</span> <span class="n">checkpoints</span><span class="p">:</span>
+</span><span id="line-655">            <span class="n">metadata</span> <span class="o">=</span> <span class="p">{</span>
+</span><span id="line-656">                <span class="s2">&quot;score&quot;</span><span class="p">:</span> <span class="n">s</span><span class="o">.</span><span class="n">item</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">)</span> <span class="k">else</span> <span class="n">s</span><span class="p">,</span>
+</span><span id="line-657">                <span class="s2">&quot;original_filename&quot;</span><span class="p">:</span> <span class="n">Path</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+</span><span id="line-658">                <span class="n">checkpoint_callback</span><span class="o">.</span><span class="vm">__class__</span><span class="o">.</span><span class="vm">__name__</span><span class="p">:</span> <span class="p">{</span>
+</span><span id="line-659">                    <span class="n">k</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">checkpoint_callback</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
+</span><span id="line-660">                    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">[</span>
+</span><span id="line-661">                        <span class="s2">&quot;monitor&quot;</span><span class="p">,</span>
+</span><span id="line-662">                        <span class="s2">&quot;mode&quot;</span><span class="p">,</span>
+</span><span id="line-663">                        <span class="s2">&quot;save_last&quot;</span><span class="p">,</span>
+</span><span id="line-664">                        <span class="s2">&quot;save_top_k&quot;</span><span class="p">,</span>
+</span><span id="line-665">                        <span class="s2">&quot;save_weights_only&quot;</span><span class="p">,</span>
+</span><span id="line-666">                        <span class="s2">&quot;_every_n_train_steps&quot;</span><span class="p">,</span>
+</span><span id="line-667">                    <span class="p">]</span>
+</span><span id="line-668">                    <span class="c1"># ensure it does not break if `ModelCheckpoint` args change</span>
+</span><span id="line-669">                    <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">checkpoint_callback</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
+</span><span id="line-670">                <span class="p">},</span>
+</span><span id="line-671">            <span class="p">}</span>
+</span><span id="line-672">            <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_name</span><span class="p">:</span>
+</span><span id="line-673">                <span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;model-</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">&quot;</span>
+</span><span id="line-674">            <span class="n">artifact</span> <span class="o">=</span> <span class="n">wandb</span><span class="o">.</span><span class="n">Artifact</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_checkpoint_name</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">&quot;model&quot;</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="n">metadata</span><span class="p">)</span>
+</span><span id="line-675">            <span class="n">artifact</span><span class="o">.</span><span class="n">add_file</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">&quot;model.ckpt&quot;</span><span class="p">)</span>
+</span><span id="line-676">            <span class="n">aliases</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;latest&quot;</span><span class="p">,</span> <span class="s2">&quot;best&quot;</span><span class="p">]</span> <span class="k">if</span> <span class="n">p</span> <span class="o">==</span> <span class="n">checkpoint_callback</span><span class="o">.</span><span class="n">best_model_path</span> <span class="k">else</span> <span class="p">[</span><span class="s2">&quot;latest&quot;</span><span class="p">]</span>
+</span><span id="line-677">            <span class="bp">self</span><span class="o">.</span><span class="n">experiment</span><span class="o">.</span><span class="n">log_artifact</span><span class="p">(</span><span class="n">artifact</span><span class="p">,</span> <span class="n">aliases</span><span class="o">=</span><span class="n">aliases</span><span class="p">)</span>
+</span><span id="line-678">            <span class="c1"># remember logged models - timestamp needed in case filename didn&#39;t change (lastkckpt or custom name)</span>
+</span><span id="line-679">            <span class="bp">self</span><span class="o">.</span><span class="n">_logged_model_time</span><span class="p">[</span><span class="n">p</span><span class="p">]</span> <span class="o">=</span> <span class="n">t</span></div>
 
 </span></code></pre></div>
     </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
@@ -910,7 +911,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Dec 12, 2024.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 06, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.4.7</a></p>
 </div>

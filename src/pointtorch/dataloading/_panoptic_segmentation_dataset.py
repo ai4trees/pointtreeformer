@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import pickle
 from typing import Callable, Dict, List, Literal, Optional, Union
-
 import numpy
 
 from scipy.spatial import KDTree
@@ -26,7 +25,6 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
     truth labels for semantic segmentation, instance segmentation, or both can be returned by the dataset.
 
     Args:
-        point_cloud: Point cloud to be represented by the dataset.
         task: Task for which the dataset is to be used: `"panoptic_segmentation"` | `"semantic_segmentation"` |
             `"instance_segmentation"`.
         tile_width: Width of the tiles to be output by the dataset.
@@ -289,6 +287,10 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         points = self.point_cloud.iloc[tile_indices]  # type: ignore[assignment]
         is_in_center = (numpy.abs(points.xyz()[:, :2] - point) <= self._query_radius).all(axis=-1)
 
+        if self._transforms is not None:
+            for transform in self._transforms:
+                points = transform(points)
+
         if is_in_center.sum() == 0:
             if not self._train:
                 raise ValueError("An empty tile was encountered.")
@@ -324,11 +326,6 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             )
 
         for suffix, points, indices, is_in_center in indices_to_return:  # type: ignore[assignment]
-
-            if self._transforms is not None and len(suffix) == 0:
-                for transform in self._transforms:
-                    points = transform(points)
-
             if is_in_center is not None:
                 tile[f"is_in_center{suffix}"] = is_in_center
 
