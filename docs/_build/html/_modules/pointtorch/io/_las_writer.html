@@ -15,7 +15,7 @@
     <title>pointtorch.io._las_writer | PointTorch</title>
     <meta property="og:title" content="pointtorch.io._las_writer | PointTorch" />
     <meta name="twitter:title" content="pointtorch.io._las_writer | PointTorch" />
-      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=8d216cef" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=e72c8e07" />
       <link rel="stylesheet" type="text/css" href="../../../_static/theme.css?v=42baaae4" />
       <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=95c83b7e" />
       <link rel="stylesheet" type="text/css" href="../../../_static/autoclass.css?v=1a0d42ca" />
@@ -189,20 +189,20 @@
 </span><span id="line-2">
 </span><span id="line-3"><span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;LasWriter&quot;</span><span class="p">]</span>
 </span><span id="line-4">
-</span><span id="line-5"><span class="kn">import</span> <span class="nn">pathlib</span>
-</span><span id="line-6"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">List</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+</span><span id="line-5"><span class="kn">import</span><span class="w"> </span><span class="nn">pathlib</span>
+</span><span id="line-6"><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">List</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 </span><span id="line-7">
-</span><span id="line-8"><span class="kn">import</span> <span class="nn">laspy</span>
-</span><span id="line-9"><span class="kn">import</span> <span class="nn">numpy</span>
-</span><span id="line-10"><span class="kn">import</span> <span class="nn">pandas</span>
+</span><span id="line-8"><span class="kn">import</span><span class="w"> </span><span class="nn">laspy</span>
+</span><span id="line-9"><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+</span><span id="line-10"><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 </span><span id="line-11">
-</span><span id="line-12"><span class="kn">from</span> <span class="nn">._base_point_cloud_writer</span> <span class="kn">import</span> <span class="n">BasePointCloudWriter</span>
-</span><span id="line-13"><span class="kn">from</span> <span class="nn">._point_cloud_io_data</span> <span class="kn">import</span> <span class="n">PointCloudIoData</span>
+</span><span id="line-12"><span class="kn">from</span><span class="w"> </span><span class="nn">._base_point_cloud_writer</span><span class="w"> </span><span class="kn">import</span> <span class="n">BasePointCloudWriter</span>
+</span><span id="line-13"><span class="kn">from</span><span class="w"> </span><span class="nn">._point_cloud_io_data</span><span class="w"> </span><span class="kn">import</span> <span class="n">PointCloudIoData</span>
 </span><span id="line-14">
 </span><span id="line-15">
 <div class="viewcode-block" id="LasWriter">
 <a class="viewcode-back" href="../../../pointtorch.io.html#pointtorch.io.LasWriter">[docs]</a>
-</span><span id="line-16"><span class="k">class</span> <span class="nc">LasWriter</span><span class="p">(</span><span class="n">BasePointCloudWriter</span><span class="p">):</span>
+</span><span id="line-16"><span class="k">class</span><span class="w"> </span><span class="nc">LasWriter</span><span class="p">(</span><span class="n">BasePointCloudWriter</span><span class="p">):</span>
 </span><span id="line-17"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="line-18"><span class="sd">    Point cloud file writer for las and laz files.</span>
 </span><span id="line-19">
@@ -219,13 +219,13 @@
 </span><span id="line-30">
 </span><span id="line-31">    <span class="n">_supported_las_formats</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">9</span><span class="p">))</span>
 </span><span id="line-32">
-</span><span id="line-33">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">maximum_resolution</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-6</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-33">    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">maximum_resolution</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-6</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-34">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
 </span><span id="line-35">        <span class="bp">self</span><span class="o">.</span><span class="n">maximum_resolution</span> <span class="o">=</span> <span class="n">maximum_resolution</span>
 </span><span id="line-36">
 <div class="viewcode-block" id="LasWriter.supported_file_formats">
 <a class="viewcode-back" href="../../../pointtorch.io.html#pointtorch.io.LasWriter.supported_file_formats">[docs]</a>
-</span><span id="line-37">    <span class="k">def</span> <span class="nf">supported_file_formats</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-37">    <span class="k">def</span><span class="w"> </span><span class="nf">supported_file_formats</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 </span><span id="line-38"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="line-39"><span class="sd">        Returns:</span>
 </span><span id="line-40"><span class="sd">            File formats supported by the point cloud file writer.</span>
@@ -234,7 +234,7 @@
 </span><span id="line-43">        <span class="k">return</span> <span class="p">[</span><span class="s2">&quot;las&quot;</span><span class="p">,</span> <span class="s2">&quot;laz&quot;</span><span class="p">]</span></div>
 
 </span><span id="line-44">
-</span><span id="line-45">    <span class="k">def</span> <span class="nf">_select_point_format</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">point_cloud</span><span class="p">:</span> <span class="n">pandas</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+</span><span id="line-45">    <span class="k">def</span><span class="w"> </span><span class="nf">_select_point_format</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">point_cloud</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
 </span><span id="line-46"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="line-47"><span class="sd">        Determines the las file format that covers the most columns of the given point cloud.</span>
 </span><span id="line-48">
@@ -254,9 +254,9 @@
 </span><span id="line-62">
 </span><span id="line-63">        <span class="k">return</span> <span class="n">best_format</span>
 </span><span id="line-64">
-</span><span id="line-65">    <span class="k">def</span> <span class="nf">_write_data</span><span class="p">(</span>
+</span><span id="line-65">    <span class="k">def</span><span class="w"> </span><span class="nf">_write_data</span><span class="p">(</span>
 </span><span id="line-66">        <span class="bp">self</span><span class="p">,</span>
-</span><span id="line-67">        <span class="n">point_cloud</span><span class="p">:</span> <span class="n">pandas</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span>
+</span><span id="line-67">        <span class="n">point_cloud</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span>
 </span><span id="line-68">        <span class="n">file_path</span><span class="p">:</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">,</span>
 </span><span id="line-69">        <span class="o">*</span><span class="p">,</span>
 </span><span id="line-70">        <span class="n">identifier</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -306,7 +306,7 @@
 </span><span id="line-114">                <span class="n">extra_columns</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">column_name</span><span class="p">)</span>
 </span><span id="line-115">            <span class="k">else</span><span class="p">:</span>
 </span><span id="line-116">                <span class="n">default_value</span> <span class="o">=</span> <span class="n">LasWriter</span><span class="o">.</span><span class="n">_standard_field_defaults</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">column_name</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
-</span><span id="line-117">                <span class="n">las_data</span><span class="p">[</span><span class="n">column_name</span><span class="p">]</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">full_like</span><span class="p">(</span><span class="n">las_data</span><span class="p">[</span><span class="n">column_name</span><span class="p">],</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">default_value</span><span class="p">)</span>
+</span><span id="line-117">                <span class="n">las_data</span><span class="p">[</span><span class="n">column_name</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full_like</span><span class="p">(</span><span class="n">las_data</span><span class="p">[</span><span class="n">column_name</span><span class="p">],</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">default_value</span><span class="p">)</span>
 </span><span id="line-118">
 </span><span id="line-119">        <span class="k">for</span> <span class="n">column_name</span> <span class="ow">in</span> <span class="n">extra_columns</span><span class="p">:</span>
 </span><span id="line-120">            <span class="k">if</span> <span class="n">column_name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="s2">&quot;y&quot;</span><span class="p">,</span> <span class="s2">&quot;z&quot;</span><span class="p">]:</span>
@@ -319,7 +319,7 @@
 </span><span id="line-127">
 <div class="viewcode-block" id="LasWriter.write">
 <a class="viewcode-back" href="../../../pointtorch.io.html#pointtorch.io.LasWriter.write">[docs]</a>
-</span><span id="line-128">    <span class="k">def</span> <span class="nf">write</span><span class="p">(</span>
+</span><span id="line-128">    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span>
 </span><span id="line-129">        <span class="bp">self</span><span class="p">,</span> <span class="n">point_cloud</span><span class="p">:</span> <span class="n">PointCloudIoData</span><span class="p">,</span> <span class="n">file_path</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">],</span> <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
 </span><span id="line-130">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-131"><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
@@ -347,7 +347,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 06, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 20, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.4.7</a></p>
 </div>

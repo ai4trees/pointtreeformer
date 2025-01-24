@@ -7,7 +7,7 @@ import numpy
 import pytest
 
 from pointtorch import PointCloud
-from pointtorch.transforms import RandomShift
+from pointtorch_dev.transforms import RandomShift
 
 
 class TestRandomShifts:  # pylint: disable=too-few-public-methods

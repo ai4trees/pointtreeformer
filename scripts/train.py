@@ -3,8 +3,8 @@
 import hydra
 from hydra.core.config_store import ConfigStore
 
-from pointtorch.config import TrainingConfig
-from pointtorch.pipelines import train_model
+from pointtorch_dev.config import TrainingConfig
+from pointtorch_dev.pipelines import train_model
 
 cs = ConfigStore.instance()
 cs.store(name="default_train_config", node=TrainingConfig)

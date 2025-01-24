@@ -5,7 +5,7 @@ from typing import Type
 import pytest
 import torch
 
-from pointtorch.models import PointMLP
+from pointtorch_dev.models import PointMLP
 
 
 class TestPointMLP:

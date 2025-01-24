@@ -6,7 +6,7 @@ import numpy
 import pytest
 import torch
 
-from pointtorch.losses.instance_segmentation import OffsetRegressionLoss
+from pointtorch_dev.losses.instance_segmentation import OffsetRegressionLoss
 
 
 class TestOffsetRegressionLoss:

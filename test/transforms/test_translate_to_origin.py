@@ -5,7 +5,7 @@ import numpy
 import pytest
 
 from pointtorch import PointCloud
-from pointtorch.transforms import TranslateToOrigin
+from pointtorch_dev.transforms import TranslateToOrigin
 
 
 class TestTranslateToOrigin:  # pylint: disable=too-few-public-methods

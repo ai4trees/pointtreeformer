@@ -6,7 +6,7 @@ import numpy
 import pytest
 
 from pointtorch import PointCloud
-from pointtorch.transforms import Scale
+from pointtorch_dev.transforms import Scale
 
 
 class TestScale:

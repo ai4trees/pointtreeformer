@@ -3,7 +3,7 @@
 import pytest
 import torch
 
-from pointtorch.metrics.instance_segmentation import InstanceDetectionF1Score
+from pointtorch_dev.metrics.instance_segmentation import InstanceDetectionF1Score
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])

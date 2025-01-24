@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from pointtorch.dataloading import collate_variable_size_batch, identity_collate
+from pointtorch_dev.dataloading import collate_variable_size_batch, identity_collate
 
 
 class TestCollateFunctions:

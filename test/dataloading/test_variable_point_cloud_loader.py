@@ -9,7 +9,7 @@ import numpy
 import torch
 from torch.utils.data import Dataset
 
-from pointtorch.dataloading import VariablePointCloudLoader
+from pointtorch_dev.dataloading import VariablePointCloudLoader
 
 
 class MockDataset(Dataset):

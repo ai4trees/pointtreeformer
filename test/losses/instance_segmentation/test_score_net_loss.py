@@ -6,7 +6,7 @@ import numpy
 import torch
 import pytest
 
-from pointtorch.losses.instance_segmentation import ScoreNetLoss
+from pointtorch_dev.losses.instance_segmentation import ScoreNetLoss
 
 
 class TestScoreNetLoss:

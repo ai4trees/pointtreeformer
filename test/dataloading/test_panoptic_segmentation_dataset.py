@@ -9,7 +9,7 @@ import pytest
 import numpy
 
 from pointtorch import PointCloud
-from pointtorch.dataloading import PanopticSegmentationDataset
+from pointtorch_dev.dataloading import PanopticSegmentationDataset
 
 
 class TestPanopticSegmentationDataset:

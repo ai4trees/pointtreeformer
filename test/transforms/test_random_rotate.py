@@ -7,7 +7,7 @@ import numpy
 import pytest
 
 from pointtorch import PointCloud
-from pointtorch.transforms import RandomRotate
+from pointtorch_dev.transforms import RandomRotate
 
 
 class TestRandomRotate:  # pylint: disable=too-few-public-methods

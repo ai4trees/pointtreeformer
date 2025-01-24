@@ -10,7 +10,7 @@
 <title>pointtorch.metrics.instance_segmentation package | PointTorch</title>
 <meta content="pointtorch.metrics.instance_segmentation package | PointTorch" property="og:title"/>
 <meta content="pointtorch.metrics.instance_segmentation package | PointTorch" name="twitter:title"/>
-<link href="_static/pygments.css?v=8d216cef" rel="stylesheet" type="text/css"/>
+<link href="_static/pygments.css?v=e72c8e07" rel="stylesheet" type="text/css"/>
 <link href="_static/theme.css?v=42baaae4" rel="stylesheet" type="text/css"/>
 <link href="_static/sphinx-design.min.css?v=95c83b7e" rel="stylesheet" type="text/css"/>
 <link href="_static/autoclass.css?v=1a0d42ca" rel="stylesheet" type="text/css"/>
@@ -134,126 +134,8 @@
 <div class="mr-1">/</div><span aria-current="page" class="font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">pointtorch.metrics.instance_segmentation package</span>
 </nav>
 <div id="content" role="main">
-<section id="module-pointtorch.metrics.instance_segmentation">
-<span id="pointtorch-metrics-instance-segmentation-package"></span><h1>pointtorch.metrics.instance_segmentation package<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#module-pointtorch.metrics.instance_segmentation"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></h1>
-<p>Instance segmentation metrics.</p>
-<dl class="py class">
-<dt class="sig sig-object py" id="pointtorch.metrics.instance_segmentation.InstanceDetectionF1Score">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.metrics.instance_segmentation.</span></span><span class="sig-name descname"><span class="pre">InstanceDetectionF1Score</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">invalid_instance_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">-1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/metrics/instance_segmentation/_instance_detection_f1_score.html#InstanceDetectionF1Score"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.metrics.instance_segmentation.InstanceDetectionF1Score" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.metrics.instance_segmentation.InstanceDetectionF1Score'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">InstanceSegmentationMetric</span></code></p>
-<p>Computes the instance detection F1-score on the instance level.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>invalid_instance_id</strong> – Instance ID that is assigned to points not belonging to any instance. Defaults to -1.</p>
-</dd>
-</dl>
-</dd></dl>
-<dl class="py class">
-<dt class="sig sig-object py" id="pointtorch.metrics.instance_segmentation.InstanceDetectionPrecision">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.metrics.instance_segmentation.</span></span><span class="sig-name descname"><span class="pre">InstanceDetectionPrecision</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">invalid_instance_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">-1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/metrics/instance_segmentation/_instance_detection_precision.html#InstanceDetectionPrecision"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.metrics.instance_segmentation.InstanceDetectionPrecision" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.metrics.instance_segmentation.InstanceDetectionPrecision'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">InstanceSegmentationMetric</span></code></p>
-<p>Computes the instance detection precision on the instance level.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>invalid_instance_id</strong> – Instance ID that is assigned to points not belonging to any instance. Defaults to -1.</p>
-</dd>
-</dl>
-</dd></dl>
-<dl class="py class">
-<dt class="sig sig-object py" id="pointtorch.metrics.instance_segmentation.InstanceDetectionRecall">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.metrics.instance_segmentation.</span></span><span class="sig-name descname"><span class="pre">InstanceDetectionRecall</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">invalid_instance_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">-1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/metrics/instance_segmentation/_instance_detection_recall.html#InstanceDetectionRecall"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.metrics.instance_segmentation.InstanceDetectionRecall" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.metrics.instance_segmentation.InstanceDetectionRecall'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">InstanceSegmentationMetric</span></code></p>
-<p>Computes the instance detection recall on the instance level.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>invalid_instance_id</strong> – Instance ID that is assigned to points not belonging to any instance. Defaults to -1.</p>
-</dd>
-</dl>
-</dd></dl>
-<dl class="py class">
-<dt class="sig sig-object py" id="pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanIoU">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.metrics.instance_segmentation.</span></span><span class="sig-name descname"><span class="pre">InstanceSegmentationMeanIoU</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">invalid_instance_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">-1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/metrics/instance_segmentation/_instance_segmentation_mean_iou.html#InstanceSegmentationMeanIoU"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanIoU" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanIoU'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">InstanceSegmentationMetric</span></code></p>
-<p>Computes the pointwise mean Intersection over Union (mIoU) of correctly detected instances.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>invalid_instance_id</strong> – Instance ID that is assigned to points not belonging to any instance. Defaults to -1.</p>
-</dd>
-</dl>
-</dd></dl>
-<dl class="py class">
-<dt class="sig sig-object py" id="pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanPrecision">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.metrics.instance_segmentation.</span></span><span class="sig-name descname"><span class="pre">InstanceSegmentationMeanPrecision</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">invalid_instance_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">-1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/metrics/instance_segmentation/_instance_segmentation_mean_precision.html#InstanceSegmentationMeanPrecision"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanPrecision" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanPrecision'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">InstanceSegmentationMetric</span></code></p>
-<p>Computes the pointwise mean precision of correctly detected instances.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>invalid_instance_id</strong> – Instance ID that is assigned to points not belonging to any instance. Defaults to -1.</p>
-</dd>
-</dl>
-</dd></dl>
-<dl class="py class">
-<dt class="sig sig-object py" id="pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanRecall">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">pointtorch.metrics.instance_segmentation.</span></span><span class="sig-name descname"><span class="pre">InstanceSegmentationMeanRecall</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">invalid_instance_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">-1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/pointtorch/metrics/instance_segmentation/_instance_segmentation_mean_recall.html#InstanceSegmentationMeanRecall"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanRecall" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanRecall'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">InstanceSegmentationMetric</span></code></p>
-<p>Computes the pointwise mean recall of correctly detected instances.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>invalid_instance_id</strong> – Instance ID that is assigned to points not belonging to any instance. Defaults to -1.</p>
-</dd>
-</dl>
-</dd></dl>
-<dl class="py function">
-<dt class="sig sig-object py" id="pointtorch.metrics.instance_segmentation.match_instances">
-<span class="sig-prename descclassname"><span class="pre">pointtorch.metrics.instance_segmentation.</span></span><span class="sig-name descname"><span class="pre">match_instances</span></span><span class="sig-paren">(</span>
-<dl>
-<dd><em class="sig-param"><span class="n"><span class="pre">prediction</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
-<dd><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Tensor</span></span></em>,</dd>
-<dd><em class="sig-param"><span class="n"><span class="pre">invalid_instance_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">-1</span></span></em>,</dd>
-<dd><em class="sig-param"><span class="n"><span class="pre">iou_treshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.5</span></span></em>,</dd>
-</dl>
-<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">Tensor</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Tensor</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Tensor</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/pointtorch/metrics/instance_segmentation/_match_instances.html#match_instances"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.metrics.instance_segmentation.match_instances" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.metrics.instance_segmentation.match_instances'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
-<dd><p>Matches instances from the ground truth and the prediction based on their intersection over union (IoU).</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>prediction</strong> – Predicted instance ID for each point.</p></li>
-<li><p><strong>target</strong> – Ground truth instance ID for each point.</p></li>
-<li><p><strong>invalid_instance_id</strong> – Instance ID that is assigned to points not belonging to any instance. Defaults to -1.</p></li>
-<li><p><strong>iou_treshold</strong> – Minimum IoU score that a ground truth and a predicted instance must exceed in order to be
-matched. The value must be greater than 0.5 in order to achieve a unique matching. Defaults to 0.5.</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Tuple of two tensors and a dictionary of tensors. The first tensor contains the ID of the matching target
-instance for each predicted instance. Predicted instances that are not matched to a target instance are assigned
-<code class="code docutils literal notranslate"><span class="pre">invalid_tree_id</span></code>. The second tensor contains the ID of the matching predicted instance for each target
-instance. Target instances that are not matched to a predicted instance are assigned <code class="code docutils literal notranslate"><span class="pre">invalid_tree_id</span></code>.
-The dictionary contains the keys <code class="docutils literal notranslate"><span class="pre">"iou"</span></code>, <code class="docutils literal notranslate"><span class="pre">"precision"</span></code>, <code class="docutils literal notranslate"><span class="pre">"recall"</span></code>. The values are tensors whose length is
-equal to the number of predicted instances and that contain the IoU, precision, and recall between the matched
-instances. For predicted instances not matched to any target, the metric values are set to zero.</p>
-</dd>
-<dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>ValueError</strong> – If the the lengths of <code class="code docutils literal notranslate"><span class="pre">target</span></code> and <code class="code docutils literal notranslate"><span class="pre">prediction</span></code> lengths do not match or if the
-    <code class="code docutils literal notranslate"><span class="pre">target</span></code> or <code class="code docutils literal notranslate"><span class="pre">prediction</span></code> instance IDs are not consecutive starting from zero.</p>
-</dd>
-</dl>
-<dl>
-<dt>Shape:</dt><dd><ul class="simple">
-<li><p><code class="code docutils literal notranslate"><span class="pre">target</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
-<li><p><code class="code docutils literal notranslate"><span class="pre">prediction</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
-<li><p>Output: The first tensor in the output tuple has shape <span class="math notranslate nohighlight">\((P)\)</span> and the second shape <span class="math notranslate nohighlight">\((T)\)</span>.</p></li>
-</ul>
-<div class="line-block">
-<div class="line">where</div>
-<div class="line"><br/></div>
-<div class="line"><span class="math notranslate nohighlight">\(N = \text{ number of points}\)</span></div>
-<div class="line"><span class="math notranslate nohighlight">\(P = \text{ number of predicted instances}\)</span></div>
-<div class="line"><span class="math notranslate nohighlight">\(T = \text{ number of target instances}\)</span></div>
-</div>
-</dd>
-</dl>
-</dd></dl>
+<section id="pointtorch-metrics-instance-segmentation-package">
+<h1>pointtorch.metrics.instance_segmentation package<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch-metrics-instance-segmentation-package"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></h1>
 </section>
 </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
 <div class="mr-auto">
@@ -272,25 +154,13 @@ instances. For predicted instances not matched to any target, the metric values 
 </svg>
 </a>
 </div>
-</div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
-<div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
-<ul>
-<li><a :data-current="activeSection === '#pointtorch.metrics.instance_segmentation.InstanceDetectionF1Score'" class="reference internal" href="#pointtorch.metrics.instance_segmentation.InstanceDetectionF1Score"><code class="docutils literal notranslate"><span class="pre">InstanceDetectionF1Score</span></code></a></li>
-<li><a :data-current="activeSection === '#pointtorch.metrics.instance_segmentation.InstanceDetectionPrecision'" class="reference internal" href="#pointtorch.metrics.instance_segmentation.InstanceDetectionPrecision"><code class="docutils literal notranslate"><span class="pre">InstanceDetectionPrecision</span></code></a></li>
-<li><a :data-current="activeSection === '#pointtorch.metrics.instance_segmentation.InstanceDetectionRecall'" class="reference internal" href="#pointtorch.metrics.instance_segmentation.InstanceDetectionRecall"><code class="docutils literal notranslate"><span class="pre">InstanceDetectionRecall</span></code></a></li>
-<li><a :data-current="activeSection === '#pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanIoU'" class="reference internal" href="#pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanIoU"><code class="docutils literal notranslate"><span class="pre">InstanceSegmentationMeanIoU</span></code></a></li>
-<li><a :data-current="activeSection === '#pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanPrecision'" class="reference internal" href="#pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanPrecision"><code class="docutils literal notranslate"><span class="pre">InstanceSegmentationMeanPrecision</span></code></a></li>
-<li><a :data-current="activeSection === '#pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanRecall'" class="reference internal" href="#pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanRecall"><code class="docutils literal notranslate"><span class="pre">InstanceSegmentationMeanRecall</span></code></a></li>
-<li><a :data-current="activeSection === '#pointtorch.metrics.instance_segmentation.match_instances'" class="reference internal" href="#pointtorch.metrics.instance_segmentation.match_instances"><code class="docutils literal notranslate"><span class="pre">match_instances()</span></code></a></li>
-</ul>
-</div>
-</aside>
+</div></div>
 </main>
 </div>
 </div><footer class="py-6 border-t border-border md:py-0">
 <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
 <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jan 06, 2025. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.4.7</a></p>
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Jan 20, 2025. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.4.7</a></p>
 </div>
 </div>
 </footer>
@@ -300,6 +170,5 @@ instances. For predicted instances not matched to any target, the metric values 
 <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
 <script defer="defer" src="_static/theme.js?v=073f68d9"></script>
 <script src="_static/design-tabs.js?v=f930bc37"></script>
-<script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 </body>
 </html>

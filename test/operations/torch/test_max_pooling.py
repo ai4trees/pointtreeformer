@@ -4,7 +4,7 @@ import hypothesis
 import numpy
 import torch
 
-from pointtorch.operations.torch import max_pooling
+from pointtorch_dev.operations.torch import max_pooling
 
 
 class TestMaxPooling:  # pylint: disable=too-few-public-methods

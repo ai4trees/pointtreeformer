@@ -4,7 +4,7 @@ import numpy
 import pytest
 import torch
 
-from pointtorch.operations.torch import region_growing
+from pointtorch_dev.operations.torch import region_growing
 
 
 class TestRegionGrowing:

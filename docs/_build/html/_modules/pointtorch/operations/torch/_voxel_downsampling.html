@@ -15,7 +15,7 @@
     <title>pointtorch.operations.torch._voxel_downsampling | PointTorch</title>
     <meta property="og:title" content="pointtorch.operations.torch._voxel_downsampling | PointTorch" />
     <meta name="twitter:title" content="pointtorch.operations.torch._voxel_downsampling | PointTorch" />
-      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=8d216cef" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=e72c8e07" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/theme.css?v=42baaae4" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/sphinx-design.min.css?v=95c83b7e" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/autoclass.css?v=1a0d42ca" />
@@ -189,18 +189,18 @@
 </span><span id="line-2">
 </span><span id="line-3"><span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;voxel_downsampling&quot;</span><span class="p">]</span>
 </span><span id="line-4">
-</span><span id="line-5"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Tuple</span>
+</span><span id="line-5"><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Tuple</span>
 </span><span id="line-6">
-</span><span id="line-7"><span class="kn">import</span> <span class="nn">torch</span>
-</span><span id="line-8"><span class="kn">from</span> <span class="nn">torch_scatter</span> <span class="kn">import</span> <span class="n">segment_csr</span>
+</span><span id="line-7"><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+</span><span id="line-8"><span class="kn">from</span><span class="w"> </span><span class="nn">torch_scatter.scatter</span><span class="w"> </span><span class="kn">import</span> <span class="n">scatter</span><span class="p">,</span> <span class="n">scatter_min</span>
 </span><span id="line-9">
-</span><span id="line-10"><span class="kn">from</span> <span class="nn">._knn_search</span> <span class="kn">import</span> <span class="n">knn_search</span>
-</span><span id="line-11"><span class="kn">from</span> <span class="nn">._ravel_index</span> <span class="kn">import</span> <span class="n">ravel_multi_index</span><span class="p">,</span> <span class="n">unravel_flat_index</span>
+</span><span id="line-10"><span class="kn">from</span><span class="w"> </span><span class="nn">._make_labels_consecutive</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_labels_consecutive</span>
+</span><span id="line-11"><span class="kn">from</span><span class="w"> </span><span class="nn">._ravel_index</span><span class="w"> </span><span class="kn">import</span> <span class="n">ravel_multi_index</span><span class="p">,</span> <span class="n">unravel_flat_index</span>
 </span><span id="line-12">
 </span><span id="line-13">
 <div class="viewcode-block" id="voxel_downsampling">
 <a class="viewcode-back" href="../../../../pointtorch.operations.torch.html#pointtorch.operations.torch.voxel_downsampling">[docs]</a>
-</span><span id="line-14"><span class="k">def</span> <span class="nf">voxel_downsampling</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals</span>
+</span><span id="line-14"><span class="k">def</span><span class="w"> </span><span class="nf">voxel_downsampling</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals</span>
 </span><span id="line-15">    <span class="n">coords</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-16">    <span class="n">batch_indices</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-17">    <span class="n">point_cloud_sizes</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
@@ -283,58 +283,45 @@
 </span><span id="line-94">    <span class="n">dimensions</span> <span class="o">=</span> <span class="n">voxel_indices</span><span class="o">.</span><span class="n">amax</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>  <span class="c1"># (4)</span>
 </span><span id="line-95">    <span class="n">flattened_indices</span> <span class="o">=</span> <span class="n">ravel_multi_index</span><span class="p">(</span><span class="n">voxel_indices</span><span class="p">,</span> <span class="n">dimensions</span><span class="p">)</span>  <span class="c1"># (N)</span>
 </span><span id="line-96">
-</span><span id="line-97">    <span class="n">unqiue_cluster_indices</span><span class="p">,</span> <span class="n">cluster</span><span class="p">,</span> <span class="n">counts</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span>
-</span><span id="line-98">        <span class="n">flattened_indices</span><span class="p">,</span> <span class="nb">sorted</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">return_inverse</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span>
-</span><span id="line-99">    <span class="p">)</span>
-</span><span id="line-100">
-</span><span id="line-101">    <span class="c1"># sort points by voxel index</span>
-</span><span id="line-102">    <span class="n">sorted_voxel_indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="n">cluster</span><span class="p">)</span>
-</span><span id="line-103">    <span class="c1"># compute the number of points in each voxel</span>
-</span><span id="line-104">    <span class="n">voxel_ranges</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">counts</span><span class="o">.</span><span class="n">new_zeros</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)])</span>
-</span><span id="line-105">
-</span><span id="line-106">    <span class="c1"># compute the batch index of each voxel</span>
-</span><span id="line-107">    <span class="n">batch_indices</span> <span class="o">=</span> <span class="n">batch_indices</span><span class="p">[</span><span class="n">sorted_voxel_indices</span><span class="p">][</span><span class="n">voxel_ranges</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]]</span>
-</span><span id="line-108">    <span class="n">_</span><span class="p">,</span> <span class="n">point_cloud_sizes</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">batch_indices</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="line-97">    <span class="n">unqiue_cluster_indices</span><span class="p">,</span> <span class="n">cluster</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">flattened_indices</span><span class="p">,</span> <span class="nb">sorted</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">return_inverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="line-98">
+</span><span id="line-99">    <span class="n">cluster_centers</span> <span class="o">=</span> <span class="n">unravel_flat_index</span><span class="p">(</span><span class="n">unqiue_cluster_indices</span><span class="p">,</span> <span class="n">dimensions</span><span class="p">)</span>
+</span><span id="line-100">    <span class="n">batch_indices</span> <span class="o">=</span> <span class="n">cluster_centers</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>
+</span><span id="line-101">    <span class="n">cluster_centers</span> <span class="o">=</span> <span class="n">cluster_centers</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">:]</span><span class="o">.</span><span class="n">float</span><span class="p">()</span> <span class="o">*</span> <span class="n">voxel_size</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">voxel_size</span>
+</span><span id="line-102">
+</span><span id="line-103">    <span class="n">scatter_indices</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span> <span class="o">=</span> <span class="n">make_labels_consecutive</span><span class="p">(</span>  <span class="c1"># type: ignore[assignment]</span>
+</span><span id="line-104">        <span class="n">flattened_indices</span> <span class="o">-</span> <span class="n">flattened_indices</span><span class="o">.</span><span class="n">min</span><span class="p">()</span>
+</span><span id="line-105">    <span class="p">)</span>
+</span><span id="line-106">
+</span><span id="line-107">    <span class="k">if</span> <span class="n">point_aggregation</span> <span class="o">==</span> <span class="s2">&quot;nearest_neighbor&quot;</span> <span class="ow">or</span> <span class="n">features</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">feature_aggregation</span> <span class="o">==</span> <span class="s2">&quot;nearest_neighbor&quot;</span><span class="p">:</span>
+</span><span id="line-108">        <span class="n">point_indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">shifted_coords</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">coords</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">)</span>
 </span><span id="line-109">
-</span><span id="line-110">    <span class="k">if</span> <span class="n">point_aggregation</span> <span class="o">==</span> <span class="s2">&quot;nearest_neighbor&quot;</span> <span class="ow">or</span> <span class="n">features</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">feature_aggregation</span> <span class="o">==</span> <span class="s2">&quot;nearest_neighbor&quot;</span><span class="p">:</span>
-</span><span id="line-111">        <span class="c1"># compute center point of each voxel</span>
-</span><span id="line-112">        <span class="n">cluster_centers</span> <span class="o">=</span> <span class="n">unravel_flat_index</span><span class="p">(</span><span class="n">unqiue_cluster_indices</span><span class="p">,</span> <span class="n">dimensions</span><span class="p">)</span>
-</span><span id="line-113">        <span class="n">cluster_centers</span> <span class="o">=</span> <span class="n">cluster_centers</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">:]</span><span class="o">.</span><span class="n">float</span><span class="p">()</span> <span class="o">*</span> <span class="n">voxel_size</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">voxel_size</span>
-</span><span id="line-114">
-</span><span id="line-115">        <span class="n">shifted_coords</span> <span class="o">=</span> <span class="n">shifted_coords</span><span class="p">[</span><span class="n">sorted_voxel_indices</span><span class="p">]</span>
-</span><span id="line-116">        <span class="n">flattened_indices</span> <span class="o">=</span> <span class="n">flattened_indices</span><span class="p">[</span><span class="n">sorted_voxel_indices</span><span class="p">]</span>
-</span><span id="line-117">
-</span><span id="line-118">        <span class="n">point_indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">shifted_coords</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">coords</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">)</span>
+</span><span id="line-110">        <span class="n">dists_to_cluster_centers</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span>  <span class="c1"># pylint: disable=not-callable</span>
+</span><span id="line-111">            <span class="n">shifted_coords</span> <span class="o">-</span> <span class="n">cluster_centers</span><span class="p">[</span><span class="n">cluster</span><span class="p">],</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span>
+</span><span id="line-112">        <span class="p">)</span>
+</span><span id="line-113">
+</span><span id="line-114">        <span class="n">_</span><span class="p">,</span> <span class="n">argmin_indices</span> <span class="o">=</span> <span class="n">scatter_min</span><span class="p">(</span><span class="n">dists_to_cluster_centers</span><span class="p">,</span> <span class="n">scatter_indices</span><span class="p">)</span>
+</span><span id="line-115">
+</span><span id="line-116">        <span class="n">selected_indices</span> <span class="o">=</span> <span class="n">point_indices</span><span class="p">[</span><span class="n">argmin_indices</span><span class="p">]</span>
+</span><span id="line-117">        <span class="k">if</span> <span class="n">preserve_order</span> <span class="ow">and</span> <span class="n">point_aggregation</span> <span class="o">==</span> <span class="s2">&quot;nearest_neighbor&quot;</span><span class="p">:</span>
+</span><span id="line-118">            <span class="n">selected_indices</span><span class="p">,</span> <span class="n">sorting_indices</span> <span class="o">=</span> <span class="n">selected_indices</span><span class="o">.</span><span class="n">sort</span><span class="p">()</span>
 </span><span id="line-119">
-</span><span id="line-120">        <span class="n">point_cloud_sizes_cluster_centers</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">cluster_centers</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">coords</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
-</span><span id="line-121">        <span class="n">selected_indices</span> <span class="o">=</span> <span class="n">knn_search</span><span class="p">(</span>
-</span><span id="line-122">            <span class="n">shifted_coords</span><span class="p">,</span>
-</span><span id="line-123">            <span class="n">cluster_centers</span><span class="p">,</span>
-</span><span id="line-124">            <span class="n">flattened_indices</span><span class="p">,</span>
-</span><span id="line-125">            <span class="n">unqiue_cluster_indices</span><span class="p">,</span>
-</span><span id="line-126">            <span class="n">counts</span><span class="p">,</span>
-</span><span id="line-127">            <span class="n">point_cloud_sizes_cluster_centers</span><span class="p">,</span>
-</span><span id="line-128">            <span class="n">k</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-</span><span id="line-129">        <span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
-</span><span id="line-130">        <span class="n">selected_indices</span> <span class="o">=</span> <span class="n">point_indices</span><span class="p">[</span><span class="n">sorted_voxel_indices</span><span class="p">][</span><span class="n">selected_indices</span><span class="p">]</span>
-</span><span id="line-131">        <span class="k">if</span> <span class="n">preserve_order</span> <span class="ow">and</span> <span class="n">point_aggregation</span> <span class="o">==</span> <span class="s2">&quot;nearest_neighbor&quot;</span><span class="p">:</span>
-</span><span id="line-132">            <span class="n">selected_indices</span><span class="p">,</span> <span class="n">sorting_indices</span> <span class="o">=</span> <span class="n">selected_indices</span><span class="o">.</span><span class="n">sort</span><span class="p">()</span>
-</span><span id="line-133">
-</span><span id="line-134">    <span class="k">if</span> <span class="n">point_aggregation</span> <span class="o">==</span> <span class="s2">&quot;nearest_neighbor&quot;</span><span class="p">:</span>
-</span><span id="line-135">        <span class="n">coords</span> <span class="o">=</span> <span class="n">coords</span><span class="p">[</span><span class="n">selected_indices</span><span class="p">]</span>
-</span><span id="line-136">    <span class="k">else</span><span class="p">:</span>
-</span><span id="line-137">        <span class="n">coords</span> <span class="o">=</span> <span class="n">segment_csr</span><span class="p">(</span><span class="n">coords</span><span class="p">[</span><span class="n">sorted_voxel_indices</span><span class="p">],</span> <span class="n">voxel_ranges</span><span class="p">,</span> <span class="n">reduce</span><span class="o">=</span><span class="s2">&quot;mean&quot;</span><span class="p">)</span>
-</span><span id="line-138">
-</span><span id="line-139">    <span class="k">if</span> <span class="n">features</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-140">        <span class="k">if</span> <span class="n">feature_aggregation</span> <span class="o">==</span> <span class="s2">&quot;nearest_neighbor&quot;</span><span class="p">:</span>
-</span><span id="line-141">            <span class="n">features</span> <span class="o">=</span> <span class="n">features</span><span class="p">[</span><span class="n">selected_indices</span><span class="p">]</span>
-</span><span id="line-142">        <span class="k">else</span><span class="p">:</span>
-</span><span id="line-143">            <span class="c1"># compute the features of each voxel</span>
-</span><span id="line-144">            <span class="n">features</span> <span class="o">=</span> <span class="n">segment_csr</span><span class="p">(</span><span class="n">features</span><span class="p">[</span><span class="n">sorted_voxel_indices</span><span class="p">],</span> <span class="n">voxel_ranges</span><span class="p">,</span> <span class="n">reduce</span><span class="o">=</span><span class="n">feature_aggregation</span><span class="p">)</span>
-</span><span id="line-145">            <span class="k">if</span> <span class="n">preserve_order</span> <span class="ow">and</span> <span class="n">point_aggregation</span> <span class="o">==</span> <span class="s2">&quot;nearest_neighbor&quot;</span><span class="p">:</span>
-</span><span id="line-146">                <span class="n">features</span> <span class="o">=</span> <span class="n">features</span><span class="p">[</span><span class="n">sorting_indices</span><span class="p">]</span>  <span class="c1"># pylint: disable=used-before-assignment</span>
-</span><span id="line-147">
-</span><span id="line-148">    <span class="k">return</span> <span class="p">(</span><span class="n">coords</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">batch_indices</span><span class="p">,</span> <span class="n">point_cloud_sizes</span><span class="p">,</span> <span class="n">cluster</span><span class="p">)</span></div>
+</span><span id="line-120">    <span class="k">if</span> <span class="n">point_aggregation</span> <span class="o">==</span> <span class="s2">&quot;nearest_neighbor&quot;</span><span class="p">:</span>
+</span><span id="line-121">        <span class="n">coords</span> <span class="o">=</span> <span class="n">coords</span><span class="p">[</span><span class="n">selected_indices</span><span class="p">]</span>
+</span><span id="line-122">    <span class="k">else</span><span class="p">:</span>
+</span><span id="line-123">        <span class="n">coords</span> <span class="o">=</span> <span class="n">scatter</span><span class="p">(</span><span class="n">coords</span><span class="p">,</span> <span class="n">scatter_indices</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">reduce</span><span class="o">=</span><span class="s2">&quot;mean&quot;</span><span class="p">)</span>
+</span><span id="line-124">
+</span><span id="line-125">    <span class="k">if</span> <span class="n">features</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-126">        <span class="k">if</span> <span class="n">feature_aggregation</span> <span class="o">==</span> <span class="s2">&quot;nearest_neighbor&quot;</span><span class="p">:</span>
+</span><span id="line-127">            <span class="n">features</span> <span class="o">=</span> <span class="n">features</span><span class="p">[</span><span class="n">selected_indices</span><span class="p">]</span>
+</span><span id="line-128">        <span class="k">else</span><span class="p">:</span>
+</span><span id="line-129">            <span class="n">features</span> <span class="o">=</span> <span class="n">scatter</span><span class="p">(</span><span class="n">features</span><span class="p">,</span> <span class="n">scatter_indices</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">reduce</span><span class="o">=</span><span class="n">feature_aggregation</span><span class="p">)</span>
+</span><span id="line-130">            <span class="k">if</span> <span class="n">preserve_order</span> <span class="ow">and</span> <span class="n">point_aggregation</span> <span class="o">==</span> <span class="s2">&quot;nearest_neighbor&quot;</span><span class="p">:</span>
+</span><span id="line-131">                <span class="n">features</span> <span class="o">=</span> <span class="n">features</span><span class="p">[</span><span class="n">sorting_indices</span><span class="p">]</span>  <span class="c1"># pylint: disable=used-before-assignment</span>
+</span><span id="line-132">
+</span><span id="line-133">    <span class="n">point_cloud_sizes</span> <span class="o">=</span> <span class="n">scatter</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">batch_indices</span><span class="p">),</span> <span class="n">batch_indices</span><span class="p">,</span> <span class="n">reduce</span><span class="o">=</span><span class="s2">&quot;sum&quot;</span><span class="p">)</span>
+</span><span id="line-134">
+</span><span id="line-135">    <span class="k">return</span> <span class="p">(</span><span class="n">coords</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">batch_indices</span><span class="p">,</span> <span class="n">point_cloud_sizes</span><span class="p">,</span> <span class="n">cluster</span><span class="p">)</span></div>
 
 </span></code></pre></div>
     </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
@@ -344,7 +331,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 06, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 20, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.4.7</a></p>
 </div>

@@ -6,7 +6,7 @@ import numpy
 import pytest
 
 from pointtorch import PointCloud
-from pointtorch.transforms import RandomScale
+from pointtorch_dev.transforms import RandomScale
 
 
 class TestRandomScale:  # pylint: disable=too-few-public-methods

@@ -10,7 +10,7 @@ import pytest
 from pytest_httpserver import HTTPServer
 import werkzeug
 
-from pointtorch.io import download_file
+from pointtorch_dev.io import download_file
 
 
 class TestDownloadFile:

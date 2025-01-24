@@ -15,7 +15,7 @@
     <title>lightning.pytorch.callbacks.model_checkpoint | PointTorch</title>
     <meta property="og:title" content="lightning.pytorch.callbacks.model_checkpoint | PointTorch" />
     <meta name="twitter:title" content="lightning.pytorch.callbacks.model_checkpoint | PointTorch" />
-      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=8d216cef" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=e72c8e07" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/theme.css?v=42baaae4" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/sphinx-design.min.css?v=95c83b7e" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/autoclass.css?v=1a0d42ca" />
@@ -205,38 +205,38 @@
 </span><span id="line-18"><span class="sd">Automatically save model checkpoints during training.</span>
 </span><span id="line-19"><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="line-20">
-</span><span id="line-21"><span class="kn">import</span> <span class="nn">logging</span>
-</span><span id="line-22"><span class="kn">import</span> <span class="nn">os</span>
-</span><span id="line-23"><span class="kn">import</span> <span class="nn">re</span>
-</span><span id="line-24"><span class="kn">import</span> <span class="nn">shutil</span>
-</span><span id="line-25"><span class="kn">import</span> <span class="nn">time</span>
-</span><span id="line-26"><span class="kn">import</span> <span class="nn">warnings</span>
-</span><span id="line-27"><span class="kn">from</span> <span class="nn">copy</span> <span class="kn">import</span> <span class="n">deepcopy</span>
-</span><span id="line-28"><span class="kn">from</span> <span class="nn">datetime</span> <span class="kn">import</span> <span class="n">timedelta</span>
-</span><span id="line-29"><span class="kn">from</span> <span class="nn">pathlib</span> <span class="kn">import</span> <span class="n">Path</span>
-</span><span id="line-30"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
-</span><span id="line-31"><span class="kn">from</span> <span class="nn">weakref</span> <span class="kn">import</span> <span class="n">proxy</span>
+</span><span id="line-21"><span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+</span><span id="line-22"><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+</span><span id="line-23"><span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+</span><span id="line-24"><span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
+</span><span id="line-25"><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+</span><span id="line-26"><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+</span><span id="line-27"><span class="kn">from</span><span class="w"> </span><span class="nn">copy</span><span class="w"> </span><span class="kn">import</span> <span class="n">deepcopy</span>
+</span><span id="line-28"><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">timedelta</span>
+</span><span id="line-29"><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+</span><span id="line-30"><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+</span><span id="line-31"><span class="kn">from</span><span class="w"> </span><span class="nn">weakref</span><span class="w"> </span><span class="kn">import</span> <span class="n">proxy</span>
 </span><span id="line-32">
-</span><span id="line-33"><span class="kn">import</span> <span class="nn">torch</span>
-</span><span id="line-34"><span class="kn">import</span> <span class="nn">yaml</span>
-</span><span id="line-35"><span class="kn">from</span> <span class="nn">torch</span> <span class="kn">import</span> <span class="n">Tensor</span>
-</span><span id="line-36"><span class="kn">from</span> <span class="nn">typing_extensions</span> <span class="kn">import</span> <span class="n">override</span>
+</span><span id="line-33"><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+</span><span id="line-34"><span class="kn">import</span><span class="w"> </span><span class="nn">yaml</span>
+</span><span id="line-35"><span class="kn">from</span><span class="w"> </span><span class="nn">torch</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tensor</span>
+</span><span id="line-36"><span class="kn">from</span><span class="w"> </span><span class="nn">typing_extensions</span><span class="w"> </span><span class="kn">import</span> <span class="n">override</span>
 </span><span id="line-37">
-</span><span id="line-38"><span class="kn">import</span> <span class="nn">lightning.pytorch</span> <span class="k">as</span> <span class="nn">pl</span>
-</span><span id="line-39"><span class="kn">from</span> <span class="nn">lightning.fabric.utilities.cloud_io</span> <span class="kn">import</span> <span class="n">_is_dir</span><span class="p">,</span> <span class="n">_is_local_file_protocol</span><span class="p">,</span> <span class="n">get_filesystem</span>
-</span><span id="line-40"><span class="kn">from</span> <span class="nn">lightning.fabric.utilities.types</span> <span class="kn">import</span> <span class="n">_PATH</span>
-</span><span id="line-41"><span class="kn">from</span> <span class="nn">lightning.pytorch.callbacks</span> <span class="kn">import</span> <span class="n">Checkpoint</span>
-</span><span id="line-42"><span class="kn">from</span> <span class="nn">lightning.pytorch.utilities.exceptions</span> <span class="kn">import</span> <span class="n">MisconfigurationException</span>
-</span><span id="line-43"><span class="kn">from</span> <span class="nn">lightning.pytorch.utilities.rank_zero</span> <span class="kn">import</span> <span class="n">WarningCache</span><span class="p">,</span> <span class="n">rank_zero_info</span><span class="p">,</span> <span class="n">rank_zero_warn</span>
-</span><span id="line-44"><span class="kn">from</span> <span class="nn">lightning.pytorch.utilities.types</span> <span class="kn">import</span> <span class="n">STEP_OUTPUT</span>
+</span><span id="line-38"><span class="kn">import</span><span class="w"> </span><span class="nn">lightning.pytorch</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pl</span>
+</span><span id="line-39"><span class="kn">from</span><span class="w"> </span><span class="nn">lightning.fabric.utilities.cloud_io</span><span class="w"> </span><span class="kn">import</span> <span class="n">_is_dir</span><span class="p">,</span> <span class="n">_is_local_file_protocol</span><span class="p">,</span> <span class="n">get_filesystem</span>
+</span><span id="line-40"><span class="kn">from</span><span class="w"> </span><span class="nn">lightning.fabric.utilities.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">_PATH</span>
+</span><span id="line-41"><span class="kn">from</span><span class="w"> </span><span class="nn">lightning.pytorch.callbacks</span><span class="w"> </span><span class="kn">import</span> <span class="n">Checkpoint</span>
+</span><span id="line-42"><span class="kn">from</span><span class="w"> </span><span class="nn">lightning.pytorch.utilities.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">MisconfigurationException</span>
+</span><span id="line-43"><span class="kn">from</span><span class="w"> </span><span class="nn">lightning.pytorch.utilities.rank_zero</span><span class="w"> </span><span class="kn">import</span> <span class="n">WarningCache</span><span class="p">,</span> <span class="n">rank_zero_info</span><span class="p">,</span> <span class="n">rank_zero_warn</span>
+</span><span id="line-44"><span class="kn">from</span><span class="w"> </span><span class="nn">lightning.pytorch.utilities.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">STEP_OUTPUT</span>
 </span><span id="line-45">
 </span><span id="line-46"><span class="n">log</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
 </span><span id="line-47"><span class="n">warning_cache</span> <span class="o">=</span> <span class="n">WarningCache</span><span class="p">()</span>
 </span><span id="line-48">
 </span><span id="line-49">
 <div class="viewcode-block" id="ModelCheckpoint">
-<a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.ModelCheckpoint">[docs]</a>
-</span><span id="line-50"><span class="k">class</span> <span class="nc">ModelCheckpoint</span><span class="p">(</span><span class="n">Checkpoint</span><span class="p">):</span>
+<a class="viewcode-back" href="../../../../pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint">[docs]</a>
+</span><span id="line-50"><span class="k">class</span><span class="w"> </span><span class="nc">ModelCheckpoint</span><span class="p">(</span><span class="n">Checkpoint</span><span class="p">):</span>
 </span><span id="line-51"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Save the model periodically by monitoring a quantity. Every metric logged with</span>
 </span><span id="line-52"><span class="sd">    :meth:`~lightning.pytorch.core.LightningModule.log` or :meth:`~lightning.pytorch.core.LightningModule.log_dict` is</span>
 </span><span id="line-53"><span class="sd">    a candidate for the monitor key. For more information, see :ref:`checkpointing`.</span>
@@ -401,7 +401,7 @@
 </span><span id="line-212">    <span class="n">FILE_EXTENSION</span> <span class="o">=</span> <span class="s2">&quot;.ckpt&quot;</span>
 </span><span id="line-213">    <span class="n">STARTING_VERSION</span> <span class="o">=</span> <span class="mi">1</span>
 </span><span id="line-214">
-</span><span id="line-215">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span>
+</span><span id="line-215">    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
 </span><span id="line-216">        <span class="bp">self</span><span class="p">,</span>
 </span><span id="line-217">        <span class="n">dirpath</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">_PATH</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="line-218">        <span class="n">filename</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -446,7 +446,7 @@
 </span><span id="line-257">
 </span><span id="line-258">    <span class="nd">@property</span>
 </span><span id="line-259">    <span class="nd">@override</span>
-</span><span id="line-260">    <span class="k">def</span> <span class="nf">state_key</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="line-260">    <span class="k">def</span><span class="w"> </span><span class="nf">state_key</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 </span><span id="line-261">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_generate_state_key</span><span class="p">(</span>
 </span><span id="line-262">            <span class="n">monitor</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">monitor</span><span class="p">,</span>
 </span><span id="line-263">            <span class="n">mode</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">mode</span><span class="p">,</span>
@@ -456,9 +456,9 @@
 </span><span id="line-267">        <span class="p">)</span>
 </span><span id="line-268">
 <div class="viewcode-block" id="ModelCheckpoint.setup">
-<a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.ModelCheckpoint.setup">[docs]</a>
+<a class="viewcode-back" href="../../../../pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint.setup">[docs]</a>
 </span><span id="line-269">    <span class="nd">@override</span>
-</span><span id="line-270">    <span class="k">def</span> <span class="nf">setup</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">pl_module</span><span class="p">:</span> <span class="s2">&quot;pl.LightningModule&quot;</span><span class="p">,</span> <span class="n">stage</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-270">    <span class="k">def</span><span class="w"> </span><span class="nf">setup</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">pl_module</span><span class="p">:</span> <span class="s2">&quot;pl.LightningModule&quot;</span><span class="p">,</span> <span class="n">stage</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-271">        <span class="n">dirpath</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">__resolve_ckpt_dir</span><span class="p">(</span><span class="n">trainer</span><span class="p">)</span>
 </span><span id="line-272">        <span class="n">dirpath</span> <span class="o">=</span> <span class="n">trainer</span><span class="o">.</span><span class="n">strategy</span><span class="o">.</span><span class="n">broadcast</span><span class="p">(</span><span class="n">dirpath</span><span class="p">)</span>
 </span><span id="line-273">        <span class="bp">self</span><span class="o">.</span><span class="n">dirpath</span> <span class="o">=</span> <span class="n">dirpath</span>
@@ -472,16 +472,16 @@
 
 </span><span id="line-281">
 <div class="viewcode-block" id="ModelCheckpoint.on_train_start">
-<a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.ModelCheckpoint.on_train_start">[docs]</a>
+<a class="viewcode-back" href="../../../../pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint.on_train_start">[docs]</a>
 </span><span id="line-282">    <span class="nd">@override</span>
-</span><span id="line-283">    <span class="k">def</span> <span class="nf">on_train_start</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">pl_module</span><span class="p">:</span> <span class="s2">&quot;pl.LightningModule&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-283">    <span class="k">def</span><span class="w"> </span><span class="nf">on_train_start</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">pl_module</span><span class="p">:</span> <span class="s2">&quot;pl.LightningModule&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-284">        <span class="bp">self</span><span class="o">.</span><span class="n">_last_time_checked</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span></div>
 
 </span><span id="line-285">
 <div class="viewcode-block" id="ModelCheckpoint.on_train_batch_end">
-<a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.ModelCheckpoint.on_train_batch_end">[docs]</a>
+<a class="viewcode-back" href="../../../../pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint.on_train_batch_end">[docs]</a>
 </span><span id="line-286">    <span class="nd">@override</span>
-</span><span id="line-287">    <span class="k">def</span> <span class="nf">on_train_batch_end</span><span class="p">(</span>
+</span><span id="line-287">    <span class="k">def</span><span class="w"> </span><span class="nf">on_train_batch_end</span><span class="p">(</span>
 </span><span id="line-288">        <span class="bp">self</span><span class="p">,</span>
 </span><span id="line-289">        <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span>
 </span><span id="line-290">        <span class="n">pl_module</span><span class="p">:</span> <span class="s2">&quot;pl.LightningModule&quot;</span><span class="p">,</span>
@@ -515,9 +515,9 @@
 
 </span><span id="line-318">
 <div class="viewcode-block" id="ModelCheckpoint.on_train_epoch_end">
-<a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.ModelCheckpoint.on_train_epoch_end">[docs]</a>
+<a class="viewcode-back" href="../../../../pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint.on_train_epoch_end">[docs]</a>
 </span><span id="line-319">    <span class="nd">@override</span>
-</span><span id="line-320">    <span class="k">def</span> <span class="nf">on_train_epoch_end</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">pl_module</span><span class="p">:</span> <span class="s2">&quot;pl.LightningModule&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-320">    <span class="k">def</span><span class="w"> </span><span class="nf">on_train_epoch_end</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">pl_module</span><span class="p">:</span> <span class="s2">&quot;pl.LightningModule&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-321"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Save a checkpoint at the end of the training epoch.&quot;&quot;&quot;</span>
 </span><span id="line-322">        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_should_skip_saving_checkpoint</span><span class="p">(</span><span class="n">trainer</span><span class="p">)</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_should_save_on_train_epoch_end</span><span class="p">(</span><span class="n">trainer</span><span class="p">):</span>
 </span><span id="line-323">            <span class="n">monitor_candidates</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_monitor_candidates</span><span class="p">(</span><span class="n">trainer</span><span class="p">)</span>
@@ -527,9 +527,9 @@
 
 </span><span id="line-327">
 <div class="viewcode-block" id="ModelCheckpoint.on_validation_end">
-<a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.ModelCheckpoint.on_validation_end">[docs]</a>
+<a class="viewcode-back" href="../../../../pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint.on_validation_end">[docs]</a>
 </span><span id="line-328">    <span class="nd">@override</span>
-</span><span id="line-329">    <span class="k">def</span> <span class="nf">on_validation_end</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">pl_module</span><span class="p">:</span> <span class="s2">&quot;pl.LightningModule&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-329">    <span class="k">def</span><span class="w"> </span><span class="nf">on_validation_end</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">pl_module</span><span class="p">:</span> <span class="s2">&quot;pl.LightningModule&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-330"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Save a checkpoint at the end of the validation stage.&quot;&quot;&quot;</span>
 </span><span id="line-331">        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_should_skip_saving_checkpoint</span><span class="p">(</span><span class="n">trainer</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_should_save_on_train_epoch_end</span><span class="p">(</span><span class="n">trainer</span><span class="p">):</span>
 </span><span id="line-332">            <span class="n">monitor_candidates</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_monitor_candidates</span><span class="p">(</span><span class="n">trainer</span><span class="p">)</span>
@@ -539,9 +539,9 @@
 
 </span><span id="line-336">
 <div class="viewcode-block" id="ModelCheckpoint.state_dict">
-<a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.ModelCheckpoint.state_dict">[docs]</a>
+<a class="viewcode-back" href="../../../../pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint.state_dict">[docs]</a>
 </span><span id="line-337">    <span class="nd">@override</span>
-</span><span id="line-338">    <span class="k">def</span> <span class="nf">state_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+</span><span id="line-338">    <span class="k">def</span><span class="w"> </span><span class="nf">state_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 </span><span id="line-339">        <span class="k">return</span> <span class="p">{</span>
 </span><span id="line-340">            <span class="s2">&quot;monitor&quot;</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">monitor</span><span class="p">,</span>
 </span><span id="line-341">            <span class="s2">&quot;best_model_score&quot;</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">best_model_score</span><span class="p">,</span>
@@ -556,9 +556,9 @@
 
 </span><span id="line-350">
 <div class="viewcode-block" id="ModelCheckpoint.load_state_dict">
-<a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.ModelCheckpoint.load_state_dict">[docs]</a>
+<a class="viewcode-back" href="../../../../pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint.load_state_dict">[docs]</a>
 </span><span id="line-351">    <span class="nd">@override</span>
-</span><span id="line-352">    <span class="k">def</span> <span class="nf">load_state_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state_dict</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-352">    <span class="k">def</span><span class="w"> </span><span class="nf">load_state_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state_dict</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-353">        <span class="n">dirpath_from_ckpt</span> <span class="o">=</span> <span class="n">state_dict</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;dirpath&quot;</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dirpath</span><span class="p">)</span>
 </span><span id="line-354">
 </span><span id="line-355">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dirpath</span> <span class="o">==</span> <span class="n">dirpath_from_ckpt</span><span class="p">:</span>
@@ -577,7 +577,7 @@
 </span><span id="line-368">        <span class="bp">self</span><span class="o">.</span><span class="n">best_model_path</span> <span class="o">=</span> <span class="n">state_dict</span><span class="p">[</span><span class="s2">&quot;best_model_path&quot;</span><span class="p">]</span></div>
 
 </span><span id="line-369">
-</span><span id="line-370">    <span class="k">def</span> <span class="nf">_save_topk_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">monitor_candidates</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-370">    <span class="k">def</span><span class="w"> </span><span class="nf">_save_topk_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">monitor_candidates</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-371">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">save_top_k</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
 </span><span id="line-372">            <span class="k">return</span>
 </span><span id="line-373">
@@ -596,7 +596,7 @@
 </span><span id="line-386">        <span class="k">else</span><span class="p">:</span>
 </span><span id="line-387">            <span class="bp">self</span><span class="o">.</span><span class="n">_save_none_monitor_checkpoint</span><span class="p">(</span><span class="n">trainer</span><span class="p">,</span> <span class="n">monitor_candidates</span><span class="p">)</span>
 </span><span id="line-388">
-</span><span id="line-389">    <span class="k">def</span> <span class="nf">_save_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">filepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-389">    <span class="k">def</span><span class="w"> </span><span class="nf">_save_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">filepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-390">        <span class="n">trainer</span><span class="o">.</span><span class="n">save_checkpoint</span><span class="p">(</span><span class="n">filepath</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">save_weights_only</span><span class="p">)</span>
 </span><span id="line-391">
 </span><span id="line-392">        <span class="bp">self</span><span class="o">.</span><span class="n">_last_global_step_saved</span> <span class="o">=</span> <span class="n">trainer</span><span class="o">.</span><span class="n">global_step</span>
@@ -608,7 +608,7 @@
 </span><span id="line-398">                <span class="n">logger</span><span class="o">.</span><span class="n">after_save_checkpoint</span><span class="p">(</span><span class="n">proxy</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span>
 </span><span id="line-399">
 </span><span id="line-400">    <span class="nd">@staticmethod</span>
-</span><span id="line-401">    <span class="k">def</span> <span class="nf">_link_checkpoint</span><span class="p">(</span><span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">filepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">linkpath</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-401">    <span class="k">def</span><span class="w"> </span><span class="nf">_link_checkpoint</span><span class="p">(</span><span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">filepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">linkpath</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-402">        <span class="k">if</span> <span class="n">trainer</span><span class="o">.</span><span class="n">is_global_zero</span><span class="p">:</span>
 </span><span id="line-403">            <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">islink</span><span class="p">(</span><span class="n">linkpath</span><span class="p">)</span> <span class="ow">or</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">linkpath</span><span class="p">):</span>
 </span><span id="line-404">                <span class="n">os</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">linkpath</span><span class="p">)</span>
@@ -622,8 +622,8 @@
 </span><span id="line-412">                <span class="n">shutil</span><span class="o">.</span><span class="n">copy</span><span class="p">(</span><span class="n">filepath</span><span class="p">,</span> <span class="n">linkpath</span><span class="p">)</span>
 </span><span id="line-413">        <span class="n">trainer</span><span class="o">.</span><span class="n">strategy</span><span class="o">.</span><span class="n">barrier</span><span class="p">()</span>
 </span><span id="line-414">
-</span><span id="line-415">    <span class="k">def</span> <span class="nf">_should_skip_saving_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-</span><span id="line-416">        <span class="kn">from</span> <span class="nn">lightning.pytorch.trainer.states</span> <span class="kn">import</span> <span class="n">TrainerFn</span>
+</span><span id="line-415">    <span class="k">def</span><span class="w"> </span><span class="nf">_should_skip_saving_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-416">        <span class="kn">from</span><span class="w"> </span><span class="nn">lightning.pytorch.trainer.states</span><span class="w"> </span><span class="kn">import</span> <span class="n">TrainerFn</span>
 </span><span id="line-417">
 </span><span id="line-418">        <span class="k">return</span> <span class="p">(</span>
 </span><span id="line-419">            <span class="nb">bool</span><span class="p">(</span><span class="n">trainer</span><span class="o">.</span><span class="n">fast_dev_run</span><span class="p">)</span>  <span class="c1"># disable checkpointing with fast_dev_run</span>
@@ -632,7 +632,7 @@
 </span><span id="line-422">            <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">_last_global_step_saved</span> <span class="o">==</span> <span class="n">trainer</span><span class="o">.</span><span class="n">global_step</span>  <span class="c1"># already saved at the last step</span>
 </span><span id="line-423">        <span class="p">)</span>
 </span><span id="line-424">
-</span><span id="line-425">    <span class="k">def</span> <span class="nf">_should_save_on_train_epoch_end</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-425">    <span class="k">def</span><span class="w"> </span><span class="nf">_should_save_on_train_epoch_end</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 </span><span id="line-426">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_save_on_train_epoch_end</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-427">            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_save_on_train_epoch_end</span>
 </span><span id="line-428">
@@ -652,7 +652,7 @@
 </span><span id="line-442">        <span class="c1"># instead of on train epoch end</span>
 </span><span id="line-443">        <span class="k">return</span> <span class="n">trainer</span><span class="o">.</span><span class="n">val_check_interval</span> <span class="o">==</span> <span class="mf">1.0</span>
 </span><span id="line-444">
-</span><span id="line-445">    <span class="k">def</span> <span class="nf">__validate_init_configuration</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-445">    <span class="k">def</span><span class="w"> </span><span class="nf">__validate_init_configuration</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-446">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">save_top_k</span> <span class="o">&lt;</span> <span class="o">-</span><span class="mi">1</span><span class="p">:</span>
 </span><span id="line-447">            <span class="k">raise</span> <span class="n">MisconfigurationException</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Invalid value for save_top_k=</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">save_top_k</span><span class="si">}</span><span class="s2">. Must be &gt;= -1&quot;</span><span class="p">)</span>
 </span><span id="line-448">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_every_n_train_steps</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
@@ -679,7 +679,7 @@
 </span><span id="line-469">                <span class="s2">&quot; configuration. No quantity for top_k to track.&quot;</span>
 </span><span id="line-470">            <span class="p">)</span>
 </span><span id="line-471">
-</span><span id="line-472">    <span class="k">def</span> <span class="nf">__init_ckpt_dir</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dirpath</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">_PATH</span><span class="p">],</span> <span class="n">filename</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-472">    <span class="k">def</span><span class="w"> </span><span class="nf">__init_ckpt_dir</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dirpath</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">_PATH</span><span class="p">],</span> <span class="n">filename</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-473">        <span class="bp">self</span><span class="o">.</span><span class="n">_fs</span> <span class="o">=</span> <span class="n">get_filesystem</span><span class="p">(</span><span class="n">dirpath</span> <span class="k">if</span> <span class="n">dirpath</span> <span class="k">else</span> <span class="s2">&quot;&quot;</span><span class="p">)</span>
 </span><span id="line-474">
 </span><span id="line-475">        <span class="k">if</span> <span class="n">dirpath</span> <span class="ow">and</span> <span class="n">_is_local_file_protocol</span><span class="p">(</span><span class="n">dirpath</span> <span class="k">if</span> <span class="n">dirpath</span> <span class="k">else</span> <span class="s2">&quot;&quot;</span><span class="p">):</span>
@@ -688,7 +688,7 @@
 </span><span id="line-478">        <span class="bp">self</span><span class="o">.</span><span class="n">dirpath</span> <span class="o">=</span> <span class="n">dirpath</span>
 </span><span id="line-479">        <span class="bp">self</span><span class="o">.</span><span class="n">filename</span> <span class="o">=</span> <span class="n">filename</span>
 </span><span id="line-480">
-</span><span id="line-481">    <span class="k">def</span> <span class="nf">__init_monitor_mode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">mode</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-481">    <span class="k">def</span><span class="w"> </span><span class="nf">__init_monitor_mode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">mode</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-482">        <span class="n">torch_inf</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span>
 </span><span id="line-483">        <span class="n">mode_dict</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;min&quot;</span><span class="p">:</span> <span class="p">(</span><span class="n">torch_inf</span><span class="p">,</span> <span class="s2">&quot;min&quot;</span><span class="p">),</span> <span class="s2">&quot;max&quot;</span><span class="p">:</span> <span class="p">(</span><span class="o">-</span><span class="n">torch_inf</span><span class="p">,</span> <span class="s2">&quot;max&quot;</span><span class="p">)}</span>
 </span><span id="line-484">
@@ -697,7 +697,7 @@
 </span><span id="line-487">
 </span><span id="line-488">        <span class="bp">self</span><span class="o">.</span><span class="n">kth_value</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">mode</span> <span class="o">=</span> <span class="n">mode_dict</span><span class="p">[</span><span class="n">mode</span><span class="p">]</span>
 </span><span id="line-489">
-</span><span id="line-490">    <span class="k">def</span> <span class="nf">__init_triggers</span><span class="p">(</span>
+</span><span id="line-490">    <span class="k">def</span><span class="w"> </span><span class="nf">__init_triggers</span><span class="p">(</span>
 </span><span id="line-491">        <span class="bp">self</span><span class="p">,</span>
 </span><span id="line-492">        <span class="n">every_n_train_steps</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span>
 </span><span id="line-493">        <span class="n">every_n_epochs</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span>
@@ -718,12 +718,12 @@
 </span><span id="line-508">        <span class="bp">self</span><span class="o">.</span><span class="n">_every_n_train_steps</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">every_n_train_steps</span>
 </span><span id="line-509">
 </span><span id="line-510">    <span class="nd">@property</span>
-</span><span id="line-511">    <span class="k">def</span> <span class="nf">every_n_epochs</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
+</span><span id="line-511">    <span class="k">def</span><span class="w"> </span><span class="nf">every_n_epochs</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
 </span><span id="line-512">        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_every_n_epochs</span>
 </span><span id="line-513">
 <div class="viewcode-block" id="ModelCheckpoint.check_monitor_top_k">
-<a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.ModelCheckpoint.check_monitor_top_k">[docs]</a>
-</span><span id="line-514">    <span class="k">def</span> <span class="nf">check_monitor_top_k</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">current</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<a class="viewcode-back" href="../../../../pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint.check_monitor_top_k">[docs]</a>
+</span><span id="line-514">    <span class="k">def</span><span class="w"> </span><span class="nf">check_monitor_top_k</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">current</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 </span><span id="line-515">        <span class="k">if</span> <span class="n">current</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-516">            <span class="k">return</span> <span class="kc">False</span>
 </span><span id="line-517">
@@ -743,7 +743,7 @@
 </span><span id="line-531">        <span class="k">return</span> <span class="n">should_update_best_and_save</span></div>
 
 </span><span id="line-532">
-</span><span id="line-533">    <span class="k">def</span> <span class="nf">_format_checkpoint_name</span><span class="p">(</span>
+</span><span id="line-533">    <span class="k">def</span><span class="w"> </span><span class="nf">_format_checkpoint_name</span><span class="p">(</span>
 </span><span id="line-534">        <span class="bp">self</span><span class="p">,</span>
 </span><span id="line-535">        <span class="n">filename</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
 </span><span id="line-536">        <span class="n">metrics</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">],</span>
@@ -780,8 +780,8 @@
 </span><span id="line-567">        <span class="k">return</span> <span class="n">filename</span>
 </span><span id="line-568">
 <div class="viewcode-block" id="ModelCheckpoint.format_checkpoint_name">
-<a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.ModelCheckpoint.format_checkpoint_name">[docs]</a>
-</span><span id="line-569">    <span class="k">def</span> <span class="nf">format_checkpoint_name</span><span class="p">(</span>
+<a class="viewcode-back" href="../../../../pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint.format_checkpoint_name">[docs]</a>
+</span><span id="line-569">    <span class="k">def</span><span class="w"> </span><span class="nf">format_checkpoint_name</span><span class="p">(</span>
 </span><span id="line-570">        <span class="bp">self</span><span class="p">,</span> <span class="n">metrics</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">],</span> <span class="n">filename</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">ver</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 </span><span id="line-571">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 </span><span id="line-572"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Generate a filename according to the defined template.</span>
@@ -823,7 +823,7 @@
 </span><span id="line-608">        <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dirpath</span><span class="p">,</span> <span class="n">ckpt_name</span><span class="p">)</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dirpath</span> <span class="k">else</span> <span class="n">ckpt_name</span></div>
 
 </span><span id="line-609">
-</span><span id="line-610">    <span class="k">def</span> <span class="nf">__resolve_ckpt_dir</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_PATH</span><span class="p">:</span>
+</span><span id="line-610">    <span class="k">def</span><span class="w"> </span><span class="nf">__resolve_ckpt_dir</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_PATH</span><span class="p">:</span>
 </span><span id="line-611"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Determines model checkpoint save directory at runtime. Reference attributes from the trainer&#39;s logger to</span>
 </span><span id="line-612"><span class="sd">        determine where to save checkpoints. The path for saving weights is set in this priority:</span>
 </span><span id="line-613">
@@ -853,23 +853,23 @@
 </span><span id="line-637">
 </span><span id="line-638">        <span class="k">return</span> <span class="n">ckpt_path</span>
 </span><span id="line-639">
-</span><span id="line-640">    <span class="k">def</span> <span class="nf">_find_last_checkpoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-640">    <span class="k">def</span><span class="w"> </span><span class="nf">_find_last_checkpoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 </span><span id="line-641">        <span class="c1"># find all checkpoints in the folder</span>
 </span><span id="line-642">        <span class="n">ckpt_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">__resolve_ckpt_dir</span><span class="p">(</span><span class="n">trainer</span><span class="p">)</span>
 </span><span id="line-643">        <span class="n">last_pattern</span> <span class="o">=</span> <span class="sa">rf</span><span class="s2">&quot;^</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">CHECKPOINT_NAME_LAST</span><span class="si">}</span><span class="s2">(-(\d+))?&quot;</span>
 </span><span id="line-644">
-</span><span id="line-645">        <span class="k">def</span> <span class="nf">_is_last</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-645">        <span class="k">def</span><span class="w"> </span><span class="nf">_is_last</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 </span><span id="line-646">            <span class="k">return</span> <span class="n">path</span><span class="o">.</span><span class="n">suffix</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">FILE_EXTENSION</span> <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">last_pattern</span><span class="p">,</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">))</span>
 </span><span id="line-647">
 </span><span id="line-648">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fs</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">ckpt_path</span><span class="p">):</span>
 </span><span id="line-649">            <span class="k">return</span> <span class="p">{</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normpath</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fs</span><span class="o">.</span><span class="n">ls</span><span class="p">(</span><span class="n">ckpt_path</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">_is_last</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">p</span><span class="p">))}</span>
 </span><span id="line-650">        <span class="k">return</span> <span class="nb">set</span><span class="p">()</span>
 </span><span id="line-651">
-</span><span id="line-652">    <span class="k">def</span> <span class="nf">__warn_if_dir_not_empty</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dirpath</span><span class="p">:</span> <span class="n">_PATH</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-652">    <span class="k">def</span><span class="w"> </span><span class="nf">__warn_if_dir_not_empty</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dirpath</span><span class="p">:</span> <span class="n">_PATH</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-653">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">save_top_k</span> <span class="o">!=</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">_is_dir</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_fs</span><span class="p">,</span> <span class="n">dirpath</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_fs</span><span class="o">.</span><span class="n">ls</span><span class="p">(</span><span class="n">dirpath</span><span class="p">))</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
 </span><span id="line-654">            <span class="n">rank_zero_warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Checkpoint directory </span><span class="si">{</span><span class="n">dirpath</span><span class="si">}</span><span class="s2"> exists and is not empty.&quot;</span><span class="p">)</span>
 </span><span id="line-655">
-</span><span id="line-656">    <span class="k">def</span> <span class="nf">_get_metric_interpolated_filepath_name</span><span class="p">(</span>
+</span><span id="line-656">    <span class="k">def</span><span class="w"> </span><span class="nf">_get_metric_interpolated_filepath_name</span><span class="p">(</span>
 </span><span id="line-657">        <span class="bp">self</span><span class="p">,</span> <span class="n">monitor_candidates</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">],</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">del_filepath</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 </span><span id="line-658">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 </span><span id="line-659">        <span class="n">filepath</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">format_checkpoint_name</span><span class="p">(</span><span class="n">monitor_candidates</span><span class="p">)</span>
@@ -882,7 +882,7 @@
 </span><span id="line-666">
 </span><span id="line-667">        <span class="k">return</span> <span class="n">filepath</span>
 </span><span id="line-668">
-</span><span id="line-669">    <span class="k">def</span> <span class="nf">_monitor_candidates</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">]:</span>
+</span><span id="line-669">    <span class="k">def</span><span class="w"> </span><span class="nf">_monitor_candidates</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">]:</span>
 </span><span id="line-670">        <span class="n">monitor_candidates</span> <span class="o">=</span> <span class="n">deepcopy</span><span class="p">(</span><span class="n">trainer</span><span class="o">.</span><span class="n">callback_metrics</span><span class="p">)</span>
 </span><span id="line-671">        <span class="c1"># cast to int if necessary because `self.log(&quot;epoch&quot;, 123)` will convert it to float. if it&#39;s not a tensor</span>
 </span><span id="line-672">        <span class="c1"># or does not exist we overwrite it as it&#39;s likely an error</span>
@@ -892,7 +892,7 @@
 </span><span id="line-676">        <span class="n">monitor_candidates</span><span class="p">[</span><span class="s2">&quot;step&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">step</span><span class="o">.</span><span class="n">int</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">step</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">)</span> <span class="k">else</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">trainer</span><span class="o">.</span><span class="n">global_step</span><span class="p">)</span>
 </span><span id="line-677">        <span class="k">return</span> <span class="n">monitor_candidates</span>
 </span><span id="line-678">
-</span><span id="line-679">    <span class="k">def</span> <span class="nf">_save_last_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">monitor_candidates</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-679">    <span class="k">def</span><span class="w"> </span><span class="nf">_save_last_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">monitor_candidates</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-680">        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">save_last</span><span class="p">:</span>
 </span><span id="line-681">            <span class="k">return</span>
 </span><span id="line-682">
@@ -913,7 +913,7 @@
 </span><span id="line-697">        <span class="k">if</span> <span class="n">previous</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_should_remove_checkpoint</span><span class="p">(</span><span class="n">trainer</span><span class="p">,</span> <span class="n">previous</span><span class="p">,</span> <span class="n">filepath</span><span class="p">):</span>
 </span><span id="line-698">            <span class="bp">self</span><span class="o">.</span><span class="n">_remove_checkpoint</span><span class="p">(</span><span class="n">trainer</span><span class="p">,</span> <span class="n">previous</span><span class="p">)</span>
 </span><span id="line-699">
-</span><span id="line-700">    <span class="k">def</span> <span class="nf">_save_monitor_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">monitor_candidates</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-700">    <span class="k">def</span><span class="w"> </span><span class="nf">_save_monitor_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">monitor_candidates</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-701">        <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">monitor</span>
 </span><span id="line-702">        <span class="n">current</span> <span class="o">=</span> <span class="n">monitor_candidates</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">monitor</span><span class="p">)</span>
 </span><span id="line-703">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">check_monitor_top_k</span><span class="p">(</span><span class="n">trainer</span><span class="p">,</span> <span class="n">current</span><span class="p">):</span>
@@ -924,7 +924,7 @@
 </span><span id="line-708">            <span class="n">step</span> <span class="o">=</span> <span class="n">monitor_candidates</span><span class="p">[</span><span class="s2">&quot;step&quot;</span><span class="p">]</span>
 </span><span id="line-709">            <span class="n">rank_zero_info</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Epoch </span><span class="si">{</span><span class="n">epoch</span><span class="si">:</span><span class="s2">d</span><span class="si">}</span><span class="s2">, global step </span><span class="si">{</span><span class="n">step</span><span class="si">:</span><span class="s2">d</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">monitor</span><span class="si">!r}</span><span class="s2"> was not in top </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">save_top_k</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
 </span><span id="line-710">
-</span><span id="line-711">    <span class="k">def</span> <span class="nf">_save_none_monitor_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">monitor_candidates</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-711">    <span class="k">def</span><span class="w"> </span><span class="nf">_save_none_monitor_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">monitor_candidates</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-712">        <span class="n">filepath</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_metric_interpolated_filepath_name</span><span class="p">(</span><span class="n">monitor_candidates</span><span class="p">,</span> <span class="n">trainer</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">best_model_path</span><span class="p">)</span>
 </span><span id="line-713">        <span class="c1"># set the best model path before saving because it will be part of the state.</span>
 </span><span id="line-714">        <span class="n">previous</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">best_model_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">best_model_path</span><span class="p">,</span> <span class="n">filepath</span>
@@ -933,7 +933,7 @@
 </span><span id="line-717">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">save_top_k</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">previous</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_should_remove_checkpoint</span><span class="p">(</span><span class="n">trainer</span><span class="p">,</span> <span class="n">previous</span><span class="p">,</span> <span class="n">filepath</span><span class="p">):</span>
 </span><span id="line-718">            <span class="bp">self</span><span class="o">.</span><span class="n">_remove_checkpoint</span><span class="p">(</span><span class="n">trainer</span><span class="p">,</span> <span class="n">previous</span><span class="p">)</span>
 </span><span id="line-719">
-</span><span id="line-720">    <span class="k">def</span> <span class="nf">_update_best_and_save</span><span class="p">(</span>
+</span><span id="line-720">    <span class="k">def</span><span class="w"> </span><span class="nf">_update_best_and_save</span><span class="p">(</span>
 </span><span id="line-721">        <span class="bp">self</span><span class="p">,</span> <span class="n">current</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">monitor_candidates</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">]</span>
 </span><span id="line-722">    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-723">        <span class="n">k</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">best_k_models</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">save_top_k</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">save_top_k</span>
@@ -976,8 +976,8 @@
 </span><span id="line-760">            <span class="bp">self</span><span class="o">.</span><span class="n">_remove_checkpoint</span><span class="p">(</span><span class="n">trainer</span><span class="p">,</span> <span class="n">del_filepath</span><span class="p">)</span>
 </span><span id="line-761">
 <div class="viewcode-block" id="ModelCheckpoint.to_yaml">
-<a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.ModelCheckpoint.to_yaml">[docs]</a>
-</span><span id="line-762">    <span class="k">def</span> <span class="nf">to_yaml</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">filepath</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">_PATH</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a class="viewcode-back" href="../../../../pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint.to_yaml">[docs]</a>
+</span><span id="line-762">    <span class="k">def</span><span class="w"> </span><span class="nf">to_yaml</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">filepath</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">_PATH</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-763"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Saves the `best_k_models` dict containing the checkpoint paths with the corresponding scores to a YAML</span>
 </span><span id="line-764"><span class="sd">        file.&quot;&quot;&quot;</span>
 </span><span id="line-765">        <span class="n">best_k</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span><span class="o">.</span><span class="n">item</span><span class="p">()</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">best_k_models</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
@@ -989,15 +989,15 @@
 
 </span><span id="line-771">
 <div class="viewcode-block" id="ModelCheckpoint.file_exists">
-<a class="viewcode-back" href="../../../../pointtorch.pipelines.html#pointtorch.pipelines.ModelCheckpoint.file_exists">[docs]</a>
-</span><span id="line-772">    <span class="k">def</span> <span class="nf">file_exists</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">filepath</span><span class="p">:</span> <span class="n">_PATH</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<a class="viewcode-back" href="../../../../pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint.file_exists">[docs]</a>
+</span><span id="line-772">    <span class="k">def</span><span class="w"> </span><span class="nf">file_exists</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">filepath</span><span class="p">:</span> <span class="n">_PATH</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 </span><span id="line-773"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Checks if a file exists on rank 0 and broadcasts the result to all other ranks, preventing the internal</span>
 </span><span id="line-774"><span class="sd">        state to diverge between ranks.&quot;&quot;&quot;</span>
 </span><span id="line-775">        <span class="n">exists</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fs</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">filepath</span><span class="p">)</span>
 </span><span id="line-776">        <span class="k">return</span> <span class="n">trainer</span><span class="o">.</span><span class="n">strategy</span><span class="o">.</span><span class="n">broadcast</span><span class="p">(</span><span class="n">exists</span><span class="p">)</span></div>
 
 </span><span id="line-777">
-</span><span id="line-778">    <span class="k">def</span> <span class="nf">_should_remove_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">previous</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">current</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-778">    <span class="k">def</span><span class="w"> </span><span class="nf">_should_remove_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">previous</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">current</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 </span><span id="line-779"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Checks if the previous checkpoint should be deleted.</span>
 </span><span id="line-780">
 </span><span id="line-781"><span class="sd">        A checkpoint won&#39;t be deleted if any of the cases apply:</span>
@@ -1018,7 +1018,7 @@
 </span><span id="line-796">        <span class="n">dirpath</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dirpath</span><span class="p">)</span><span class="o">.</span><span class="n">absolute</span><span class="p">()</span>
 </span><span id="line-797">        <span class="k">return</span> <span class="n">dirpath</span> <span class="ow">in</span> <span class="n">previous</span><span class="o">.</span><span class="n">parents</span>
 </span><span id="line-798">
-</span><span id="line-799">    <span class="k">def</span> <span class="nf">_remove_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">filepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-799">    <span class="k">def</span><span class="w"> </span><span class="nf">_remove_checkpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">trainer</span><span class="p">:</span> <span class="s2">&quot;pl.Trainer&quot;</span><span class="p">,</span> <span class="n">filepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="line-800"><span class="w">        </span><span class="sd">&quot;&quot;&quot;Calls the strategy to remove the checkpoint file.&quot;&quot;&quot;</span>
 </span><span id="line-801">        <span class="n">trainer</span><span class="o">.</span><span class="n">strategy</span><span class="o">.</span><span class="n">remove_checkpoint</span><span class="p">(</span><span class="n">filepath</span><span class="p">)</span></div>
 
@@ -1030,7 +1030,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 06, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 20, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.4.7</a></p>
 </div>

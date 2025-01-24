@@ -8,7 +8,7 @@ import numpy
 import pytest
 import torch
 
-from pointtorch.losses.semantic_segmentation import CrossEntropyLoss, FocalLoss
+from pointtorch_dev.losses.semantic_segmentation import CrossEntropyLoss, FocalLoss
 
 
 class TestFocalLoss:

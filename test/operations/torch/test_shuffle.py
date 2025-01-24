@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 
-from pointtorch.operations.torch import shuffle
+from pointtorch_dev.operations.torch import shuffle
 
 
 class TestShuffle:

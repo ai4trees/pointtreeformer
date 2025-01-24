@@ -7,7 +7,7 @@ import numpy
 import pytest
 
 from pointtorch import PointCloud
-from pointtorch.transforms import RandomJitter
+from pointtorch_dev.transforms import RandomJitter
 
 
 class TestRandomJitter:

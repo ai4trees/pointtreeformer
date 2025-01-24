@@ -6,7 +6,7 @@ import numpy
 import pytest
 import torch
 
-from pointtorch.losses.semantic_segmentation import CrossEntropyLoss
+from pointtorch_dev.losses.semantic_segmentation import CrossEntropyLoss
 
 
 class TestCrossEntropyLoss:

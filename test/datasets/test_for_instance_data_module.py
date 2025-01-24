@@ -12,8 +12,8 @@ from pytest_httpserver import HTTPServer
 
 
 from pointtorch import read, PointCloud
-from pointtorch.datasets import ForInstanceDataModule
-from pointtorch.io import download_file
+from pointtorch_dev.datasets import ForInstanceDataModule
+from pointtorch_dev.io import download_file
 
 
 class TestForInstanceDataModule:
@@ -73,9 +73,9 @@ class TestForInstanceDataModule:
             "subset3/file_3.laz": 727,
         }
 
-        with mock.patch("pointtorch.datasets._point_cloud_data_module.read", wraps=read) as patched_read:
+        with mock.patch("pointtorch_dev.datasets._point_cloud_data_module.read", wraps=read) as patched_read:
             with mock.patch(
-                "pointtorch.datasets._for_instance_data_module.download_file", wraps=download_file
+                "pointtorch_dev.datasets._for_instance_data_module.download_file", wraps=download_file
             ) as patched_download_file:
                 with mock.patch.object(ForInstanceDataModule, "file_sizes", return_value=mocked_file_sizes):
                     for_instance_data_module_1 = ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]

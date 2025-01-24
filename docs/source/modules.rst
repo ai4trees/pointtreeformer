@@ -4,4 +4,4 @@ src
 .. toctree::
    :maxdepth: 4
 
-   pointtorch
+   pointtorch_dev

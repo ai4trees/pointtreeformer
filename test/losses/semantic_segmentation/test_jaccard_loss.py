@@ -7,7 +7,7 @@ import pytest
 import numpy
 import torch
 
-from pointtorch.losses.semantic_segmentation import JaccardLoss
+from pointtorch_dev.losses.semantic_segmentation import JaccardLoss
 
 
 class TestJaccardLoss:

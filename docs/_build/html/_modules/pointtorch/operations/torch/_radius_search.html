@@ -15,7 +15,7 @@
     <title>pointtorch.operations.torch._radius_search | PointTorch</title>
     <meta property="og:title" content="pointtorch.operations.torch._radius_search | PointTorch" />
     <meta name="twitter:title" content="pointtorch.operations.torch._radius_search | PointTorch" />
-      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=8d216cef" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=e72c8e07" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/theme.css?v=42baaae4" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/sphinx-design.min.css?v=95c83b7e" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/autoclass.css?v=1a0d42ca" />
@@ -195,20 +195,20 @@
 </span><span id="line-8">    <span class="s2">&quot;radius_search_torch_cluster&quot;</span><span class="p">,</span>
 </span><span id="line-9"><span class="p">]</span>
 </span><span id="line-10">
-</span><span id="line-11"><span class="kn">import</span> <span class="nn">math</span>
-</span><span id="line-12"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">Optional</span>
+</span><span id="line-11"><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+</span><span id="line-12"><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
 </span><span id="line-13">
-</span><span id="line-14"><span class="kn">import</span> <span class="nn">torch</span>
-</span><span id="line-15"><span class="kn">import</span> <span class="nn">torch_cluster</span>
+</span><span id="line-14"><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+</span><span id="line-15"><span class="kn">import</span><span class="w"> </span><span class="nn">torch_cluster</span>
 </span><span id="line-16">
-</span><span id="line-17"><span class="kn">from</span> <span class="nn">pointtorch.config</span> <span class="kn">import</span> <span class="n">open3d_is_available</span><span class="p">,</span> <span class="n">pytorch3d_is_available</span>
-</span><span id="line-18"><span class="kn">from</span> <span class="nn">._neighbor_search</span> <span class="kn">import</span> <span class="n">neighbor_search_cdist</span>
-</span><span id="line-19"><span class="kn">from</span> <span class="nn">._pack_batch</span> <span class="kn">import</span> <span class="n">pack_batch</span>
+</span><span id="line-17"><span class="kn">from</span><span class="w"> </span><span class="nn">pointtorch.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">open3d_is_available</span><span class="p">,</span> <span class="n">pytorch3d_is_available</span>
+</span><span id="line-18"><span class="kn">from</span><span class="w"> </span><span class="nn">._neighbor_search</span><span class="w"> </span><span class="kn">import</span> <span class="n">neighbor_search_cdist</span>
+</span><span id="line-19"><span class="kn">from</span><span class="w"> </span><span class="nn">._pack_batch</span><span class="w"> </span><span class="kn">import</span> <span class="n">pack_batch</span>
 </span><span id="line-20">
 </span><span id="line-21">
 <div class="viewcode-block" id="radius_search">
 <a class="viewcode-back" href="../../../../pointtorch.operations.torch.html#pointtorch.operations.torch.radius_search">[docs]</a>
-</span><span id="line-22"><span class="k">def</span> <span class="nf">radius_search</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-positional-arguments</span>
+</span><span id="line-22"><span class="k">def</span><span class="w"> </span><span class="nf">radius_search</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-positional-arguments</span>
 </span><span id="line-23">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-24">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-25">    <span class="n">batch_indices_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
@@ -329,7 +329,7 @@
 </span><span id="line-139">
 <div class="viewcode-block" id="radius_search_cdist">
 <a class="viewcode-back" href="../../../../pointtorch.operations.torch.html#pointtorch.operations.torch.radius_search_cdist">[docs]</a>
-</span><span id="line-140"><span class="k">def</span> <span class="nf">radius_search_cdist</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-positional-arguments</span>
+</span><span id="line-140"><span class="k">def</span><span class="w"> </span><span class="nf">radius_search_cdist</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-positional-arguments</span>
 </span><span id="line-141">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-142">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-143">    <span class="n">point_cloud_sizes_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
@@ -410,7 +410,7 @@
 </span><span id="line-217">
 <div class="viewcode-block" id="radius_search_open3d">
 <a class="viewcode-back" href="../../../../pointtorch.operations.torch.html#pointtorch.operations.torch.radius_search_open3d">[docs]</a>
-</span><span id="line-218"><span class="k">def</span> <span class="nf">radius_search_open3d</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals, too-many-positional-arguments</span>
+</span><span id="line-218"><span class="k">def</span><span class="w"> </span><span class="nf">radius_search_open3d</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals, too-many-positional-arguments</span>
 </span><span id="line-219">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-220">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-221">    <span class="n">point_cloud_sizes_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
@@ -462,7 +462,7 @@
 </span><span id="line-267">
 </span><span id="line-268">    <span class="c1"># the import is placed inside this method because the Open3D-ML extension might not be available on all</span>
 </span><span id="line-269">    <span class="c1"># systems</span>
-</span><span id="line-270">    <span class="kn">from</span> <span class="nn">open3d.ml.torch.ops</span> <span class="kn">import</span> <span class="p">(</span>  <span class="c1"># pylint: disable=import-error,import-outside-toplevel</span>
+</span><span id="line-270">    <span class="kn">from</span><span class="w"> </span><span class="nn">open3d.ml.torch.ops</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>  <span class="c1"># pylint: disable=import-error,import-outside-toplevel</span>
 </span><span id="line-271">        <span class="n">build_spatial_hash_table</span><span class="p">,</span>
 </span><span id="line-272">        <span class="n">fixed_radius_search</span><span class="p">,</span>
 </span><span id="line-273">    <span class="p">)</span>
@@ -532,7 +532,7 @@
 </span><span id="line-336">
 <div class="viewcode-block" id="radius_search_pytorch3d">
 <a class="viewcode-back" href="../../../../pointtorch.operations.torch.html#pointtorch.operations.torch.radius_search_pytorch3d">[docs]</a>
-</span><span id="line-337"><span class="k">def</span> <span class="nf">radius_search_pytorch3d</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals, too-many-positional-arguments</span>
+</span><span id="line-337"><span class="k">def</span><span class="w"> </span><span class="nf">radius_search_pytorch3d</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals, too-many-positional-arguments</span>
 </span><span id="line-338">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-339">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-340">    <span class="n">point_cloud_sizes_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
@@ -588,7 +588,7 @@
 </span><span id="line-390">
 </span><span id="line-391">    <span class="c1"># the import is placed inside this method because the Pytorch3D package is an optional dependency and might not be</span>
 </span><span id="line-392">    <span class="c1"># available on all systems</span>
-</span><span id="line-393">    <span class="kn">from</span> <span class="nn">pytorch3d.ops</span> <span class="kn">import</span> <span class="n">ball_query</span>  <span class="c1"># pylint: disable=import-error,import-outside-toplevel</span>
+</span><span id="line-393">    <span class="kn">from</span><span class="w"> </span><span class="nn">pytorch3d.ops</span><span class="w"> </span><span class="kn">import</span> <span class="n">ball_query</span>  <span class="c1"># pylint: disable=import-error,import-outside-toplevel</span>
 </span><span id="line-394">
 </span><span id="line-395">    <span class="n">num_support_points</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords_support_points</span><span class="p">)</span>
 </span><span id="line-396">    <span class="n">invalid_neighbor_index</span> <span class="o">=</span> <span class="n">num_support_points</span>
@@ -664,7 +664,7 @@
 </span><span id="line-465">
 <div class="viewcode-block" id="radius_search_torch_cluster">
 <a class="viewcode-back" href="../../../../pointtorch.operations.torch.html#pointtorch.operations.torch.radius_search_torch_cluster">[docs]</a>
-</span><span id="line-466"><span class="k">def</span> <span class="nf">radius_search_torch_cluster</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals, too-many-positional-arguments</span>
+</span><span id="line-466"><span class="k">def</span><span class="w"> </span><span class="nf">radius_search_torch_cluster</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals, too-many-positional-arguments</span>
 </span><span id="line-467">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-468">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-469">    <span class="n">batch_indices_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
@@ -813,7 +813,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 06, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 20, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.4.7</a></p>
 </div>

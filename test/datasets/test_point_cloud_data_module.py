@@ -12,7 +12,7 @@ import pytest
 from pytest_httpserver import HTTPServer
 
 from pointtorch import PointCloud, read
-from pointtorch.datasets import ForInstanceDataModule
+from pointtorch_dev.datasets import ForInstanceDataModule
 
 
 class TestPointCloudDataModule:
@@ -399,7 +399,7 @@ class TestPointCloudDataModule:
             "downsampling_voxel_size": 0.5,
             "columns_to_normalize": ["intensity"],
         }
-        with mock.patch("pointtorch.datasets._point_cloud_data_module.read", wraps=read) as patched_read:
+        with mock.patch("pointtorch_dev.datasets._point_cloud_data_module.read", wraps=read) as patched_read:
             for_instance_data_module_1 = ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
             read_call_count_1 = patched_read.call_count
 

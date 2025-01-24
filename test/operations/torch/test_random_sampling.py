@@ -4,7 +4,7 @@ from hypothesis import given, settings, strategies as st
 import numpy as np
 import torch
 
-from pointtorch.operations.torch import random_sampling
+from pointtorch_dev.operations.torch import random_sampling
 
 
 class TestRandomSampling:  # pylint: disable=too-few-public-methods

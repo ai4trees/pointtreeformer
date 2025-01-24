@@ -4,7 +4,7 @@ import numpy
 
 import pytest
 
-from pointtorch.operations.numpy import fit_oriented_bounding_box
+from pointtorch_dev.operations.numpy import fit_oriented_bounding_box
 
 
 class TestFitOrientedBoundingBox:

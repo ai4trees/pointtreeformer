@@ -10,7 +10,7 @@ from pytest_httpserver import HTTPServer
 import werkzeug
 
 from pointtorch import PointCloud
-from pointtorch.datasets import ForInstanceDataModule
+from pointtorch_dev.datasets import ForInstanceDataModule
 
 __all__ = [
     "fixture_unprocessed_dir",

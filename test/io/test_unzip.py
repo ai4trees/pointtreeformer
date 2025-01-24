@@ -7,7 +7,7 @@ from typing import Union
 
 import pytest
 
-from pointtorch.io import unzip
+from pointtorch_dev.io import unzip
 
 
 class TestUnzip:

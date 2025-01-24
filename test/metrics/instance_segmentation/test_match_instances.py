@@ -4,7 +4,7 @@ import numpy
 import torch
 import pytest
 
-from pointtorch.metrics.instance_segmentation import match_instances
+from pointtorch_dev.metrics.instance_segmentation import match_instances
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])

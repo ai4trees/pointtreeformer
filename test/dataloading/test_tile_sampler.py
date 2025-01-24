@@ -4,7 +4,7 @@ import numpy
 import pytest
 from scipy.spatial import KDTree
 
-from pointtorch.dataloading import TileSampler
+from pointtorch_dev.dataloading import TileSampler
 
 
 class TestTileSampler:

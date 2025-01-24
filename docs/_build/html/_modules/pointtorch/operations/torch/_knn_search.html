@@ -15,7 +15,7 @@
     <title>pointtorch.operations.torch._knn_search | PointTorch</title>
     <meta property="og:title" content="pointtorch.operations.torch._knn_search | PointTorch" />
     <meta name="twitter:title" content="pointtorch.operations.torch._knn_search | PointTorch" />
-      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=8d216cef" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=e72c8e07" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/theme.css?v=42baaae4" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/sphinx-design.min.css?v=95c83b7e" />
       <link rel="stylesheet" type="text/css" href="../../../../_static/autoclass.css?v=1a0d42ca" />
@@ -189,19 +189,19 @@
 </span><span id="line-2">
 </span><span id="line-3"><span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;knn_search&quot;</span><span class="p">,</span> <span class="s2">&quot;knn_search_cdist&quot;</span><span class="p">,</span> <span class="s2">&quot;knn_search_pytorch3d&quot;</span><span class="p">,</span> <span class="s2">&quot;knn_search_open3d&quot;</span><span class="p">,</span> <span class="s2">&quot;knn_search_torch_cluster&quot;</span><span class="p">]</span>
 </span><span id="line-4">
-</span><span id="line-5"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">Tuple</span>
+</span><span id="line-5"><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tuple</span>
 </span><span id="line-6">
-</span><span id="line-7"><span class="kn">import</span> <span class="nn">torch</span>
-</span><span id="line-8"><span class="kn">import</span> <span class="nn">torch_cluster</span>
+</span><span id="line-7"><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+</span><span id="line-8"><span class="kn">import</span><span class="w"> </span><span class="nn">torch_cluster</span>
 </span><span id="line-9">
-</span><span id="line-10"><span class="kn">from</span> <span class="nn">pointtorch.config</span> <span class="kn">import</span> <span class="n">pytorch3d_is_available</span>
-</span><span id="line-11"><span class="kn">from</span> <span class="nn">._neighbor_search</span> <span class="kn">import</span> <span class="n">neighbor_search_cdist</span>
-</span><span id="line-12"><span class="kn">from</span> <span class="nn">._pack_batch</span> <span class="kn">import</span> <span class="n">pack_batch</span>
+</span><span id="line-10"><span class="kn">from</span><span class="w"> </span><span class="nn">pointtorch.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">pytorch3d_is_available</span>
+</span><span id="line-11"><span class="kn">from</span><span class="w"> </span><span class="nn">._neighbor_search</span><span class="w"> </span><span class="kn">import</span> <span class="n">neighbor_search_cdist</span>
+</span><span id="line-12"><span class="kn">from</span><span class="w"> </span><span class="nn">._pack_batch</span><span class="w"> </span><span class="kn">import</span> <span class="n">pack_batch</span>
 </span><span id="line-13">
 </span><span id="line-14">
 <div class="viewcode-block" id="knn_search">
 <a class="viewcode-back" href="../../../../pointtorch.operations.torch.html#pointtorch.operations.torch.knn_search">[docs]</a>
-</span><span id="line-15"><span class="k">def</span> <span class="nf">knn_search</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-positional-arguments</span>
+</span><span id="line-15"><span class="k">def</span><span class="w"> </span><span class="nf">knn_search</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-positional-arguments</span>
 </span><span id="line-16">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-17">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
 </span><span id="line-18">    <span class="n">batch_indices_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
@@ -234,398 +234,414 @@
 </span><span id="line-45"><span class="sd">        Tuple of two tensors. The first tensor contains the indices of the neighbors of each query point. The</span>
 </span><span id="line-46"><span class="sd">        second tensor contains the distances between the neighbors and the query points.</span>
 </span><span id="line-47">
-</span><span id="line-48"><span class="sd">    Shape:</span>
-</span><span id="line-49"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
-</span><span id="line-50"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
-</span><span id="line-51"><span class="sd">        - :attr:`batch_indices_support_points`: :math:`(N)`</span>
-</span><span id="line-52"><span class="sd">        - :attr:`batch_indices_query_points`: :math:`(N&#39;)`</span>
-</span><span id="line-53"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
-</span><span id="line-54"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
-</span><span id="line-55"><span class="sd">        - Output: Tuple of two tensors, both with shape :math:`(N&#39;, k)` if :attr:`k` :math:`\leq n_{max}`, \</span>
-</span><span id="line-56"><span class="sd">          otherwise :math:`(N&#39;, n_{max})`.</span>
-</span><span id="line-57">
-</span><span id="line-58"><span class="sd">          | where</span>
-</span><span id="line-59"><span class="sd">          |</span>
-</span><span id="line-60"><span class="sd">          | :math:`B = \text{ batch size}`</span>
-</span><span id="line-61"><span class="sd">          | :math:`N = \text{ number of support points}`</span>
-</span><span id="line-62"><span class="sd">          | :math:`N&#39; = \text{ number of query points}`</span>
-</span><span id="line-63"><span class="sd">          | :math:`n_{max} = \text{ maximum number of neighbors a query point has}`</span>
-</span><span id="line-64"><span class="sd">    &quot;&quot;&quot;</span>
-</span><span id="line-65">
-</span><span id="line-66">    <span class="k">if</span> <span class="n">pytorch3d_is_available</span><span class="p">():</span>
-</span><span id="line-67">        <span class="k">return</span> <span class="n">knn_search_pytorch3d</span><span class="p">(</span>
-</span><span id="line-68">            <span class="n">coords_support_points</span><span class="p">,</span>
-</span><span id="line-69">            <span class="n">coords_query_points</span><span class="p">,</span>
-</span><span id="line-70">            <span class="n">batch_indices_query_points</span><span class="p">,</span>
-</span><span id="line-71">            <span class="n">point_cloud_sizes_support_points</span><span class="p">,</span>
-</span><span id="line-72">            <span class="n">point_cloud_sizes_query_points</span><span class="p">,</span>
-</span><span id="line-73">            <span class="n">k</span><span class="p">,</span>
-</span><span id="line-74">            <span class="n">return_sorted</span><span class="o">=</span><span class="n">return_sorted</span><span class="p">,</span>
-</span><span id="line-75">        <span class="p">)</span>
-</span><span id="line-76">
-</span><span id="line-77">    <span class="k">return</span> <span class="n">knn_search_torch_cluster</span><span class="p">(</span>
-</span><span id="line-78">        <span class="n">coords_support_points</span><span class="p">,</span>
-</span><span id="line-79">        <span class="n">coords_query_points</span><span class="p">,</span>
-</span><span id="line-80">        <span class="n">batch_indices_support_points</span><span class="p">,</span>
-</span><span id="line-81">        <span class="n">batch_indices_query_points</span><span class="p">,</span>
-</span><span id="line-82">        <span class="n">point_cloud_sizes_support_points</span><span class="p">,</span>
-</span><span id="line-83">        <span class="n">k</span><span class="p">,</span>
-</span><span id="line-84">    <span class="p">)</span></div>
+</span><span id="line-48"><span class="sd">    Raises:</span>
+</span><span id="line-49"><span class="sd">        ValueError: If the shapes of the input tensors are inconsistent.</span>
+</span><span id="line-50">
+</span><span id="line-51"><span class="sd">    Shape:</span>
+</span><span id="line-52"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
+</span><span id="line-53"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
+</span><span id="line-54"><span class="sd">        - :attr:`batch_indices_support_points`: :math:`(N)`</span>
+</span><span id="line-55"><span class="sd">        - :attr:`batch_indices_query_points`: :math:`(N&#39;)`</span>
+</span><span id="line-56"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
+</span><span id="line-57"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
+</span><span id="line-58"><span class="sd">        - Output: Tuple of two tensors, both with shape :math:`(N&#39;, k)` if :attr:`k` :math:`\leq n_{max}`, \</span>
+</span><span id="line-59"><span class="sd">          otherwise :math:`(N&#39;, n_{max})`.</span>
+</span><span id="line-60">
+</span><span id="line-61"><span class="sd">          | where</span>
+</span><span id="line-62"><span class="sd">          |</span>
+</span><span id="line-63"><span class="sd">          | :math:`B = \text{ batch size}`</span>
+</span><span id="line-64"><span class="sd">          | :math:`N = \text{ number of support points}`</span>
+</span><span id="line-65"><span class="sd">          | :math:`N&#39; = \text{ number of query points}`</span>
+</span><span id="line-66"><span class="sd">          | :math:`n_{max} = \text{ maximum number of neighbors a query point has}`</span>
+</span><span id="line-67"><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="line-68">
+</span><span id="line-69">    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords_support_points</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">batch_indices_support_points</span><span class="p">):</span>
+</span><span id="line-70">        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;coords_support_points and batch_indices_support_points must have the same length.&quot;</span><span class="p">)</span>
+</span><span id="line-71">    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords_query_points</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">batch_indices_query_points</span><span class="p">):</span>
+</span><span id="line-72">        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;coords_query_points and batch_indices_query_points must have the same length.&quot;</span><span class="p">)</span>
+</span><span id="line-73">    <span class="k">if</span> <span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords_support_points</span><span class="p">):</span>
+</span><span id="line-74">        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+</span><span id="line-75">            <span class="s2">&quot;The sum of point_cloud_sizes_support_points is not equal to the length of coords_support_points.&quot;</span>
+</span><span id="line-76">        <span class="p">)</span>
+</span><span id="line-77">    <span class="k">if</span> <span class="n">point_cloud_sizes_query_points</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords_query_points</span><span class="p">):</span>
+</span><span id="line-78">        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+</span><span id="line-79">            <span class="s2">&quot;The sum of point_cloud_sizes_support_points is not equal to the length of coords_query_points.&quot;</span>
+</span><span id="line-80">        <span class="p">)</span>
+</span><span id="line-81">
+</span><span id="line-82">    <span class="k">if</span> <span class="n">pytorch3d_is_available</span><span class="p">():</span>
+</span><span id="line-83">        <span class="k">return</span> <span class="n">knn_search_pytorch3d</span><span class="p">(</span>
+</span><span id="line-84">            <span class="n">coords_support_points</span><span class="p">,</span>
+</span><span id="line-85">            <span class="n">coords_query_points</span><span class="p">,</span>
+</span><span id="line-86">            <span class="n">batch_indices_query_points</span><span class="p">,</span>
+</span><span id="line-87">            <span class="n">point_cloud_sizes_support_points</span><span class="p">,</span>
+</span><span id="line-88">            <span class="n">point_cloud_sizes_query_points</span><span class="p">,</span>
+</span><span id="line-89">            <span class="n">k</span><span class="p">,</span>
+</span><span id="line-90">            <span class="n">return_sorted</span><span class="o">=</span><span class="n">return_sorted</span><span class="p">,</span>
+</span><span id="line-91">        <span class="p">)</span>
+</span><span id="line-92">
+</span><span id="line-93">    <span class="k">return</span> <span class="n">knn_search_torch_cluster</span><span class="p">(</span>
+</span><span id="line-94">        <span class="n">coords_support_points</span><span class="p">,</span>
+</span><span id="line-95">        <span class="n">coords_query_points</span><span class="p">,</span>
+</span><span id="line-96">        <span class="n">batch_indices_support_points</span><span class="p">,</span>
+</span><span id="line-97">        <span class="n">batch_indices_query_points</span><span class="p">,</span>
+</span><span id="line-98">        <span class="n">point_cloud_sizes_support_points</span><span class="p">,</span>
+</span><span id="line-99">        <span class="n">k</span><span class="p">,</span>
+</span><span id="line-100">    <span class="p">)</span></div>
 
-</span><span id="line-85">
-</span><span id="line-86">
+</span><span id="line-101">
+</span><span id="line-102">
 <div class="viewcode-block" id="knn_search_cdist">
 <a class="viewcode-back" href="../../../../pointtorch.operations.torch.html#pointtorch.operations.torch.knn_search_cdist">[docs]</a>
-</span><span id="line-87"><span class="k">def</span> <span class="nf">knn_search_cdist</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-positional-arguments</span>
-</span><span id="line-88">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-89">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-90">    <span class="n">point_cloud_sizes_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-91">    <span class="n">point_cloud_sizes_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-92">    <span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-</span><span id="line-93">    <span class="n">return_sorted</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-</span><span id="line-94"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
-</span><span id="line-95"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-96"><span class="sd">    Computes the indices of `k` nearest neighbors.  This implementation packs the point clouds into a regular</span>
-</span><span id="line-97"><span class="sd">    batch structure and pads missing points so that all neighbor indices can be computed in parallel using</span>
-</span><span id="line-98"><span class="sd">    `PyTorch&#39;s cdist &lt;https://pytorch.org/docs/stable/generated/torch.cdist.html&gt;`_</span>
-</span><span id="line-99"><span class="sd">    function. The memory consumption of this implementation is quadratic with regard to the number of points and</span>
-</span><span id="line-100"><span class="sd">    can therefore only be used for small point cloud sizes.</span>
-</span><span id="line-101">
-</span><span id="line-102"><span class="sd">    Args:</span>
-</span><span id="line-103"><span class="sd">        coords_support_points: Coordinates of the support points to be searched for neighbors.</span>
-</span><span id="line-104"><span class="sd">        coords_query_points: Coordinates of the query points.</span>
-</span><span id="line-105"><span class="sd">        point_cloud_sizes_support_points: Number of points in each point cloud in the batch of support points.</span>
-</span><span id="line-106"><span class="sd">        point_cloud_sizes_query_points: Number of points in each point cloud in the batch of query points.</span>
-</span><span id="line-107"><span class="sd">        k: The number of nearest neighbors to search.</span>
-</span><span id="line-108"><span class="sd">        return_sorted: Whether the returned neighbors should be sorted by their distance to the query point. Defaults to</span>
-</span><span id="line-109"><span class="sd">            `True`. Setting it to `False` can improve performance for some implementations.</span>
-</span><span id="line-110">
-</span><span id="line-111"><span class="sd">    Returns:</span>
-</span><span id="line-112"><span class="sd">        Tuple of two tensors. The first tensor contains the indices of the neighbors of each query point. The</span>
-</span><span id="line-113"><span class="sd">        second tensor contains the distances between the neighbors and the query points.</span>
-</span><span id="line-114">
-</span><span id="line-115"><span class="sd">    Shape:</span>
-</span><span id="line-116"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
-</span><span id="line-117"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
-</span><span id="line-118"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
-</span><span id="line-119"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
-</span><span id="line-120"><span class="sd">        - Output: Tuple of two tensors, both with shape :math:`(N&#39;, k)` if :attr:`k` :math:`\leq n_{max}`, \</span>
-</span><span id="line-121"><span class="sd">          otherwise :math:`(N&#39;, n_{max})`.</span>
-</span><span id="line-122">
-</span><span id="line-123"><span class="sd">          | where</span>
-</span><span id="line-124"><span class="sd">          |</span>
-</span><span id="line-125"><span class="sd">          | :math:`B = \text{ batch size}`</span>
-</span><span id="line-126"><span class="sd">          | :math:`N = \text{ number of support points}`</span>
-</span><span id="line-127"><span class="sd">          | :math:`N&#39; = \text{ number of query points}`</span>
-</span><span id="line-128"><span class="sd">          | :math:`n_{max} = \text{ maximum number of neighbors a query point has}`</span>
-</span><span id="line-129">
-</span><span id="line-130"><span class="sd">    Raises:</span>
-</span><span id="line-131"><span class="sd">        ValueError: If the input point clouds contain too many points to compute a pairwise distance matrix.</span>
-</span><span id="line-132"><span class="sd">    &quot;&quot;&quot;</span>
-</span><span id="line-133">
-</span><span id="line-134">    <span class="k">return</span> <span class="n">neighbor_search_cdist</span><span class="p">(</span>
-</span><span id="line-135">        <span class="n">coords_support_points</span><span class="p">,</span>
-</span><span id="line-136">        <span class="n">coords_query_points</span><span class="p">,</span>
-</span><span id="line-137">        <span class="n">point_cloud_sizes_support_points</span><span class="p">,</span>
-</span><span id="line-138">        <span class="n">point_cloud_sizes_query_points</span><span class="p">,</span>
-</span><span id="line-139">        <span class="n">k</span><span class="o">=</span><span class="n">k</span><span class="p">,</span>
-</span><span id="line-140">        <span class="n">return_sorted</span><span class="o">=</span><span class="n">return_sorted</span><span class="p">,</span>
-</span><span id="line-141">    <span class="p">)</span></div>
+</span><span id="line-103"><span class="k">def</span><span class="w"> </span><span class="nf">knn_search_cdist</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-positional-arguments</span>
+</span><span id="line-104">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-105">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-106">    <span class="n">point_cloud_sizes_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-107">    <span class="n">point_cloud_sizes_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-108">    <span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+</span><span id="line-109">    <span class="n">return_sorted</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+</span><span id="line-110"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
+</span><span id="line-111"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-112"><span class="sd">    Computes the indices of `k` nearest neighbors.  This implementation packs the point clouds into a regular</span>
+</span><span id="line-113"><span class="sd">    batch structure and pads missing points so that all neighbor indices can be computed in parallel using</span>
+</span><span id="line-114"><span class="sd">    `PyTorch&#39;s cdist &lt;https://pytorch.org/docs/stable/generated/torch.cdist.html&gt;`_</span>
+</span><span id="line-115"><span class="sd">    function. The memory consumption of this implementation is quadratic with regard to the number of points and</span>
+</span><span id="line-116"><span class="sd">    can therefore only be used for small point cloud sizes.</span>
+</span><span id="line-117">
+</span><span id="line-118"><span class="sd">    Args:</span>
+</span><span id="line-119"><span class="sd">        coords_support_points: Coordinates of the support points to be searched for neighbors.</span>
+</span><span id="line-120"><span class="sd">        coords_query_points: Coordinates of the query points.</span>
+</span><span id="line-121"><span class="sd">        point_cloud_sizes_support_points: Number of points in each point cloud in the batch of support points.</span>
+</span><span id="line-122"><span class="sd">        point_cloud_sizes_query_points: Number of points in each point cloud in the batch of query points.</span>
+</span><span id="line-123"><span class="sd">        k: The number of nearest neighbors to search.</span>
+</span><span id="line-124"><span class="sd">        return_sorted: Whether the returned neighbors should be sorted by their distance to the query point. Defaults to</span>
+</span><span id="line-125"><span class="sd">            `True`. Setting it to `False` can improve performance for some implementations.</span>
+</span><span id="line-126">
+</span><span id="line-127"><span class="sd">    Returns:</span>
+</span><span id="line-128"><span class="sd">        Tuple of two tensors. The first tensor contains the indices of the neighbors of each query point. The</span>
+</span><span id="line-129"><span class="sd">        second tensor contains the distances between the neighbors and the query points.</span>
+</span><span id="line-130">
+</span><span id="line-131"><span class="sd">    Shape:</span>
+</span><span id="line-132"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
+</span><span id="line-133"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
+</span><span id="line-134"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
+</span><span id="line-135"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
+</span><span id="line-136"><span class="sd">        - Output: Tuple of two tensors, both with shape :math:`(N&#39;, k)` if :attr:`k` :math:`\leq n_{max}`, \</span>
+</span><span id="line-137"><span class="sd">          otherwise :math:`(N&#39;, n_{max})`.</span>
+</span><span id="line-138">
+</span><span id="line-139"><span class="sd">          | where</span>
+</span><span id="line-140"><span class="sd">          |</span>
+</span><span id="line-141"><span class="sd">          | :math:`B = \text{ batch size}`</span>
+</span><span id="line-142"><span class="sd">          | :math:`N = \text{ number of support points}`</span>
+</span><span id="line-143"><span class="sd">          | :math:`N&#39; = \text{ number of query points}`</span>
+</span><span id="line-144"><span class="sd">          | :math:`n_{max} = \text{ maximum number of neighbors a query point has}`</span>
+</span><span id="line-145">
+</span><span id="line-146"><span class="sd">    Raises:</span>
+</span><span id="line-147"><span class="sd">        ValueError: If the input point clouds contain too many points to compute a pairwise distance matrix.</span>
+</span><span id="line-148"><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="line-149">
+</span><span id="line-150">    <span class="k">return</span> <span class="n">neighbor_search_cdist</span><span class="p">(</span>
+</span><span id="line-151">        <span class="n">coords_support_points</span><span class="p">,</span>
+</span><span id="line-152">        <span class="n">coords_query_points</span><span class="p">,</span>
+</span><span id="line-153">        <span class="n">point_cloud_sizes_support_points</span><span class="p">,</span>
+</span><span id="line-154">        <span class="n">point_cloud_sizes_query_points</span><span class="p">,</span>
+</span><span id="line-155">        <span class="n">k</span><span class="o">=</span><span class="n">k</span><span class="p">,</span>
+</span><span id="line-156">        <span class="n">return_sorted</span><span class="o">=</span><span class="n">return_sorted</span><span class="p">,</span>
+</span><span id="line-157">    <span class="p">)</span></div>
 
-</span><span id="line-142">
-</span><span id="line-143">
+</span><span id="line-158">
+</span><span id="line-159">
 <div class="viewcode-block" id="knn_search_open3d">
 <a class="viewcode-back" href="../../../../pointtorch.operations.torch.html#pointtorch.operations.torch.knn_search_open3d">[docs]</a>
-</span><span id="line-144"><span class="k">def</span> <span class="nf">knn_search_open3d</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals, too-many-positional-arguments</span>
-</span><span id="line-145">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-146">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-147">    <span class="n">point_cloud_sizes_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-148">    <span class="n">point_cloud_sizes_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-149">    <span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-</span><span id="line-150"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
-</span><span id="line-151"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-152"><span class="sd">    Computes the indices of `k` nearest neighbors. This implementation is based on</span>
-</span><span id="line-153"><span class="sd">    `Open3D&#39;s knn_search &lt;https://www.open3d.org/docs/release/python_api/open3d.ml.torch.ops.knn_search.html&gt;`_ function</span>
-</span><span id="line-154"><span class="sd">    and currently only supports CPU devices.</span>
-</span><span id="line-155">
-</span><span id="line-156"><span class="sd">    Args:</span>
-</span><span id="line-157"><span class="sd">        coords_support_points: Coordinates of the support points to be searched for neighbors.</span>
-</span><span id="line-158"><span class="sd">        coords_query_points: Coordinates of the query points.</span>
-</span><span id="line-159"><span class="sd">        point_cloud_sizes_support_points: Number of points in each point cloud in the batch of support points.</span>
-</span><span id="line-160"><span class="sd">        point_cloud_sizes_query_points: Number of points in each point cloud in the batch of query points.</span>
-</span><span id="line-161"><span class="sd">        k: The number of nearest neighbors to search.</span>
-</span><span id="line-162">
-</span><span id="line-163"><span class="sd">    Returns:</span>
-</span><span id="line-164"><span class="sd">        Tuple of two tensors. The first tensor contains the indices of the neighbors of each query point. The</span>
-</span><span id="line-165"><span class="sd">        second tensor contains the distances between the neighbors and the query points.</span>
-</span><span id="line-166">
-</span><span id="line-167"><span class="sd">    Shape:</span>
-</span><span id="line-168"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
-</span><span id="line-169"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
-</span><span id="line-170"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
-</span><span id="line-171"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
-</span><span id="line-172"><span class="sd">        - Output: Tuple of two tensors, both with shape :math:`(N&#39;, k)` if :attr:`k` :math:`\leq n_{max}`, \</span>
-</span><span id="line-173"><span class="sd">          otherwise :math:`(N&#39;, n_{max})`.</span>
-</span><span id="line-174">
-</span><span id="line-175"><span class="sd">          | where</span>
-</span><span id="line-176"><span class="sd">          |</span>
-</span><span id="line-177"><span class="sd">          | :math:`B = \text{ batch size}`</span>
-</span><span id="line-178"><span class="sd">          | :math:`N = \text{ number of support points}`</span>
-</span><span id="line-179"><span class="sd">          | :math:`N&#39; = \text{ number of query points}`</span>
-</span><span id="line-180"><span class="sd">          | :math:`n_{max} = \text{ maximum number of neighbors a query point has}`</span>
-</span><span id="line-181"><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="line-160"><span class="k">def</span><span class="w"> </span><span class="nf">knn_search_open3d</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals, too-many-positional-arguments</span>
+</span><span id="line-161">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-162">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-163">    <span class="n">point_cloud_sizes_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-164">    <span class="n">point_cloud_sizes_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-165">    <span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+</span><span id="line-166"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
+</span><span id="line-167"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-168"><span class="sd">    Computes the indices of `k` nearest neighbors. This implementation is based on</span>
+</span><span id="line-169"><span class="sd">    `Open3D&#39;s knn_search &lt;https://www.open3d.org/docs/release/python_api/open3d.ml.torch.ops.knn_search.html&gt;`_ function</span>
+</span><span id="line-170"><span class="sd">    and currently only supports CPU devices.</span>
+</span><span id="line-171">
+</span><span id="line-172"><span class="sd">    Args:</span>
+</span><span id="line-173"><span class="sd">        coords_support_points: Coordinates of the support points to be searched for neighbors.</span>
+</span><span id="line-174"><span class="sd">        coords_query_points: Coordinates of the query points.</span>
+</span><span id="line-175"><span class="sd">        point_cloud_sizes_support_points: Number of points in each point cloud in the batch of support points.</span>
+</span><span id="line-176"><span class="sd">        point_cloud_sizes_query_points: Number of points in each point cloud in the batch of query points.</span>
+</span><span id="line-177"><span class="sd">        k: The number of nearest neighbors to search.</span>
+</span><span id="line-178">
+</span><span id="line-179"><span class="sd">    Returns:</span>
+</span><span id="line-180"><span class="sd">        Tuple of two tensors. The first tensor contains the indices of the neighbors of each query point. The</span>
+</span><span id="line-181"><span class="sd">        second tensor contains the distances between the neighbors and the query points.</span>
 </span><span id="line-182">
-</span><span id="line-183">    <span class="c1"># the import is placed inside this method because the Open3D-ML extension is an optional dependency and might not be</span>
-</span><span id="line-184">    <span class="c1"># available on all systems</span>
-</span><span id="line-185">    <span class="kn">from</span> <span class="nn">open3d.ml.torch.ops</span> <span class="kn">import</span> <span class="p">(</span>  <span class="c1"># pylint: disable=import-error, import-outside-toplevel</span>
-</span><span id="line-186">        <span class="n">knn_search</span> <span class="k">as</span> <span class="n">knn_search_open_3d</span><span class="p">,</span>
-</span><span id="line-187">    <span class="p">)</span>
-</span><span id="line-188">
-</span><span id="line-189">    <span class="n">device</span> <span class="o">=</span> <span class="n">coords_query_points</span><span class="o">.</span><span class="n">device</span>
+</span><span id="line-183"><span class="sd">    Shape:</span>
+</span><span id="line-184"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
+</span><span id="line-185"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
+</span><span id="line-186"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
+</span><span id="line-187"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
+</span><span id="line-188"><span class="sd">        - Output: Tuple of two tensors, both with shape :math:`(N&#39;, k)` if :attr:`k` :math:`\leq n_{max}`, \</span>
+</span><span id="line-189"><span class="sd">          otherwise :math:`(N&#39;, n_{max})`.</span>
 </span><span id="line-190">
-</span><span id="line-191">    <span class="k">assert</span> <span class="n">device</span> <span class="o">==</span> <span class="n">torch</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="s2">&quot;cpu&quot;</span><span class="p">),</span> <span class="s2">&quot;knn_search_open3d currently does not support CUDA.&quot;</span>
-</span><span id="line-192">
-</span><span id="line-193">    <span class="n">num_batches</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="p">)</span>
-</span><span id="line-194">    <span class="n">num_query_points</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">point_cloud_sizes_query_points</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">())</span>
-</span><span id="line-195">    <span class="n">invalid_neighbor_index</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">())</span>
-</span><span id="line-196">
-</span><span id="line-197">    <span class="n">splits_support_points</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">num_batches</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">)</span>
-</span><span id="line-198">    <span class="n">splits_support_points</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-</span><span id="line-199">    <span class="n">splits_query_points</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">num_batches</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">)</span>
-</span><span id="line-200">    <span class="n">splits_query_points</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">point_cloud_sizes_query_points</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-</span><span id="line-201">
-</span><span id="line-202">    <span class="n">k</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">amax</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()))</span>
-</span><span id="line-203">
-</span><span id="line-204">    <span class="n">result</span> <span class="o">=</span> <span class="n">knn_search_open_3d</span><span class="p">(</span>
-</span><span id="line-205">        <span class="n">coords_support_points</span><span class="p">,</span>
-</span><span id="line-206">        <span class="n">coords_query_points</span><span class="p">,</span>
-</span><span id="line-207">        <span class="n">metric</span><span class="o">=</span><span class="s2">&quot;L2&quot;</span><span class="p">,</span>
-</span><span id="line-208">        <span class="n">k</span><span class="o">=</span><span class="n">k</span><span class="p">,</span>
-</span><span id="line-209">        <span class="n">points_row_splits</span><span class="o">=</span><span class="n">splits_support_points</span><span class="p">,</span>
-</span><span id="line-210">        <span class="n">queries_row_splits</span><span class="o">=</span><span class="n">splits_query_points</span><span class="p">,</span>
-</span><span id="line-211">        <span class="n">return_distances</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-</span><span id="line-212">    <span class="p">)</span>
-</span><span id="line-213">
-</span><span id="line-214">    <span class="k">if</span> <span class="p">(</span><span class="n">point_cloud_sizes_support_points</span> <span class="o">&gt;=</span> <span class="n">k</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
-</span><span id="line-215">        <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">neighbors_index</span><span class="o">.</span><span class="n">long</span><span class="p">()</span>
-</span><span id="line-216">        <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">neighbors_distance</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
-</span><span id="line-217">    <span class="k">else</span><span class="p">:</span>
-</span><span id="line-218">        <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">(</span>
-</span><span id="line-219">            <span class="p">(</span><span class="n">num_query_points</span> <span class="o">*</span> <span class="n">k</span><span class="p">,),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">invalid_neighbor_index</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span>
-</span><span id="line-220">        <span class="p">)</span>
-</span><span id="line-221">        <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="n">num_query_points</span> <span class="o">*</span> <span class="n">k</span><span class="p">,),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">inf</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span>
-</span><span id="line-222">
-</span><span id="line-223">        <span class="n">valid_neighbor_mask</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># (1, k)</span>
-</span><span id="line-224">        <span class="n">valid_neighbor_mask</span> <span class="o">=</span> <span class="n">valid_neighbor_mask</span><span class="o">.</span><span class="n">repeat</span><span class="p">((</span><span class="n">num_query_points</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>  <span class="c1"># (N&#39;, k)</span>
-</span><span id="line-225">        <span class="n">neighbor_counts</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">neighbors_row_splits</span><span class="p">)</span>  <span class="c1"># (N&#39;)</span>
-</span><span id="line-226">        <span class="n">valid_neighbor_mask</span> <span class="o">=</span> <span class="n">valid_neighbor_mask</span> <span class="o">&lt;</span> <span class="n">neighbor_counts</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># (N&#39;, k)</span>
-</span><span id="line-227">        <span class="n">valid_neighbor_mask</span> <span class="o">=</span> <span class="n">valid_neighbor_mask</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># (N&#39;, k)</span>
-</span><span id="line-228">
-</span><span id="line-229">        <span class="n">neighbor_indices</span><span class="p">[</span><span class="n">valid_neighbor_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">neighbors_index</span><span class="o">.</span><span class="n">long</span><span class="p">()</span>
-</span><span id="line-230">        <span class="n">neighbor_distances</span><span class="p">[</span><span class="n">valid_neighbor_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">neighbors_distance</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
-</span><span id="line-231">
-</span><span id="line-232">    <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">neighbor_indices</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
-</span><span id="line-233">    <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">neighbor_distances</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
-</span><span id="line-234">
-</span><span id="line-235">    <span class="c1"># Open3D returns squared distances</span>
-</span><span id="line-236">    <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">neighbor_distances</span><span class="p">)</span>
-</span><span id="line-237">
-</span><span id="line-238">    <span class="k">return</span> <span class="n">neighbor_indices</span><span class="p">,</span> <span class="n">neighbor_distances</span></div>
+</span><span id="line-191"><span class="sd">          | where</span>
+</span><span id="line-192"><span class="sd">          |</span>
+</span><span id="line-193"><span class="sd">          | :math:`B = \text{ batch size}`</span>
+</span><span id="line-194"><span class="sd">          | :math:`N = \text{ number of support points}`</span>
+</span><span id="line-195"><span class="sd">          | :math:`N&#39; = \text{ number of query points}`</span>
+</span><span id="line-196"><span class="sd">          | :math:`n_{max} = \text{ maximum number of neighbors a query point has}`</span>
+</span><span id="line-197"><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="line-198">
+</span><span id="line-199">    <span class="c1"># the import is placed inside this method because the Open3D-ML extension is an optional dependency and might not be</span>
+</span><span id="line-200">    <span class="c1"># available on all systems</span>
+</span><span id="line-201">    <span class="kn">from</span><span class="w"> </span><span class="nn">open3d.ml.torch.ops</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>  <span class="c1"># pylint: disable=import-error, import-outside-toplevel</span>
+</span><span id="line-202">        <span class="n">knn_search</span> <span class="k">as</span> <span class="n">knn_search_open_3d</span><span class="p">,</span>
+</span><span id="line-203">    <span class="p">)</span>
+</span><span id="line-204">
+</span><span id="line-205">    <span class="n">device</span> <span class="o">=</span> <span class="n">coords_query_points</span><span class="o">.</span><span class="n">device</span>
+</span><span id="line-206">
+</span><span id="line-207">    <span class="k">assert</span> <span class="n">device</span> <span class="o">==</span> <span class="n">torch</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="s2">&quot;cpu&quot;</span><span class="p">),</span> <span class="s2">&quot;knn_search_open3d currently does not support CUDA.&quot;</span>
+</span><span id="line-208">
+</span><span id="line-209">    <span class="n">num_batches</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="p">)</span>
+</span><span id="line-210">    <span class="n">num_query_points</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">point_cloud_sizes_query_points</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">())</span>
+</span><span id="line-211">    <span class="n">invalid_neighbor_index</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">())</span>
+</span><span id="line-212">
+</span><span id="line-213">    <span class="n">splits_support_points</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">num_batches</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">)</span>
+</span><span id="line-214">    <span class="n">splits_support_points</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="line-215">    <span class="n">splits_query_points</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">num_batches</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">)</span>
+</span><span id="line-216">    <span class="n">splits_query_points</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">point_cloud_sizes_query_points</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="line-217">
+</span><span id="line-218">    <span class="n">k</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">amax</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()))</span>
+</span><span id="line-219">
+</span><span id="line-220">    <span class="n">result</span> <span class="o">=</span> <span class="n">knn_search_open_3d</span><span class="p">(</span>
+</span><span id="line-221">        <span class="n">coords_support_points</span><span class="p">,</span>
+</span><span id="line-222">        <span class="n">coords_query_points</span><span class="p">,</span>
+</span><span id="line-223">        <span class="n">metric</span><span class="o">=</span><span class="s2">&quot;L2&quot;</span><span class="p">,</span>
+</span><span id="line-224">        <span class="n">k</span><span class="o">=</span><span class="n">k</span><span class="p">,</span>
+</span><span id="line-225">        <span class="n">points_row_splits</span><span class="o">=</span><span class="n">splits_support_points</span><span class="p">,</span>
+</span><span id="line-226">        <span class="n">queries_row_splits</span><span class="o">=</span><span class="n">splits_query_points</span><span class="p">,</span>
+</span><span id="line-227">        <span class="n">return_distances</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+</span><span id="line-228">    <span class="p">)</span>
+</span><span id="line-229">
+</span><span id="line-230">    <span class="k">if</span> <span class="p">(</span><span class="n">point_cloud_sizes_support_points</span> <span class="o">&gt;=</span> <span class="n">k</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+</span><span id="line-231">        <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">neighbors_index</span><span class="o">.</span><span class="n">long</span><span class="p">()</span>
+</span><span id="line-232">        <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">neighbors_distance</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
+</span><span id="line-233">    <span class="k">else</span><span class="p">:</span>
+</span><span id="line-234">        <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">(</span>
+</span><span id="line-235">            <span class="p">(</span><span class="n">num_query_points</span> <span class="o">*</span> <span class="n">k</span><span class="p">,),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">invalid_neighbor_index</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span>
+</span><span id="line-236">        <span class="p">)</span>
+</span><span id="line-237">        <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="n">num_query_points</span> <span class="o">*</span> <span class="n">k</span><span class="p">,),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">inf</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span>
+</span><span id="line-238">
+</span><span id="line-239">        <span class="n">valid_neighbor_mask</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># (1, k)</span>
+</span><span id="line-240">        <span class="n">valid_neighbor_mask</span> <span class="o">=</span> <span class="n">valid_neighbor_mask</span><span class="o">.</span><span class="n">repeat</span><span class="p">((</span><span class="n">num_query_points</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>  <span class="c1"># (N&#39;, k)</span>
+</span><span id="line-241">        <span class="n">neighbor_counts</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">neighbors_row_splits</span><span class="p">)</span>  <span class="c1"># (N&#39;)</span>
+</span><span id="line-242">        <span class="n">valid_neighbor_mask</span> <span class="o">=</span> <span class="n">valid_neighbor_mask</span> <span class="o">&lt;</span> <span class="n">neighbor_counts</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># (N&#39;, k)</span>
+</span><span id="line-243">        <span class="n">valid_neighbor_mask</span> <span class="o">=</span> <span class="n">valid_neighbor_mask</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># (N&#39;, k)</span>
+</span><span id="line-244">
+</span><span id="line-245">        <span class="n">neighbor_indices</span><span class="p">[</span><span class="n">valid_neighbor_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">neighbors_index</span><span class="o">.</span><span class="n">long</span><span class="p">()</span>
+</span><span id="line-246">        <span class="n">neighbor_distances</span><span class="p">[</span><span class="n">valid_neighbor_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">neighbors_distance</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
+</span><span id="line-247">
+</span><span id="line-248">    <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">neighbor_indices</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
+</span><span id="line-249">    <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">neighbor_distances</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
+</span><span id="line-250">
+</span><span id="line-251">    <span class="c1"># Open3D returns squared distances</span>
+</span><span id="line-252">    <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">neighbor_distances</span><span class="p">)</span>
+</span><span id="line-253">
+</span><span id="line-254">    <span class="k">return</span> <span class="n">neighbor_indices</span><span class="p">,</span> <span class="n">neighbor_distances</span></div>
 
-</span><span id="line-239">
-</span><span id="line-240">
+</span><span id="line-255">
+</span><span id="line-256">
 <div class="viewcode-block" id="knn_search_pytorch3d">
 <a class="viewcode-back" href="../../../../pointtorch.operations.torch.html#pointtorch.operations.torch.knn_search_pytorch3d">[docs]</a>
-</span><span id="line-241"><span class="k">def</span> <span class="nf">knn_search_pytorch3d</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-positional-arguments</span>
-</span><span id="line-242">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-243">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-244">    <span class="n">batch_indices_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-245">    <span class="n">point_cloud_sizes_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-246">    <span class="n">point_cloud_sizes_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-247">    <span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-</span><span id="line-248">    <span class="n">return_sorted</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-</span><span id="line-249"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
-</span><span id="line-250"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-251"><span class="sd">    Computes the indices of `k` nearest neighbors. This implementation is based on</span>
-</span><span id="line-252"><span class="sd">    `PyTorch3D&#39;s knn_points &lt;https://pytorch3d.readthedocs.io/en/latest/modules/ops.html#pytorch3d.ops.knn_points&gt;`_</span>
-</span><span id="line-253"><span class="sd">    function.</span>
-</span><span id="line-254">
-</span><span id="line-255"><span class="sd">    The GPU-based KNN search implementation from PyTorch3D launches one CUDA thread per query point and each thread then</span>
-</span><span id="line-256"><span class="sd">    loops through all the support points to find the k-nearest neighbors. It is similar to the torch-cluster</span>
-</span><span id="line-257"><span class="sd">    implementation but it requires input batches of regular shape. Therefore, the variable size point cloud batches are</span>
-</span><span id="line-258"><span class="sd">    packed into regular shaped batches before passing them to PyTorch3D.</span>
-</span><span id="line-259">
-</span><span id="line-260"><span class="sd">    Args:</span>
-</span><span id="line-261"><span class="sd">        coords_support_points: Coordinates of the support points to be searched for neighbors.</span>
-</span><span id="line-262"><span class="sd">        coords_query_points: Coordinates of the query points.</span>
-</span><span id="line-263"><span class="sd">        batch_indices_query_points: Indices indicating to which point cloud in the batch each query point belongs.</span>
-</span><span id="line-264"><span class="sd">        point_cloud_sizes_support_points: Number of points in each point cloud in the batch of support points.</span>
-</span><span id="line-265"><span class="sd">        point_cloud_sizes_query_points: Number of points in each point cloud in the batch of query points.</span>
-</span><span id="line-266"><span class="sd">        k: The number of nearest neighbors to search.</span>
-</span><span id="line-267"><span class="sd">        return_sorted: Whether the returned neighbors should be sorted by their distance to the query point. Defaults to</span>
-</span><span id="line-268"><span class="sd">            `True`. Setting it to `False` can improve performance for some implementations.</span>
-</span><span id="line-269">
-</span><span id="line-270"><span class="sd">    Returns:</span>
-</span><span id="line-271"><span class="sd">        Tuple of two tensors. The first tensor contains the indices of the neighbors of each query point. The</span>
-</span><span id="line-272"><span class="sd">        second tensor contains the distances between the neighbors and the query points.</span>
-</span><span id="line-273">
-</span><span id="line-274"><span class="sd">    Shape:</span>
-</span><span id="line-275"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
-</span><span id="line-276"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
-</span><span id="line-277"><span class="sd">        - :attr:`batch_indices_query_points`: :math:`(N&#39;)`</span>
-</span><span id="line-278"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
-</span><span id="line-279"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
-</span><span id="line-280"><span class="sd">        - Output: Tuple of two tensors, both with shape :math:`(N&#39;, k)` if :attr:`k` :math:`\leq n_{max}`, \</span>
-</span><span id="line-281"><span class="sd">          otherwise :math:`(N&#39;, n_{max})`.</span>
-</span><span id="line-282">
-</span><span id="line-283"><span class="sd">          | where</span>
-</span><span id="line-284"><span class="sd">          |</span>
-</span><span id="line-285"><span class="sd">          | :math:`B = \text{ batch size}`</span>
-</span><span id="line-286"><span class="sd">          | :math:`N = \text{ number of support points}`</span>
-</span><span id="line-287"><span class="sd">          | :math:`N&#39; = \text{ number of query points}`</span>
-</span><span id="line-288"><span class="sd">          | :math:`n_{max} = \text{ maximum number of neighbors a query point has}`</span>
-</span><span id="line-289"><span class="sd">    &quot;&quot;&quot;</span>
-</span><span id="line-290">
-</span><span id="line-291">    <span class="c1"># the import is placed inside this method because the Pytorch3D package is an optional dependency and might not be</span>
-</span><span id="line-292">    <span class="c1"># available on all systems</span>
-</span><span id="line-293">    <span class="kn">from</span> <span class="nn">pytorch3d.ops</span> <span class="kn">import</span> <span class="n">knn_points</span>  <span class="c1"># pylint: disable=import-error,import-outside-toplevel</span>
-</span><span id="line-294">
-</span><span id="line-295">    <span class="n">invalid_neighbor_index</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords_support_points</span><span class="p">)</span>
-</span><span id="line-296">
-</span><span id="line-297">    <span class="n">k</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">amax</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()))</span>
+</span><span id="line-257"><span class="k">def</span><span class="w"> </span><span class="nf">knn_search_pytorch3d</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-positional-arguments</span>
+</span><span id="line-258">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-259">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-260">    <span class="n">batch_indices_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-261">    <span class="n">point_cloud_sizes_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-262">    <span class="n">point_cloud_sizes_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-263">    <span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+</span><span id="line-264">    <span class="n">return_sorted</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+</span><span id="line-265"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
+</span><span id="line-266"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-267"><span class="sd">    Computes the indices of `k` nearest neighbors. This implementation is based on</span>
+</span><span id="line-268"><span class="sd">    `PyTorch3D&#39;s knn_points &lt;https://pytorch3d.readthedocs.io/en/latest/modules/ops.html#pytorch3d.ops.knn_points&gt;`_</span>
+</span><span id="line-269"><span class="sd">    function.</span>
+</span><span id="line-270">
+</span><span id="line-271"><span class="sd">    The GPU-based KNN search implementation from PyTorch3D launches one CUDA thread per query point and each thread then</span>
+</span><span id="line-272"><span class="sd">    loops through all the support points to find the k-nearest neighbors. It is similar to the torch-cluster</span>
+</span><span id="line-273"><span class="sd">    implementation but it requires input batches of regular shape. Therefore, the variable size point cloud batches are</span>
+</span><span id="line-274"><span class="sd">    packed into regular shaped batches before passing them to PyTorch3D.</span>
+</span><span id="line-275">
+</span><span id="line-276"><span class="sd">    Args:</span>
+</span><span id="line-277"><span class="sd">        coords_support_points: Coordinates of the support points to be searched for neighbors.</span>
+</span><span id="line-278"><span class="sd">        coords_query_points: Coordinates of the query points.</span>
+</span><span id="line-279"><span class="sd">        batch_indices_query_points: Indices indicating to which point cloud in the batch each query point belongs.</span>
+</span><span id="line-280"><span class="sd">        point_cloud_sizes_support_points: Number of points in each point cloud in the batch of support points.</span>
+</span><span id="line-281"><span class="sd">        point_cloud_sizes_query_points: Number of points in each point cloud in the batch of query points.</span>
+</span><span id="line-282"><span class="sd">        k: The number of nearest neighbors to search.</span>
+</span><span id="line-283"><span class="sd">        return_sorted: Whether the returned neighbors should be sorted by their distance to the query point. Defaults to</span>
+</span><span id="line-284"><span class="sd">            `True`. Setting it to `False` can improve performance for some implementations.</span>
+</span><span id="line-285">
+</span><span id="line-286"><span class="sd">    Returns:</span>
+</span><span id="line-287"><span class="sd">        Tuple of two tensors. The first tensor contains the indices of the neighbors of each query point. The</span>
+</span><span id="line-288"><span class="sd">        second tensor contains the distances between the neighbors and the query points.</span>
+</span><span id="line-289">
+</span><span id="line-290"><span class="sd">    Shape:</span>
+</span><span id="line-291"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
+</span><span id="line-292"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
+</span><span id="line-293"><span class="sd">        - :attr:`batch_indices_query_points`: :math:`(N&#39;)`</span>
+</span><span id="line-294"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
+</span><span id="line-295"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
+</span><span id="line-296"><span class="sd">        - Output: Tuple of two tensors, both with shape :math:`(N&#39;, k)` if :attr:`k` :math:`\leq n_{max}`, \</span>
+</span><span id="line-297"><span class="sd">          otherwise :math:`(N&#39;, n_{max})`.</span>
 </span><span id="line-298">
-</span><span id="line-299">    <span class="n">coords_support_points</span> <span class="o">=</span> <span class="n">coords_support_points</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
-</span><span id="line-300">    <span class="n">coords_query_points</span> <span class="o">=</span> <span class="n">coords_query_points</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
-</span><span id="line-301">
-</span><span id="line-302">    <span class="n">coords_query_points</span><span class="p">,</span> <span class="n">mask_query_points</span> <span class="o">=</span> <span class="n">pack_batch</span><span class="p">(</span>
-</span><span id="line-303">        <span class="n">coords_query_points</span><span class="p">,</span> <span class="n">point_cloud_sizes_query_points</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=-</span><span class="n">torch</span><span class="o">.</span><span class="n">inf</span>
-</span><span id="line-304">    <span class="p">)</span>
-</span><span id="line-305">    <span class="n">coords_support_points</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">pack_batch</span><span class="p">(</span><span class="n">coords_support_points</span><span class="p">,</span> <span class="n">point_cloud_sizes_support_points</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span>
+</span><span id="line-299"><span class="sd">          | where</span>
+</span><span id="line-300"><span class="sd">          |</span>
+</span><span id="line-301"><span class="sd">          | :math:`B = \text{ batch size}`</span>
+</span><span id="line-302"><span class="sd">          | :math:`N = \text{ number of support points}`</span>
+</span><span id="line-303"><span class="sd">          | :math:`N&#39; = \text{ number of query points}`</span>
+</span><span id="line-304"><span class="sd">          | :math:`n_{max} = \text{ maximum number of neighbors a query point has}`</span>
+</span><span id="line-305"><span class="sd">    &quot;&quot;&quot;</span>
 </span><span id="line-306">
-</span><span id="line-307">    <span class="n">neighbor_distances</span><span class="p">,</span> <span class="n">neighbor_indices</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">knn_points</span><span class="p">(</span>
-</span><span id="line-308">        <span class="n">coords_query_points</span><span class="p">,</span>
-</span><span id="line-309">        <span class="n">coords_support_points</span><span class="p">,</span>
-</span><span id="line-310">        <span class="n">point_cloud_sizes_query_points</span><span class="p">,</span>
-</span><span id="line-311">        <span class="n">point_cloud_sizes_support_points</span><span class="p">,</span>
-</span><span id="line-312">        <span class="n">K</span><span class="o">=</span><span class="n">k</span><span class="p">,</span>
-</span><span id="line-313">        <span class="n">return_sorted</span><span class="o">=</span><span class="n">return_sorted</span><span class="p">,</span>
-</span><span id="line-314">        <span class="n">return_nn</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-</span><span id="line-315">    <span class="p">)</span>
-</span><span id="line-316">
-</span><span id="line-317">    <span class="c1"># PyTorch3D return squared distances</span>
-</span><span id="line-318">    <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">neighbor_distances</span><span class="p">)</span>
-</span><span id="line-319">
-</span><span id="line-320">    <span class="c1"># flatten packed batch</span>
-</span><span id="line-321">    <span class="n">batch_start_index</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">-</span> <span class="n">point_cloud_sizes_support_points</span>
-</span><span id="line-322">    <span class="n">batch_start_index</span> <span class="o">=</span> <span class="n">batch_start_index</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># convert to shape (B, 1, 1)</span>
-</span><span id="line-323">    <span class="n">neighbor_indices</span> <span class="o">+=</span> <span class="n">batch_start_index</span>
-</span><span id="line-324">
-</span><span id="line-325">    <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">neighbor_indices</span><span class="p">[</span><span class="n">mask_query_points</span><span class="p">]</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>  <span class="c1"># (N&#39; k)</span>
-</span><span id="line-326">    <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">neighbor_distances</span><span class="p">[</span><span class="n">mask_query_points</span><span class="p">]</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
-</span><span id="line-327">
-</span><span id="line-328">    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">point_cloud_sizes_support_points</span> <span class="o">&gt;=</span> <span class="n">k</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
-</span><span id="line-329">        <span class="n">invalid_neighbor_mask</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span>
-</span><span id="line-330">            <span class="n">k</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">device</span>
-</span><span id="line-331">        <span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span>
-</span><span id="line-332">            <span class="mi">0</span>
-</span><span id="line-333">        <span class="p">)</span>  <span class="c1"># (1, k)</span>
-</span><span id="line-334">        <span class="n">invalid_neighbor_mask</span> <span class="o">=</span> <span class="n">invalid_neighbor_mask</span><span class="o">.</span><span class="n">repeat</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">batch_indices_query_points</span><span class="p">),</span> <span class="mi">1</span><span class="p">))</span>  <span class="c1"># (N&#39;, k)</span>
-</span><span id="line-335">        <span class="n">max_neighbors</span> <span class="o">=</span> <span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="p">[</span><span class="n">batch_indices_query_points</span><span class="p">])</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="line-336">        <span class="n">invalid_neighbor_mask</span> <span class="o">=</span> <span class="n">invalid_neighbor_mask</span> <span class="o">&gt;=</span> <span class="n">max_neighbors</span>
-</span><span id="line-337">        <span class="n">neighbor_indices</span><span class="p">[</span><span class="n">invalid_neighbor_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">invalid_neighbor_index</span>
-</span><span id="line-338">        <span class="n">neighbor_distances</span><span class="p">[</span><span class="n">invalid_neighbor_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">inf</span>
-</span><span id="line-339">
-</span><span id="line-340">    <span class="k">return</span> <span class="n">neighbor_indices</span><span class="p">,</span> <span class="n">neighbor_distances</span></div>
+</span><span id="line-307">    <span class="c1"># the import is placed inside this method because the Pytorch3D package is an optional dependency and might not be</span>
+</span><span id="line-308">    <span class="c1"># available on all systems</span>
+</span><span id="line-309">    <span class="kn">from</span><span class="w"> </span><span class="nn">pytorch3d.ops</span><span class="w"> </span><span class="kn">import</span> <span class="n">knn_points</span>  <span class="c1"># pylint: disable=import-error,import-outside-toplevel</span>
+</span><span id="line-310">
+</span><span id="line-311">    <span class="n">invalid_neighbor_index</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords_support_points</span><span class="p">)</span>
+</span><span id="line-312">
+</span><span id="line-313">    <span class="n">k</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">amax</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()))</span>
+</span><span id="line-314">
+</span><span id="line-315">    <span class="n">coords_support_points</span> <span class="o">=</span> <span class="n">coords_support_points</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
+</span><span id="line-316">    <span class="n">coords_query_points</span> <span class="o">=</span> <span class="n">coords_query_points</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
+</span><span id="line-317">
+</span><span id="line-318">    <span class="n">coords_query_points</span><span class="p">,</span> <span class="n">mask_query_points</span> <span class="o">=</span> <span class="n">pack_batch</span><span class="p">(</span>
+</span><span id="line-319">        <span class="n">coords_query_points</span><span class="p">,</span> <span class="n">point_cloud_sizes_query_points</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=-</span><span class="n">torch</span><span class="o">.</span><span class="n">inf</span>
+</span><span id="line-320">    <span class="p">)</span>
+</span><span id="line-321">    <span class="n">coords_support_points</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">pack_batch</span><span class="p">(</span><span class="n">coords_support_points</span><span class="p">,</span> <span class="n">point_cloud_sizes_support_points</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span>
+</span><span id="line-322">
+</span><span id="line-323">    <span class="n">neighbor_distances</span><span class="p">,</span> <span class="n">neighbor_indices</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">knn_points</span><span class="p">(</span>
+</span><span id="line-324">        <span class="n">coords_query_points</span><span class="p">,</span>
+</span><span id="line-325">        <span class="n">coords_support_points</span><span class="p">,</span>
+</span><span id="line-326">        <span class="n">point_cloud_sizes_query_points</span><span class="p">,</span>
+</span><span id="line-327">        <span class="n">point_cloud_sizes_support_points</span><span class="p">,</span>
+</span><span id="line-328">        <span class="n">K</span><span class="o">=</span><span class="n">k</span><span class="p">,</span>
+</span><span id="line-329">        <span class="n">return_sorted</span><span class="o">=</span><span class="n">return_sorted</span><span class="p">,</span>
+</span><span id="line-330">        <span class="n">return_nn</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+</span><span id="line-331">    <span class="p">)</span>
+</span><span id="line-332">
+</span><span id="line-333">    <span class="c1"># PyTorch3D return squared distances</span>
+</span><span id="line-334">    <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">neighbor_distances</span><span class="p">)</span>
+</span><span id="line-335">
+</span><span id="line-336">    <span class="c1"># flatten packed batch</span>
+</span><span id="line-337">    <span class="n">batch_start_index</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">-</span> <span class="n">point_cloud_sizes_support_points</span>
+</span><span id="line-338">    <span class="n">batch_start_index</span> <span class="o">=</span> <span class="n">batch_start_index</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># convert to shape (B, 1, 1)</span>
+</span><span id="line-339">    <span class="n">neighbor_indices</span> <span class="o">+=</span> <span class="n">batch_start_index</span>
+</span><span id="line-340">
+</span><span id="line-341">    <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">neighbor_indices</span><span class="p">[</span><span class="n">mask_query_points</span><span class="p">]</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>  <span class="c1"># (N&#39; k)</span>
+</span><span id="line-342">    <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">neighbor_distances</span><span class="p">[</span><span class="n">mask_query_points</span><span class="p">]</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
+</span><span id="line-343">
+</span><span id="line-344">    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">point_cloud_sizes_support_points</span> <span class="o">&gt;=</span> <span class="n">k</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+</span><span id="line-345">        <span class="n">invalid_neighbor_mask</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span>
+</span><span id="line-346">            <span class="n">k</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">device</span>
+</span><span id="line-347">        <span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span>
+</span><span id="line-348">            <span class="mi">0</span>
+</span><span id="line-349">        <span class="p">)</span>  <span class="c1"># (1, k)</span>
+</span><span id="line-350">        <span class="n">invalid_neighbor_mask</span> <span class="o">=</span> <span class="n">invalid_neighbor_mask</span><span class="o">.</span><span class="n">repeat</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">batch_indices_query_points</span><span class="p">),</span> <span class="mi">1</span><span class="p">))</span>  <span class="c1"># (N&#39;, k)</span>
+</span><span id="line-351">        <span class="n">max_neighbors</span> <span class="o">=</span> <span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="p">[</span><span class="n">batch_indices_query_points</span><span class="p">])</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="line-352">        <span class="n">invalid_neighbor_mask</span> <span class="o">=</span> <span class="n">invalid_neighbor_mask</span> <span class="o">&gt;=</span> <span class="n">max_neighbors</span>
+</span><span id="line-353">        <span class="n">neighbor_indices</span><span class="p">[</span><span class="n">invalid_neighbor_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">invalid_neighbor_index</span>
+</span><span id="line-354">        <span class="n">neighbor_distances</span><span class="p">[</span><span class="n">invalid_neighbor_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">inf</span>
+</span><span id="line-355">
+</span><span id="line-356">    <span class="k">return</span> <span class="n">neighbor_indices</span><span class="p">,</span> <span class="n">neighbor_distances</span></div>
 
-</span><span id="line-341">
-</span><span id="line-342">
+</span><span id="line-357">
+</span><span id="line-358">
 <div class="viewcode-block" id="knn_search_torch_cluster">
 <a class="viewcode-back" href="../../../../pointtorch.operations.torch.html#pointtorch.operations.torch.knn_search_torch_cluster">[docs]</a>
-</span><span id="line-343"><span class="k">def</span> <span class="nf">knn_search_torch_cluster</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals, too-many-positional-arguments</span>
-</span><span id="line-344">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-345">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-346">    <span class="n">batch_indices_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-347">    <span class="n">batch_indices_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-348">    <span class="n">point_cloud_sizes_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-</span><span id="line-349">    <span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-</span><span id="line-350"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
-</span><span id="line-351"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-352"><span class="sd">    Computes the indices of `k` nearest neighbors. This implementation is based on the</span>
-</span><span id="line-353"><span class="sd">    `knn method from torch-cluster &lt;https://github.com/rusty1s/pytorch_cluster&gt;`_.</span>
-</span><span id="line-354">
-</span><span id="line-355"><span class="sd">    The GPU-based KNN search implementation from torch-cluster launches one CUDA thread per query point and each thread</span>
-</span><span id="line-356"><span class="sd">    then loops through all the support points to find the k-nearest neighbors. It is similar to the PyTorch3D</span>
-</span><span id="line-357"><span class="sd">    implementation but can handle variable size point clouds directly.</span>
-</span><span id="line-358">
-</span><span id="line-359"><span class="sd">    Args:</span>
-</span><span id="line-360"><span class="sd">        coords_support_points: Coordinates of the support points to be searched for neighbors.</span>
-</span><span id="line-361"><span class="sd">        coords_query_points: Coordinates of the query points.</span>
-</span><span id="line-362"><span class="sd">        batch_indices_support_points: Indices indicating to which point cloud in the batch each support point belongs.</span>
-</span><span id="line-363"><span class="sd">        batch_indices_query_points: Indices indicating to which point cloud in the batch each query point belongs.</span>
-</span><span id="line-364"><span class="sd">        point_cloud_sizes_support_points: Number of points in each point cloud in the batch of support points.</span>
-</span><span id="line-365"><span class="sd">        k: The number of nearest neighbors to search.</span>
-</span><span id="line-366">
-</span><span id="line-367"><span class="sd">    Returns:</span>
-</span><span id="line-368"><span class="sd">        Tuple of two tensors. The first tensor contains the indices of the neighbors of each query point. The</span>
-</span><span id="line-369"><span class="sd">        second tensor contains the distances between the neighbors and the query points.</span>
+</span><span id="line-359"><span class="k">def</span><span class="w"> </span><span class="nf">knn_search_torch_cluster</span><span class="p">(</span>  <span class="c1"># pylint: disable=too-many-locals, too-many-positional-arguments</span>
+</span><span id="line-360">    <span class="n">coords_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-361">    <span class="n">coords_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-362">    <span class="n">batch_indices_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-363">    <span class="n">batch_indices_query_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-364">    <span class="n">point_cloud_sizes_support_points</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="line-365">    <span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+</span><span id="line-366"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
+</span><span id="line-367"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="line-368"><span class="sd">    Computes the indices of `k` nearest neighbors. This implementation is based on the</span>
+</span><span id="line-369"><span class="sd">    `knn method from torch-cluster &lt;https://github.com/rusty1s/pytorch_cluster&gt;`_.</span>
 </span><span id="line-370">
-</span><span id="line-371"><span class="sd">    Shape:</span>
-</span><span id="line-372"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
-</span><span id="line-373"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
-</span><span id="line-374"><span class="sd">        - :attr:`batch_indices_support_points`: :math:`(N)`</span>
-</span><span id="line-375"><span class="sd">        - :attr:`batch_indices_query_points`: :math:`(N&#39;)`</span>
-</span><span id="line-376"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
-</span><span id="line-377"><span class="sd">        - Output: Tuple of two tensors, both with shape :math:`(N&#39;, k)` if :attr:`k` :math:`\leq n_{max}`, \</span>
-</span><span id="line-378"><span class="sd">          otherwise :math:`(N&#39;, n_{max})`.</span>
-</span><span id="line-379">
-</span><span id="line-380"><span class="sd">          | where</span>
-</span><span id="line-381"><span class="sd">          |</span>
-</span><span id="line-382"><span class="sd">          | :math:`B = \text{ batch size}`</span>
-</span><span id="line-383"><span class="sd">          | :math:`N = \text{ number of support points}`</span>
-</span><span id="line-384"><span class="sd">          | :math:`N&#39; = \text{ number of query points}`</span>
-</span><span id="line-385"><span class="sd">          | :math:`n_{max} = \text{ maximum number of neighbors a query point has}`</span>
-</span><span id="line-386"><span class="sd">    &quot;&quot;&quot;</span>
-</span><span id="line-387">
-</span><span id="line-388">    <span class="n">device</span> <span class="o">=</span> <span class="n">coords_query_points</span><span class="o">.</span><span class="n">device</span>
-</span><span id="line-389">    <span class="n">num_query_points</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords_query_points</span><span class="p">)</span>
-</span><span id="line-390">    <span class="n">invalid_neighbor_index</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords_support_points</span><span class="p">)</span>
-</span><span id="line-391">
-</span><span id="line-392">    <span class="n">k</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">amax</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()))</span>
-</span><span id="line-393">
-</span><span id="line-394">    <span class="n">neighbor_graph_edge_indices</span> <span class="o">=</span> <span class="n">torch_cluster</span><span class="o">.</span><span class="n">knn</span><span class="p">(</span>
-</span><span id="line-395">        <span class="n">coords_support_points</span><span class="p">,</span> <span class="n">coords_query_points</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">batch_indices_support_points</span><span class="p">,</span> <span class="n">batch_indices_query_points</span>
-</span><span id="line-396">    <span class="p">)</span>
-</span><span id="line-397">
-</span><span id="line-398">    <span class="n">query_indices</span> <span class="o">=</span> <span class="n">neighbor_graph_edge_indices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-</span><span id="line-399">    <span class="n">support_indices</span> <span class="o">=</span> <span class="n">neighbor_graph_edge_indices</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
-</span><span id="line-400">
-</span><span id="line-401">    <span class="c1"># compute neighbor distances</span>
-</span><span id="line-402">    <span class="n">query_coords</span> <span class="o">=</span> <span class="n">coords_query_points</span><span class="p">[</span><span class="n">query_indices</span><span class="p">]</span>
-</span><span id="line-403">    <span class="n">support_coords</span> <span class="o">=</span> <span class="n">coords_support_points</span><span class="p">[</span><span class="n">support_indices</span><span class="p">]</span>
-</span><span id="line-404">    <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">query_coords</span> <span class="o">-</span> <span class="n">support_coords</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># pylint: disable=not-callable</span>
-</span><span id="line-405">
-</span><span id="line-406">    <span class="k">if</span> <span class="p">(</span><span class="n">point_cloud_sizes_support_points</span> <span class="o">&gt;=</span> <span class="n">k</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
-</span><span id="line-407">        <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">support_indices</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">num_query_points</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
-</span><span id="line-408">        <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">neighbor_distances</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">num_query_points</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
-</span><span id="line-409">    <span class="k">else</span><span class="p">:</span>
-</span><span id="line-410">        <span class="n">_</span><span class="p">,</span> <span class="n">neighbor_counts</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">query_indices</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</span><span id="line-411">
-</span><span id="line-412">        <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">(</span>
-</span><span id="line-413">            <span class="p">(</span><span class="n">num_query_points</span> <span class="o">*</span> <span class="n">k</span><span class="p">,),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">invalid_neighbor_index</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span>
-</span><span id="line-414">        <span class="p">)</span>
-</span><span id="line-415">        <span class="n">valid_neighbor_mask</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">num_query_points</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
-</span><span id="line-416">        <span class="n">valid_neighbor_mask</span> <span class="o">=</span> <span class="p">(</span><span class="n">valid_neighbor_mask</span> <span class="o">&lt;</span> <span class="n">neighbor_counts</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">))</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="line-417">
-</span><span id="line-418">        <span class="n">neighbor_indices</span><span class="p">[</span><span class="n">valid_neighbor_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">support_indices</span>
-</span><span id="line-419">        <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">neighbor_indices</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">num_query_points</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
-</span><span id="line-420">
-</span><span id="line-421">        <span class="n">neighbor_distances_full</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">(</span>
-</span><span id="line-422">            <span class="p">(</span><span class="n">num_query_points</span> <span class="o">*</span> <span class="n">k</span><span class="p">,),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">inf</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float</span>
-</span><span id="line-423">        <span class="p">)</span>
-</span><span id="line-424">        <span class="n">neighbor_distances_full</span><span class="p">[</span><span class="n">valid_neighbor_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">neighbor_distances</span>
-</span><span id="line-425">        <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">neighbor_distances_full</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">num_query_points</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
-</span><span id="line-426">
-</span><span id="line-427">    <span class="k">return</span> <span class="n">neighbor_indices</span><span class="p">,</span> <span class="n">neighbor_distances</span></div>
+</span><span id="line-371"><span class="sd">    The GPU-based KNN search implementation from torch-cluster launches one CUDA thread per query point and each thread</span>
+</span><span id="line-372"><span class="sd">    then loops through all the support points to find the k-nearest neighbors. It is similar to the PyTorch3D</span>
+</span><span id="line-373"><span class="sd">    implementation but can handle variable size point clouds directly.</span>
+</span><span id="line-374">
+</span><span id="line-375"><span class="sd">    Args:</span>
+</span><span id="line-376"><span class="sd">        coords_support_points: Coordinates of the support points to be searched for neighbors.</span>
+</span><span id="line-377"><span class="sd">        coords_query_points: Coordinates of the query points.</span>
+</span><span id="line-378"><span class="sd">        batch_indices_support_points: Indices indicating to which point cloud in the batch each support point belongs.</span>
+</span><span id="line-379"><span class="sd">        batch_indices_query_points: Indices indicating to which point cloud in the batch each query point belongs.</span>
+</span><span id="line-380"><span class="sd">        point_cloud_sizes_support_points: Number of points in each point cloud in the batch of support points.</span>
+</span><span id="line-381"><span class="sd">        k: The number of nearest neighbors to search.</span>
+</span><span id="line-382">
+</span><span id="line-383"><span class="sd">    Returns:</span>
+</span><span id="line-384"><span class="sd">        Tuple of two tensors. The first tensor contains the indices of the neighbors of each query point. The</span>
+</span><span id="line-385"><span class="sd">        second tensor contains the distances between the neighbors and the query points.</span>
+</span><span id="line-386">
+</span><span id="line-387"><span class="sd">    Shape:</span>
+</span><span id="line-388"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
+</span><span id="line-389"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
+</span><span id="line-390"><span class="sd">        - :attr:`batch_indices_support_points`: :math:`(N)`</span>
+</span><span id="line-391"><span class="sd">        - :attr:`batch_indices_query_points`: :math:`(N&#39;)`</span>
+</span><span id="line-392"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
+</span><span id="line-393"><span class="sd">        - Output: Tuple of two tensors, both with shape :math:`(N&#39;, k)` if :attr:`k` :math:`\leq n_{max}`, \</span>
+</span><span id="line-394"><span class="sd">          otherwise :math:`(N&#39;, n_{max})`.</span>
+</span><span id="line-395">
+</span><span id="line-396"><span class="sd">          | where</span>
+</span><span id="line-397"><span class="sd">          |</span>
+</span><span id="line-398"><span class="sd">          | :math:`B = \text{ batch size}`</span>
+</span><span id="line-399"><span class="sd">          | :math:`N = \text{ number of support points}`</span>
+</span><span id="line-400"><span class="sd">          | :math:`N&#39; = \text{ number of query points}`</span>
+</span><span id="line-401"><span class="sd">          | :math:`n_{max} = \text{ maximum number of neighbors a query point has}`</span>
+</span><span id="line-402"><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="line-403">
+</span><span id="line-404">    <span class="n">device</span> <span class="o">=</span> <span class="n">coords_query_points</span><span class="o">.</span><span class="n">device</span>
+</span><span id="line-405">    <span class="n">num_query_points</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords_query_points</span><span class="p">)</span>
+</span><span id="line-406">    <span class="n">invalid_neighbor_index</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">coords_support_points</span><span class="p">)</span>
+</span><span id="line-407">
+</span><span id="line-408">    <span class="n">k</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">point_cloud_sizes_support_points</span><span class="o">.</span><span class="n">amax</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()))</span>
+</span><span id="line-409">
+</span><span id="line-410">    <span class="n">neighbor_graph_edge_indices</span> <span class="o">=</span> <span class="n">torch_cluster</span><span class="o">.</span><span class="n">knn</span><span class="p">(</span>
+</span><span id="line-411">        <span class="n">coords_support_points</span><span class="p">,</span> <span class="n">coords_query_points</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">batch_indices_support_points</span><span class="p">,</span> <span class="n">batch_indices_query_points</span>
+</span><span id="line-412">    <span class="p">)</span>
+</span><span id="line-413">
+</span><span id="line-414">    <span class="n">query_indices</span> <span class="o">=</span> <span class="n">neighbor_graph_edge_indices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="line-415">    <span class="n">support_indices</span> <span class="o">=</span> <span class="n">neighbor_graph_edge_indices</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+</span><span id="line-416">
+</span><span id="line-417">    <span class="c1"># compute neighbor distances</span>
+</span><span id="line-418">    <span class="n">query_coords</span> <span class="o">=</span> <span class="n">coords_query_points</span><span class="p">[</span><span class="n">query_indices</span><span class="p">]</span>
+</span><span id="line-419">    <span class="n">support_coords</span> <span class="o">=</span> <span class="n">coords_support_points</span><span class="p">[</span><span class="n">support_indices</span><span class="p">]</span>
+</span><span id="line-420">    <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">query_coords</span> <span class="o">-</span> <span class="n">support_coords</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># pylint: disable=not-callable</span>
+</span><span id="line-421">
+</span><span id="line-422">    <span class="k">if</span> <span class="p">(</span><span class="n">point_cloud_sizes_support_points</span> <span class="o">&gt;=</span> <span class="n">k</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+</span><span id="line-423">        <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">support_indices</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">num_query_points</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
+</span><span id="line-424">        <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">neighbor_distances</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">num_query_points</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
+</span><span id="line-425">    <span class="k">else</span><span class="p">:</span>
+</span><span id="line-426">        <span class="n">_</span><span class="p">,</span> <span class="n">neighbor_counts</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">query_indices</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="line-427">
+</span><span id="line-428">        <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">(</span>
+</span><span id="line-429">            <span class="p">(</span><span class="n">num_query_points</span> <span class="o">*</span> <span class="n">k</span><span class="p">,),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">invalid_neighbor_index</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span>
+</span><span id="line-430">        <span class="p">)</span>
+</span><span id="line-431">        <span class="n">valid_neighbor_mask</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">num_query_points</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="line-432">        <span class="n">valid_neighbor_mask</span> <span class="o">=</span> <span class="p">(</span><span class="n">valid_neighbor_mask</span> <span class="o">&lt;</span> <span class="n">neighbor_counts</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">))</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="line-433">
+</span><span id="line-434">        <span class="n">neighbor_indices</span><span class="p">[</span><span class="n">valid_neighbor_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">support_indices</span>
+</span><span id="line-435">        <span class="n">neighbor_indices</span> <span class="o">=</span> <span class="n">neighbor_indices</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">num_query_points</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
+</span><span id="line-436">
+</span><span id="line-437">        <span class="n">neighbor_distances_full</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">(</span>
+</span><span id="line-438">            <span class="p">(</span><span class="n">num_query_points</span> <span class="o">*</span> <span class="n">k</span><span class="p">,),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">inf</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float</span>
+</span><span id="line-439">        <span class="p">)</span>
+</span><span id="line-440">        <span class="n">neighbor_distances_full</span><span class="p">[</span><span class="n">valid_neighbor_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">neighbor_distances</span>
+</span><span id="line-441">        <span class="n">neighbor_distances</span> <span class="o">=</span> <span class="n">neighbor_distances_full</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">num_query_points</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
+</span><span id="line-442">
+</span><span id="line-443">    <span class="k">return</span> <span class="n">neighbor_indices</span><span class="p">,</span> <span class="n">neighbor_distances</span></div>
 
 </span></code></pre></div>
     </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
@@ -635,7 +651,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 06, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 20, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.4.7</a></p>
 </div>

@@ -4,7 +4,7 @@ import pytest
 
 import numpy
 
-from pointtorch import BoundingBox
+from pointtorch_dev import BoundingBox
 
 
 class TestBoundingBox:

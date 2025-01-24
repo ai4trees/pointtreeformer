@@ -5,9 +5,9 @@ import functools
 import pytest
 import torch
 
-from pointtorch.losses.semantic_segmentation import CrossEntropyLoss
-from pointtorch.models import UNet
-from pointtorch.models.u_net import PointBasedMLP
+from pointtorch_dev.losses.semantic_segmentation import CrossEntropyLoss
+from pointtorch_dev.models import UNet
+from pointtorch_dev.models.u_net import PointBasedMLP
 
 
 class TestUNet:

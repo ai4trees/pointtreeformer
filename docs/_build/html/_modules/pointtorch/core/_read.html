@@ -15,7 +15,7 @@
     <title>pointtorch.core._read | PointTorch</title>
     <meta property="og:title" content="pointtorch.core._read | PointTorch" />
     <meta name="twitter:title" content="pointtorch.core._read | PointTorch" />
-      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=8d216cef" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=e72c8e07" />
       <link rel="stylesheet" type="text/css" href="../../../_static/theme.css?v=42baaae4" />
       <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=95c83b7e" />
       <link rel="stylesheet" type="text/css" href="../../../_static/autoclass.css?v=1a0d42ca" />
@@ -187,16 +187,16 @@
       <h1>Source code for pointtorch.core._read</h1><div class="highlight"><pre>
 <span></span><code><span id="line-1"><span class="sd">&quot;&quot;&quot; Method for reading point cloud files. &quot;&quot;&quot;</span>
 </span><span id="line-2">
-</span><span id="line-3"><span class="kn">import</span> <span class="nn">pathlib</span>
-</span><span id="line-4"><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">List</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+</span><span id="line-3"><span class="kn">import</span><span class="w"> </span><span class="nn">pathlib</span>
+</span><span id="line-4"><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">List</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 </span><span id="line-5">
-</span><span id="line-6"><span class="kn">from</span> <span class="nn">pointtorch.core._point_cloud</span> <span class="kn">import</span> <span class="n">PointCloud</span>
-</span><span id="line-7"><span class="kn">from</span> <span class="nn">pointtorch.io</span> <span class="kn">import</span> <span class="n">PointCloudReader</span>
+</span><span id="line-6"><span class="kn">from</span><span class="w"> </span><span class="nn">pointtorch.core._point_cloud</span><span class="w"> </span><span class="kn">import</span> <span class="n">PointCloud</span>
+</span><span id="line-7"><span class="kn">from</span><span class="w"> </span><span class="nn">pointtorch.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">PointCloudReader</span>
 </span><span id="line-8">
 </span><span id="line-9">
 <div class="viewcode-block" id="read">
 <a class="viewcode-back" href="../../../pointtorch.core.html#pointtorch.core.read">[docs]</a>
-</span><span id="line-10"><span class="k">def</span> <span class="nf">read</span><span class="p">(</span><span class="n">file_path</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">],</span> <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PointCloud</span><span class="p">:</span>
+</span><span id="line-10"><span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span><span class="n">file_path</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">],</span> <span class="n">columns</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PointCloud</span><span class="p">:</span>
 </span><span id="line-11"><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="line-12"><span class="sd">    Method for reading point cloud files.</span>
 </span><span id="line-13">
@@ -231,7 +231,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 06, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 20, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.4.7</a></p>
 </div>
