@@ -1,4 +1,4 @@
-""" FOR-Instance data module. """
+"""FOR-Instance data module."""
 
 __all__ = ["ForInstanceDataModule"]
 

@@ -1,4 +1,4 @@
-""" Tests for pointtorch.transforms.RandomJitter. """
+"""Tests for pointtorch.transforms.RandomJitter."""
 
 from typing import Optional
 

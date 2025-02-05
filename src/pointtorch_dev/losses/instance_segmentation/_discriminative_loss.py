@@ -1,4 +1,4 @@
-""" Discriminative loss function. """
+"""Discriminative loss function."""
 
 __all__ = ["DiscriminativeLoss"]
 

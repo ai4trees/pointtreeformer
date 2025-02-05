@@ -1,4 +1,4 @@
-""" Matching of ground truth and predicted instances. """
+"""Matching of ground truth and predicted instances."""
 
 from typing import Dict, Tuple
 

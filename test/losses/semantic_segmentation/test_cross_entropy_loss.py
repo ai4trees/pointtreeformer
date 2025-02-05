@@ -1,4 +1,4 @@
-""" Tests for the pointtorch.losses.CrossEntropyLoss class. """
+"""Tests for the pointtorch.losses.CrossEntropyLoss class."""
 
 from typing import Literal
 

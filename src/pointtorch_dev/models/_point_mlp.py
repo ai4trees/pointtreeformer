@@ -1,4 +1,4 @@
-""" Point-based multi-layer perceptron. """
+"""Point-based multi-layer perceptron."""
 
 __all__ = ["PointMLP"]
 

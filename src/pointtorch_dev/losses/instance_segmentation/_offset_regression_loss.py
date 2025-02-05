@@ -1,4 +1,4 @@
-""" Regression loss function for offset vectors in instance segmentation tasks. """
+"""Regression loss function for offset vectors in instance segmentation tasks."""
 
 __all__ = ["OffsetRegressionLoss"]
 

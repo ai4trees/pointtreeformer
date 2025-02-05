@@ -1,4 +1,4 @@
-""" Coarse classification head that predicts classification score for aggregated classes. """
+"""Coarse classification head that predicts classification score for aggregated classes."""
 
 __all__ = ["CoarseClassificationHead"]
 

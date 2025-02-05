@@ -1,4 +1,4 @@
-""" Tests for the pointtorch.models.UNet class and its submodules. """
+"""Tests for the pointtorch.models.UNet class and its submodules."""
 
 import functools
 

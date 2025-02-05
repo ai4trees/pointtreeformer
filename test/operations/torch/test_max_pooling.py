@@ -1,4 +1,4 @@
-""" Tests for the pointtorch.operations.max_pooling function. """
+"""Tests for the pointtorch.operations.max_pooling function."""
 
 import hypothesis
 import numpy

@@ -1,4 +1,4 @@
-""" Cross-entropy loss. """
+"""Cross-entropy loss."""
 
 __all__ = ["CrossEntropyLoss"]
 

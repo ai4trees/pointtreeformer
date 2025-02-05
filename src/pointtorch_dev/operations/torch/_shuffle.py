@@ -1,4 +1,4 @@
-""" Shuffling of points in a point cloud. """
+"""Shuffling of points in a point cloud."""
 
 __all__ = ["shuffle"]
 

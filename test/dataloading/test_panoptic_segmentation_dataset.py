@@ -1,4 +1,4 @@
-""" Tests for pointtorch.dataloading.PanopticSegmentationDataset """
+"""Tests for pointtorch.dataloading.PanopticSegmentationDataset"""
 
 import os
 import shutil

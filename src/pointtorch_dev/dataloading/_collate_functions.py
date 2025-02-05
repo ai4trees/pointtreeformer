@@ -1,4 +1,4 @@
-""" Custom collate functions for PyTorch data loaders. """
+"""Custom collate functions for PyTorch data loaders."""
 
 __all__ = ["collate_variable_size_batch", "identity_collate"]
 
@@ -9,7 +9,7 @@ import torch
 
 
 def collate_variable_size_batch(
-    batch_items: List[Dict[str, Union[str, torch.Tensor, numpy.ndarray]]]
+    batch_items: List[Dict[str, Union[str, torch.Tensor, numpy.ndarray]]],
 ) -> Dict[str, Union[List[str], torch.Tensor]]:
     r"""
     Collate function for batches where the batch items contain a varying number of points.

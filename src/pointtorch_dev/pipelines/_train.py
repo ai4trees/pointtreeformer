@@ -1,4 +1,4 @@
-""" Training pipeline. """
+"""Training pipeline."""
 
 import functools
 import os

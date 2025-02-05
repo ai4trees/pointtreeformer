@@ -1,4 +1,4 @@
-""" Random scaling of point clouds. """
+"""Random scaling of point clouds."""
 
 __all__ = ["RandomScale"]
 

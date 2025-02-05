@@ -1,4 +1,4 @@
-""" Max pooling over all point features within a batch item. """
+"""Max pooling over all point features within a batch item."""
 
 __all__ = ["max_pooling"]
 

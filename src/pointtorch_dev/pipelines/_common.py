@@ -1,4 +1,4 @@
-""" Functionalites used by several pipelines. """
+"""Functionalites used by several pipelines."""
 
 __all__ = ["create_data_module"]
 

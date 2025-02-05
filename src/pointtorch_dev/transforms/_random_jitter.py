@@ -1,4 +1,4 @@
-""" Random jittering of point positions. """
+"""Random jittering of point positions."""
 
 __all__ = ["RandomJitter"]
 

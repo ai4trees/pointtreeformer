@@ -1,4 +1,4 @@
-""" Translation of point clouds to the coordinate origin. """
+"""Translation of point clouds to the coordinate origin."""
 
 __all__ = ["TranslateToOrigin"]
 

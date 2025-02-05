@@ -1,1 +1,1 @@
-""" Point cloud processing operations. """
+"""Point cloud processing operations."""

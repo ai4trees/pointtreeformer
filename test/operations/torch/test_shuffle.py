@@ -1,4 +1,4 @@
-""" Tests for `pointtorch.operations.torch.shuffle`. """
+"""Tests for `pointtorch.operations.torch.shuffle`."""
 
 import numpy as np
 import pytest

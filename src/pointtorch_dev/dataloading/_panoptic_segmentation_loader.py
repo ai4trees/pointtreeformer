@@ -1,4 +1,4 @@
-""" Data loader with which several point cloud files can be loaded sequentially. """
+"""Data loader with which several point cloud files can be loaded sequentially."""
 
 __all__ = ["PanopticSegmentationLoader"]
 

@@ -1,4 +1,4 @@
-""" Tests for pointtorch.operations.torch.region_growing. """
+"""Tests for pointtorch.operations.torch.region_growing."""
 
 import numpy
 import pytest

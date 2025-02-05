@@ -1,4 +1,4 @@
-""" Data transformations that may be applied during data loading. """
+"""Data transformations that may be applied during data loading."""
 
 from ._random_jitter import *
 from ._random_rotate import *

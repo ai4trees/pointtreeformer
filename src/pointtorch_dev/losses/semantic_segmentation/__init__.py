@@ -1,4 +1,4 @@
-""" Semantic segmentation loss functions. """
+"""Semantic segmentation loss functions."""
 
 from ._cross_entropy_loss import *
 from ._focal_loss import *

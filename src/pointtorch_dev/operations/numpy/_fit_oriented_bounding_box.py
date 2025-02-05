@@ -1,4 +1,4 @@
-""" Method to compute the oriented bounding box of a point cloud. """
+"""Method to compute the oriented bounding box of a point cloud."""
 
 __all__ = ["fit_oriented_bounding_box"]
 

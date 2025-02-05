@@ -1,4 +1,4 @@
-""" Utilities for extracting files from zip archives. """
+"""Utilities for extracting files from zip archives."""
 
 __all__ = ["unzip"]
 

@@ -1,4 +1,4 @@
-""" ScoreNet architecture. """
+"""ScoreNet architecture."""
 
 __all__ = ["ScoreNet"]
 

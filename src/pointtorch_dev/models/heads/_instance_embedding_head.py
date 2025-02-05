@@ -1,4 +1,4 @@
-""" Instance segmentation head that predicts embedding vectors. """
+"""Instance segmentation head that predicts embedding vectors."""
 
 __all__ = ["InstanceEmbeddingHead"]
 

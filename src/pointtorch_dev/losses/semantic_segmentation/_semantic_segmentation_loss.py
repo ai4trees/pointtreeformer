@@ -1,4 +1,4 @@
-""" Base class for implementing semantic segmentation losses. """
+"""Base class for implementing semantic segmentation losses."""
 
 __all__ = ["SemanticSegmentationLoss"]
 

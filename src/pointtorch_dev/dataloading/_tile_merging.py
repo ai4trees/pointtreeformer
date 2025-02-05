@@ -1,4 +1,4 @@
-""" Merging of instance IDs from a point cloud tile with a the instance IDs from other tiles. """
+"""Merging of instance IDs from a point cloud tile with a the instance IDs from other tiles."""
 
 __all__ = ["tile_merging"]
 

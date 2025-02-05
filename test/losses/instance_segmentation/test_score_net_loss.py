@@ -1,4 +1,4 @@
-""" Tests for pointtorch.losses.instance_segmentation.ScoreNetLoss. """
+"""Tests for pointtorch.losses.instance_segmentation.ScoreNetLoss."""
 
 from typing import Literal
 

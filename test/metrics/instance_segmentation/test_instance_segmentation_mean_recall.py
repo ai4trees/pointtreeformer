@@ -1,4 +1,4 @@
-""" Tests for pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanRecall. """
+"""Tests for pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanRecall."""
 
 import numpy
 import pytest

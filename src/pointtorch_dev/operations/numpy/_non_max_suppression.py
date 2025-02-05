@@ -1,4 +1,4 @@
-""" Non-maximum suppression. """
+"""Non-maximum suppression."""
 
 __all__ = ["non_max_suppression", "compute_pairwise_ious"]
 

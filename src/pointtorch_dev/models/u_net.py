@@ -1,4 +1,4 @@
-""" UNet architecture based on sparse convolutions. """
+"""UNet architecture based on sparse convolutions."""
 
 __all__ = ["PointBasedMLP", "ResidualBlock", "SparseVoxelMLP", "UNet", "UNetEncoder", "UNetDecoder"]
 

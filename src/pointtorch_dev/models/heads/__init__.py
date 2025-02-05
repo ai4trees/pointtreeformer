@@ -1,4 +1,4 @@
-""" Task-specific model heads. """
+"""Task-specific model heads."""
 
 from ._classification_head import *
 from ._coarse_classification_head import *

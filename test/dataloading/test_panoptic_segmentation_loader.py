@@ -1,4 +1,4 @@
-""" Tests for pointtorch.dataloading.PanopticSegmentationLoader. """
+"""Tests for pointtorch.dataloading.PanopticSegmentationLoader."""
 
 import os
 from pathlib import Path

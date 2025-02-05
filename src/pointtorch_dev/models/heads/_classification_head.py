@@ -1,4 +1,4 @@
-""" Classification head. """
+"""Classification head."""
 
 __all__ = ["ClassificationHead"]
 

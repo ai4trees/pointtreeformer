@@ -1,4 +1,4 @@
-""" Loss for the ScoreNet module. """
+"""Loss for the ScoreNet module."""
 
 __all__ = ["ScoreNetLoss"]
 

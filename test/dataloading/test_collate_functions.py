@@ -1,4 +1,4 @@
-""" Tests for the collate functions in pointtorch.dataloading. """
+"""Tests for the collate functions in pointtorch.dataloading."""
 
 from typing import Dict, List, Union
 

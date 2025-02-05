@@ -1,4 +1,4 @@
-""" Fixtures for testing pointtorch.datasets. """
+"""Fixtures for testing pointtorch.datasets."""
 
 import os
 import shutil

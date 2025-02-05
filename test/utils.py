@@ -1,4 +1,4 @@
-""" Utilities used by several tests. """
+"""Utilities used by several tests."""
 
 __all__ = ["torch_devices"]
 

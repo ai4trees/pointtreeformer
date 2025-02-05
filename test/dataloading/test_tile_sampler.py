@@ -1,4 +1,4 @@
-""" Tests for the pointtorch.dataloading.TileSampler class. """
+"""Tests for the pointtorch.dataloading.TileSampler class."""
 
 import numpy
 import pytest

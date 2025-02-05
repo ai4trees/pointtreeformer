@@ -1,4 +1,4 @@
-""" Tests for the pointtorch.losses.FocalLoss class. """
+"""Tests for the pointtorch.losses.FocalLoss class."""
 
 from typing import Literal
 

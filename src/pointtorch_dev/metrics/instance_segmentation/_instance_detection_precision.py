@@ -1,4 +1,4 @@
-""" Pointwise mean Intersection over Union of correctly detected instances. """
+"""Pointwise mean Intersection over Union of correctly detected instances."""
 
 __all__ = ["InstanceDetectionPrecision"]
 

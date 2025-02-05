@@ -185,7 +185,7 @@
 
     <div id="content" role="main">
       <h1>Source code for pointtorch_dev.dataloading._collate_functions</h1><div class="highlight"><pre>
-<span></span><code><span id="line-1"><span class="sd">&quot;&quot;&quot; Custom collate functions for PyTorch data loaders. &quot;&quot;&quot;</span>
+<span></span><code><span id="line-1"><span class="sd">&quot;&quot;&quot;Custom collate functions for PyTorch data loaders.&quot;&quot;&quot;</span>
 </span><span id="line-2">
 </span><span id="line-3"><span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;collate_variable_size_batch&quot;</span><span class="p">,</span> <span class="s2">&quot;identity_collate&quot;</span><span class="p">]</span>
 </span><span id="line-4">
@@ -198,7 +198,7 @@
 <div class="viewcode-block" id="collate_variable_size_batch">
 <a class="viewcode-back" href="../../../pointtorch_dev.dataloading.html#pointtorch_dev.dataloading.collate_variable_size_batch">[docs]</a>
 </span><span id="line-11"><span class="k">def</span><span class="w"> </span><span class="nf">collate_variable_size_batch</span><span class="p">(</span>
-</span><span id="line-12">    <span class="n">batch_items</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">numpy</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]]]</span>
+</span><span id="line-12">    <span class="n">batch_items</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">numpy</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]]],</span>
 </span><span id="line-13"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Union</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]]:</span>
 </span><span id="line-14"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="line-15"><span class="sd">    Collate function for batches where the batch items contain a varying number of points.</span>
@@ -296,7 +296,7 @@
     </div><footer class="py-6 border-t border-border md:py-0">
     <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Jan 20, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Feb 05, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
     rel="noreferrer">Sphinx 7.4.7</a></p>
 </div>

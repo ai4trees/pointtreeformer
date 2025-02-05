@@ -1,4 +1,4 @@
-""" Configuration objects. """
+"""Configuration objects."""
 
 __all__ = [
     "DataModuleConfig",

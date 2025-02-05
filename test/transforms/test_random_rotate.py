@@ -1,4 +1,4 @@
-""" Tests for pointtorch.transforms.RandomRotate. """
+"""Tests for pointtorch.transforms.RandomRotate."""
 
 from typing import Optional
 

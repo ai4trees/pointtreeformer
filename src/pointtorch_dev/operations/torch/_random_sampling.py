@@ -1,4 +1,4 @@
-""" Random sampling of points from a point cloud. """
+"""Random sampling of points from a point cloud."""
 
 __all__ = ["random_sampling"]
 

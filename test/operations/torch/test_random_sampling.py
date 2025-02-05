@@ -1,4 +1,4 @@
-""" Tests for `pointtorch.operations.torch.random_sampling`. """
+"""Tests for `pointtorch.operations.torch.random_sampling`."""
 
 from hypothesis import given, settings, strategies as st
 import numpy as np

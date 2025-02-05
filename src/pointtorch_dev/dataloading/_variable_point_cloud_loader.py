@@ -1,4 +1,4 @@
-""" Dataloader for batches of point clouds with a varying number of points per point cloud. """
+"""Dataloader for batches of point clouds with a varying number of points per point cloud."""
 
 __all__ = ["VariablePointCloudLoader", "worker_init_fn"]
 

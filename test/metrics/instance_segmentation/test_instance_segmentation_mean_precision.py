@@ -1,4 +1,4 @@
-""" Tests for pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanPrecision. """
+"""Tests for pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanPrecision."""
 
 import numpy
 import pytest

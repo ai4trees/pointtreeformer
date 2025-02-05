@@ -1,4 +1,4 @@
-""" Tests for pointtorch.dataloading.VariablePointCloudLoader. """
+"""Tests for pointtorch.dataloading.VariablePointCloudLoader."""
 
 import math
 from typing import Dict, Optional

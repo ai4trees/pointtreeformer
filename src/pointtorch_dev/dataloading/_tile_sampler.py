@@ -1,4 +1,4 @@
-""" PyTorch sampler that divides a point cloud into tiles and yields the center point of each tile. """
+"""PyTorch sampler that divides a point cloud into tiles and yields the center point of each tile."""
 
 __all__ = ["TileSampler"]
 

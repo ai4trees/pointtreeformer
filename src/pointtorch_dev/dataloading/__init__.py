@@ -1,4 +1,4 @@
-""" Utilities for loading data for processing by deep learning models. """
+"""Utilities for loading data for processing by deep learning models."""
 
 from ._collate_functions import *
 from ._variable_point_cloud_loader import *

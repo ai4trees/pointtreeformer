@@ -1,4 +1,4 @@
-""" Scaling of point clouds. """
+"""Scaling of point clouds."""
 
 __all__ = ["Scale"]
 

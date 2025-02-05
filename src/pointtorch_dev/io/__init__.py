@@ -1,4 +1,4 @@
-""" Tools for reading and writing point cloud files. """
+"""Tools for reading and writing point cloud files."""
 
 from ._download_file import *
 from ._unzip import *

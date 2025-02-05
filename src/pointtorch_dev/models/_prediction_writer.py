@@ -1,4 +1,4 @@
-""" Callback that stores the predictions of a deep learning model in a file. """
+"""Callback that stores the predictions of a deep learning model in a file."""
 
 __all__ = ["PredictionWriter"]
 

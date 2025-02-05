@@ -1,4 +1,4 @@
-""" Focal loss. """
+"""Focal loss."""
 
 __all__ = ["FocalLoss"]
 

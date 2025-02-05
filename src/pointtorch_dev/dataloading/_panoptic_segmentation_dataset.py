@@ -1,4 +1,4 @@
-""" PyTorch dataset for panoptic segmentation tasks. """
+"""PyTorch dataset for panoptic segmentation tasks."""
 
 __all__ = ["PanopticSegmentationDataset"]
 

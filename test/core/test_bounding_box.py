@@ -1,4 +1,4 @@
-""" Tests for the pointtorch.core.BoundingBox class. """
+"""Tests for the pointtorch.core.BoundingBox class."""
 
 import pytest
 

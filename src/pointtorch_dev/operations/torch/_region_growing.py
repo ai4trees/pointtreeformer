@@ -1,4 +1,4 @@
-""" Region growing based on radius search. """
+"""Region growing based on radius search."""
 
 __all__ = ["region_growing"]
 

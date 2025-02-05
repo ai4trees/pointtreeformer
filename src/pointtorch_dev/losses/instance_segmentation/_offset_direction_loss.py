@@ -1,4 +1,4 @@
-""" Direction loss function for offset vectors in instance segmentation tasks. """
+"""Direction loss function for offset vectors in instance segmentation tasks."""
 
 __all__ = ["OffsetDirectionLoss"]
 

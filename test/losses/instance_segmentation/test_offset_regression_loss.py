@@ -1,4 +1,4 @@
-""" Tests for pointtorch.losses.instance_segmentation.OffsetL2Loss. """
+"""Tests for pointtorch.losses.instance_segmentation.OffsetL2Loss."""
 
 from typing import Literal
 

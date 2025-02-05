@@ -1,4 +1,4 @@
-""" Instance segmentation loss functions. """
+"""Instance segmentation loss functions."""
 
 from ._discriminative_loss import *
 from ._offset_direction_loss import *

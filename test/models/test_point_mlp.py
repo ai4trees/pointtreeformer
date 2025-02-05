@@ -1,4 +1,4 @@
-""" Tests for pointtorch.models.PointMLP. """
+"""Tests for pointtorch.models.PointMLP."""
 
 from typing import Type
 

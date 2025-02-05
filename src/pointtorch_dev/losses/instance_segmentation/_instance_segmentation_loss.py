@@ -1,4 +1,4 @@
-""" Base class for implementing instance segmentation losses. """
+"""Base class for implementing instance segmentation losses."""
 
 __all__ = ["InstanceSegmentationLoss"]
 

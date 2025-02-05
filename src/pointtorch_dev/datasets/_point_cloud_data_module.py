@@ -1,4 +1,4 @@
-""" Abstract base class for implementing point cloud data modules. """
+"""Abstract base class for implementing point cloud data modules."""
 
 __all__ = ["PointCloudDataModule"]
 

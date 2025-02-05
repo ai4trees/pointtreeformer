@@ -1,4 +1,4 @@
-""" Tests for the pointtorch.datasets.PointCloudDataModule class. """
+"""Tests for the pointtorch.datasets.PointCloudDataModule class."""
 
 import os
 from pathlib import Path
@@ -297,7 +297,7 @@ class TestPointCloudDataModule:
 
     @pytest.mark.parametrize(
         "for_instance_data_module",
-        [({"features_to_add": ["verticality"]})],
+        [{"features_to_add": ["verticality"]}],
         indirect=["for_instance_data_module"],
     )
     def test_feature_computation(self, for_instance_data_module: ForInstanceDataModule):

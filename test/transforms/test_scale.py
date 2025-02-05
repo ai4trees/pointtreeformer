@@ -1,4 +1,4 @@
-""" Tests for pointtorch.transforms.Scale. """
+"""Tests for pointtorch.transforms.Scale."""
 
 from typing import Union
 

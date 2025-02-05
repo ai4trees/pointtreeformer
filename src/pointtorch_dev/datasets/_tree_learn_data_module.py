@@ -1,4 +1,4 @@
-""" TreeLearn data module. """
+"""TreeLearn data module."""
 
 import os
 from pathlib import Path

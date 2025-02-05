@@ -1,4 +1,4 @@
-""" Tests for the pointtorch.dataset.ForInstanceDataModule class. """
+"""Tests for the pointtorch.dataset.ForInstanceDataModule class."""
 
 from pathlib import Path
 import os

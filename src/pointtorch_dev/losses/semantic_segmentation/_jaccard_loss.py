@@ -1,4 +1,4 @@
-""" Power Jaccard loss. """
+"""Power Jaccard loss."""
 
 __all__ = ["JaccardLoss"]
 

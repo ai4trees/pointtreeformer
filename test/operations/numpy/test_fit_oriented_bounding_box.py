@@ -1,4 +1,4 @@
-""" Tests for the pointtorch.operations.fit_oriented_bounding_box method. """
+"""Tests for the pointtorch.operations.fit_oriented_bounding_box method."""
 
 import numpy
 

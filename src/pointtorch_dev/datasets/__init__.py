@@ -1,4 +1,4 @@
-""" Point cloud datasets. """
+"""Point cloud datasets."""
 
 from ._for_instance_data_module import *
 from ._point_cloud_data_module import *

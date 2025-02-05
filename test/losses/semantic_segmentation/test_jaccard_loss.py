@@ -1,4 +1,4 @@
-""" Tests for the pointtorch.losses.JaccardLoss class. """
+"""Tests for the pointtorch.losses.JaccardLoss class."""
 
 from typing import Literal
 

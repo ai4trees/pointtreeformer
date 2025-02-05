@@ -1,4 +1,4 @@
-""" Utility methods for tree segmentation tasks. """
+"""Utility methods for tree segmentation tasks."""
 
 __all__ = ["get_tree_center"]
 

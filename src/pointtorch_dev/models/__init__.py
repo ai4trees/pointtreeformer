@@ -1,4 +1,4 @@
-""" Model architectures. """
+"""Model architectures."""
 
 from ._point_mlp import *
 from ._score_net import *

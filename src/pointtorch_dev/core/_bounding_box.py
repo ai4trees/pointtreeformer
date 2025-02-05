@@ -1,4 +1,4 @@
-""" Axis-aligned bounding box. """
+"""Axis-aligned bounding box."""
 
 __all__ = ["BoundingBox"]
 

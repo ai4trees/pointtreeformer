@@ -1,4 +1,4 @@
-""" Base class for implementing instance segmentation metrics. """
+"""Base class for implementing instance segmentation metrics."""
 
 __all__ = ["InstanceSegmentationMetric"]
 

@@ -1,4 +1,4 @@
-""" Tests for pointtorch.transforms.RandomScale. """
+"""Tests for pointtorch.transforms.RandomScale."""
 
 from hypothesis import given, strategies as st, settings
 

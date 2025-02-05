@@ -1,4 +1,4 @@
-""" Tests for pointtorch.metrics.instance_segmentation.InstanceDetectionF1Score. """
+"""Tests for pointtorch.metrics.instance_segmentation.InstanceDetectionF1Score."""
 
 import pytest
 import torch

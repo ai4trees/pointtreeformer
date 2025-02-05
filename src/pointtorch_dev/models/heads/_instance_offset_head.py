@@ -1,4 +1,4 @@
-""" Instance segmentation head that predicts offset vectors towards the instance center. """
+"""Instance segmentation head that predicts offset vectors towards the instance center."""
 
 __all__ = ["InstanceOffsetHead"]
 

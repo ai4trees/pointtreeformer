@@ -1,4 +1,4 @@
-""" Tests for pointtorch.transforms.TranslateToOrigin. """
+"""Tests for pointtorch.transforms.TranslateToOrigin."""
 
 from hypothesis import given, strategies as st, settings
 import numpy

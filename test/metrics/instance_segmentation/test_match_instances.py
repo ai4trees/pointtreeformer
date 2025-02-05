@@ -1,4 +1,4 @@
-""" Tests for pointtorch.metrics.instance_segmentation.match_instances. """
+"""Tests for pointtorch.metrics.instance_segmentation.match_instances."""
 
 import numpy
 import torch

@@ -1,4 +1,4 @@
-""" Pytorch lightning module for panoptic segmentation deep learning models. """  # pylint: disable=too-many-lines
+"""Pytorch lightning module for panoptic segmentation deep learning models."""  # pylint: disable=too-many-lines
 
 __all__ = ["PanopticSegmentationModel"]
 
