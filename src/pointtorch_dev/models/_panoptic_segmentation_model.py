@@ -4,7 +4,7 @@ __all__ = ["PanopticSegmentationModel"]
 
 from dataclasses import asdict
 import os
-from typing import cast, Any, Dict, List, Literal, Optional, Union
+from typing import cast, Any, Dict, List, Literal, Optional, Union, Tuple
 
 from lightning.pytorch import LightningModule
 import numpy
@@ -433,7 +433,10 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 batch["semantic_segmentation_target"]
             ]
 
-        loss = self.compute_loss(output, batch)
+        loss, loss_dict = self.compute_loss(output, batch, return_individual_losses=True)
+        for key, head_loss in loss_dict.items():
+            self.log(f"train/loss/{key}", head_loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
+
         self.log("train/loss", loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
 
         return loss
@@ -477,7 +480,9 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 batch["semantic_segmentation_target_not_selected"]
             ]
 
-        loss = self.compute_loss(output, batch)
+        loss, loss_dict = self.compute_loss(output, batch, return_individual_losses=True)
+        for key, head_loss in loss_dict.items():
+            self.log(f"val/loss/{key}", head_loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
         self.log("val/loss", loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
 
         self.interpolate_and_save_labels("train" if dataloader_idx == 0 else "val", batch, output)
@@ -556,7 +561,9 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 batch["semantic_segmentation_target_not_selected"]
             ]
 
-        loss = self.compute_loss(output, batch)
+        loss, loss_dict = self.compute_loss(output, batch, return_individual_losses=True)
+        for key, head_loss in loss_dict.items():
+            self.log(f"test/loss/{key}", head_loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
         self.log("test/loss", loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
 
         self.interpolate_and_save_labels("test", batch, output)
@@ -690,28 +697,40 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 ).to(device)
 
     def compute_loss(
-        self, output: Dict[str, torch.Tensor], batch: Dict[str, Union[torch.Tensor, List[str]]]
-    ) -> torch.Tensor:
+        self,
+        output: Dict[str, torch.Tensor],
+        batch: Dict[str, Union[torch.Tensor, List[str]]],
+        return_individual_losses: bool = False,
+    ) -> Union[torch.Tensor, Tuple[torch.Tensor, Dict[str, torch.Tensor]]]:
         """
         Computes the loss.
 
         Args:
             output: Output of the forward method.
             batch: Batch containing the corresponding ground-truht information.
+            return_individual_losses: Whether a dictionary containing the losses of the individual model
+            heads should be returned. Defaults to :code:`False`.
 
         Returns:
             Scalar loss value.
+            Optional (return_individual_losses): A dictionary containing the losses of the individual model heads.
+            Depending on the model configuration, the dictionary may contain the following keys:
+            :code:`"semantic_segmentation"`, :code:`"coarse_semantic_segmentation"`, :code:`"instance_embeddings"`,
+            :code:`"instance_offsets"`, and :code:`"score_net"`.
         """
 
         device = cast(torch.Tensor, batch["points"]).device
         loss = torch.tensor(0.0, device=device, dtype=torch.float)
+        loss_dict: Dict[str, torch.Tensor] = {}
         if self.score_net is not None and len(output["instances"]) > 0:
-            loss += self._score_net_loss_weight * self.score_net_loss(  # type: ignore[misc]
+            local_loss = self._score_net_loss_weight * self.score_net_loss(  # type: ignore[misc]
                 output["instance_scores"],
                 output.pop("instances"),
                 output.pop("instance_sizes"),
                 batch["instance_segmentation_target"],
             )
+            loss += local_loss
+            loss_dict["score_net"] = local_loss
 
         # apart from ScoreNet, only points in the center region of a tile are considered in the loss computation
         center_indices = torch.nonzero(cast(torch.Tensor, batch["is_in_center"])).view(-1)
@@ -733,26 +752,37 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 batch[key] = cast(torch.Tensor, batch[key][center_indices])
 
         if self.semantic_seg_head is not None:
-            loss += self.semantic_seg_head.compute_loss(
+            local_loss = self.semantic_seg_head.compute_loss(
                 output["semantic_segmentation"], batch["semantic_segmentation_target"]
             )
+            loss += local_loss
+            loss_dict["semantic_segmentation"] = local_loss
 
         if self.coarse_semantic_seg_head is not None:
-            loss += self.coarse_semantic_seg_head.compute_loss(
+            local_loss = self.coarse_semantic_seg_head.compute_loss(
                 output["coarse_semantic_segmentation"], batch["coarse_semantic_segmentation_target"]
             )
+            loss += local_loss
+            loss_dict["coarse_semantic_segmentation"] = local_loss
 
         if self.instance_embedding_head is not None:
-            loss += self.instance_embedding_head.compute_loss(
+            local_loss = self.instance_embedding_head.compute_loss(
                 output["instance_embeddings"], batch["instance_segmentation_target"], batch["batch_indices"]
             )
+            loss += local_loss
+            loss_dict["instance_embeddings"] = local_loss
 
         if self.instance_offset_head is not None:
-            loss += self.instance_offset_head.compute_loss(
+            local_loss = self.instance_offset_head.compute_loss(
                 output["instance_offsets"],
                 batch["instance_segmentation_offset_target"],
                 batch["instance_segmentation_target"],
             )
+            loss += local_loss
+            loss_dict["instance_offsets"] = local_loss
+
+        if return_individual_losses:
+            return loss, loss_dict
 
         return loss
 
