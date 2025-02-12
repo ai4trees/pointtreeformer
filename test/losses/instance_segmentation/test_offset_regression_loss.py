@@ -1,4 +1,4 @@
-"""Tests for pointtorch.losses.instance_segmentation.OffsetL2Loss."""
+"""Tests for pointtorch.losses.instance_segmentation.OffsetRegressionLoss."""
 
 from typing import Literal
 
@@ -10,12 +10,12 @@ from pointtorch_dev.losses.instance_segmentation import OffsetRegressionLoss
 
 
 class TestOffsetRegressionLoss:
-    """Tests for pointtorch.losses.instance_segmentation.OffsetL2Loss."""
+    """Tests for pointtorch.losses.instance_segmentation.OffsetRegressionLoss."""
 
     @pytest.mark.parametrize("p", [1, 2])
     @pytest.mark.parametrize("reduction", ["none", "mean", "sum"])
     @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
-    def test_zero_loss(self, p: int, reduction: Literal["none", "mean", "sum"], device: str):
+    def test_minimum_loss(self, p: int, reduction: Literal["none", "mean", "sum"], device: str):
         loss_fn = OffsetRegressionLoss(p, reduction=reduction)
         prediction = torch.tensor([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], device=device)
         target = torch.tensor([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], device=device)
