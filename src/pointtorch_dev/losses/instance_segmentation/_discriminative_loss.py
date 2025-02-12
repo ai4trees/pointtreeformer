@@ -48,7 +48,7 @@ class DiscriminativeLoss(InstanceSegmentationLoss):
         self._weight_dist = weight_dist
         self._weight_reg = weight_reg
 
-    def forward(
+    def forward(  # pylint: disable=too-many-locals
         self,
         prediction: torch.Tensor,
         target: torch.Tensor,
@@ -79,51 +79,22 @@ class DiscriminativeLoss(InstanceSegmentationLoss):
               | :math:`D = \text{ number of embedding dimensions}`
               | :math:`B = \text{ batch size}`
         """
+
         if mask is not None:
             prediction = prediction[mask]
             target = target[mask]
             batch_indices = batch_indices[mask]
 
-        losses = []
-        unique_batch_indices = torch.unique(batch_indices)
-        for batch_idx in unique_batch_indices:
-            batch_mask = batch_indices == batch_idx
-            target_instance_ids = target[batch_mask]
-            predicted_embeddings = prediction[batch_mask]
-            loss = self.discriminative_loss_single_batch_item(predicted_embeddings, target_instance_ids)
-            losses.append(loss)
-
-        return self._reduce_loss(torch.stack(losses))
-
-    def discriminative_loss_single_batch_item(
-        self,
-        prediction: torch.Tensor,
-        target: torch.Tensor,
-    ) -> torch.Tensor:
-        r"""
-        Computes the discriminative loss for a single batch item.
-
-        Args:
-            prediction: The prediction tensor, i.e., the predicted embedding vectors for each point in the batch item.
-            target: The target tensor, i.e., the target instance IDs for each point in the batch item.
-
-        Returns:
-            Loss value.
-
-        Shape:
-            - :attr:`prediction`: :math:`(N, D)`
-            - :attr:`target`: :math:`(N)`
-            - Output: Scalar loss value.
-
-              | where
-              |
-              | :math:`N = \text{ number of points in the batch item}`
-              | :math:`D = \text{ number of embedding dimensions}`
-        """
-
         device = prediction.device
 
-        unique_instance_ids, inverse_indices, counts = torch.unique(target, return_inverse=True, return_counts=True)
+        unique_instance_ids, inverse_indices, points_per_instance = torch.unique(
+            torch.column_stack((batch_indices, target)), return_inverse=True, return_counts=True, dim=0
+        )
+        batch_indices_instances = unique_instance_ids[:, 0]
+        point_cloud_sizes_instances = scatter(
+            torch.ones_like(batch_indices_instances), batch_indices_instances, reduce="sum"
+        )
+
         num_instances = len(unique_instance_ids)
 
         if num_instances == 0:
@@ -131,36 +102,53 @@ class DiscriminativeLoss(InstanceSegmentationLoss):
             loss_dist = torch.tensor(0, device=device, dtype=torch.float)
             loss_reg = torch.tensor(0, device=device, dtype=torch.float)
         else:
-            cluster_means = scatter(prediction, inverse_indices, dim=0, reduce="sum") / (
-                counts.unsqueeze(-1) + self._epsilon
+            cluster_means = scatter(prediction, inverse_indices, dim=0, reduce="sum") / points_per_instance.unsqueeze(
+                -1
             )
-            cluster_means_per_point = cluster_means[inverse_indices]
 
             ### Calculate loss_var
-            distance = torch.norm(prediction - cluster_means_per_point, p=1, dim=1)
+            distance = torch.norm(prediction - cluster_means[inverse_indices], p=1, dim=1)
             distance = torch.clip(distance - self._delta_var, min=0.0)
             distance = torch.square(distance)
             loss_var = scatter(distance, inverse_indices, dim=0, reduce="sum")
-            loss_var = loss_var / (counts + 1e-8)
-            loss_var = loss_var.sum() / float(num_instances)
+            loss_var = loss_var / points_per_instance
+            loss_var = scatter(loss_var, batch_indices_instances, reduce="mean")
 
             ### Calculate loss_dist
-            if num_instances > 1:
-                cluster_mean_dists = torch.cdist(cluster_means, cluster_means, p=1).reshape(-1)
-                # Filter out zeros from same cluster subtraction
-                cluster_mean_dists = cluster_mean_dists[torch.eye(num_instances, device=device).reshape(-1) == 0]
+            neighbor_indices = (
+                torch.arange(num_instances, dtype=torch.long, device=device)
+                .repeat(num_instances)
+                .reshape(num_instances, num_instances)
+            )
+            # mask instances from other batch items
+            cluster_mask = batch_indices_instances.reshape(num_instances, 1) == batch_indices_instances.reshape(
+                1, num_instances
+            )
+            # mask instance distances to themselves (if there is more than one instance in the batch item)
+            cluster_mask.diagonal().copy_(point_cloud_sizes_instances[batch_indices_instances] <= 1)
+            neighbor_indices = neighbor_indices.reshape(-1)[cluster_mask.reshape(-1)]
 
-                cluster_mean_dists = torch.clip(2 * self._delta_dist - cluster_mean_dists, min=0.0)
-                cluster_mean_dists = torch.square(cluster_mean_dists)
-                loss_dist = torch.mean(cluster_mean_dists)
-            else:
-                loss_dist = torch.tensor(0, device=device, dtype=torch.float)
+            cluster_mean_dists = torch.linalg.vector_norm(  # pylint: disable=not-callable
+                cluster_means.repeat_interleave(cluster_mask.sum(dim=-1), dim=0) - cluster_means[neighbor_indices],
+                ord=1,
+                dim=-1,
+            )
+
+            loss_dist = torch.clip(2 * self._delta_dist - cluster_mean_dists, min=0.0)
+            loss_dist = torch.square(loss_dist)
+
+            # set the loss to zero if there is only one instance in the batch item
+            loss_dist[(point_cloud_sizes_instances == 1)[batch_indices_instances]] = 0
+
+            loss_dist = scatter(loss_dist, batch_indices_instances, reduce="mean")
 
             ### Calculate loss_reg
-            loss_reg = torch.mean(torch.norm(cluster_means, p=1, dim=1))
+            loss_reg = scatter(torch.norm(cluster_means, p=1, dim=1), batch_indices_instances, reduce="mean")
 
         loss_var = self._weight_var * loss_var
         loss_dist = self._weight_dist * loss_dist
         loss_reg = self._weight_reg * loss_reg
 
-        return loss_var + loss_dist + loss_reg
+        loss = loss_var + loss_dist + loss_reg
+
+        return self._reduce_loss(loss)
