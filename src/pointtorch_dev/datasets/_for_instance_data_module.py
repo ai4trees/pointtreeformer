@@ -11,8 +11,8 @@ import pandas
 from sklearn.model_selection import train_test_split
 
 from pointtorch import read
-from pointtorch_dev.io import download_file, unzip
-from pointtorch_dev.operations.numpy import fit_oriented_bounding_box
+from pointtorch.io import download_file, unzip
+from pointtorch.operations.numpy import fit_oriented_bounding_box
 from ._point_cloud_data_module import PointCloudDataModule
 
 

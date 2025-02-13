@@ -12,8 +12,8 @@ from pytest_httpserver import HTTPServer
 
 
 from pointtorch import read, PointCloud
+from pointtorch.io import download_file
 from pointtorch_dev.datasets import ForInstanceDataModule
-from pointtorch_dev.io import download_file
 
 
 class TestForInstanceDataModule:

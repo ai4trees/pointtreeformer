@@ -10,7 +10,6 @@ pointtorch\_dev
    pointtorch_dev.core
    pointtorch_dev.dataloading
    pointtorch_dev.datasets
-   pointtorch_dev.io
    pointtorch_dev.losses
    pointtorch_dev.metrics
    pointtorch_dev.models

@@ -4,9 +4,8 @@ __all__ = ["ScoreNet"]
 
 from typing import List, Optional, Union
 
+from pointtorch.operations.torch import max_pooling
 import torch
-
-from pointtorch_dev.operations.torch import max_pooling
 
 from ._point_mlp import PointMLP
 from .u_net import UNet

@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from typing import cast, Dict, List, Literal, Optional, Union
 
-from pointtorch_dev.io import download_file
+from pointtorch.io import download_file
 from ._point_cloud_data_module import PointCloudDataModule
 
 

@@ -9,6 +9,7 @@ from typing import cast, Any, Dict, List, Literal, Optional, Union, Tuple
 from lightning.pytorch import LightningModule
 import numpy
 from pointtorch import PointCloud
+from pointtorch.operations.numpy import non_max_suppression, compute_pairwise_ious
 from pointtorch.operations.torch import knn_search, make_labels_consecutive
 from timm.scheduler import CosineLRScheduler
 from timm.scheduler.scheduler import Scheduler as TimmScheduler
@@ -36,7 +37,6 @@ from pointtorch_dev.metrics.instance_segmentation import (
 )
 
 from pointtorch_dev.losses.instance_segmentation import ScoreNetLoss
-from pointtorch_dev.operations.numpy import non_max_suppression, compute_pairwise_ious
 
 from .u_net import UNet
 from ._score_net import ScoreNet
