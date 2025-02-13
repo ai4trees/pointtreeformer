@@ -1,6 +1,5 @@
-pointtorch\_dev.operations.torch package
-========================================
-
+pointtorch\_dev.operations.torch
+================================
 .. automodule:: pointtorch_dev.operations.torch
    :members:
    :undoc-members:

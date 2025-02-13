@@ -134,114 +134,33 @@
 <h1>src<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#src"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></h1>
 <div class="toctree-wrapper compound">
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="pointtorch_dev.html">pointtorch_dev package</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.html#subpackages">Subpackages</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.applications.html">pointtorch_dev.applications package</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.applications.html#submodules">Submodules</a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.applications.html#module-pointtorch_dev.applications.tree_segmentation">pointtorch_dev.applications.tree_segmentation module</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pointtorch_dev.html">pointtorch_dev</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.applications.html">pointtorch_dev.applications</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.config.html">pointtorch_dev.config</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.core.html">pointtorch_dev.core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.dataloading.html">pointtorch_dev.dataloading</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.datasets.html">pointtorch_dev.datasets</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.io.html">pointtorch_dev.io</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.losses.html">pointtorch_dev.losses</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.losses.instance_segmentation.html">pointtorch_dev.losses.instance_segmentation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.losses.semantic_segmentation.html">pointtorch_dev.losses.semantic_segmentation</a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.config.html">pointtorch_dev.config package</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.BackboneModelConfig"><code class="docutils literal notranslate"><span class="pre">BackboneModelConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.CoarseSemanticSegmentationHeadConfig"><code class="docutils literal notranslate"><span class="pre">CoarseSemanticSegmentationHeadConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.DataModuleConfig"><code class="docutils literal notranslate"><span class="pre">DataModuleConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.DataloaderConfig"><code class="docutils literal notranslate"><span class="pre">DataloaderConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.EvaluationConfig"><code class="docutils literal notranslate"><span class="pre">EvaluationConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.InstanceEmbeddingHeadConfig"><code class="docutils literal notranslate"><span class="pre">InstanceEmbeddingHeadConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.InstanceOffsetHeadConfig"><code class="docutils literal notranslate"><span class="pre">InstanceOffsetHeadConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.InstanceSegmentationConfig"><code class="docutils literal notranslate"><span class="pre">InstanceSegmentationConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.ModelConfig"><code class="docutils literal notranslate"><span class="pre">ModelConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.PredictConfig"><code class="docutils literal notranslate"><span class="pre">PredictConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.ScoreNetConfig"><code class="docutils literal notranslate"><span class="pre">ScoreNetConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.SemanticSegmentationHeadConfig"><code class="docutils literal notranslate"><span class="pre">SemanticSegmentationHeadConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.config.html#pointtorch_dev.config.TrainingConfig"><code class="docutils literal notranslate"><span class="pre">TrainingConfig</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.metrics.html">pointtorch_dev.metrics</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.metrics.instance_segmentation.html">pointtorch_dev.metrics.instance_segmentation</a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.core.html">pointtorch_dev.core package</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.core.html#pointtorch_dev.core.BoundingBox"><code class="docutils literal notranslate"><span class="pre">BoundingBox</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.models.html">pointtorch_dev.models</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.models.heads.html">pointtorch_dev.models.heads</a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.dataloading.html">pointtorch_dev.dataloading package</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.dataloading.html#pointtorch_dev.dataloading.PanopticSegmentationDataset"><code class="docutils literal notranslate"><span class="pre">PanopticSegmentationDataset</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.dataloading.html#pointtorch_dev.dataloading.PanopticSegmentationLoader"><code class="docutils literal notranslate"><span class="pre">PanopticSegmentationLoader</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.dataloading.html#pointtorch_dev.dataloading.TileSampler"><code class="docutils literal notranslate"><span class="pre">TileSampler</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.dataloading.html#pointtorch_dev.dataloading.VariablePointCloudLoader"><code class="docutils literal notranslate"><span class="pre">VariablePointCloudLoader</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.dataloading.html#pointtorch_dev.dataloading.collate_variable_size_batch"><code class="docutils literal notranslate"><span class="pre">collate_variable_size_batch()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.dataloading.html#pointtorch_dev.dataloading.identity_collate"><code class="docutils literal notranslate"><span class="pre">identity_collate()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.dataloading.html#pointtorch_dev.dataloading.tile_merging"><code class="docutils literal notranslate"><span class="pre">tile_merging()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.dataloading.html#pointtorch_dev.dataloading.worker_init_fn"><code class="docutils literal notranslate"><span class="pre">worker_init_fn()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.operations.html">pointtorch_dev.operations</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.operations.numpy.html">pointtorch_dev.operations.numpy</a></li>
+<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.operations.torch.html">pointtorch_dev.operations.torch</a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.datasets.html">pointtorch_dev.datasets package</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.datasets.html#pointtorch_dev.datasets.ForInstanceDataModule"><code class="docutils literal notranslate"><span class="pre">ForInstanceDataModule</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.datasets.html#pointtorch_dev.datasets.Path"><code class="docutils literal notranslate"><span class="pre">Path</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.datasets.html#pointtorch_dev.datasets.PointCloudDataModule"><code class="docutils literal notranslate"><span class="pre">PointCloudDataModule</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.datasets.html#pointtorch_dev.datasets.TreeLearnDataModule"><code class="docutils literal notranslate"><span class="pre">TreeLearnDataModule</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.datasets.html#pointtorch_dev.datasets.cast"><code class="docutils literal notranslate"><span class="pre">cast()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.datasets.html#pointtorch_dev.datasets.download_file"><code class="docutils literal notranslate"><span class="pre">download_file()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.io.html">pointtorch_dev.io package</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.io.html#pointtorch_dev.io.DownloadProgressBar"><code class="docutils literal notranslate"><span class="pre">DownloadProgressBar</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.io.html#pointtorch_dev.io.download_file"><code class="docutils literal notranslate"><span class="pre">download_file()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.io.html#pointtorch_dev.io.unzip"><code class="docutils literal notranslate"><span class="pre">unzip()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.losses.html">pointtorch_dev.losses package</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.losses.html#subpackages">Subpackages</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.metrics.html">pointtorch_dev.metrics package</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.metrics.html#subpackages">Subpackages</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.models.html">pointtorch_dev.models package</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.models.html#pointtorch_dev.models.PanopticSegmentationModel"><code class="docutils literal notranslate"><span class="pre">PanopticSegmentationModel</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.models.html#pointtorch_dev.models.PointMLP"><code class="docutils literal notranslate"><span class="pre">PointMLP</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.models.html#pointtorch_dev.models.PredictionWriter"><code class="docutils literal notranslate"><span class="pre">PredictionWriter</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.models.html#pointtorch_dev.models.ScoreNet"><code class="docutils literal notranslate"><span class="pre">ScoreNet</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.models.html#pointtorch_dev.models.UNet"><code class="docutils literal notranslate"><span class="pre">UNet</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.models.html#subpackages">Subpackages</a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.models.html#submodules">Submodules</a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.models.html#module-pointtorch_dev.models.u_net">pointtorch_dev.models.u_net module</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.operations.html">pointtorch_dev.operations package</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.operations.html#subpackages">Subpackages</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.pipelines.html">pointtorch_dev.pipelines package</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.BackboneModelConfig"><code class="docutils literal notranslate"><span class="pre">BackboneModelConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.CoarseSemanticSegmentationHeadConfig"><code class="docutils literal notranslate"><span class="pre">CoarseSemanticSegmentationHeadConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.DataModuleConfig"><code class="docutils literal notranslate"><span class="pre">DataModuleConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.InstanceEmbeddingHeadConfig"><code class="docutils literal notranslate"><span class="pre">InstanceEmbeddingHeadConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.InstanceOffsetHeadConfig"><code class="docutils literal notranslate"><span class="pre">InstanceOffsetHeadConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelCheckpoint"><code class="docutils literal notranslate"><span class="pre">ModelCheckpoint</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ModelConfig"><code class="docutils literal notranslate"><span class="pre">ModelConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.PanopticSegmentationLoader"><code class="docutils literal notranslate"><span class="pre">PanopticSegmentationLoader</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.PanopticSegmentationModel"><code class="docutils literal notranslate"><span class="pre">PanopticSegmentationModel</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.ScoreNetConfig"><code class="docutils literal notranslate"><span class="pre">ScoreNetConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.SemanticSegmentationHeadConfig"><code class="docutils literal notranslate"><span class="pre">SemanticSegmentationHeadConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.Trainer"><code class="docutils literal notranslate"><span class="pre">Trainer</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.TrainingConfig"><code class="docutils literal notranslate"><span class="pre">TrainingConfig</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.WandbLogger"><code class="docutils literal notranslate"><span class="pre">WandbLogger</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.cast"><code class="docutils literal notranslate"><span class="pre">cast()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.create_data_module"><code class="docutils literal notranslate"><span class="pre">create_data_module()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.get_tree_center"><code class="docutils literal notranslate"><span class="pre">get_tree_center()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.pipelines.html#pointtorch_dev.pipelines.train_model"><code class="docutils literal notranslate"><span class="pre">train_model()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="pointtorch_dev.transforms.html">pointtorch_dev.transforms package</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.transforms.html#pointtorch_dev.transforms.RandomJitter"><code class="docutils literal notranslate"><span class="pre">RandomJitter</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.transforms.html#pointtorch_dev.transforms.RandomRotate"><code class="docutils literal notranslate"><span class="pre">RandomRotate</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.transforms.html#pointtorch_dev.transforms.RandomScale"><code class="docutils literal notranslate"><span class="pre">RandomScale</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.transforms.html#pointtorch_dev.transforms.RandomShift"><code class="docutils literal notranslate"><span class="pre">RandomShift</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.transforms.html#pointtorch_dev.transforms.Scale"><code class="docutils literal notranslate"><span class="pre">Scale</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="pointtorch_dev.transforms.html#pointtorch_dev.transforms.TranslateToOrigin"><code class="docutils literal notranslate"><span class="pre">TranslateToOrigin</span></code></a></li>
-</ul>
-</li>
-</ul>
-</li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.pipelines.html">pointtorch_dev.pipelines</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pointtorch_dev.transforms.html">pointtorch_dev.transforms</a></li>
 </ul>
 </li>
 </ul>
@@ -254,13 +173,13 @@
 </div><footer class="py-6 border-t border-border md:py-0">
 <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
 <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Feb 12, 2025. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.4.7</a></p>
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Feb 12, 2025. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 8.1.3</a></p>
 </div>
 </div>
 </footer>
 </div>
 <script src="_static/documentation_options.js?v=a12e3537"></script>
-<script src="_static/doctools.js?v=9a2dae69"></script>
+<script src="_static/doctools.js?v=9bcbadda"></script>
 <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
 <script defer="defer" src="_static/theme.js?v=073f68d9"></script>
 <script src="_static/design-tabs.js?v=f930bc37"></script>

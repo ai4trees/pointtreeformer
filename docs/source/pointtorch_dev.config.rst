@@ -1,6 +1,5 @@
-pointtorch\_dev.config package
-==============================
-
+pointtorch\_dev.config
+======================
 .. automodule:: pointtorch_dev.config
    :members:
    :undoc-members:

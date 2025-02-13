@@ -181,13 +181,13 @@ second tensor contains the distances between the neighbors and the query points.
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p>Output: Tuple of two tensors, both with shape <span class="math notranslate nohighlight">\((N', k)\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> <span class="math notranslate nohighlight">\(\leq n_{max}\)</span>, otherwise <span class="math notranslate nohighlight">\((N', n_{max})\)</span>.</p>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: Tuple of two tensors, both with shape <span class="math notranslate nohighlight">\((N', k)\)</span> if <code class="code docutils literal notranslate"><span class="pre">k</span></code> <span class="math notranslate nohighlight">\(\leq n_{max}\)</span>, otherwise <span class="math notranslate nohighlight">\((N', n_{max})\)</span>.</p>
 <div class="line-block">
 <div class="line">where</div>
 <div class="line"><br/></div>
@@ -237,11 +237,11 @@ second tensor contains the distances between the neighbors and the query points.
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p>Output: Tuple of two tensors, both with shape <span class="math notranslate nohighlight">\((N', k)\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> <span class="math notranslate nohighlight">\(\leq n_{max}\)</span>, otherwise <span class="math notranslate nohighlight">\((N', n_{max})\)</span>.</p>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: Tuple of two tensors, both with shape <span class="math notranslate nohighlight">\((N', k)\)</span> if <code class="code docutils literal notranslate"><span class="pre">k</span></code> <span class="math notranslate nohighlight">\(\leq n_{max}\)</span>, otherwise <span class="math notranslate nohighlight">\((N', n_{max})\)</span>.</p>
 <div class="line-block">
 <div class="line">where</div>
 <div class="line"><br/></div>
@@ -291,11 +291,11 @@ second tensor contains the distances between the neighbors and the query points.
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p>Output: Tuple of two tensors, both with shape <span class="math notranslate nohighlight">\((N', k)\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> <span class="math notranslate nohighlight">\(\leq n_{max}\)</span>, otherwise <span class="math notranslate nohighlight">\((N', n_{max})\)</span>.</p>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: Tuple of two tensors, both with shape <span class="math notranslate nohighlight">\((N', k)\)</span> if <code class="code docutils literal notranslate"><span class="pre">k</span></code> <span class="math notranslate nohighlight">\(\leq n_{max}\)</span>, otherwise <span class="math notranslate nohighlight">\((N', n_{max})\)</span>.</p>
 <div class="line-block">
 <div class="line">where</div>
 <div class="line"><br/></div>
@@ -349,12 +349,12 @@ second tensor contains the distances between the neighbors and the query points.
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p>Output: Tuple of two tensors, both with shape <span class="math notranslate nohighlight">\((N', k)\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> <span class="math notranslate nohighlight">\(\leq n_{max}\)</span>, otherwise <span class="math notranslate nohighlight">\((N', n_{max})\)</span>.</p>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: Tuple of two tensors, both with shape <span class="math notranslate nohighlight">\((N', k)\)</span> if <code class="code docutils literal notranslate"><span class="pre">k</span></code> <span class="math notranslate nohighlight">\(\leq n_{max}\)</span>, otherwise <span class="math notranslate nohighlight">\((N', n_{max})\)</span>.</p>
 <div class="line-block">
 <div class="line">where</div>
 <div class="line"><br/></div>
@@ -403,12 +403,12 @@ second tensor contains the distances between the neighbors and the query points.
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p>Output: Tuple of two tensors, both with shape <span class="math notranslate nohighlight">\((N', k)\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> <span class="math notranslate nohighlight">\(\leq n_{max}\)</span>, otherwise <span class="math notranslate nohighlight">\((N', n_{max})\)</span>.</p>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: Tuple of two tensors, both with shape <span class="math notranslate nohighlight">\((N', k)\)</span> if <code class="code docutils literal notranslate"><span class="pre">k</span></code> <span class="math notranslate nohighlight">\(\leq n_{max}\)</span>, otherwise <span class="math notranslate nohighlight">\((N', n_{max})\)</span>.</p>
 <div class="line-block">
 <div class="line">where</div>
 <div class="line"><br/></div>
@@ -466,8 +466,8 @@ tuple of two tensors is returned, where the second tensor contains the unique la
 <dd><em class="sig-param"><span class="n"><span class="pre">return_sorted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>,</dd>
 </dl>
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">Tensor</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Tensor</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/pointtorch/operations/torch/_neighbor_search.html#neighbor_search_cdist"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.torch.neighbor_search_cdist" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.torch.neighbor_search_cdist'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
-<dd><p>Retrieves the neighbor points within a given search radius or the <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> nearest neighbors. The implementation of
-this function is based on PyTorch’s <code class="xref py py-attr docutils literal notranslate"><span class="pre">cdist</span></code> function. The memory consumption of this implementation is
+<dd><p>Retrieves the neighbor points within a given search radius or the <code class="code docutils literal notranslate"><span class="pre">k</span></code> nearest neighbors. The implementation of
+this function is based on PyTorch’s <code class="code docutils literal notranslate"><span class="pre">cdist</span></code> function. The memory consumption of this implementation is
 quadratic in the number of points, so it can only be used for small point cloud sizes. Internally,
 this function packs the point clouds into a regular batch structure by padding all point clouds to the same size, so
 that all neighbor points can be computed in parallel using PyTorch’s <code class="docutils literal notranslate"><span class="pre">cdist</span></code> function.</p>
@@ -479,10 +479,10 @@ that all neighbor points can be computed in parallel using PyTorch’s <code cla
 <li><p><strong>point_cloud_sizes_support_points</strong> – Number of points in each point cloud in the batch of support points.</p></li>
 <li><p><strong>point_cloud_sizes_query_points</strong> – Number of points in each point cloud in the batch of query points.</p></li>
 <li><p><strong>radius</strong> – Search radius in which to search for neighbors. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>, which means that an infinite search
-radius is used. Either <code class="xref py py-attr docutils literal notranslate"><span class="pre">radius</span></code> or <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> must not be <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
-<li><p><strong>k</strong> – The maximum number of neighbors to search. If <code class="xref py py-attr docutils literal notranslate"><span class="pre">radius</span></code> is not <code class="docutils literal notranslate"><span class="pre">None</span></code> and the radius neighborhood of a
-point contains more than <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> points, the <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> nearest neighbors are selected. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>,
-which means that all neighbors within the specified radius are searched. Either <code class="xref py py-attr docutils literal notranslate"><span class="pre">radius</span></code> or <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code>
+radius is used. Either <code class="code docutils literal notranslate"><span class="pre">radius</span></code> or <code class="code docutils literal notranslate"><span class="pre">k</span></code> must not be <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
+<li><p><strong>k</strong> – The maximum number of neighbors to search. If <code class="code docutils literal notranslate"><span class="pre">radius</span></code> is not <code class="docutils literal notranslate"><span class="pre">None</span></code> and the radius neighborhood of a
+point contains more than <code class="code docutils literal notranslate"><span class="pre">k</span></code> points, the <code class="code docutils literal notranslate"><span class="pre">k</span></code> nearest neighbors are selected. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>,
+which means that all neighbors within the specified radius are searched. Either <code class="code docutils literal notranslate"><span class="pre">radius</span></code> or <code class="code docutils literal notranslate"><span class="pre">k</span></code>
 must not be <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
 <li><p><strong>return_sorted</strong> – Whether the returned neighbors should be sorted by their distance to the query point. Defaults to
 <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
@@ -498,12 +498,12 @@ points and the invalid distances in the second tensor are set to <code class="do
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p>Output: Tuple of two tensors, both with shape <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> is None or
-<span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: Tuple of two tensors, both with shape <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="code docutils literal notranslate"><span class="pre">k</span></code> is None or
+<span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="code docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
 <div class="line-block">
 <div class="line">where</div>
 <div class="line"><br/></div>
@@ -518,7 +518,7 @@ points and the invalid distances in the second tensor are set to <code class="do
 </dl>
 <dl class="field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>ValueError</strong> – If both <code class="xref py py-attr docutils literal notranslate"><span class="pre">radius</span></code> and <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> are set to <code class="docutils literal notranslate"><span class="pre">None</span></code> or the input point clouds contain too many
+<dd class="field-odd"><p><strong>ValueError</strong> – If both <code class="code docutils literal notranslate"><span class="pre">radius</span></code> and <code class="code docutils literal notranslate"><span class="pre">k</span></code> are set to <code class="docutils literal notranslate"><span class="pre">None</span></code> or the input point clouds contain too many
     points to compute a pairwise distance matrix.</p>
 </dd>
 </dl>
@@ -545,18 +545,18 @@ batch. Defaults to <code class="docutils literal notranslate"><span class="pre">
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>Tuple of two tensors. The first tensor is the packed batch. Point clouds containing less than <span class="math notranslate nohighlight">\(N_{max}\)</span>
-points are padded with <code class="xref py py-attr docutils literal notranslate"><span class="pre">fill_value</span></code>. The second tensor is a boolean mask, which is <code class="docutils literal notranslate"><span class="pre">True</span></code> in all positions
-where the packed batch contains valid points and <code class="docutils literal notranslate"><span class="pre">False</span></code> in all positions filled with <code class="xref py py-attr docutils literal notranslate"><span class="pre">fill_value</span></code>.</p>
+points are padded with <code class="code docutils literal notranslate"><span class="pre">fill_value</span></code>. The second tensor is a boolean mask, which is <code class="docutils literal notranslate"><span class="pre">True</span></code> in all positions
+where the packed batch contains valid points and <code class="docutils literal notranslate"><span class="pre">False</span></code> in all positions filled with <code class="code docutils literal notranslate"><span class="pre">fill_value</span></code>.</p>
 </dd>
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
 <li><div class="line-block">
-<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">input_batch</span></code>: <span class="math notranslate nohighlight">\((N_1 + ... + N_B, D)\)</span></div>
+<div class="line"><code class="code docutils literal notranslate"><span class="pre">input_batch</span></code>: <span class="math notranslate nohighlight">\((N_1 + ... + N_B, D)\)</span></div>
 </div>
 </li>
 <li><div class="line-block">
-<div class="line"><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></div>
+<div class="line"><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></div>
 </div>
 </li>
 <li><div class="line-block">
@@ -627,13 +627,13 @@ to <span class="math notranslate nohighlight">\(N + 1\)</span> where <span class
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="code docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="code docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
 <div class="line-block">
 <div class="line">where</div>
 <div class="line"><br/></div>
@@ -694,11 +694,11 @@ to <span class="math notranslate nohighlight">\(N + 1\)</span> where <span class
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="code docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="code docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
 <div class="line-block">
 <div class="line">where</div>
 <div class="line"><br/></div>
@@ -759,11 +759,11 @@ to <span class="math notranslate nohighlight">\(N + 1\)</span> where <span class
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="code docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="code docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
 <div class="line-block">
 <div class="line">where</div>
 <div class="line"><br/></div>
@@ -822,13 +822,13 @@ to <span class="math notranslate nohighlight">\(N + 1\)</span> where <span class
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_query_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="code docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="code docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
 <div class="line-block">
 <div class="line">where</div>
 <div class="line"><br/></div>
@@ -888,12 +888,12 @@ to <span class="math notranslate nohighlight">\(N + 1\)</span> where <span class
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="xref py py-attr docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_support_points</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords_query_points</span></code>: <span class="math notranslate nohighlight">\((N', 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">batch_indices_support_points</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">batch_indices_query_points</span></code>: <span class="math notranslate nohighlight">\((N')\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes_support_points</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p>Output: <span class="math notranslate nohighlight">\((N', n_{max})\)</span> if <code class="code docutils literal notranslate"><span class="pre">k</span></code> is None or <span class="math notranslate nohighlight">\(n_{max} &lt;\)</span> <code class="code docutils literal notranslate"><span class="pre">k</span></code>, otherwise <span class="math notranslate nohighlight">\((N', k)\)</span>.</p>
 <div class="line-block">
 <div class="line">where</div>
 <div class="line"><br/></div>
@@ -943,7 +943,7 @@ that can be used to apply the operation on the flattened input tensor.</p>
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">Tensor</span></span></span><a class="reference internal" href="_modules/pointtorch/operations/torch/_ravel_index.html#ravel_multi_index"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pointtorch.operations.torch.ravel_multi_index" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pointtorch.operations.torch.ravel_multi_index'"><svg height="1em" viewbox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg></a></dt>
 <dd><p>PyTorch implementation of numpy.ravel_multi_index. This operation  is inverse to
 <a class="reference internal" href="#pointtorch.operations.torch.unravel_flat_index" title="pointtorch.operations.torch.unravel_flat_index"><code class="xref py py-meth docutils literal notranslate"><span class="pre">pointtorch.operations.torch.unravel_flat_index()</span></code></a>. Note that, compared to the numpy implementation, the
-shape of <code class="xref py py-attr docutils literal notranslate"><span class="pre">multi_index</span></code> is transposed.</p>
+shape of <code class="code docutils literal notranslate"><span class="pre">multi_index</span></code> is transposed.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -953,13 +953,13 @@ shape of <code class="xref py py-attr docutils literal notranslate"><span class=
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>Indices for the flattened version of the tensor, referring to the same elements as referenced by
-<code class="xref py py-attr docutils literal notranslate"><span class="pre">multi_index</span></code> for the non-flattened version of the tensor.</p>
+<code class="code docutils literal notranslate"><span class="pre">multi_index</span></code> for the non-flattened version of the tensor.</p>
 </dd>
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">multi_index</span></code>: <span class="math notranslate nohighlight">\((N, D)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">dims</span></code>: <span class="math notranslate nohighlight">\((D)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">multi_index</span></code>: <span class="math notranslate nohighlight">\((N, D)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">dims</span></code>: <span class="math notranslate nohighlight">\((D)\)</span></p></li>
 <li><p>Output: <span class="math notranslate nohighlight">\((N)\)</span></p>
 <div class="line-block">
 <div class="line">where</div>
@@ -991,13 +991,13 @@ operation is inverse to <a class="reference internal" href="#pointtorch.operatio
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>Indices for the multi-dimensional version of the tensor, referring to the same elements as referenced by
-<code class="xref py py-attr docutils literal notranslate"><span class="pre">flat_index</span></code> for the flattened version of the tensor.</p>
+<code class="code docutils literal notranslate"><span class="pre">flat_index</span></code> for the flattened version of the tensor.</p>
 </dd>
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">flat_index</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">dims</span></code>: <span class="math notranslate nohighlight">\((D)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">flat_index</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">dims</span></code>: <span class="math notranslate nohighlight">\((D)\)</span></p></li>
 <li><p>Output: <span class="math notranslate nohighlight">\((N, D)\)</span></p>
 <div class="line-block">
 <div class="line">where</div>
@@ -1061,11 +1061,11 @@ clouds is located.</p>
 </dl>
 <dl>
 <dt>Shape:</dt><dd><ul>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">coords</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">batch_indices</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_sizes</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">features</span></code>: <span class="math notranslate nohighlight">\((N, D)\)</span></p></li>
-<li><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">start</span></code>: <span class="math notranslate nohighlight">\((B, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">coords</span></code>: <span class="math notranslate nohighlight">\((N, 3)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">batch_indices</span></code>: <span class="math notranslate nohighlight">\((N)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">point_cloud_sizes</span></code>: <span class="math notranslate nohighlight">\((B)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">features</span></code>: <span class="math notranslate nohighlight">\((N, D)\)</span></p></li>
+<li><p><code class="code docutils literal notranslate"><span class="pre">start</span></code>: <span class="math notranslate nohighlight">\((B, 3)\)</span></p></li>
 <li><p>Output: Tuple of five tensors. The first has shape <span class="math notranslate nohighlight">\((N', 3)\)</span>. The second has shape <span class="math notranslate nohighlight">\((N', D)\)</span>. The third has shape <span class="math notranslate nohighlight">\((N')\)</span>. The fourth has shape <span class="math notranslate nohighlight">\((B)\)</span>. The fifth has shape <span class="math notranslate nohighlight">\((N)\)</span>.</p>
 <div class="line-block">
 <div class="line">where</div>
@@ -1126,13 +1126,13 @@ clouds is located.</p>
 </div><footer class="py-6 border-t border-border md:py-0">
 <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
 <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
-<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Feb 12, 2025. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 7.4.7</a></p>
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister. Last updated: Feb 12, 2025. Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 8.1.3</a></p>
 </div>
 </div>
 </footer>
 </div>
 <script src="_static/documentation_options.js?v=a12e3537"></script>
-<script src="_static/doctools.js?v=9a2dae69"></script>
+<script src="_static/doctools.js?v=9bcbadda"></script>
 <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
 <script defer="defer" src="_static/theme.js?v=073f68d9"></script>
 <script src="_static/design-tabs.js?v=f930bc37"></script>

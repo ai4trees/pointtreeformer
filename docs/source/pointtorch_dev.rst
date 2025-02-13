@@ -1,16 +1,9 @@
-pointtorch\_dev package
-=======================
-
-.. automodule:: pointtorch_dev
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-Subpackages
------------
+pointtorch\_dev
+===============
 
 .. toctree::
    :maxdepth: 4
+   :titlesonly:
 
    pointtorch_dev.applications
    pointtorch_dev.config
@@ -24,3 +17,8 @@ Subpackages
    pointtorch_dev.operations
    pointtorch_dev.pipelines
    pointtorch_dev.transforms
+
+.. automodule:: pointtorch_dev
+   :members:
+   :undoc-members:
+   :show-inheritance:

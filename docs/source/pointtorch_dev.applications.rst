@@ -1,16 +1,14 @@
-pointtorch\_dev.applications package
-====================================
-
+pointtorch\_dev.applications
+============================
 .. automodule:: pointtorch_dev.applications
    :members:
    :undoc-members:
    :show-inheritance:
 
-Submodules
-----------
 
-pointtorch\_dev.applications.tree\_segmentation module
-------------------------------------------------------
+
+pointtorch\_dev.applications.tree\_segmentation
+-----------------------------------------------
 
 .. automodule:: pointtorch_dev.applications.tree_segmentation
    :members:

@@ -1,6 +1,5 @@
-pointtorch\_dev.models.heads package
-====================================
-
+pointtorch\_dev.models.heads
+============================
 .. automodule:: pointtorch_dev.models.heads
    :members:
    :undoc-members:

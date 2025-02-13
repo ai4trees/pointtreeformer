@@ -209,8 +209,8 @@
 </span><span id="line-20">    <span class="n">return_sorted</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 </span><span id="line-21"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
 </span><span id="line-22"><span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="line-23"><span class="sd">    Retrieves the neighbor points within a given search radius or the :attr:`k` nearest neighbors. The implementation of</span>
-</span><span id="line-24"><span class="sd">    this function is based on PyTorch&#39;s :attr:`cdist` function. The memory consumption of this implementation is</span>
+</span><span id="line-23"><span class="sd">    Retrieves the neighbor points within a given search radius or the :code:`k` nearest neighbors. The implementation of</span>
+</span><span id="line-24"><span class="sd">    this function is based on PyTorch&#39;s :code:`cdist` function. The memory consumption of this implementation is</span>
 </span><span id="line-25"><span class="sd">    quadratic in the number of points, so it can only be used for small point cloud sizes. Internally,</span>
 </span><span id="line-26"><span class="sd">    this function packs the point clouds into a regular batch structure by padding all point clouds to the same size, so</span>
 </span><span id="line-27"><span class="sd">    that all neighbor points can be computed in parallel using PyTorch&#39;s `cdist` function.</span>
@@ -221,10 +221,10 @@
 </span><span id="line-32"><span class="sd">        point_cloud_sizes_support_points: Number of points in each point cloud in the batch of support points.</span>
 </span><span id="line-33"><span class="sd">        point_cloud_sizes_query_points: Number of points in each point cloud in the batch of query points.</span>
 </span><span id="line-34"><span class="sd">        radius: Search radius in which to search for neighbors. Defaults to `None`, which means that an infinite search</span>
-</span><span id="line-35"><span class="sd">            radius is used. Either :attr:`radius` or :attr:`k` must not be `None`.</span>
-</span><span id="line-36"><span class="sd">        k: The maximum number of neighbors to search. If :attr:`radius` is not `None` and the radius neighborhood of a</span>
-</span><span id="line-37"><span class="sd">            point contains more than :attr:`k` points, the :attr:`k` nearest neighbors are selected. Defaults to `None`,</span>
-</span><span id="line-38"><span class="sd">            which means that all neighbors within the specified radius are searched. Either :attr:`radius` or :attr:`k`</span>
+</span><span id="line-35"><span class="sd">            radius is used. Either :code:`radius` or :code:`k` must not be `None`.</span>
+</span><span id="line-36"><span class="sd">        k: The maximum number of neighbors to search. If :code:`radius` is not `None` and the radius neighborhood of a</span>
+</span><span id="line-37"><span class="sd">            point contains more than :code:`k` points, the :code:`k` nearest neighbors are selected. Defaults to `None`,</span>
+</span><span id="line-38"><span class="sd">            which means that all neighbors within the specified radius are searched. Either :code:`radius` or :code:`k`</span>
 </span><span id="line-39"><span class="sd">            must not be `None`.</span>
 </span><span id="line-40"><span class="sd">        return_sorted: Whether the returned neighbors should be sorted by their distance to the query point. Defaults to</span>
 </span><span id="line-41"><span class="sd">            `False`.</span>
@@ -237,12 +237,12 @@
 </span><span id="line-48"><span class="sd">        points and the invalid distances in the second tensor are set to `torch.inf`.</span>
 </span><span id="line-49">
 </span><span id="line-50"><span class="sd">    Shape:</span>
-</span><span id="line-51"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
-</span><span id="line-52"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
-</span><span id="line-53"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
-</span><span id="line-54"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
-</span><span id="line-55"><span class="sd">        - Output: Tuple of two tensors, both with shape :math:`(N&#39;, n_{max})` if :attr:`k` is None or</span>
-</span><span id="line-56"><span class="sd">          :math:`n_{max} &lt;` :attr:`k`, otherwise :math:`(N&#39;, k)`.</span>
+</span><span id="line-51"><span class="sd">        - :code:`coords_support_points`: :math:`(N, 3)`</span>
+</span><span id="line-52"><span class="sd">        - :code:`coords_query_points`: :math:`(N&#39;, 3)`</span>
+</span><span id="line-53"><span class="sd">        - :code:`point_cloud_sizes_support_points`: :math:`(B)`</span>
+</span><span id="line-54"><span class="sd">        - :code:`point_cloud_sizes_query_points`: :math:`(B)`</span>
+</span><span id="line-55"><span class="sd">        - Output: Tuple of two tensors, both with shape :math:`(N&#39;, n_{max})` if :code:`k` is None or</span>
+</span><span id="line-56"><span class="sd">          :math:`n_{max} &lt;` :code:`k`, otherwise :math:`(N&#39;, k)`.</span>
 </span><span id="line-57">
 </span><span id="line-58"><span class="sd">          | where</span>
 </span><span id="line-59"><span class="sd">          |</span>
@@ -252,7 +252,7 @@
 </span><span id="line-63"><span class="sd">          | :math:`n_{max} = \text{ maximum number of neighbors a query point has}`</span>
 </span><span id="line-64">
 </span><span id="line-65"><span class="sd">    Raises:</span>
-</span><span id="line-66"><span class="sd">        ValueError: If both :attr:`radius` and :attr:`k` are set to `None` or the input point clouds contain too many</span>
+</span><span id="line-66"><span class="sd">        ValueError: If both :code:`radius` and :code:`k` are set to `None` or the input point clouds contain too many</span>
 </span><span id="line-67"><span class="sd">            points to compute a pairwise distance matrix.</span>
 </span><span id="line-68"><span class="sd">    &quot;&quot;&quot;</span>
 </span><span id="line-69">    <span class="k">if</span> <span class="n">radius</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">k</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -320,14 +320,14 @@
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
         <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Feb 12, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
-    rel="noreferrer">Sphinx 7.4.7</a></p>
+    rel="noreferrer">Sphinx 8.1.3</a></p>
 </div>
 </div>
 </footer>
   </div>
   
     <script src="../../../../_static/documentation_options.js?v=a12e3537"></script>
-    <script src="../../../../_static/doctools.js?v=9a2dae69"></script>
+    <script src="../../../../_static/doctools.js?v=9bcbadda"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script defer="defer" src="../../../../_static/theme.js?v=073f68d9"></script>
     <script src="../../../../_static/design-tabs.js?v=f930bc37"></script>

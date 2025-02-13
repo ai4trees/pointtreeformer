@@ -271,13 +271,13 @@
 </span><span id="line-82"><span class="sd">        to :math:`N + 1` where :math:`N` is the number of support points.</span>
 </span><span id="line-83">
 </span><span id="line-84"><span class="sd">    Shape:</span>
-</span><span id="line-85"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
-</span><span id="line-86"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
-</span><span id="line-87"><span class="sd">        - :attr:`batch_indices_support_points`: :math:`(N)`</span>
-</span><span id="line-88"><span class="sd">        - :attr:`batch_indices_query_points`: :math:`(N&#39;)`</span>
-</span><span id="line-89"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
-</span><span id="line-90"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
-</span><span id="line-91"><span class="sd">        - Output: :math:`(N&#39;, n_{max})` if :attr:`k` is None or :math:`n_{max} &lt;` :attr:`k`, otherwise :math:`(N&#39;, k)`.</span>
+</span><span id="line-85"><span class="sd">        - :code:`coords_support_points`: :math:`(N, 3)`</span>
+</span><span id="line-86"><span class="sd">        - :code:`coords_query_points`: :math:`(N&#39;, 3)`</span>
+</span><span id="line-87"><span class="sd">        - :code:`batch_indices_support_points`: :math:`(N)`</span>
+</span><span id="line-88"><span class="sd">        - :code:`batch_indices_query_points`: :math:`(N&#39;)`</span>
+</span><span id="line-89"><span class="sd">        - :code:`point_cloud_sizes_support_points`: :math:`(B)`</span>
+</span><span id="line-90"><span class="sd">        - :code:`point_cloud_sizes_query_points`: :math:`(B)`</span>
+</span><span id="line-91"><span class="sd">        - Output: :math:`(N&#39;, n_{max})` if :code:`k` is None or :math:`n_{max} &lt;` :code:`k`, otherwise :math:`(N&#39;, k)`.</span>
 </span><span id="line-92">
 </span><span id="line-93"><span class="sd">          | where</span>
 </span><span id="line-94"><span class="sd">          |</span>
@@ -370,11 +370,11 @@
 </span><span id="line-178"><span class="sd">        to :math:`N + 1` where :math:`N` is the number of support points.</span>
 </span><span id="line-179">
 </span><span id="line-180"><span class="sd">    Shape:</span>
-</span><span id="line-181"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
-</span><span id="line-182"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
-</span><span id="line-183"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
-</span><span id="line-184"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
-</span><span id="line-185"><span class="sd">        - Output: :math:`(N&#39;, n_{max})` if :attr:`k` is None or :math:`n_{max} &lt;` :attr:`k`, otherwise :math:`(N&#39;, k)`.</span>
+</span><span id="line-181"><span class="sd">        - :code:`coords_support_points`: :math:`(N, 3)`</span>
+</span><span id="line-182"><span class="sd">        - :code:`coords_query_points`: :math:`(N&#39;, 3)`</span>
+</span><span id="line-183"><span class="sd">        - :code:`point_cloud_sizes_support_points`: :math:`(B)`</span>
+</span><span id="line-184"><span class="sd">        - :code:`point_cloud_sizes_query_points`: :math:`(B)`</span>
+</span><span id="line-185"><span class="sd">        - Output: :math:`(N&#39;, n_{max})` if :code:`k` is None or :math:`n_{max} &lt;` :code:`k`, otherwise :math:`(N&#39;, k)`.</span>
 </span><span id="line-186">
 </span><span id="line-187"><span class="sd">          | where</span>
 </span><span id="line-188"><span class="sd">          |</span>
@@ -446,11 +446,11 @@
 </span><span id="line-251"><span class="sd">        to :math:`N + 1` where :math:`N` is the number of support points.</span>
 </span><span id="line-252">
 </span><span id="line-253"><span class="sd">    Shape:</span>
-</span><span id="line-254"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
-</span><span id="line-255"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
-</span><span id="line-256"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
-</span><span id="line-257"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
-</span><span id="line-258"><span class="sd">        - Output: :math:`(N&#39;, n_{max})` if :attr:`k` is None or :math:`n_{max} &lt;` :attr:`k`, otherwise :math:`(N&#39;, k)`.</span>
+</span><span id="line-254"><span class="sd">        - :code:`coords_support_points`: :math:`(N, 3)`</span>
+</span><span id="line-255"><span class="sd">        - :code:`coords_query_points`: :math:`(N&#39;, 3)`</span>
+</span><span id="line-256"><span class="sd">        - :code:`point_cloud_sizes_support_points`: :math:`(B)`</span>
+</span><span id="line-257"><span class="sd">        - :code:`point_cloud_sizes_query_points`: :math:`(B)`</span>
+</span><span id="line-258"><span class="sd">        - Output: :math:`(N&#39;, n_{max})` if :code:`k` is None or :math:`n_{max} &lt;` :code:`k`, otherwise :math:`(N&#39;, k)`.</span>
 </span><span id="line-259">
 </span><span id="line-260"><span class="sd">          | where</span>
 </span><span id="line-261"><span class="sd">          |</span>
@@ -570,13 +570,13 @@
 </span><span id="line-372"><span class="sd">        to :math:`N + 1` where :math:`N` is the number of support points.</span>
 </span><span id="line-373">
 </span><span id="line-374"><span class="sd">    Shape:</span>
-</span><span id="line-375"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
-</span><span id="line-376"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
-</span><span id="line-377"><span class="sd">        - :attr:`batch_indices_support_points`: :math:`(N)`</span>
-</span><span id="line-378"><span class="sd">        - :attr:`batch_indices_query_points`: :math:`(N&#39;)`</span>
-</span><span id="line-379"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
-</span><span id="line-380"><span class="sd">        - :attr:`point_cloud_sizes_query_points`: :math:`(B)`</span>
-</span><span id="line-381"><span class="sd">        - Output: :math:`(N&#39;, n_{max})` if :attr:`k` is None or :math:`n_{max} &lt;` :attr:`k`, otherwise :math:`(N&#39;, k)`.</span>
+</span><span id="line-375"><span class="sd">        - :code:`coords_support_points`: :math:`(N, 3)`</span>
+</span><span id="line-376"><span class="sd">        - :code:`coords_query_points`: :math:`(N&#39;, 3)`</span>
+</span><span id="line-377"><span class="sd">        - :code:`batch_indices_support_points`: :math:`(N)`</span>
+</span><span id="line-378"><span class="sd">        - :code:`batch_indices_query_points`: :math:`(N&#39;)`</span>
+</span><span id="line-379"><span class="sd">        - :code:`point_cloud_sizes_support_points`: :math:`(B)`</span>
+</span><span id="line-380"><span class="sd">        - :code:`point_cloud_sizes_query_points`: :math:`(B)`</span>
+</span><span id="line-381"><span class="sd">        - Output: :math:`(N&#39;, n_{max})` if :code:`k` is None or :math:`n_{max} &lt;` :code:`k`, otherwise :math:`(N&#39;, k)`.</span>
 </span><span id="line-382">
 </span><span id="line-383"><span class="sd">          | where</span>
 </span><span id="line-384"><span class="sd">          |</span>
@@ -703,12 +703,12 @@
 </span><span id="line-502"><span class="sd">        to :math:`N + 1` where :math:`N` is the number of support points.</span>
 </span><span id="line-503">
 </span><span id="line-504"><span class="sd">    Shape:</span>
-</span><span id="line-505"><span class="sd">        - :attr:`coords_support_points`: :math:`(N, 3)`</span>
-</span><span id="line-506"><span class="sd">        - :attr:`coords_query_points`: :math:`(N&#39;, 3)`</span>
-</span><span id="line-507"><span class="sd">        - :attr:`batch_indices_support_points`: :math:`(N)`</span>
-</span><span id="line-508"><span class="sd">        - :attr:`batch_indices_query_points`: :math:`(N&#39;)`</span>
-</span><span id="line-509"><span class="sd">        - :attr:`point_cloud_sizes_support_points`: :math:`(B)`</span>
-</span><span id="line-510"><span class="sd">        - Output: :math:`(N&#39;, n_{max})` if :attr:`k` is None or :math:`n_{max} &lt;` :attr:`k`, otherwise :math:`(N&#39;, k)`.</span>
+</span><span id="line-505"><span class="sd">        - :code:`coords_support_points`: :math:`(N, 3)`</span>
+</span><span id="line-506"><span class="sd">        - :code:`coords_query_points`: :math:`(N&#39;, 3)`</span>
+</span><span id="line-507"><span class="sd">        - :code:`batch_indices_support_points`: :math:`(N)`</span>
+</span><span id="line-508"><span class="sd">        - :code:`batch_indices_query_points`: :math:`(N&#39;)`</span>
+</span><span id="line-509"><span class="sd">        - :code:`point_cloud_sizes_support_points`: :math:`(B)`</span>
+</span><span id="line-510"><span class="sd">        - Output: :math:`(N&#39;, n_{max})` if :code:`k` is None or :math:`n_{max} &lt;` :code:`k`, otherwise :math:`(N&#39;, k)`.</span>
 </span><span id="line-511">
 </span><span id="line-512"><span class="sd">          | where</span>
 </span><span id="line-513"><span class="sd">          |</span>
@@ -815,14 +815,14 @@
       <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
         <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© Josafat-Mattias Burmeister.&nbsp;Last updated: Feb 12, 2025.&nbsp;Built with <a class="font-medium underline underline-offset-4"
     href="https://www.sphinx-doc.org"
-    rel="noreferrer">Sphinx 7.4.7</a></p>
+    rel="noreferrer">Sphinx 8.1.3</a></p>
 </div>
 </div>
 </footer>
   </div>
   
     <script src="../../../../_static/documentation_options.js?v=a12e3537"></script>
-    <script src="../../../../_static/doctools.js?v=9a2dae69"></script>
+    <script src="../../../../_static/doctools.js?v=9bcbadda"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script defer="defer" src="../../../../_static/theme.js?v=073f68d9"></script>
     <script src="../../../../_static/design-tabs.js?v=f930bc37"></script>

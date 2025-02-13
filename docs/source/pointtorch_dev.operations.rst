@@ -1,16 +1,14 @@
-pointtorch\_dev.operations package
-==================================
+pointtorch\_dev.operations
+==========================
+
+.. toctree::
+   :maxdepth: 4
+   :titlesonly:
+
+   pointtorch_dev.operations.numpy
+   pointtorch_dev.operations.torch
 
 .. automodule:: pointtorch_dev.operations
    :members:
    :undoc-members:
    :show-inheritance:
-
-Subpackages
------------
-
-.. toctree::
-   :maxdepth: 4
-
-   pointtorch_dev.operations.numpy
-   pointtorch_dev.operations.torch
