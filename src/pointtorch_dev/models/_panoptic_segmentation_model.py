@@ -378,7 +378,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 torch.column_stack([instance_coords, instance_features_backbone]),
                 output["instance_batch_indices"],
                 output["instance_sizes"],
-            ).view(-1)
+            )
             output["instance_scores"] = torch.nn.functional.sigmoid(output["instance_scores"])
         else:
             output["instance_scores"] = torch.ones(len(output["instances"]), device=device, dtype=torch.float)

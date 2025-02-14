@@ -27,6 +27,10 @@ class ScoreNet(torch.nn.Module):
             the number of feature channels is increased by the number of feature channels of the first encoder block in
             each subsequent encoder block. The number of feature channels for the first encoder block defaults to 32. If
             a list of values is provided and :code:`blocks` is not :code:`None`, it must have :code:`blocks` entries.
+
+    Raises:
+        ValueError: if :code:`blocks` is not :code:`None` and :code:`encode_channels` is not :code:`None` and the length
+            of :code:`encoder_channels` is not equal to :code:`blocks`. 
     """
 
     def __init__(
@@ -39,6 +43,10 @@ class ScoreNet(torch.nn.Module):
         super().__init__()
 
         if blocks is not None:
+            if isinstance(encoder_channels, list) and blocks != len(encoder_channels):
+                raise ValueError(
+                    "The specified number of layers per encoder block is not equal to the number of encoder blocks."
+                )
             self._blocks = blocks
         elif encoder_channels is not None and isinstance(encoder_channels, list):
             self._blocks = len(encoder_channels)
@@ -46,7 +54,7 @@ class ScoreNet(torch.nn.Module):
             self._blocks = 2
 
         if encoder_channels is None:
-            encoder_channels = [input_channels, input_channels * 2]
+            encoder_channels = [input_channels * (2**i) for i in range(self._blocks)]
         elif isinstance(encoder_channels, int):
             encoder_channels = [encoder_channels * (i + 1) for i in range(self._blocks)]
 
@@ -67,9 +75,8 @@ class ScoreNet(torch.nn.Module):
         Returns:
             Predicted quality score for each instance proposal.
 
-
         Shape:
-            - :code:`instance_features`: :math:`(N)`
+            - :code:`instance_features`: :math:`(N, D)`
             - :code:`instance_indices`: :math:`(N)`
             - :code:`instance_sizes`: :math:`(I)`
             - Output: :math:`(I)`
@@ -77,10 +84,11 @@ class ScoreNet(torch.nn.Module):
             | where
             |
             | :math:`N = \text{ number of points}`
+            | :math:`D = \text{ number of input feature channels}`
             | :math:`I = \text{ number of instance proposals}`
         """
 
         instance_features = self.u_net(instance_features, instance_indices, instance_sizes)
         instance_features = max_pooling(instance_features, instance_indices)
 
-        return self.head(instance_features)
+        return self.head(instance_features).view(-1)
