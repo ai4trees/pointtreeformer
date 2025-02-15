@@ -35,7 +35,7 @@ class InstanceEmbeddingHead(PointMLP):
         loss_delta_var: Cutoff to be used for the intra-cluster variance loss. Defaults to 0.5.
         loss_delta_dist: Cutoff to be used for the inter-cluster distance loss. Defaults to 1.5.
         loss_regularization_weight: Weight of the regularization term in the loss computation. Defaults to 0.001.
-        min_cluster_size: Minimum number of points that each instance proposal should have. Defaults to 10. Instance
+        min_cluster_size: Minimum number of points that each instance proposal should have. Defaults to 50. Instance
             proposals with less points are discarded and assigned :code:`invalid_instance_id`.
     """
 
@@ -53,7 +53,7 @@ class InstanceEmbeddingHead(PointMLP):
         loss_delta_var: float = 0.5,
         loss_delta_dist: float = 1.5,
         loss_regularization_weight: float = 0.001,
-        min_cluster_size: int = 10,
+        min_cluster_size: int = 50,
     ):
 
         super().__init__(
@@ -62,7 +62,7 @@ class InstanceEmbeddingHead(PointMLP):
             last_layer_bias=True,
         )
 
-        self._mean_shift = MeanShift(bandwidth=cluster_bandwidth, bin_seeding=True, n_jobs=-1)
+        self._mean_shift = MeanShift(bandwidth=cluster_bandwidth, bin_seeding=True, cluster_all=False, n_jobs=-1)
         self._min_cluster_size = min_cluster_size
 
         if ignore_classes is not None:
@@ -108,7 +108,7 @@ class InstanceEmbeddingHead(PointMLP):
 
         return self._loss_weight * self._loss(prediction, target, batch_indices, mask=mask)
 
-    def get_instance_proposals(
+    def get_instance_proposals(  # pylint: disable=too-many-locals
         self,
         embeddings: torch.Tensor,
         batch_indices: torch.Tensor,
@@ -143,23 +143,33 @@ class InstanceEmbeddingHead(PointMLP):
         device = embeddings.device
         indices = torch.arange(len(embeddings), device=device, dtype=torch.long)
         if semantic_segmentation_labels is not None:
-            mask = torch.isin(semantic_segmentation_labels, self.ignore_class_ids, invert=True)
-            indices = indices[mask]
-            embeddings = embeddings[mask]
-            batch_indices = batch_indices[mask]
+            unique_semantic_segmentation_labels = torch.unique(semantic_segmentation_labels)
+            unique_semantic_segmentation_labels = unique_semantic_segmentation_labels[
+                torch.isin(unique_semantic_segmentation_labels, self.ignore_class_ids, invert=True)
+            ]
+        else:
+            unique_semantic_segmentation_labels = [None]
 
         clusters = []
         cluster_sizes = []
         for batch_idx in torch.unique(batch_indices):
-            mask_batch_item = batch_indices == batch_idx
-            cluster_labels_np = self._mean_shift.fit(embeddings[mask_batch_item].detach().cpu().numpy()).labels_
-            cluster_labels = torch.from_numpy(cluster_labels_np).to(device)
-
-            for cluster_label in torch.unique(cluster_labels):
-                if cluster_label == -1:
+            mask_batch_indices = batch_indices == batch_idx
+            for label in unique_semantic_segmentation_labels:
+                if label is not None:
+                    mask = torch.logical_and(mask_batch_indices, semantic_segmentation_labels == label)
+                else:
+                    mask = mask_batch_indices
+                if mask.sum() == 0:
                     continue
-                cluster_indices = indices[mask_batch_item][cluster_labels == cluster_label]
-                clusters.append(cluster_indices)
-                cluster_sizes.append(len(cluster_indices))
+                cluster_labels_np = self._mean_shift.fit(embeddings[mask].detach().cpu().numpy()).labels_
+                cluster_labels = torch.from_numpy(cluster_labels_np).to(device)
+
+                for cluster_label in torch.unique(cluster_labels):
+                    if cluster_label == -1:
+                        continue
+                    cluster_indices = indices[mask][cluster_labels == cluster_label]
+                    if len(cluster_indices) >= self._min_cluster_size:
+                        clusters.append(cluster_indices)
+                        cluster_sizes.append(len(cluster_indices))
 
         return clusters

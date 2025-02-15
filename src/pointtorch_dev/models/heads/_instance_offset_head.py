@@ -26,7 +26,7 @@ class InstanceOffsetHead(PointMLP):
             generate the instance proposals. Defaults to 200.
         cluster_radius: Radius of the neighborhoods to use region growing approach to generate the instance proposals.
             Defaults to 0.3 m.
-        min_cluster_size: Minimum number of points that each instance proposal should have. Defaults to 10. Instance
+        min_cluster_size: Minimum number of points that each instance proposal should have. Defaults to 50. Instance
             proposals with less points are discarded and assigned :code:`invalid_instance_id`.
         hidden_layers: Number of hidden layers that the head should have. Defaults to 1.
         ignore_class_ids: Semantic class IDs of classes to be ignored during instance segmentation.
@@ -45,7 +45,7 @@ class InstanceOffsetHead(PointMLP):
         class_to_id: Optional[Dict[str, int]] = None,
         cluster_k: int = 200,
         cluster_radius: float = 0.3,
-        min_cluster_size: int = 10,
+        min_cluster_size: int = 50,
         hidden_layers: int = 1,
         ignore_classes: Optional[List[str]] = None,
         invalid_instance_id: int = -1,
@@ -150,7 +150,7 @@ class InstanceOffsetHead(PointMLP):
             coords[:, : self._offset_dim] + offsets,
             batch_indices,
             labels=semantic_segmentation_labels,
-            ignore_labels=self.ignore_class_ids,
+            ignore_labels=self.ignore_class_ids if len(self.ignore_class_ids) > 0 else None,
             radius=self._cluster_radius,
             k=self._cluster_k,
             min_cluster_size=self._min_cluster_size,

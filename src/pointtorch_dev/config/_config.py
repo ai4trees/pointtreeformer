@@ -135,7 +135,7 @@ class InstanceEmbeddingHeadConfig:
     loss_delta_var: float = 0.5
     loss_delta_dist: float = 1.5
     loss_regularization_weight: float = 0.001
-    min_cluster_size: int = 10
+    min_cluster_size: int = 50
 
 
 @dataclass
@@ -146,7 +146,7 @@ class InstanceOffsetHeadConfig:
 
     cluster_k: int = 200
     cluster_radius: float = 0.3
-    min_cluster_size: int = 10
+    min_cluster_size: int = 50
     hidden_layers: int = 1
     ignore_classes: Optional[List[str]] = None
     offset_dim: int = 3

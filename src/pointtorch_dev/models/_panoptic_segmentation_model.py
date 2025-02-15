@@ -175,7 +175,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                         )
                     class_to_id: Optional[Dict[str, int]] = {
                         class_name: class_id
-                        for class_id, class_name in self.coarse_semantic_seg_head.class_map().items()
+                        for class_id, class_name in self.coarse_semantic_seg_head.id_to_class().items()
                     }
                 else:
                     class_to_id = self._class_to_id
@@ -514,7 +514,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                         metric_value = metric.compute()
                         mean_metric_value = metric_value.mean()
                         metrics_to_log[f"{group_name}/coarse_{metric_name}"] = mean_metric_value
-                        for class_id, class_name in self.coarse_semantic_seg_head.class_map().items():
+                        for class_id, class_name in self.coarse_semantic_seg_head.id_to_class().items():
                             class_name = class_name.replace(" ", "_").lower()
                             metrics_to_log[f"{group_name}/coarse_{metric_name}_{class_name}"] = metric_value[class_id]
 

@@ -82,7 +82,7 @@ class CoarseClassificationHead(PointMLP):
             self._loss = CrossEntropyLoss(label_smoothing=label_smoothing)
         self._loss_weight = loss_weight
 
-    def class_map(self) -> Dict[int, str]:
+    def id_to_class(self) -> Dict[int, str]:
         """
         Returns:
             Mapping of numeric class IDs to class names.
