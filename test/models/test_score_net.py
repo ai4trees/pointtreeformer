@@ -31,4 +31,4 @@ class TestScoreNet:
 
     def test_invalid_config(self):
         with pytest.raises(ValueError):
-            score_net = ScoreNet(input_channels=32, blocks=2, encoder_channels=[32, 64, 128])
+            ScoreNet(input_channels=32, blocks=2, encoder_channels=[32, 64, 128])

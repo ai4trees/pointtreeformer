@@ -2,7 +2,7 @@
 
 from ._point_mlp import *
 from ._score_net import *
-from .u_net import UNet
+from ._u_net import *
 from ._panoptic_segmentation_model import *
 from ._prediction_writer import *
 

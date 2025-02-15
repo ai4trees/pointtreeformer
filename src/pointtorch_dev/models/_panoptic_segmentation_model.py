@@ -38,7 +38,7 @@ from pointtorch_dev.metrics.instance_segmentation import (
 
 from pointtorch_dev.losses.instance_segmentation import ScoreNetLoss
 
-from .u_net import UNet
+from ._u_net import UNet
 from ._score_net import ScoreNet
 from .heads import (
     ClassificationHead,

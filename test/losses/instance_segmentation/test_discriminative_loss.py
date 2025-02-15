@@ -39,10 +39,6 @@ class TestDiscriminativeLoss:
         expected_loss_dist = torch.tensor([0, 0], dtype=torch.double)
         expected_loss_reg = torch.tensor([2, 0], dtype=torch.double)
 
-        # print("expected_loss_var", expected_loss_var)
-        # print("expected_loss_dist", expected_loss_dist)
-        # print("expected_loss_reg", expected_loss_reg)
-
         expected_loss = (
             expected_loss_var * weight_var + expected_loss_dist * weight_dist + expected_loss_reg * weight_reg
         )

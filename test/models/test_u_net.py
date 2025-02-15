@@ -1,4 +1,4 @@
-"""Tests for the pointtorch.models.UNet class and its submodules."""
+"""Tests for pointtorch.models.UNet."""
 
 import functools
 
@@ -6,13 +6,14 @@ import pytest
 import torch
 
 from pointtorch_dev.losses.semantic_segmentation import CrossEntropyLoss
-from pointtorch_dev.models import UNet
-from pointtorch_dev.models.u_net import PointBasedMLP
+from pointtorch_dev.models import PointMLP, UNet
 
 
 class TestUNet:
-    """Tests for the pointtorch.models.UNet class."""
+    """Tests for pointtorch.models.UNet."""
 
+    # the CPU and CUDA version of spconv cannot be installed together, therefore only the CUDA variant is tested
+    # if CUDA is available
     @pytest.mark.parametrize("use_input_conv", [True, False])
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else [])
     def test_overfitting(self, use_input_conv: bool, device: str):  # pylint: disable=too-many-locals
@@ -20,9 +21,14 @@ class TestUNet:
         print("########## Overfitting tests for U-Net ##########")
         input_dim = 3 if use_input_conv else 32
         num_classes = 4
-        encoder_channels = 32
+        backbone_output_channels = 32
         norm_fn = functools.partial(torch.nn.BatchNorm1d, eps=1e-4, momentum=0.1)
-        segmentation_head = PointBasedMLP(encoder_channels, num_classes, norm_fn=norm_fn).to(device)
+        segmentation_head = PointMLP(
+            [backbone_output_channels, backbone_output_channels, num_classes],
+            norm_fn=norm_fn,
+            last_layer_with_activation=False,
+            last_layer_bias=True,
+        ).to(device)
         u_net = UNet(input_dim, use_input_conv=use_input_conv).to(device)
 
         criterion = CrossEntropyLoss().to(device)

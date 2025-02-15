@@ -8,7 +8,7 @@ from pointtorch.operations.torch import max_pooling
 import torch
 
 from ._point_mlp import PointMLP
-from .u_net import UNet
+from ._u_net import UNet
 
 
 class ScoreNet(torch.nn.Module):
