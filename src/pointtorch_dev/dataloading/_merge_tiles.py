@@ -1,13 +1,13 @@
 """Merging of instance IDs from a point cloud tile with a the instance IDs from other tiles."""
 
-__all__ = ["tile_merging"]
+__all__ = ["merge_tiles"]
 
 from typing import Literal
 
 import numpy
 
 
-def tile_merging(  # pylint: disable=too-many-locals
+def merge_tiles(  # pylint: disable=too-many-locals
     full_instance_ids: numpy.ndarray,
     tile_instance_ids: numpy.ndarray,
     point_indices: numpy.ndarray,
@@ -35,6 +35,13 @@ def tile_merging(  # pylint: disable=too-many-locals
     """
 
     unique_instance_ids, instance_sizes = numpy.unique(full_instance_ids, return_counts=True)
+    mask = unique_instance_ids != invalid_instance_id
+    instance_sizes = instance_sizes[mask]
+    unique_instance_ids = unique_instance_ids[mask]
+    del mask
+
+    print("unique_instance_ids", unique_instance_ids)
+    print("instance_sizes", instance_sizes)
 
     next_instance_id = unique_instance_ids.max() + 1
 

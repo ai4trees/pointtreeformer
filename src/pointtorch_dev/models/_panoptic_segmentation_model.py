@@ -26,7 +26,7 @@ from pointtorch_dev.config import (
     ScoreNetConfig,
     InstanceSegmentationConfig,
 )
-from pointtorch_dev.dataloading import tile_merging
+from pointtorch_dev.dataloading import merge_tiles
 from pointtorch_dev.metrics.instance_segmentation import (
     InstanceDetectionF1Score,
     InstanceDetectionPrecision,
@@ -908,7 +908,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 buffer = getattr(self, key)
 
                 if key == "instance_segmentation":
-                    merged_instance_ids = tile_merging(
+                    merged_instance_ids = merge_tiles(
                         buffer[group][dataset_id],
                         interpolated_values[key][i].detach().cpu().numpy(),
                         point_indices_full,
