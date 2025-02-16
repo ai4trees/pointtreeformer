@@ -42,7 +42,7 @@ class PointMLP(torch.nn.Module):
     ):
         super().__init__()
         if activation_fn is None:
-            activation_layer: torch.nn.Module = nn.ReLU()
+            activation_layer: torch.nn.Module = nn.LeakyReLU(negative_slope=0.1)
         else:
             activation_layer = activation_fn()
 
@@ -59,7 +59,7 @@ class PointMLP(torch.nn.Module):
             use_bias = last_layer_bias if i == len(channels) - 2 else bias
             modules.append((f"linear_{i}", nn.Linear(channels[i], channels[i + 1], bias=use_bias)))
             modules.append((f"norm_{i}", norm_fn(channels[i + 1])))
-            modules.append((f"relu_{i}", activation_layer))
+            modules.append((f"activation_{i}", activation_layer))
         if not last_layer_with_activation:
             modules.append(
                 (f"linear_{num_layers_with_activation}", nn.Linear(channels[-2], channels[-1], bias=last_layer_bias))
@@ -67,6 +67,8 @@ class PointMLP(torch.nn.Module):
         module_sequence = OrderedDict(modules)
 
         self.layers = nn.Sequential(module_sequence)
+
+        self._init_weights()
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         r"""
@@ -90,3 +92,33 @@ class PointMLP(torch.nn.Module):
         """
 
         return self.layers(x)
+
+    def _init_weights(self) -> None:
+        """
+        Initalizes weights and biases to pre-determined values for itself and its sub modules.
+        """
+
+        gain = 1
+        nonlinearity = None
+        for module in self.modules():
+            if isinstance(module, nn.LeakyReLU):
+                gain = nn.init.calculate_gain("leaky_relu", module.negative_slope)
+                nonlinearity = "leaky_relu"
+                break
+            if isinstance(module, nn.ReLU):
+                gain = nn.init.calculate_gain("relu")
+                nonlinearity = "relu"
+                break
+
+        if nonlinearity is not None:
+            for module in self.modules():
+                if isinstance(module, nn.Linear):
+                    nn.init.kaiming_uniform_(module.weight, a=gain, nonlinearity=nonlinearity)
+                    if module.bias is not None:
+                        nn.init.constant_(module.bias, 0)
+        else:
+            for module in self.modules():
+                if isinstance(module, nn.Linear):
+                    nn.init.xavier_uniform_(module.weight)
+                    if module.bias is not None:
+                        nn.init.constant_(module.bias, 0)

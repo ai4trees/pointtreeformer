@@ -100,7 +100,7 @@ class SemanticSegmentationHeadConfig:
     Configuration for a semantic segmentation head.
     """
 
-    hidden_layers: int = 0
+    hidden_layers: int = 1
     label_smoothing: float = 0.0
     loss: str = "cross_entropy"
     loss_exponent: float = 1.0
@@ -114,7 +114,7 @@ class CoarseSemanticSegmentationHeadConfig:
     """
 
     classes_to_aggregate: Dict[str, List[str]] = MISSING
-    hidden_layers: int = 0
+    hidden_layers: int = 1
     label_smoothing: float = 0.0
     loss: str = "cross_entropy"
     loss_exponent: float = 1.0

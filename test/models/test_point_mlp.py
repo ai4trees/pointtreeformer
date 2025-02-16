@@ -11,7 +11,7 @@ from pointtorch_dev.models import PointMLP
 class TestPointMLP:
     """Tests for pointtorch.models.PointMLP."""
 
-    @pytest.mark.parametrize("activation_fn", [None, torch.nn.ReLU])
+    @pytest.mark.parametrize("activation_fn", [None, torch.nn.ReLU, torch.nn.Identity])
     @pytest.mark.parametrize("bias", [True, False])
     @pytest.mark.parametrize("last_layer_with_activation", [True, False])
     @pytest.mark.parametrize("last_layer_bias", [True, False])

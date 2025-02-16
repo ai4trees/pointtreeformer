@@ -27,7 +27,7 @@ class CoarseClassificationHead(PointMLP):
             the original class names to be aggregated to a class. Each original class name must be contained exactly
             once in the mapping.
         class_to_id: Mapping from class names to numeric class IDs.
-        hidden_layers: Number of hidden layers that the head should have. Defaults to 0.
+        hidden_layers: Number of hidden layers that the head should have. Defaults to 1.
         label_smoothing: Amount of label smoothing to apply in the loss computation. Defaults to 0.
         loss: Loss function to be used to train the classification head: `"cross_entropy"` | `"focal"` | `"jaccard"`.
             Defaults to `"cross_entropy"`.
@@ -43,7 +43,7 @@ class CoarseClassificationHead(PointMLP):
         classes_to_aggregate: Dict[str, List[str]],
         class_to_id: Dict[str, int],
         *,
-        hidden_layers: int = 0,
+        hidden_layers: int = 1,
         label_smoothing: float = 0.0,
         loss: Literal["focal", "jaccard", "cross_entropy"] = "cross_entropy",
         loss_exponent: float = 1.0,

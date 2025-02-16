@@ -22,7 +22,7 @@ class ClassificationHead(PointMLP):
     Args:
         input_channels: Number of feature channels that the head receives as input.
         num_classes: Number of classes to predict.
-        hidden_layers: Number of hidden layers that the head should have. Defaults to 0.
+        hidden_layers: Number of hidden layers that the head should have. Defaults to 1.
         label_smoothing: Amount of label smoothing to apply in the loss computation. Defaults to 0.
         loss: Loss function to be used to train the classification head: `"cross_entropy"` | `"focal"` | `"jaccard"`.
             Defaults to `"cross_entropy"`.
@@ -37,7 +37,7 @@ class ClassificationHead(PointMLP):
         input_channels: int,
         num_classes: int,
         *,
-        hidden_layers: int = 0,
+        hidden_layers: int = 1,
         label_smoothing: float = 0.0,
         loss: Literal["cross_entropy", "focal", "jaccard"] = "cross_entropy",
         loss_exponent: float = 1.0,
