@@ -160,3 +160,6 @@ cython_debug/
 #.idea/
 data
 outputs
+
+# Eigen library (downloaded during build process)
+eigen3/

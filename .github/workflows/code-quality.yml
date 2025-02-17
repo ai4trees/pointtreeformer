@@ -29,6 +29,22 @@ jobs:
           python -m pip install --upgrade .'[dev, docs]'
           black src --check --verbose --diff --color --line-length 120
           black test --check --verbose --diff --color --line-length 120
+  clang-format:
+    runs-on: ubuntu-latest
+    container:
+      image: josafatburmeister/pointtorch
+      volumes:
+        - ${{ github.workspace }}:/github/workspace
+    steps:
+      - name: Checkout out repository
+        uses: actions/checkout@v4
+      - name: Format C++ code with clang-format
+        shell: bash
+        run: |
+          source /workspace/venv/bin/activate
+          cd /github/workspace/
+          python -m pip install clang-format
+          find csrc/ -iname '*.h' -o -iname '*.cpp' | xargs clang-format --dry-run --Werror
   mypy:
     runs-on: ubuntu-latest
     container:

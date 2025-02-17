@@ -4,48 +4,51 @@ __all__ = ["region_growing"]
 
 from typing import List, Optional, Union, cast
 
-import numba
-import numpy
 import torch
 
 from pointtorch.operations.torch import make_labels_consecutive
 from pointtorch.operations.torch import radius_search
 
+import pointtorch_dev.operations.torch._grow_proximity_core_cpp as grow_proximity_core_cpp  # pylint: disable=import-error, no-name-in-module
 
-@numba.jit(nopython=True)
-def _grow_proximity_core(neighbor_indices: torch.Tensor, min_cluster_size: int) -> List[List[int]]:  # pragma: no cover
-    num_points = int(neighbor_indices.shape[0])
-    visited = numpy.zeros((num_points,), dtype=numpy.bool_)
-    clusters = []
-    for i in range(num_points):
-        if visited[i]:
-            continue
 
-        cluster = []
-        queue = []
-        visited[i] = True
-        queue.append(i)
-        cluster.append(i)
-        while len(queue) > 0:
-            k = queue.pop()
-            k_neighbours = neighbor_indices[k]
-            for nei in k_neighbours:
-                if nei.item() == -1:
-                    break
+def grow_proximity_core(
+    neighbor_indices: torch.Tensor, point_cloud_sizes: torch.Tensor, min_cluster_size: int = 32
+) -> List[List[int]]:
+    r"""
+    Proximity-based clustering algorithm as proposed in `Jiang, Li, et al. \
+    "Pointgroup: Dual-Set Point Grouping for 3D Instance Segmentation." Proceedings of the IEEE/CVF Conference on \
+    Computer Vision and Pattern recognition. 2020. <https://doi.org/10.1109/CVPR42600.2020.00492>`__
+    This method is a wrapper of a C++ module that parallizes the
+    clustering for different batch items using OpenMP.
 
-                if not visited[nei]:
-                    visited[nei] = True
-                    queue.append(nei.item())
-                    cluster.append(nei.item())
+    Args:
+        neigbor_indices: Indices of the k nearest neighbors of every point.
+        point_cloud_sizes: Number of points contained in each input point cloud.
+        min_cluster_size: Minimum cluster size, clusters with less points are discarded. Defaults to 32.
 
-        if len(cluster) >= min_cluster_size:
-            clusters.append(cluster)
+    Shape:
+        - :attr:`neighbor_indices`: :math:`(N, k)`
+        - :attr:`point_cloud_sizes`: :math:`(B)`
 
-    return clusters
+          | where
+          |
+          | :math:`N = \text{ number of points}`
+          | :math:`k = \text{ max number of neighbors}`
+          | :math:`B = \text{ batch size}`
+    """
+
+    return grow_proximity_core_cpp.grow_proximity_core(
+        neighbor_indices.cpu().numpy(), point_cloud_sizes.cpu().numpy(), min_cluster_size
+    )
 
 
 def grow_proximity(
-    coords: torch.Tensor, batch_indices: torch.Tensor, k: int = 16, radius: float = 0.02, min_cluster_size: int = 32
+    coords: torch.Tensor,
+    batch_indices: torch.Tensor,
+    k: int = 16,
+    radius: float = 0.02,
+    min_cluster_size: int = 32,
 ) -> List[List[int]]:
     r"""
     Clusters points using a region growing approach based on radius search. The radius search is done on device, while
@@ -56,7 +59,7 @@ def grow_proximity(
         batch_indices: Indices indicating to which input point cloud each point in the batch belongs.
         k: Maximum number of neighbors to consider for each point. Defaults to 16.
         radius: Radius for the neighbor search. Defaults to 0.02.
-        min_cluster_size: Minumum cluster size, clusters with less points are discarded. Defaults to 32.
+        min_cluster_size: Minimum cluster size, clusters with less points are discarded. Defaults to 32.
 
     Shape:
         - :attr:`coords`: :math:`(N, 3)`
@@ -69,11 +72,18 @@ def grow_proximity(
 
     _, point_cloud_sizes = torch.unique(batch_indices, return_counts=True)
     neighbor_indices = radius_search(
-        coords, coords, batch_indices, batch_indices, point_cloud_sizes, point_cloud_sizes, radius, k=k
+        coords,
+        coords,
+        batch_indices,
+        batch_indices,
+        point_cloud_sizes,
+        point_cloud_sizes,
+        radius,
+        k=k,
     )
     neighbor_indices[neighbor_indices == len(coords)] = -1
 
-    return _grow_proximity_core(neighbor_indices.cpu().numpy(), min_cluster_size)
+    return grow_proximity_core(neighbor_indices, point_cloud_sizes, min_cluster_size)
 
 
 def region_growing(  # pylint: disable=too-many-locals
