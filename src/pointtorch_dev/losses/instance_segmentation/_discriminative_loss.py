@@ -102,10 +102,7 @@ class DiscriminativeLoss(InstanceSegmentationLoss):
             loss_dist = torch.tensor(0, device=device, dtype=torch.float)
             loss_reg = torch.tensor(0, device=device, dtype=torch.float)
         else:
-            cluster_means = scatter(prediction, inverse_indices, dim=0, reduce="sum") / points_per_instance.unsqueeze(
-                -1
-            )
-
+            cluster_means = scatter(prediction, inverse_indices, dim=0, reduce="mean")
             ### Calculate loss_var
             distance = torch.norm(prediction - cluster_means[inverse_indices], p=1, dim=1)
             distance = torch.clip(distance - self._delta_var, min=0.0)
