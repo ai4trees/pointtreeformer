@@ -104,7 +104,7 @@ class InstanceEmbeddingHead(PointMLP):
               | :math:`D = \text{ number of embedding dimensions}`
         """
 
-        mask = target == self._invalid_instance_id
+        mask = target != self._invalid_instance_id
 
         return self._loss_weight * self._loss(prediction, target, batch_indices, mask=mask)
 

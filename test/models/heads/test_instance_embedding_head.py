@@ -98,3 +98,27 @@ class TestInstanceEmbeddingHead:
     def test_invalid_class_to_id(self):
         with pytest.raises(ValueError):
             InstanceEmbeddingHead(input_channels=32, class_to_id=None, ignore_classes=["test"])
+
+    @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
+    def test_compute_loss(self, device: str):
+        loss_regularization_weight = 0.1
+        instance_embedding_head = InstanceEmbeddingHead(
+            input_channels=32,
+            class_to_id=None,
+            embedding_dim=4,
+            ignore_classes=None,
+            min_cluster_size=2,
+            loss_regularization_weight=loss_regularization_weight,
+        ).to(device)
+
+        prediction = torch.tensor(
+            [[0, 0, 0, 0], [5, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], device=device, dtype=torch.float
+        )
+        target = torch.tensor([1, 0, -1, 2], device=device, dtype=torch.long)
+        batch_indices = torch.tensor([0, 0, 0, 1], device=device, dtype=torch.long)
+
+        loss = instance_embedding_head.compute_loss(prediction, target, batch_indices)
+
+        expected_loss = torch.tensor([2.5, 0], dtype=torch.float).mean() * loss_regularization_weight
+
+        assert expected_loss.item() == loss.item()

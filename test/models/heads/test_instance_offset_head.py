@@ -21,12 +21,12 @@ class TestInstanceOffsetHead:
         )
 
         input_features = torch.randn((num_points, input_channels), dtype=torch.float, device=device)
-        target = torch.randn((num_points, offset_dim), dtype=torch.float, device=device)
-        batch_indices = torch.tensor([0] * 40 + [1] * 10, dtype=torch.long, device=device)
+        offset_target = torch.randn((num_points, offset_dim), dtype=torch.float, device=device)
+        target = torch.tensor([0] * 10 + [-1] * 10 + [1] * 30)
 
         prediction = instance_offset_head(input_features)
 
-        loss = instance_offset_head.compute_loss(prediction, target, batch_indices)
+        loss = instance_offset_head.compute_loss(prediction, offset_target, target)
 
         assert (num_points, offset_dim) == prediction.shape
         assert loss.numel() == 1
@@ -99,3 +99,17 @@ class TestInstanceOffsetHead:
     def test_invalid_class_to_id(self):
         with pytest.raises(ValueError):
             InstanceOffsetHead(input_channels=32, class_to_id=None, ignore_classes=["test"])
+
+    @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
+    def test_compute_loss(self, device: str):
+        instance_offset_head = InstanceOffsetHead(input_channels=32, class_to_id=None, offset_dim=3).to(device)
+
+        prediction = torch.tensor([[-1, 0, 0], [1, 2, 3], [1, 1, 1], [1, 0, 0]], device=device, dtype=torch.float)
+        offset_target = torch.tensor([[-1, 0, 0], [-1, -1, -1], [1, 1, 1], [1, 0, 0]], device=device, dtype=torch.float)
+        target = torch.tensor([0, -1, 0, 1], device=device, dtype=torch.long)
+
+        loss = instance_offset_head.compute_loss(prediction, offset_target, target)
+
+        expected_loss = -1
+
+        assert expected_loss == loss.item()

@@ -104,7 +104,7 @@ class InstanceOffsetHead(PointMLP):
               | :math:`D = \text{ number of offset dimensions}`
         """
 
-        mask = target == self._invalid_instance_id
+        mask = target != self._invalid_instance_id
 
         regression_loss = self._regression_loss(prediction, offset_target, mask=mask)
         direction_loss = self._direction_loss_weight * self._direction_loss(prediction, offset_target, mask=mask)
