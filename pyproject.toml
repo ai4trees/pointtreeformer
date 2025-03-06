@@ -30,7 +30,7 @@ dependencies = [
     "numpy",
     "omegaconf",
     "pandas",
-    "pointtorch==0.1.0",
+    "pointtorch",
     "spconv-cu117",
     "tabulate",
     "timm",
