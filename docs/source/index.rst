@@ -33,4 +33,4 @@ Package Documentation
    :maxdepth: 4
    :titlesonly:
 
-   pointtorch
+   pointtorch_dev
