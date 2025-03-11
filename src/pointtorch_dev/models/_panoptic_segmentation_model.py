@@ -330,80 +330,82 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         if self.coarse_semantic_seg_head is not None:
             output["coarse_semantic_segmentation"] = self.coarse_semantic_seg_head(output["semantic_segmentation"])
 
-        if not self.training or self.score_net is not None:
-            instance_proposals = []
-            instance_proposal_sizes = []
-            for head_name, head in [
-                ("instance_embeddings", self.instance_embedding_head),
-                ("instance_offsets", self.instance_offset_head),
-            ]:
-                if head is None:
-                    continue
-                if self.hparams["task"] == "panoptic_segmentation":
-                    if self._instance_seg_config.use_coarse_segmentation_for_instance_masking:
-                        semantic_segmentation_labels = output["coarse_semantic_segmentation"]
+        if self.hparams["task"] in ["panoptic_segmentation", "instance_segmentation"]:
+            if not self.training or self.score_net is not None:
+                instance_proposals = []
+                instance_proposal_sizes = []
+                for head_name, head in [
+                    ("instance_embeddings", self.instance_embedding_head),
+                    ("instance_offsets", self.instance_offset_head),
+                ]:
+                    if head is None:
+                        continue
+                    if self.hparams["task"] == "panoptic_segmentation":
+                        if self._instance_seg_config.use_coarse_segmentation_for_instance_masking:
+                            semantic_segmentation_labels = output["coarse_semantic_segmentation"]
+                        else:
+                            semantic_segmentation_labels = output["semantic_segmentation"]
+                        semantic_segmentation_labels = torch.argmax(semantic_segmentation_labels, dim=-1)
                     else:
-                        semantic_segmentation_labels = output["semantic_segmentation"]
-                    semantic_segmentation_labels = torch.argmax(semantic_segmentation_labels, dim=-1)
-                else:
-                    semantic_segmentation_labels = None
+                        semantic_segmentation_labels = None
 
-                if head_name == "instance_embeddings":
-                    args = [output[head_name], batch_indices]
-                else:
-                    args = [x[:, :3], output[head_name], batch_indices]
+                    if head_name == "instance_embeddings":
+                        args = [output[head_name], batch_indices]
+                    else:
+                        args = [x[:, :3], output[head_name], batch_indices]
 
-                current_instance_proposals = head.get_instance_proposals(
-                    *args, semantic_segmentation_labels=semantic_segmentation_labels
+                    current_instance_proposals = head.get_instance_proposals(
+                        *args, semantic_segmentation_labels=semantic_segmentation_labels
+                    )
+                    for instance_proposal in current_instance_proposals:
+                        if center_mask[instance_proposal].any():
+                            instance_proposals.append(instance_proposal)
+                            instance_proposal_sizes.append(len(instance_proposal))
+
+                if len(instance_proposals) > 0:
+                    output["instances"] = torch.concatenate(instance_proposals)
+                else:
+                    output["instances"] = torch.empty((0,), device=device, dtype=torch.long)
+                output["instance_sizes"] = torch.tensor(instance_proposal_sizes, device=device, dtype=torch.long)
+                output["instance_batch_indices"] = torch.repeat_interleave(
+                    torch.arange(len(output["instance_sizes"]), device=device, dtype=torch.long),
+                    output["instance_sizes"],
                 )
-                for instance_proposal in current_instance_proposals:
-                    if center_mask[instance_proposal].any():
-                        instance_proposals.append(instance_proposal)
-                        instance_proposal_sizes.append(len(instance_proposal))
 
-            if len(instance_proposals) > 0:
-                output["instances"] = torch.concatenate(instance_proposals)
+            if self.score_net is not None and len(output["instances"]) > 0:
+                instance_coords = x[output["instances"], :3]
+                instance_features_backbone = backbone_features[output["instances"]]
+
+                output["instance_scores"] = self.score_net(
+                    torch.column_stack([instance_coords, instance_features_backbone]),
+                    output["instance_batch_indices"],
+                    output["instance_sizes"],
+                )
+                output["instance_scores"] = torch.nn.functional.sigmoid(output["instance_scores"])
             else:
-                output["instances"] = torch.empty((0,), device=device, dtype=torch.long)
-            output["instance_sizes"] = torch.tensor(instance_proposal_sizes, device=device, dtype=torch.long)
-            output["instance_batch_indices"] = torch.repeat_interleave(
-                torch.arange(len(output["instance_sizes"]), device=device, dtype=torch.long), output["instance_sizes"]
-            )
+                output["instance_scores"] = torch.ones(len(output["instances"]), device=device, dtype=torch.float)
 
-        if self.score_net is not None and len(output["instances"]) > 0:
-            instance_coords = x[output["instances"], :3]
-            instance_features_backbone = backbone_features[output["instances"]]
+            if not self.training:
+                # non-maximum suppression of predicted instances
+                ious = compute_pairwise_ious(output["instances"].cpu().numpy(), output["instance_sizes"].cpu().numpy())
+                picked_instance_ids = torch.tensor(
+                    non_max_suppression(
+                        ious,
+                        output["instance_scores"].detach().cpu().numpy(),
+                        iou_threshold=self._instance_seg_config.threshold_non_max_suppression,
+                    ),
+                    device=device,
+                    dtype=torch.long,
+                )
 
-            output["instance_scores"] = self.score_net(
-                torch.column_stack([instance_coords, instance_features_backbone]),
-                output["instance_batch_indices"],
-                output["instance_sizes"],
-            )
-            output["instance_scores"] = torch.nn.functional.sigmoid(output["instance_scores"])
-        else:
-            output["instance_scores"] = torch.ones(len(output["instances"]), device=device, dtype=torch.float)
+                instance_ids = output["instance_batch_indices"].clone()
+                instance_ids[~torch.isin(instance_ids, picked_instance_ids)] = -1
+                instance_ids = cast(torch.Tensor, make_labels_consecutive(instance_ids))
 
-        if not self.training:
-            # non-maximum suppression of predicted instances
-            ious = compute_pairwise_ious(output["instances"].cpu().numpy(), output["instance_sizes"].cpu().numpy())
-            picked_instance_ids = torch.tensor(
-                non_max_suppression(
-                    ious,
-                    output["instance_scores"].detach().cpu().numpy(),
-                    iou_threshold=self._instance_seg_config.threshold_non_max_suppression,
-                ),
-                device=device,
-                dtype=torch.long,
-            )
-
-            instance_ids = output["instance_batch_indices"].clone()
-            instance_ids[~torch.isin(instance_ids, picked_instance_ids)] = -1
-            instance_ids = cast(torch.Tensor, make_labels_consecutive(instance_ids))
-
-            output["instance_segmentation"] = torch.full(
-                (len(x),), fill_value=self._instance_seg_config.invalid_instance_id, device=device, dtype=torch.long
-            )
-            output["instance_segmentation"][output["instances"]] = instance_ids
+                output["instance_segmentation"] = torch.full(
+                    (len(x),), fill_value=self._instance_seg_config.invalid_instance_id, device=device, dtype=torch.long
+                )
+                output["instance_segmentation"][output["instances"]] = instance_ids
 
         return output
 
