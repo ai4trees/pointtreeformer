@@ -37,6 +37,8 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
             only the xyz-coordinates are provided.
         extra_columns: Names of point cloud columns to be provided as separate entries in the tiles. This should be used
             for features that are not used as model input. Defaults to :code:`None`.
+        id_to_class: Mapping from numeric semantic class IDs to class names. Defaults to :code:`None`. Must not be
+            :code:`None` if :code:`task` is set to :code:`semantic_segmentation` or :code:`panoptic_segmentation`.
         instance_segmentation_target_column: Name of the point cloud column containing the ground truth instance IDs for
             instance segmentation. Defaults to `"instance_id"`.
         load_files_async: Whether the next point cloud file should be read from disk asynchronously while iterating over
@@ -68,6 +70,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         cache_dir: Optional[Union[str, Path]] = None,
         columns: Optional[List[str]] = None,
         extra_columns: Optional[List[str]] = None,
+        id_to_class: Optional[Dict[int, str]] = None,
         instance_segmentation_target_column: str = "instance_id",
         load_files_async: bool = True,
         mask_column: Optional[str] = None,
@@ -100,9 +103,25 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         self._dataset_kwargs = dataset_kwargs
 
         self._dataset_sizes = {}
+        self._class_distribution: Optional[numpy.ndarray] = None
+        if task in ["semantic_segmentation", "panoptic_segmentation"]:
+            if id_to_class is None:
+                raise ValueError(f"id_to_class must not be None for task {task}.")
+            num_classes = len(id_to_class)
+            self._class_distribution = numpy.zeros(num_classes, dtype=numpy.int64)
+
         for file_path in self._file_paths:
-            point_cloud = read(file_path, columns=["x", "y", "z"])
+            columns_to_read = ["x", "y", "z"]
+            if task in ["semantic_segmentation", "panoptic_segmentation"]:
+                columns_to_read.append(semantic_segmentation_target_column)
+            point_cloud = read(file_path, columns=columns_to_read)
             self._dataset_sizes[point_cloud.identifier] = len(point_cloud)
+
+            if task in ["semantic_segmentation", "panoptic_segmentation"]:
+                class_indices, counts = numpy.unique(
+                    point_cloud[semantic_segmentation_target_column], return_counts=True
+                )
+                self._class_distribution[class_indices] += counts  # type: ignore[index]
 
         self._thread_pool = futures.ThreadPoolExecutor()
         self._next_dataset: Optional[futures.Future[PanopticSegmentationDataset]] = None
@@ -216,6 +235,21 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         """
 
         return self._dataset_sizes.get(dataset_id)
+
+    def class_distribution(self) -> Optional[numpy.ndarray]:
+        r"""
+        Returns:
+            Array containing the number of points for each class if task is :code:`"semantic_segmentation"` or
+            :code:`panoptic_segmentation`. Otherwise, :code:`None` is returned.
+
+        Shape:
+            - Output: :math:`(C)`
+
+              | where
+              |
+              | :math:`C = \text{ number of classes}`
+        """
+        return self._class_distribution
 
     def _create_dataloader(
         self,

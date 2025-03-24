@@ -83,10 +83,12 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             task. Defaults to :code:`None`.
         id_to_class: Mapping from numeric semantic class IDs to class names. Defaults to :code:`None`. Must not be
             :code:`None` if :code:`task` is set to :code:`semantic_segmentation` or :code:`panoptic_segmentation`.
+        class_distribution: Array containing the number of points for each class. Defaults to :code:`None`. Must not be
+            :code:`None`, if :code:`task` is set to :code:`semantic_segmentation` or :code:`panoptic_segmentation`.
 
     Raises:
         ValueError: If :code:`task` is set to :code:`semantic_segmentation` or :code:`panoptic_segmentation` and
-            :code:`id_to_class` is :code:`None`.
+            :code:`id_to_class` is :code:`None` or :code:`class_distribution` is :code:`None`.
             If :code:`task` is set to :code:`instance_segmentation` or :code:`panoptic_segmentation` and
             both :code:`instance_embedding_head` and :code:`instance_offset_head` are :code:`None`.
     """
@@ -110,6 +112,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         log_metrics_per_file: bool = False,
         instance_segmentation_config: Optional[InstanceSegmentationConfig] = None,
         id_to_class: Optional[Dict[int, str]] = None,
+        class_distribution: Optional[numpy.ndarray] = None,
     ):
 
         super().__init__()
@@ -149,15 +152,21 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         if task in ["semantic_segmentation", "panoptic_segmentation"]:
             if self._class_to_id is None:
                 raise ValueError("'id_to_class' must be specified for semantic segmentation tasks.")
+            if class_distribution is None:
+                raise ValueError("Class distribution must be specified for semantic segmentation tasks.")
 
             self.semantic_seg_head = ClassificationHead(
                 input_channels=self.backbone_model.output_channels(),
                 num_classes=len(self._class_to_id),
+                class_distribution=class_distribution,
                 **(asdict(semantic_segmentation_head) if semantic_segmentation_head is not None else {}),
             )
             if coarse_semantic_segmentation_head is not None:
                 self.coarse_semantic_seg_head = CoarseClassificationHead(
-                    self._num_classes, class_to_id=self._class_to_id, **asdict(coarse_semantic_segmentation_head)
+                    self._num_classes,
+                    class_to_id=self._class_to_id,
+                    class_distribution=class_distribution,
+                    **asdict(coarse_semantic_segmentation_head),
                 )
 
         if task in ["instance_segmentation", "panoptic_segmentation"]:

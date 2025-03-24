@@ -3,14 +3,17 @@
 __all__ = ["CoarseClassificationHead"]
 
 
-from typing import Dict, List, Literal
+from typing import Dict, List, Literal, Optional
 
+import numpy.typing as npt
 import torch
+from torch_scatter import scatter_sum  # type: ignore[attr-defined]
 
 from pointtorch_dev.losses.semantic_segmentation import (
     CrossEntropyLoss,
     FocalLoss,
     JaccardLoss,
+    loss_class_weights,
     SemanticSegmentationLoss,
 )
 from .._point_mlp import PointMLP
@@ -28,6 +31,9 @@ class CoarseClassificationHead(PointMLP):
             once in the mapping.
         class_to_id: Mapping from class names to numeric class IDs.
         hidden_layers: Number of hidden layers that the head should have. Defaults to 1.
+        class_distribution: Array containing the number of points for each non-aggregated class. Defaults to
+            :code:`None`. Must not be :code:`None`, when :code:`loss_class_weight` is set to a value other than
+            :code:`unweighted`.
         label_smoothing: Amount of label smoothing to apply in the loss computation. Defaults to 0.
         loss: Loss function to be used to train the classification head: `"cross_entropy"` | `"focal"` | `"jaccard"`.
             Defaults to `"cross_entropy"`.
@@ -35,19 +41,34 @@ class CoarseClassificationHead(PointMLP):
             if the cross-entropy loss is used.
         loss_weight: Relative weight that the loss of the classification head should receive compared to other heads
             when training multi-head models. Defaults to 1.
+        loss_class_weight: Weighting scheme for computing the weight of each class in the loss based on its frequency:
+            :code:`"unweighted"` | :code:`"square_root"` | :code:`"linear"`. Defaults to :code:`unweighted`.
+
+    Raises:
+        ValueError: If code:`class_distribution` is :code:`None` and :code:`loss_class_weight` is not
+            :code:`unweighted` or if the length of :code:`class_distribution` is not equal to the number of classes.
+
+    Shape:
+        - | :attr:`class_distribution`: :math:`(C)`
+            |
+            | where
+            |
+            | :math:`C = \text{ number of non-aggregated classes}`
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-locals
         self,
         input_channels: int,
         classes_to_aggregate: Dict[str, List[str]],
         class_to_id: Dict[str, int],
         *,
         hidden_layers: int = 1,
+        class_distribution: Optional[npt.NDArray] = None,
         label_smoothing: float = 0.0,
         loss: Literal["focal", "jaccard", "cross_entropy"] = "cross_entropy",
         loss_exponent: float = 1.0,
         loss_weight: float = 1.0,
+        loss_class_weight: Literal["unweighted", "square_root", "linear"] = "unweighted",
     ):
 
         num_coarse_classes = len(classes_to_aggregate)
@@ -73,13 +94,24 @@ class CoarseClassificationHead(PointMLP):
         if (self.class_remapping == -1).any():
             raise ValueError("Some classes are missing in the class remapping.")
 
+        class_weight = None
+        if loss_class_weight != "unweighted":
+            if class_distribution is None:
+                raise ValueError(f"Class distribution must be specified for {loss_class_weight} class weighting.")
+            if len(class_distribution) != len(class_to_id):
+                raise ValueError("Length of class distribution must be equal to the number of classes.")
+
+            coarse_class_distribution = scatter_sum(torch.from_numpy(class_distribution), self.class_remapping, dim=-1)
+
+            class_weight = loss_class_weights(loss_class_weight, coarse_class_distribution.numpy())
+
         self._loss: SemanticSegmentationLoss
         if loss == "focal":
-            self._loss = FocalLoss(gamma=loss_exponent, label_smoothing=label_smoothing)
+            self._loss = FocalLoss(gamma=loss_exponent, label_smoothing=label_smoothing, weight=class_weight)
         elif loss == "jaccard":
-            self._loss = JaccardLoss(label_smoothing=label_smoothing, power=loss_exponent)
+            self._loss = JaccardLoss(label_smoothing=label_smoothing, power=loss_exponent, weight=class_weight)
         else:
-            self._loss = CrossEntropyLoss(label_smoothing=label_smoothing)
+            self._loss = CrossEntropyLoss(label_smoothing=label_smoothing, weight=class_weight)
         self._loss_weight = loss_weight
 
     def id_to_class(self) -> Dict[int, str]:

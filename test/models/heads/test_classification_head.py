@@ -1,5 +1,6 @@
 """Tests for pointtorch_dev.models.heads.ClassificationHead."""
 
+import numpy as np
 import pytest
 import torch
 
@@ -10,16 +11,24 @@ class TestClassificationHead:
     """Tests for pointtorch_dev.models.heads.ClassificationHead."""
 
     @pytest.mark.parametrize("loss", ["cross_entropy", "focal", "jaccard"])
+    @pytest.mark.parametrize("loss_class_weight", ["unweighted", "square_root", "linear"])
     @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
-    def test_forward(self, loss: str, device: str):
+    def test_forward(self, loss: str, loss_class_weight: str, device: str):
         num_points = 50
         input_channels = 32
         num_classes = 4
 
-        classification_head = ClassificationHead(input_channels, num_classes, loss=loss).to(device)
-
         input_features = torch.randn((num_points, input_channels), dtype=torch.float, device=device)
         target = torch.randint(0, num_classes, (num_points,), dtype=torch.long, device=device)
+        class_distribution = np.array([(target == x).sum().cpu() for x in range(num_classes)], dtype=np.int64)
+
+        classification_head = ClassificationHead(
+            input_channels,
+            num_classes,
+            class_distribution=class_distribution,
+            loss=loss,
+            loss_class_weight=loss_class_weight,
+        ).to(device)
 
         prediction = classification_head(input_features)
 
@@ -27,3 +36,50 @@ class TestClassificationHead:
 
         assert (num_points, num_classes) == prediction.shape
         assert loss.numel() == 1
+
+    @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
+    def test_loss_weighting(self, device: str):
+        input_channels = 32
+        num_classes = 2
+
+        loss_class_weight = "linear"
+        prediction = torch.tensor([[9, 10], [0, 10], [0, 10], [0, 10]], device=device, dtype=torch.float)
+        target = torch.tensor([0, 1, 1, 1], device=device, dtype=torch.long)
+        class_distribution = np.array([1, 3], dtype=np.int64)
+
+        classification_head = ClassificationHead(
+            input_channels,
+            num_classes,
+            class_distribution=class_distribution,
+            loss="cross_entropy",
+            loss_class_weight=loss_class_weight,
+        ).to(device)
+
+        loss_weight = torch.tensor([3, 1], dtype=torch.float)
+        loss_weight = loss_weight * class_distribution.sum() / (loss_weight * class_distribution).sum()
+
+        expected_loss = (
+            loss_weight[target.cpu()]
+            * torch.tensor([-torch.log(torch.nn.functional.softmax(prediction[0].cpu())[0]), 0, 0, 0])
+        ).mean()
+
+        loss = classification_head.compute_loss(prediction, target)
+
+        np.testing.assert_almost_equal(expected_loss.numpy(), loss.cpu().numpy(), decimal=3)
+
+    @pytest.mark.parametrize("loss_class_weight", ["square_root", "linear"])
+    def test_missing_class_distribution(self, loss_class_weight: str):
+        input_channels = 32
+        num_classes = 2
+        with pytest.raises(ValueError):
+            ClassificationHead(input_channels, num_classes, loss_class_weight=loss_class_weight)
+
+    @pytest.mark.parametrize("loss_class_weight", ["square_root", "linear"])
+    def test_invalid_class_distribution(self, loss_class_weight: str):
+        input_channels = 32
+        num_classes = 2
+        class_distribution = np.array([1, 2, 3], dtype=np.int64)
+        with pytest.raises(ValueError):
+            ClassificationHead(
+                input_channels, num_classes, class_distribution=class_distribution, loss_class_weight=loss_class_weight
+            )

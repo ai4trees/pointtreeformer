@@ -103,6 +103,7 @@ def train_model(config: TrainingConfig) -> None:
         task=config.task,  # type: ignore[arg-type]
         instance_segmentation_config=config.instance_segmentation,
         id_to_class=data_module.class_map(),
+        class_distribution=train_data_loader.class_distribution(),
         backbone_model=model_config.backbone_model,
         semantic_segmentation_head=model_config.semantic_segmentation_head,
         coarse_semantic_segmentation_head=model_config.coarse_semantic_segmentation_head,

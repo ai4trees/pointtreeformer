@@ -105,6 +105,7 @@ class SemanticSegmentationHeadConfig:
     loss: str = "cross_entropy"
     loss_exponent: float = 1.0
     loss_weight: float = 1.0
+    loss_class_weight: str = "linear"
 
 
 @dataclass
@@ -119,6 +120,7 @@ class CoarseSemanticSegmentationHeadConfig:
     loss: str = "cross_entropy"
     loss_exponent: float = 1.0
     loss_weight: float = 1.0
+    loss_class_weight: str = "linear"
 
 
 @dataclass
