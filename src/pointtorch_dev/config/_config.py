@@ -244,9 +244,11 @@ class PredictConfig:
 
     dataset: DataModuleConfig = MISSING
     dataloading: DataloaderConfig = MISSING
+    task: str = MISSING
     ckpt_path: Union[str, Path] = MISSING
     output_dir: Union[str, Path] = MISSING
     log_dir: str = MISSING
+    num_sanity_val_steps: Optional[int] = 2
     output_format: Optional[str] = None
     subsets: Optional[List[str]] = None
     precision: str = "16-mixed"
