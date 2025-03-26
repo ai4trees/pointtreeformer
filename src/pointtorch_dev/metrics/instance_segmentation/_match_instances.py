@@ -56,7 +56,7 @@ def match_instances(  # pylint: disable=too-many-locals
     if target_ids.min() != 0 or target_ids.max() != len(target_ids) - 1:
         raise ValueError("The target instance IDs must be consecutive, starting with zero.")
 
-    if predicted_ids.min() != 0 or predicted_ids.max() != len(predicted_ids) - 1:
+    if len(predicted_ids) > 0 and (predicted_ids.min() != 0 or predicted_ids.max() != len(predicted_ids) - 1):
         raise ValueError("The predicted instance IDs must be consecutive, starting with zero.")
 
     matched_target_ids = torch.full(

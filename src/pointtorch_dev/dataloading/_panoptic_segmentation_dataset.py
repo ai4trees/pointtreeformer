@@ -287,7 +287,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         points = self.point_cloud.iloc[tile_indices]  # type: ignore[assignment]
         is_in_center = (numpy.abs(points.xyz()[:, :2] - point) <= self._query_radius).all(axis=-1)
 
-        if self._transforms is not None:
+        if len(points) > 0 and self._transforms is not None:
             for transform in self._transforms:
                 points = transform(points)
 

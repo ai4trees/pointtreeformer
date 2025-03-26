@@ -32,6 +32,20 @@ class TestMergeTiles:
         np.testing.assert_array_equal(expected_merged_instance_ids, merged_instance_ids)
 
     @pytest.mark.parametrize("matching_criterion", ["iou", "overlap_smaller"])
+    def test_no_indices_already_assigned(self, matching_criterion: str):
+        full_instance_ids = np.array([-1, -1, -1, -1, -1], dtype=np.int64)
+        tile_instance_ids = np.array([1, 0, 0], dtype=np.int64)
+        point_indices = np.arange(len(tile_instance_ids), dtype=np.int64)
+
+        merged_instance_ids = merge_tiles(
+            full_instance_ids, tile_instance_ids, point_indices, matching_criterion=matching_criterion
+        )
+
+        expected_merged_instance_ids = np.array([1, 0, 0, -1, -1], dtype=np.int64)
+
+        np.testing.assert_array_equal(expected_merged_instance_ids, merged_instance_ids)
+
+    @pytest.mark.parametrize("matching_criterion", ["iou", "overlap_smaller"])
     def test_all_indices_already_assigned(self, matching_criterion: str):
         full_instance_ids = np.array([0, 0, 1, 1, 1, 1, 2, 2], dtype=np.int64)
         tile_instance_ids = np.array([1, 1, 1, 0, 0], dtype=np.int64)

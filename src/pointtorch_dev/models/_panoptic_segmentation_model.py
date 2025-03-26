@@ -125,6 +125,8 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             self._class_to_id = {class_name: class_id for class_id, class_name in id_to_class.items()}
             self._num_classes = len(id_to_class)
         else:
+            if task in ["semantic_segmentation", "panoptic_segmentation"]:
+                raise ValueError("id_to_class must be specified for semantic segmentation tasks.")
             self._class_to_id = None
             self._num_classes = -1
 
@@ -150,21 +152,21 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         self._score_net_loss_weight = asdict(score_net).pop("loss_weight", 1.0) if score_net is not None else 1.0
 
         if task in ["semantic_segmentation", "panoptic_segmentation"]:
-            if self._class_to_id is None:
-                raise ValueError("'id_to_class' must be specified for semantic segmentation tasks.")
             if class_distribution is None:
                 raise ValueError("Class distribution must be specified for semantic segmentation tasks.")
 
+            if semantic_segmentation_head is None:
+                semantic_segmentation_head = SemanticSegmentationHeadConfig()
             self.semantic_seg_head = ClassificationHead(
                 input_channels=self.backbone_model.output_channels(),
-                num_classes=len(self._class_to_id),
+                num_classes=len(self._class_to_id),  # type: ignore[arg-type]
                 class_distribution=class_distribution,
-                **(asdict(semantic_segmentation_head) if semantic_segmentation_head is not None else {}),
+                **(asdict(semantic_segmentation_head)),
             )
             if coarse_semantic_segmentation_head is not None:
                 self.coarse_semantic_seg_head = CoarseClassificationHead(
                     self._num_classes,
-                    class_to_id=self._class_to_id,
+                    class_to_id=self._class_to_id,  # type: ignore[arg-type]
                     class_distribution=class_distribution,
                     **asdict(coarse_semantic_segmentation_head),
                 )
@@ -172,7 +174,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         if task in ["instance_segmentation", "panoptic_segmentation"]:
             if instance_offset_head is None and instance_embedding_head is None:
                 raise ValueError(
-                    "At least one instance segmentation head must be specified for instance segmentation" + "tasks."
+                    "At least one instance segmentation head must be specified for instance segmentation tasks."
                 )
 
             if task == "panoptic_segmentation":
@@ -224,6 +226,19 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         self.coarse_semantic_segmentation_metrics = torch.nn.ModuleDict()
         self.instance_segmentation_metrics = torch.nn.ModuleDict()
 
+        self.has_prediction: Dict[str, Dict[str, numpy.ndarray]] = {}
+        self.semantic_segmentation: Dict[str, Dict[str, numpy.ndarray]] = {}
+        self.semantic_segmentation_target: Dict[str, Dict[str, numpy.ndarray]] = {}
+        self.coarse_semantic_segmentation: Dict[str, Dict[str, numpy.ndarray]] = {}
+        self.coarse_semantic_segmentation_target: Dict[str, Dict[str, numpy.ndarray]] = {}
+        self.instance_segmentation: Dict[str, Dict[str, numpy.ndarray]] = {}
+        self.instance_segmentation_target: Dict[str, Dict[str, numpy.ndarray]] = {}
+        self.initialize_buffers()
+
+    def initialize_buffers(self):
+        """
+        Initializes prediction buffers.
+        """
         self.has_prediction: Dict[str, Dict[str, numpy.ndarray]] = {"train": {}, "val": {}, "test": {}}
         self.semantic_segmentation: Dict[str, Dict[str, numpy.ndarray]] = {"train": {}, "val": {}, "test": {}}
         self.semantic_segmentation_target: Dict[str, Dict[str, numpy.ndarray]] = {"train": {}, "val": {}}
@@ -245,21 +260,20 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         ]:
             if model is not None:
                 parameters.extend(model.parameters())
-        optimizer = torch.optim.SGD(parameters, lr=self.hparams["learning_rate"])
+        optimizer_lr_scheduler: Dict[str, Any] = {}
+        optimizer_lr_scheduler["optimizer"] = torch.optim.SGD(parameters, lr=self.hparams["learning_rate"])
 
         if self.hparams["learning_rate_scheduler"] == "cosine_annealing":
-            lr_scheduler = CosineLRScheduler(
-                optimizer,
+            optimizer_lr_scheduler["lr_scheduler"] = CosineLRScheduler(
+                optimizer_lr_scheduler["optimizer"],
                 t_initial=self.hparams["epochs"],
                 lr_min=self.hparams["learning_rate_scheduler_min_lr"],
                 cycle_limit=1,
                 warmup_t=self.hparams["learning_rate_scheduler_warmup"],
                 warmup_lr_init=0,
             )
-        else:
-            lr_scheduler = None
 
-        return {"optimizer": optimizer, "lr_scheduler": lr_scheduler}
+        return optimizer_lr_scheduler
 
     def lr_scheduler_step(
         self,
@@ -278,7 +292,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         self,
         x: torch.Tensor,
         batch_indices: torch.Tensor,
-        point_cloud_sizes: Optional[torch.Tensor] = None,
+        point_cloud_sizes: torch.Tensor,
         center_mask: Optional[torch.Tensor] = None,
     ) -> Dict[str, torch.Tensor]:
         r"""
@@ -339,82 +353,88 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         if self.coarse_semantic_seg_head is not None:
             output["coarse_semantic_segmentation"] = self.coarse_semantic_seg_head(output["semantic_segmentation"])
 
-        if self.hparams["task"] in ["panoptic_segmentation", "instance_segmentation"]:
-            if not self.training or self.score_net is not None:
-                instance_proposals = []
-                instance_proposal_sizes = []
-                for head_name, head in [
-                    ("instance_embeddings", self.instance_embedding_head),
-                    ("instance_offsets", self.instance_offset_head),
-                ]:
-                    if head is None:
-                        continue
-                    if self.hparams["task"] == "panoptic_segmentation":
-                        if self._instance_seg_config.use_coarse_segmentation_for_instance_masking:
-                            semantic_segmentation_labels = output["coarse_semantic_segmentation"]
-                        else:
-                            semantic_segmentation_labels = output["semantic_segmentation"]
-                        semantic_segmentation_labels = torch.argmax(semantic_segmentation_labels, dim=-1)
+        if not self.training or self.score_net is not None:
+            instance_proposals = []
+            instance_proposal_sizes = []
+            for head_name, head in [
+                ("instance_embeddings", self.instance_embedding_head),
+                ("instance_offsets", self.instance_offset_head),
+            ]:
+                if head is None:
+                    continue
+                if self.hparams["task"] == "panoptic_segmentation":
+                    if self._instance_seg_config.use_coarse_segmentation_for_instance_masking:
+                        semantic_segmentation_labels = output["coarse_semantic_segmentation"]
                     else:
-                        semantic_segmentation_labels = None
-
-                    if head_name == "instance_embeddings":
-                        args = [output[head_name], batch_indices]
-                    else:
-                        args = [x[:, :3], output[head_name], batch_indices]
-
-                    current_instance_proposals = head.get_instance_proposals(
-                        *args, semantic_segmentation_labels=semantic_segmentation_labels
-                    )
-                    for instance_proposal in current_instance_proposals:
-                        if center_mask[instance_proposal].any():
-                            instance_proposals.append(instance_proposal)
-                            instance_proposal_sizes.append(len(instance_proposal))
-
-                if len(instance_proposals) > 0:
-                    output["instances"] = torch.concatenate(instance_proposals)
+                        semantic_segmentation_labels = output["semantic_segmentation"]
+                    semantic_segmentation_labels = torch.argmax(semantic_segmentation_labels, dim=-1)
                 else:
-                    output["instances"] = torch.empty((0,), device=device, dtype=torch.long)
-                output["instance_sizes"] = torch.tensor(instance_proposal_sizes, device=device, dtype=torch.long)
-                output["instance_batch_indices"] = torch.repeat_interleave(
-                    torch.arange(len(output["instance_sizes"]), device=device, dtype=torch.long),
-                    output["instance_sizes"],
-                )
+                    semantic_segmentation_labels = None
 
-            if self.score_net is not None and len(output["instances"]) > 0:
-                instance_coords = x[output["instances"], :3]
-                instance_features_backbone = backbone_features[output["instances"]]
+                if head_name == "instance_embeddings":
+                    args = [output[head_name], batch_indices]
+                else:
+                    args = [x[:, :3], output[head_name], batch_indices]
 
-                output["instance_scores"] = self.score_net(
-                    torch.column_stack([instance_coords, instance_features_backbone]),
-                    output["instance_batch_indices"],
-                    output["instance_sizes"],
+                current_instance_proposals = head.get_instance_proposals(
+                    *args, semantic_segmentation_labels=semantic_segmentation_labels
                 )
-                output["instance_scores"] = torch.nn.functional.sigmoid(output["instance_scores"])
+                for instance_proposal in current_instance_proposals:
+                    if center_mask[instance_proposal].any():
+                        instance_proposals.append(instance_proposal)
+                        instance_proposal_sizes.append(len(instance_proposal))
+
+            if len(instance_proposals) > 0:
+                output["instances"] = torch.concatenate(instance_proposals)
             else:
-                output["instance_scores"] = torch.ones(len(output["instances"]), device=device, dtype=torch.float)
+                output["instances"] = torch.empty((0,), device=device, dtype=torch.long)
+            output["instance_sizes"] = torch.tensor(instance_proposal_sizes, device=device, dtype=torch.long)
+            output["instance_batch_indices"] = torch.repeat_interleave(
+                torch.arange(len(output["instance_sizes"]), device=device, dtype=torch.long), output["instance_sizes"]
+            )
 
-            if not self.training:
-                # non-maximum suppression of predicted instances
-                ious = compute_pairwise_ious(output["instances"].cpu().numpy(), output["instance_sizes"].cpu().numpy())
-                picked_instance_ids = torch.tensor(
-                    non_max_suppression(
-                        ious,
-                        output["instance_scores"].detach().cpu().numpy(),
-                        iou_threshold=self._instance_seg_config.threshold_non_max_suppression,
-                    ),
-                    device=device,
-                    dtype=torch.long,
-                )
+        if self.score_net is not None and len(output["instance_sizes"]) > 0:
+            instance_coords = x[output["instances"], :3]
+            instance_features_backbone = backbone_features[output["instances"]]
 
-                instance_ids = output["instance_batch_indices"].clone()
-                instance_ids[~torch.isin(instance_ids, picked_instance_ids)] = -1
-                instance_ids = cast(torch.Tensor, make_labels_consecutive(instance_ids))
+            output["instance_scores"] = self.score_net(
+                torch.column_stack([instance_coords, instance_features_backbone]),
+                output["instance_batch_indices"],
+                output["instance_sizes"],
+            )
+            output["instance_scores"] = torch.nn.functional.sigmoid(output["instance_scores"])
 
-                output["instance_segmentation"] = torch.full(
-                    (len(x),), fill_value=self._instance_seg_config.invalid_instance_id, device=device, dtype=torch.long
-                )
-                output["instance_segmentation"][output["instances"]] = instance_ids
+        if not self.training and self.hparams.task in [  # type: ignore[attr-defined]
+            "instance_segmentation",
+            "panoptic_segmentation",
+        ]:
+            if "instance_scores" not in output:
+                output["instance_scores"] = torch.ones(len(output["instance_sizes"]), device=device, dtype=torch.float)
+            # non-maximum suppression of predicted instances
+            ious = compute_pairwise_ious(output["instances"].cpu().numpy(), output["instance_sizes"].cpu().numpy())
+            picked_instance_ids = torch.tensor(
+                non_max_suppression(
+                    ious,
+                    output["instance_scores"].detach().cpu().numpy(),
+                    iou_threshold=self._instance_seg_config.threshold_non_max_suppression,
+                ),
+                device=device,
+                dtype=torch.long,
+            )
+
+            instance_ids = output["instance_batch_indices"].clone() + self._instance_seg_config.invalid_instance_id + 1
+            instance_ids[~torch.isin(instance_ids, picked_instance_ids)] = self._instance_seg_config.invalid_instance_id
+            instance_ids = cast(
+                torch.Tensor,
+                make_labels_consecutive(
+                    instance_ids, ignore_id=self._instance_seg_config.invalid_instance_id, inplace=True
+                ),
+            )
+
+            output["instance_segmentation"] = torch.full(
+                (len(x),), fill_value=self._instance_seg_config.invalid_instance_id, device=device, dtype=torch.long
+            )
+            output["instance_segmentation"][output["instances"]] = instance_ids
 
         return output
 
@@ -446,13 +466,13 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
         loss, loss_dict = self.compute_loss(output, batch, return_individual_losses=True)
         for key, head_loss in loss_dict.items():
-            self.log(f"train/loss/{key}", head_loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
+            self.log(f"train/loss/{key}", head_loss.detach(), on_step=True)
 
-        self.log("train/loss", loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
+        self.log("train/loss", loss.detach(), on_step=True)
 
         return loss
 
-    def on_training_epoch_end(self):
+    def on_train_epoch_end(self):
         """Called in the training loop at the very end of the epoch."""
 
         self.trainer.train_dataloader.seed += 1
@@ -462,6 +482,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         Called at the beginning of validation.
         """
 
+        self.initialize_buffers()
         self.reset_metrics()
 
     def validation_step(  # pylint: disable=arguments-differ
@@ -493,12 +514,12 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
         loss, loss_dict = self.compute_loss(output, batch, return_individual_losses=True)
         for key, head_loss in loss_dict.items():
-            self.log(f"val/loss/{key}", head_loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
-        self.log("val/loss", loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
+            self.log(f"val/loss/{key}", head_loss.detach(), on_step=True)
+        self.log("val/loss", loss.detach(), on_step=True)
 
         self.interpolate_and_save_labels("train" if dataloader_idx == 0 else "val", batch, output)
-        assert len(numpy.unique(batch["dataset_id"])) == 1
-        self.update_metrics("train" if dataloader_idx == 0 else "val", cast(str, batch["dataset_id"][0]))
+        for dataset_id in numpy.unique(batch["dataset_id"]):
+            self.update_metrics("train" if dataloader_idx == 0 else "val", cast(str, dataset_id))
 
         return loss
 
@@ -557,7 +578,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             dataloader_idx: Index of the test dataloader.
 
         Returns:
-            Validation loss for the batch.
+            Test loss for the batch.
         """
 
         output = self(
@@ -574,12 +595,13 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
         loss, loss_dict = self.compute_loss(output, batch, return_individual_losses=True)
         for key, head_loss in loss_dict.items():
-            self.log(f"test/loss/{key}", head_loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
-        self.log("test/loss", loss.detach(), batch_size=len(batch["point_cloud_sizes"]))
+            self.log(f"test/loss/{key}", head_loss.detach(), on_step=True)
+        self.log("test/loss", loss.detach(), on_step=True)
 
         self.interpolate_and_save_labels("test", batch, output)
-        assert len(numpy.unique(batch["dataset_id"])) == 1
-        self.update_metrics("test", cast(str, batch["dataset_id"][0]))
+        # assert len(numpy.unique(batch["dataset_id"])) == 1
+        for dataset_id in numpy.unique(batch["dataset_id"]):
+            self.update_metrics("test", cast(str, dataset_id))
 
         return loss
 
@@ -602,19 +624,20 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             batch["points"], batch["batch_indices"], batch["point_cloud_sizes"], center_mask=batch["is_in_center"]
         )
 
-        self.f("test", batch, output)
-
         return output
 
-    def _create_semantic_segmentation_metrics(self) -> Dict[str, Metric]:
+    def _create_semantic_segmentation_metrics(self, num_classes: int) -> Dict[str, Metric]:
         """
         Creates semantic segmentation metrics.
+
+        Args:
+            num_classes: Number of classes.
         """
 
         return {
-            "iou": JaccardIndex(task="multiclass", num_classes=self._num_classes, average="none"),
-            "precision": Precision(task="multiclass", num_classes=self._num_classes, average="none"),
-            "recall": Recall(task="multiclass", num_classes=self._num_classes, average="none"),
+            "iou": JaccardIndex(task="multiclass", num_classes=num_classes, average="none"),
+            "precision": Precision(task="multiclass", num_classes=num_classes, average="none"),
+            "recall": Recall(task="multiclass", num_classes=num_classes, average="none"),
         }
 
     def _create_instance_segmentation_metrics(self) -> Dict[str, Metric]:
@@ -641,7 +664,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             ),
         }
 
-    def init_prediction_buffers(
+    def init_prediction_buffers(  # pylint: disable=too-many-branches
         self,
         group: Literal["train", "val", "test"],
         dataset_id: str,
@@ -672,30 +695,36 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             if dataset_id in buffer[group] or (create_only_for_eval and not evaluation):
                 continue
 
-            buffer[group][dataset_id] = numpy.zeros((dataset_size,), dtype=numpy.int64)
+            if key in ["instance_segmentation", "instance_segmentation_target"]:
+                buffer[group][dataset_id] = numpy.full(
+                    (dataset_size,), fill_value=self._instance_seg_config.invalid_instance_id, dtype=numpy.int64
+                )
+            else:
+                buffer[group][dataset_id] = numpy.full((dataset_size,), fill_value=-1, dtype=numpy.int64)
 
             setattr(self, key, buffer)
 
         if evaluation and self.hparams["task"] in ["semantic_segmentation", "panoptic_segmentation"]:
             if f"{group}/total" not in self.semantic_segmentation_metrics:
                 self.semantic_segmentation_metrics[f"{group}/total"] = torch.nn.ModuleDict(
-                    self._create_semantic_segmentation_metrics()
+                    self._create_semantic_segmentation_metrics(self._num_classes)
                 ).to(device)
             if self._log_metrics_per_file and f"{group}/{dataset_id}" not in self.semantic_segmentation_metrics:
                 self.semantic_segmentation_metrics[f"{group}/{dataset_id}"] = torch.nn.ModuleDict(
-                    self._create_semantic_segmentation_metrics()
+                    self._create_semantic_segmentation_metrics(self._num_classes)
                 ).to(device)
             if self.coarse_semantic_seg_head is not None:
+                num_coarse_classes = len(self.coarse_semantic_seg_head.id_to_class())
                 if f"{group}/total" not in self.coarse_semantic_segmentation_metrics:
                     self.coarse_semantic_segmentation_metrics[f"{group}/total"] = torch.nn.ModuleDict(
-                        self._create_semantic_segmentation_metrics()
+                        self._create_semantic_segmentation_metrics(num_coarse_classes)
                     ).to(device)
                 if (
                     self._log_metrics_per_file
                     and f"{group}/{dataset_id}" not in self.coarse_semantic_segmentation_metrics
                 ):
                     self.coarse_semantic_segmentation_metrics[f"{group}/{dataset_id}"] = torch.nn.ModuleDict(
-                        self._create_semantic_segmentation_metrics()
+                        self._create_semantic_segmentation_metrics(num_coarse_classes)
                     ).to(device)
         if evaluation and self.hparams["task"] in ["instance_segmentation", "panoptic_segmentation"]:
             if f"{group}/total" not in self.instance_segmentation_metrics:
@@ -740,7 +769,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 output.pop("instance_sizes"),
                 batch["instance_segmentation_target"],
             )
-            loss += local_loss
+            loss = loss + local_loss
             loss_dict["score_net"] = local_loss
 
         # apart from ScoreNet, only points in the center region of a tile are considered in the loss computation
@@ -766,14 +795,14 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             local_loss = self.semantic_seg_head.compute_loss(
                 output["semantic_segmentation"], batch["semantic_segmentation_target"]
             )
-            loss += local_loss
+            loss = loss + local_loss
             loss_dict["semantic_segmentation"] = local_loss
 
         if self.coarse_semantic_seg_head is not None:
             local_loss = self.coarse_semantic_seg_head.compute_loss(
                 output["coarse_semantic_segmentation"], batch["coarse_semantic_segmentation_target"]
             )
-            loss += local_loss
+            loss = loss + local_loss
             loss_dict["coarse_semantic_segmentation"] = local_loss
 
         if self.instance_embedding_head is not None:
@@ -789,7 +818,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 batch["instance_segmentation_offset_target"],
                 batch["instance_segmentation_target"],
             )
-            loss += local_loss
+            loss = loss + local_loss
             loss_dict["instance_offsets"] = local_loss
 
         if return_individual_losses:
@@ -813,6 +842,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         """
 
         device = batch["points"].device
+        task = self.hparams.task  # type: ignore[attr-defined]
         dataloader_idx = 0 if group in ["train", "test"] else 1
 
         for dataset_id in numpy.unique(batch["dataset_id"]):
@@ -878,13 +908,13 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 )
             )
 
-        for key in [
+        for key in [  # type: ignore[assignment]
             "indices",
-            "semantic_segmentation_target",
-            "coarse_semantic_segmentation_target",
-            "instance_segmentation_target",
+            "semantic_segmentation_target" if task in ["panoptic_segmentation", "semantic_segmentation"] else None,
+            "coarse_semantic_segmentation_target" if self.coarse_semantic_seg_head is not None else None,
+            "instance_segmentation_target" if task in ["panoptic_segmentation", "instance_segmentation"] else None,
         ]:
-            if key not in batch:
+            if key is None:
                 continue
             values_split = batch[key].split(batch["point_cloud_sizes"].tolist())
             values_not_selected_split = batch[f"{key}_not_selected"].split(
@@ -1042,7 +1072,9 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             for metric in metric_group.values():
                 metric.reset()
 
-    def update_metrics(self, group: Literal["train", "val", "test"], dataset_id: str) -> None:
+    def update_metrics(  # pylint: disable=too-many-branches
+        self, group: Literal["train", "val", "test"], dataset_id: str
+    ) -> None:
         """
         Updates the evaluation metrics based on the model's predictions stored in the buffers.
 
@@ -1051,7 +1083,8 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             dataset_ids: IDs of the datasets for which to update the metrics.
         """
 
-        reduce = self.has_prediction[group][dataset_id].all()
+        if not self.has_prediction[group][dataset_id].all():
+            return
 
         if self.hparams["task"] in ["semantic_segmentation", "panoptic_segmentation"]:
             for metric in self.semantic_segmentation_metrics[f"{group}/total"].values():
@@ -1086,12 +1119,12 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 metric(
                     torch.from_numpy(self.instance_segmentation[group][dataset_id]).to(metric.device),
                     torch.from_numpy(self.instance_segmentation_target[group][dataset_id]).to(metric.device),
-                    reduce=reduce,
+                    reduce=True,
                 )
             if self._log_metrics_per_file:
                 for metric in self.instance_segmentation_metrics[f"{group}/{dataset_id}"].values():
                     metric(
                         torch.from_numpy(self.instance_segmentation[group][dataset_id]).to(metric.device),
                         torch.from_numpy(self.instance_segmentation_target[group][dataset_id]).to(metric.device),
-                        reduce=reduce,
+                        reduce=True,
                     )

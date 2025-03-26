@@ -4,7 +4,7 @@ import functools
 import os
 from typing import cast, Any, Dict
 
-from lightning.pytorch import Trainer
+from lightning.pytorch import Trainer, seed_everything
 from lightning.pytorch.callbacks import ModelCheckpoint
 from lightning.pytorch.loggers import WandbLogger
 import torch
@@ -35,6 +35,9 @@ def train_model(config: TrainingConfig) -> None:
         config: Training configuration.
     """
 
+    if config.seed is not None:
+        seed_everything(config.seed)
+
     if isinstance(config.dataset, DataModuleConfig):
         data_module_config = config.dataset
     else:
@@ -61,13 +64,17 @@ def train_model(config: TrainingConfig) -> None:
     }
 
     train_data_loader = PanopticSegmentationLoader(
-        file_paths=data_module.file_paths(subset="train"), train=True, **dataloader_kwargs
+        file_paths=data_module.file_paths(subset="train"),
+        train=True,
+        id_to_class=data_module.class_map(),
+        **dataloader_kwargs,
     )
 
     train_data_loader_eval = PanopticSegmentationLoader(
         file_paths=data_module.file_paths(subset="train", downsampled=False),
         train=False,
         mask_column="is_in_downsampled",
+        id_to_class=data_module.class_map(),
         **dataloader_kwargs,
     )
 
@@ -75,6 +82,7 @@ def train_model(config: TrainingConfig) -> None:
         file_paths=data_module.file_paths(subset="val", downsampled=False),
         train=False,
         mask_column="is_in_downsampled",
+        id_to_class=data_module.class_map(),
         **dataloader_kwargs,
     )
 
@@ -148,11 +156,12 @@ def train_model(config: TrainingConfig) -> None:
         default_root_dir=config.checkpoint_dir,
         callbacks=[checkpoint_callback],
         logger=wandb_logger,
+        log_every_n_steps=1,
     )
 
     trainer.fit(
         model=model,
         train_dataloaders=train_data_loader,
         val_dataloaders=[train_data_loader_eval, val_data_loader],
-        ckpt_path=config.ckpt_path,
+        ckpt_path=config.ckpt_path,  # path to pretrained checkpoint
     )

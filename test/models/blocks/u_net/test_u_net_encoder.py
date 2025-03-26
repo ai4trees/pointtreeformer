@@ -36,8 +36,6 @@ class TestUNetEncoder:
             downsample=downsample,
         ).to(device)
 
-        print("u_net_encoder", u_net_encoder)
-
         input_tensor = generate_random_sparse_conv_tensor(
             in_channels, batch_size, points_per_batch, spatial_shape, device
         )

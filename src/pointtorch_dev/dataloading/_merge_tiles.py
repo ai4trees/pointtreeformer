@@ -40,10 +40,10 @@ def merge_tiles(  # pylint: disable=too-many-locals
     unique_instance_ids = unique_instance_ids[mask]
     del mask
 
-    print("unique_instance_ids", unique_instance_ids)
-    print("instance_sizes", instance_sizes)
-
-    next_instance_id = unique_instance_ids.max() + 1
+    if len(unique_instance_ids) > 0:
+        next_instance_id = unique_instance_ids.max() + 1
+    else:
+        next_instance_id = invalid_instance_id + 1
 
     for instance_id in numpy.unique(tile_instance_ids):
         if instance_id == invalid_instance_id:

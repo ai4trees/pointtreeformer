@@ -56,6 +56,9 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         semantic_segmentation_target_column: Name of the point cloud column containing the ground truth class IDs for
             semantic segmentation. Defaults to `"classification"`.
         dataset_kwargs: Additional keyword arguments to be passed to the :code:`PanopticSegmentationDataset`.
+
+    Attributes:
+        seed: Random seed to be used for seeding random processes.
     """
 
     def __init__(  # pylint: disable=too-many-positional-arguments
@@ -98,7 +101,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         self._max_points_per_tile = max_points_per_tile
         self._num_workers = num_workers
         self._overwrite_cache = overwrite_cache
-        self._seed = seed
+        self.seed = seed
         self._semantic_segmentation_target_column = semantic_segmentation_target_column
         self._dataset_kwargs = dataset_kwargs
 
@@ -138,7 +141,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
             Iterator over the datalaoder.
         """
 
-        self._shuffling_random_generator = numpy.random.default_rng(self._seed)
+        self._shuffling_random_generator = numpy.random.default_rng(self.seed)
         self._shuffled_file_indices = self._shuffling_random_generator.permutation(len(self._file_paths))
         self._shuffled_file_idx = 0
         self._file_idx = self._shuffled_file_indices[self._shuffled_file_idx]
@@ -149,15 +152,15 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
 
     def _create_random_generators(self) -> Tuple[numpy.random.Generator, Optional[torch.Generator]]:
         """
-        Creates new random generators seeded with :code:`self._seed`.
+        Creates new random generators seeded with :code:`self.seed`.
 
         Returns: Random generators for numpy and PyTorch.
         """
 
-        numpy_random_generator = numpy.random.default_rng(self._seed)
-        if self._seed is not None:
+        numpy_random_generator = numpy.random.default_rng(self.seed)
+        if self.seed is not None:
             torch_random_generator = torch.Generator()
-            torch_random_generator.manual_seed(self._seed)
+            torch_random_generator.manual_seed(self.seed)
         else:
             torch_random_generator = None
 
