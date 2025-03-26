@@ -23,7 +23,7 @@ class TestPointCloudDataModule:
 
     @pytest.fixture
     def cache_dir(self):
-        cache_dir = "./tmp/test/io/TestPointCloudDataModule"
+        cache_dir = "./tmp/test/datasets/TestPointCloudDataModule"
         os.makedirs(cache_dir, exist_ok=True)
         yield cache_dir
         shutil.rmtree(cache_dir)
