@@ -48,9 +48,9 @@ class PredictionWriter(Callback):
             raise ValueError("PredictionWriter was called before all points were predicted.")
 
         for column_name, key in [
-            ("classification_predicted", "semantic_segmentation"),
-            ("coarse_classification_predicted", "coarse_semantic_segmentation"),
-            ("instance_id_predicted", "instance_segmentation"),
+            ("classification_prediction", "semantic_segmentation"),
+            ("coarse_classification_prediction", "coarse_semantic_segmentation"),
+            ("instance_id_prediction", "instance_segmentation"),
         ]:
             prediction_dict = getattr(pl_module, key)[group]
             prediction = prediction_dict.pop(datset_id, None)
