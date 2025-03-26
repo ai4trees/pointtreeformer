@@ -168,6 +168,7 @@ class ScoreNetConfig:
     lower_threshold: float = 0.25
     upper_threshold: float = 0.75
     loss_weight: float = 1.0
+    kernel_size: Optional[int] = None
 
 
 @dataclass

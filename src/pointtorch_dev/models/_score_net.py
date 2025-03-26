@@ -27,7 +27,8 @@ class ScoreNet(torch.nn.Module):
             the number of feature channels is increased by the number of feature channels of the first encoder block in
             each subsequent encoder block. The number of feature channels for the first encoder block defaults to 32. If
             a list of values is provided and :code:`blocks` is not :code:`None`, it must have :code:`blocks` entries.
-
+        kernel_size: The kernel size of the convolution kernels. Defaults to 3.
+            
     Raises:
         ValueError: if :code:`blocks` is not :code:`None` and :code:`encode_channels` is not :code:`None` and the length
             of :code:`encoder_channels` is not equal to :code:`blocks`. 
@@ -38,6 +39,7 @@ class ScoreNet(torch.nn.Module):
         input_channels: int,
         blocks: Optional[int] = None,
         encoder_channels: Optional[Union[List[int], int]] = None,
+        kernel_size: Optional[int] = None,
         **kwargs,  # pylint: disable=unused-argument
     ):
         super().__init__()
@@ -58,7 +60,13 @@ class ScoreNet(torch.nn.Module):
         elif isinstance(encoder_channels, int):
             encoder_channels = [encoder_channels * (i + 1) for i in range(self._blocks)]
 
-        self.u_net = UNet(input_channels, blocks=blocks, encoder_channels=encoder_channels, use_input_conv=False)
+        self.u_net = UNet(
+            input_channels,
+            blocks=blocks,
+            encoder_channels=encoder_channels,
+            use_input_conv=False,
+            kernel_size=kernel_size,
+        )
         self.head = PointMLP([input_channels, 1], last_layer_with_activation=False)
 
     def forward(
