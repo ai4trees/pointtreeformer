@@ -480,9 +480,9 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
         loss, loss_dict = self.compute_loss(output, batch, return_individual_losses=True)
         for key, head_loss in loss_dict.items():
-            self.log(f"train/loss/{key}", head_loss.detach(), on_step=True)
+            self.log(f"train/loss/{key}", head_loss.detach(), on_step=True, batch_size=len(batch["point_cloud_sizes"]))
 
-        self.log("train/loss", loss.detach(), on_step=True)
+        self.log("train/loss", loss.detach(), on_step=True, batch_size=len(batch["point_cloud_sizes"]))
 
         return loss
 
@@ -528,8 +528,8 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
         loss, loss_dict = self.compute_loss(output, batch, return_individual_losses=True)
         for key, head_loss in loss_dict.items():
-            self.log(f"val/loss/{key}", head_loss.detach(), on_step=True)
-        self.log("val/loss", loss.detach(), on_step=True)
+            self.log(f"val/loss/{key}", head_loss.detach(), on_step=True, batch_size=len(batch["point_cloud_sizes"]))
+        self.log("val/loss", loss.detach(), on_step=True, batch_size=len(batch["point_cloud_sizes"]))
 
         self.interpolate_and_save_labels(batch, output, dataloader_idx, batch_idx)
         for dataset_id in numpy.unique(batch["dataset_id"]):
@@ -609,8 +609,8 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
         loss, loss_dict = self.compute_loss(output, batch, return_individual_losses=True)
         for key, head_loss in loss_dict.items():
-            self.log(f"test/loss/{key}", head_loss.detach(), on_step=True)
-        self.log("test/loss", loss.detach(), on_step=True)
+            self.log(f"test/loss/{key}", head_loss.detach(), on_step=True, batch_size=len(batch["point_cloud_sizes"]))
+        self.log("test/loss", loss.detach(), on_step=True, batch_size=len(batch["point_cloud_sizes"]))
 
         self.interpolate_and_save_labels(batch, output, dataloader_idx, batch_idx)
         # assert len(numpy.unique(batch["dataset_id"])) == 1
