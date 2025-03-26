@@ -49,6 +49,7 @@ dev = [
     "pylint",
     "pytest",
     "pytest-httpserver",
+    "scipy-stubs",
     "types-mock",
     "types-tqdm",
     "werkzeug"
