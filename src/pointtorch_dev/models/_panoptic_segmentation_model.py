@@ -873,7 +873,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
         return dataloader
 
-    def interpolate_and_save_labels(  # pylint: disable=too-many-branches, too-many-locals
+    def interpolate_and_save_labels(  # pylint: disable=too-many-branches, too-many-locals, too-many-statements
         self, input_batch: Dict[str, Any], output_batch: Dict[str, torch.Tensor], dataloader_idx: int, batch_idx: int
     ) -> None:
         """
@@ -901,12 +901,15 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 group, dataset_id, dataset_size, device, evaluation=group != "predict"
             )
 
-        indices_without_buffer = torch.nonzero(input_batch["is_in_center"]).view(-1)
+        indices_without_buffer = {
+            "": torch.nonzero(input_batch["is_in_center"]).view(-1),
+            "_not_selected": torch.nonzero(input_batch["is_in_center_not_selected"]).view(-1),
+        }
 
         output_batch_without_buffer: Dict[str, torch.Tensor] = {}
-        for key in ["semantic_segmentation", "coarse_semantic_segmentation", "instance_embeddings", "instance_offsets"]:
+        for key in ["semantic_segmentation", "coarse_semantic_segmentation"]:
             if key in output_batch:
-                output_batch_without_buffer[key] = output_batch[key][indices_without_buffer]
+                output_batch_without_buffer[key] = output_batch[key][indices_without_buffer[""]]
 
         input_batch_without_buffer: Dict[str, torch.Tensor] = {}
         for key in [
@@ -917,16 +920,21 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             "instance_segmentation_target",
             "batch_indices",
         ]:
-            if key.endswith("target") and stage == "predict":
-                continue
-            if key in input_batch:
-                input_batch_without_buffer[key] = input_batch[key][indices_without_buffer]
+            for suffix in ["", "_not_selected"]:
+                if key.endswith("target") and stage == "predict":
+                    continue
+                if key in input_batch:
+                    input_batch_without_buffer[f"{key}{suffix}"] = input_batch[f"{key}{suffix}"][
+                        indices_without_buffer[suffix]
+                    ]
 
-        _, input_batch_without_buffer["point_cloud_sizes"] = torch.unique(
-            input_batch_without_buffer["batch_indices"], return_counts=True, sorted=True
-        )
+        for suffix in ["", "_not_selected"]:
+            _, input_batch_without_buffer[f"point_cloud_sizes{suffix}"] = torch.unique(
+                input_batch_without_buffer[f"batch_indices{suffix}"], return_counts=True, sorted=True
+            )
 
-        interpolated_values: Dict[str, List[torch.Tensor]] = {}
+        interpolated_values_without_buffer: Dict[str, List[torch.Tensor]] = {}
+        interpolated_values_with_buffer: Dict[str, List[torch.Tensor]] = {}
 
         # for semantic segmentation, the buffer is not used
         if task in ["semantic_segmentation", "panoptic_segmentation"]:
@@ -939,21 +947,21 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                     output_batch_without_buffer[key], dim=-1
                 )  # get class IDs from predicted probabilities
 
-            interpolated_values.update(
+            interpolated_values_without_buffer.update(
                 **self.interpolate_labels(
                     output_batch_without_buffer,
                     keys,
                     input_batch_without_buffer["points"][:, :3],
-                    input_batch["points_not_selected"][:, :3],
+                    input_batch_without_buffer["points_not_selected"][:, :3],
                     input_batch_without_buffer["batch_indices"],
-                    input_batch["batch_indices_not_selected"],
+                    input_batch_without_buffer["batch_indices_not_selected"],
                     input_batch_without_buffer["point_cloud_sizes"],
-                    input_batch["point_cloud_sizes_not_selected"],
+                    input_batch_without_buffer["point_cloud_sizes_not_selected"],
                 )
             )
 
         if task in ["instance_segmentation", "panoptic_segmentation"]:
-            interpolated_values.update(
+            interpolated_values_with_buffer.update(
                 **self.interpolate_labels(
                     output_batch,
                     ["instance_segmentation"],
@@ -977,23 +985,29 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             values_split = input_batch_without_buffer[key].split(
                 input_batch_without_buffer["point_cloud_sizes"].tolist()
             )
+            values_not_selected_split = input_batch_without_buffer[f"{key}_not_selected"].split(
+                input_batch_without_buffer["point_cloud_sizes_not_selected"].tolist()
+            )
+            interpolated_values_without_buffer[key] = [
+                torch.concatenate([val_1, val_2]) for (val_1, val_2) in zip(values_split, values_not_selected_split)
+            ]
+
+        for key in [
+            "indices",
+            "is_in_center",
+        ]:
+            if key not in input_batch:
+                continue
+            values_split = input_batch[key].split(input_batch["point_cloud_sizes"].tolist())
             values_not_selected_split = input_batch[f"{key}_not_selected"].split(
                 input_batch["point_cloud_sizes_not_selected"].tolist()
             )
-            interpolated_values[key] = [
+            interpolated_values_with_buffer[key] = [
                 torch.concatenate([val_1, val_2]) for (val_1, val_2) in zip(values_split, values_not_selected_split)
             ]
-        interpolated_values["indices_full"] = [
-            torch.concatenate([val_1, val_2])
-            for (val_1, val_2) in zip(
-                input_batch["indices"].split(input_batch["point_cloud_sizes"].tolist()),
-                input_batch["indices_not_selected"].split(input_batch["point_cloud_sizes_not_selected"].tolist()),
-            )
-        ]
 
         for i, dataset_id in enumerate(input_batch["dataset_id"]):
-            point_indices = interpolated_values["indices"][i].cpu().numpy()
-            point_indices_full = interpolated_values["indices_full"][i].cpu().numpy()
+            point_indices = interpolated_values_without_buffer["indices"][i].cpu().numpy()
             self.has_prediction[group][dataset_id][point_indices] = True
             for key in [
                 "semantic_segmentation",
@@ -1003,23 +1017,33 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 "instance_segmentation",
                 "instance_segmentation_target",
             ]:
-                if key not in interpolated_values:
-                    continue
 
                 buffer = getattr(self, key)
 
                 if key == "instance_segmentation":
+                    if key not in interpolated_values_with_buffer:
+                        continue
+
+                    point_indices_full = interpolated_values_with_buffer["indices"][i].cpu().numpy()
+                    is_in_center = interpolated_values_with_buffer["is_in_center"][i].cpu().numpy()
+
                     merged_instance_ids = merge_tiles(
                         buffer[group][dataset_id],
-                        interpolated_values[key][i].detach().cpu().numpy(),
+                        interpolated_values_with_buffer[key][i].detach().cpu().numpy(),
                         point_indices_full,
+                        is_in_center,
                         invalid_instance_id=self._instance_seg_config.invalid_instance_id,
                         matching_criterion=self._instance_seg_config.matching_criterion,  # type: ignore[arg-type]
                         matching_threshold=self._instance_seg_config.matching_threshold,
                     )
                     buffer[group][dataset_id][point_indices] = merged_instance_ids[point_indices]
                 else:
-                    buffer[group][dataset_id][point_indices] = interpolated_values[key][i].detach().cpu().numpy()
+                    if key not in interpolated_values_without_buffer:
+                        continue
+
+                    buffer[group][dataset_id][point_indices] = (
+                        interpolated_values_without_buffer[key][i].detach().cpu().numpy()
+                    )
 
                 setattr(self, key, buffer)
 

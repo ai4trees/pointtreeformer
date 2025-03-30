@@ -4,27 +4,33 @@ __all__ = ["merge_tiles"]
 
 from typing import Literal
 
-import numpy
+import numpy as np
+import numpy.typing as npt
 
 
 def merge_tiles(  # pylint: disable=too-many-locals
-    full_instance_ids: numpy.ndarray,
-    tile_instance_ids: numpy.ndarray,
-    point_indices: numpy.ndarray,
+    full_instance_ids: npt.NDArray,
+    tile_instance_ids: npt.NDArray,
+    point_indices: npt.NDArray,
+    is_in_center: npt.NDArray,
     *,
     invalid_instance_id: int = -1,
     matching_criterion: Literal["iou", "overlap_smaller"] = "overlap_smaller",
     matching_threshold: float = 0.1,
-) -> numpy.ndarray:
-    """
-    Merges instance IDs from a point cloud tile with a the instance IDs from other tiles.
+) -> npt.NDArray:
+    r"""
+    Merges the instance IDs of a point cloud tile with existing instance IDs for the point cloud. If the instances in
+    the point cloud tile overlap with already segmented instances, these are merged. If the tile contains new instances
+    for previously unsegmented areas, these are added.
 
     Args:
-        full_instance_ids: Instance IDs of the previous tiles.
-        tile_instances: Instances of the new tile. Each instance is expected to be represented by a set of point
-            indices.
-        point_indices: Indices of the points in the new tile.
-        invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        full_instance_ids: Instance IDs of the full point cloud.
+        tile_instance_ids: Instance IDs of the new tile, including its buffer region.
+        point_indices: Indices of the points in the new tile with respect to the full point cloud.
+        is_in_center: Boolean masking indicating which points are in the center region of the tile (i.e., not the buffer
+            region).
+        invalid_instance_id: ID assigned to points not (yet) assigned to any instance. Must be either zero or a negative
+            number. Defaults to `-1`.
         matching_criterion: Criterion that should be used to decide whether to merge two instances: `"iou"`: the
             intersection over union of two instances is considered | `"overlap_smaller"`: the overlap with the
             smaller of the two instances is considered.
@@ -32,9 +38,20 @@ def merge_tiles(  # pylint: disable=too-many-locals
 
     Returns:
         Merged instance IDs.
+
+    Shape:
+        - :attr:`full_instance_ids`: :math:`(N)`
+        - :attr:`tile_instance_ids`: :math:`(N_i)`
+        - :attr:`point_indices`: :math:`(N_i)`
+        - :attr:`is_in_center`: :math:`(N_i)`
+
+        | where
+        |
+        | :math:`N = \text{ number of points in the full point cloud}`
+        | :math:`N_i = \text{ number of points in the point cloud tile }`
     """
 
-    unique_instance_ids, instance_sizes = numpy.unique(full_instance_ids, return_counts=True)
+    unique_instance_ids, instance_sizes = np.unique(full_instance_ids, return_counts=True)
     mask = unique_instance_ids != invalid_instance_id
     instance_sizes = instance_sizes[mask]
     unique_instance_ids = unique_instance_ids[mask]
@@ -45,40 +62,48 @@ def merge_tiles(  # pylint: disable=too-many-locals
     else:
         next_instance_id = invalid_instance_id + 1
 
-    for instance_id in numpy.unique(tile_instance_ids):
+    for instance_id in np.unique(tile_instance_ids):
         if instance_id == invalid_instance_id:
             continue
-        instance = point_indices[tile_instance_ids == instance_id]
+        instance_mask = tile_instance_ids == instance_id
+        instance = point_indices[instance_mask]
 
         previous_instance_ids = full_instance_ids[instance]
+
+        if not is_in_center[instance_mask].any():
+            continue
+
+        # all points of the instance are already assingned
+        if (previous_instance_ids != invalid_instance_id).all():
+            continue
 
         if (previous_instance_ids == invalid_instance_id).all():
             full_instance_ids[instance] = next_instance_id
             next_instance_id += 1
-        elif (previous_instance_ids != invalid_instance_id).all():
             continue
+
+        overlapping_instance_ids, intersections = np.unique(previous_instance_ids, return_counts=True)
+        intersections = intersections[overlapping_instance_ids != invalid_instance_id]
+        overlapping_instance_ids = overlapping_instance_ids[overlapping_instance_ids != invalid_instance_id]
+        intersections = intersections.astype(np.float32)
+
+        current_instance_size = len(instance)
+        previous_instance_sizes = instance_sizes[overlapping_instance_ids].astype(np.float32)
+
+        if matching_criterion == "overlap_smaller":
+            overlap = intersections / np.minimum(previous_instance_sizes, current_instance_size)
         else:
-            overlapping_instance_ids, intersections = numpy.unique(previous_instance_ids, return_counts=True)
-            intersections = intersections[overlapping_instance_ids != invalid_instance_id]
-            overlapping_instance_ids = overlapping_instance_ids[overlapping_instance_ids != invalid_instance_id]
-            intersections = intersections.astype(numpy.float32)
+            overlap = intersections / (previous_instance_sizes + current_instance_size - intersections)
 
-            current_instance_size = len(instance)
-            previous_instance_sizes = instance_sizes[overlapping_instance_ids].astype(numpy.float32)
+        best_match = np.argmax(overlap)
+        overlap = overlap[best_match]
 
-            if matching_criterion == "overlap_smaller":
-                overlap = intersections / numpy.minimum(previous_instance_sizes, current_instance_size)
-            else:
-                overlap = intersections / (previous_instance_sizes + current_instance_size - intersections)
+        unassigned_indices = instance[previous_instance_ids == invalid_instance_id]
 
-            best_match = numpy.argmax(overlap)
-            overlap = overlap[best_match]
-
-            if overlap > matching_threshold:
-                full_instance_ids[instance] = overlapping_instance_ids[best_match]
-            else:
-                unassigned_indices = instance[previous_instance_ids == invalid_instance_id]
-                full_instance_ids[unassigned_indices] = next_instance_id
-                next_instance_id += 1
+        if overlap > matching_threshold:
+            full_instance_ids[unassigned_indices] = overlapping_instance_ids[best_match]
+        else:
+            full_instance_ids[unassigned_indices] = next_instance_id
+            next_instance_id += 1
 
     return full_instance_ids

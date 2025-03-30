@@ -180,6 +180,7 @@ class MockDataloader:  # pylint: disable=too-many-instance-attributes
                     "indices": indices[selected_indices],
                     "indices_not_selected": indices[not_selected_indices],
                     "is_in_center": is_in_center[selected_indices],
+                    "is_in_center_not_selected": is_in_center[not_selected_indices],
                     "semantic_segmentation_target": classification[selected_indices],
                     "semantic_segmentation_target_not_selected": classification[not_selected_indices],
                     "instance_segmentation_target": instance_ids[selected_indices],
