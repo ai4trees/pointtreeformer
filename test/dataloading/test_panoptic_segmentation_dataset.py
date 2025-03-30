@@ -143,11 +143,13 @@ class TestPanopticSegmentationDataset:
         elif return_not_selected_points:
             assert len(tile["points_not_selected"]) == 0
             assert len(tile["indices_not_selected"]) == 0
+            assert len(tile["is_in_center_not_selected"]) == 0
             if task in ["semantic_segmentation", "panoptic_segmentation"]:
                 assert len(tile["semantic_segmentation_target_not_selected"]) == 0
         else:
             assert "points_not_selected" not in tile
             assert "indices_not_selected" not in tile
+            assert "is_in_center_not_selected" not in tile
             assert "semantic_segmentation_target_not_selected" not in tile
 
     @pytest.mark.parametrize("instance_segmentation_target_column", [None, "instance_segmentation_label"])
@@ -393,10 +395,12 @@ class TestPanopticSegmentationDataset:
         assert len(tile["points"]) == 1
         assert len(tile["indices"]) == 1
         assert tile["indices"][0] in [0, 1]
-        assert len(tile["points_not_selected"]) == 1
-        assert len(tile["indices_not_selected"]) == 1
-        assert tile["indices_not_selected"][0] in [0, 1]
-        assert tile["indices"][0] != tile["indices_not_selected"][0]
+        assert len(tile["points_not_selected"]) == 2
+        assert len(tile["indices_not_selected"]) == 2
+        assert numpy.isin(tile["indices_not_selected"], [0, 1, 2]).all()
+        assert tile["indices"][0] not in tile["indices_not_selected"]
+        assert tile["is_in_center_not_selected"].sum() == 1
+        assert tile["indices_not_selected"][numpy.argmin(tile["is_in_center_not_selected"])] == 2
 
     def test_custom_random_generator(self, point_cloud: PointCloud):
         dataset = PanopticSegmentationDataset(

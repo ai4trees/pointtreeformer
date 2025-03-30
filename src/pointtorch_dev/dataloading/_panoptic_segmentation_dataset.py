@@ -291,7 +291,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             for transform in self._transforms:
                 points = transform(points)
 
-        if is_in_center.sum() == 0:
+        if mask[is_in_center].sum() == 0:
             if not self._train:
                 raise ValueError("An empty tile was encountered.")
             empty_tile: Dict[str, Union[str, numpy.ndarray]] = {
@@ -319,11 +319,8 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         if self._return_not_selected_points:
             # for non-selected points, points from the buffer region are discarded since these points are not passed
             # through the model anyways
-            not_selected_mask = numpy.logical_and(~mask, is_in_center)
 
-            indices_to_return.append(
-                ("_not_selected", points[not_selected_mask], tile_indices[not_selected_mask], None)
-            )
+            indices_to_return.append(("_not_selected", points[~mask], tile_indices[~mask], is_in_center[~mask]))
 
         for suffix, points, indices, is_in_center in indices_to_return:  # type: ignore[assignment]
             if is_in_center is not None:
