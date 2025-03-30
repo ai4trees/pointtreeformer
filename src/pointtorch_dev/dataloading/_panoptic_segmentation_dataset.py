@@ -292,8 +292,6 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                 points = transform(points)
 
         if mask[is_in_center].sum() == 0:
-            if not self._train:
-                raise ValueError("An empty tile was encountered.")
             empty_tile: Dict[str, Union[str, numpy.ndarray]] = {
                 "points": numpy.empty((0, 3), dtype=numpy.float32),
                 "indices": numpy.empty((0, 3), dtype=numpy.int64),

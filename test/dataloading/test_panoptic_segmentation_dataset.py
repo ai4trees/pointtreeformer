@@ -431,17 +431,3 @@ class TestPanopticSegmentationDataset:
 
         assert len(tile["points"]) == 0
         assert len(tile["indices"]) == 0
-
-    def test_empty_tile_eval(self, point_cloud: PointCloud):
-        dataset = PanopticSegmentationDataset(
-            point_cloud,
-            task="panoptic_segmentation",
-            tile_width=2,
-            buffer_width=1,
-            return_not_selected_points=True,
-            train=False,
-            max_points_per_tile=1,
-        )
-
-        with pytest.raises(ValueError):
-            _ = dataset[numpy.array([1000, 1000, 1000])]
