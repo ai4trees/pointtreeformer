@@ -2,6 +2,7 @@ from typing import Optional
 
 import torch
 
+
 def knn(
     x: torch.Tensor,
     y: torch.Tensor,

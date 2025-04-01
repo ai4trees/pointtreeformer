@@ -5,6 +5,8 @@ __all__ = [
     "DataloaderConfig",
     "InstanceSegmentationConfig",
     "BackboneModelConfig",
+    "PointTransformerV3Config",
+    "UNetConfig",
     "SemanticSegmentationHeadConfig",
     "CoarseSemanticSegmentationHeadConfig",
     "InstanceEmbeddingHeadConfig",
@@ -20,7 +22,7 @@ __all__ = [
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from omegaconf import MISSING
 
@@ -84,14 +86,52 @@ class BackboneModelConfig:
 
     input_columns: List[str] = MISSING
     voxel_size: float = MISSING
-    architecture: str = "u_net"
-    blocks: Optional[int] = None
+    architecture: str = MISSING
     encoder_layers: Optional[List[int]] = None
     encoder_channels: Optional[List[int]] = None
     decoder_layers: Optional[List[int]] = None
     decoder_channels: Optional[List[int]] = None
+
+
+@dataclass
+class UNetConfig(BackboneModelConfig):
+    """
+    U-Net configuration.
+    """
+
+    architecture: str = "u_net"
+    blocks: Optional[int] = None
     kernel_size: Optional[int] = None
     maximum_number_of_points_per_voxel: Optional[int] = None
+
+
+@dataclass
+class PointTransformerV3Config(BackboneModelConfig):
+    """
+    PointTransformerV3 configuration.
+    """
+
+    architecture: str = "point_transformer_v3"
+    orders: Optional[List[str]] = None
+    strides: Optional[List[int]] = None
+    encoder_attn_heads: Optional[List[int]] = None
+    encoder_patch_sizes: Optional[List[int]] = None
+    decoder_attn_heads: Optional[List[int]] = None
+    decoder_patch_sizes: Optional[List[int]] = None
+    p_dropout_attention: float = 0.0
+    p_dropout_projection: float = 0.0
+    p_drop_path: float = 0.3
+    pre_norm: bool = True
+    shuffle_orders: bool = True
+    enable_rpe: bool = False
+    enable_flash_attention: bool = True
+    upcast_attention: bool = False
+    upcast_softmax: bool = False
+    pdnorm_batch_norm: bool = False
+    pdnorm_layer_norm: bool = False
+    pdnorm_decouple: bool = True
+    pdnorm_adaptive: bool = False
+    pdnorm_affine: bool = True
 
 
 @dataclass
@@ -177,7 +217,7 @@ class ModelConfig:
     Model configuration.
     """
 
-    backbone_model: BackboneModelConfig = MISSING
+    backbone_model: Any = MISSING
     learning_rate: float = MISSING
     learning_rate_scheduler: Optional[str] = None
     learning_rate_scheduler_min_lr: float = 0.0

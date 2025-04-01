@@ -5,6 +5,7 @@ pointtorch\_dev.models.blocks
    :maxdepth: 4
    :titlesonly:
 
+   pointtorch_dev.models.blocks.point_transformers
    pointtorch_dev.models.blocks.u_net
 
 .. automodule:: pointtorch_dev.models.blocks

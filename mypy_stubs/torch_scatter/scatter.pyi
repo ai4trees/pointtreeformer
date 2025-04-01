@@ -1,6 +1,7 @@
-from typing import Optional, Tuple
+from typing import Optional
 
 import torch
+
 
 def scatter(
     src: torch.Tensor,
@@ -9,4 +10,5 @@ def scatter(
     out: Optional[torch.Tensor] = ...,
     dim_size: Optional[int] = ...,
     reduce: str = ...,
-) -> torch.Tensor: ...
+) -> torch.Tensor:
+    ...

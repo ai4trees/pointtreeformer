@@ -19,7 +19,10 @@ def fixed_radius_search(
     metric: str = ...,
     ignore_query_point: bool = ...,
     return_distances: bool = ...,
-) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]: ...
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    ...
+
+
 def build_spatial_hash_table(
     points: torch.Tensor,
     radius: float,

@@ -39,6 +39,7 @@ from pointtorch_dev.metrics.instance_segmentation import (
 from pointtorch_dev.losses.instance_segmentation import ScoreNetLoss
 
 from ._u_net import UNet
+from ._point_transformer_v3 import PointTransformerV3
 from ._score_net import ScoreNet
 from .heads import (
     ClassificationHead,
@@ -135,7 +136,10 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         else:
             self._instance_seg_config = InstanceSegmentationConfig()
 
-        backbone_architectures = {"u_net": UNet}
+        backbone_architectures = {
+            "u_net": UNet,
+            "point_transformer_v3": PointTransformerV3,
+        }
 
         backbone_config = asdict(backbone_model)
         self.input_columns = backbone_config["input_columns"]

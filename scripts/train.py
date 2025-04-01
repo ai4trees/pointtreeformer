@@ -1,4 +1,4 @@
-""" Training script. """
+"""Training script."""
 
 import hydra
 from hydra.core.config_store import ConfigStore
@@ -13,6 +13,10 @@ cs.store(name="default_train_config", node=TrainingConfig)
 @hydra.main(version_base=None, config_path="..", config_name="train_config")
 def main(config: TrainingConfig):
     """Training script."""
+
+    backbone_config = hydra.utils.instantiate(config.model.backbone_model)
+
+    config.model.backbone_model = backbone_config
 
     train_model(config)
 

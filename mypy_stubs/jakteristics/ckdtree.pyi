@@ -1,4 +1,4 @@
-""" Mypy stubs for the jakteristiks.cKDTree class. """
+"""Mypy stubs for the jakteristiks.cKDTree class."""
 
 from typing import Optional
 
@@ -15,4 +15,5 @@ class cKDTree:
         copy_data: bool = ...,
         balanced_tree: bool = ...,
         boxsize: Optional[float] = ...,
-    ): ...
+    ):
+        ...

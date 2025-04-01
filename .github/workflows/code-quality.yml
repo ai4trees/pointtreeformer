@@ -102,7 +102,8 @@ jobs:
           python -m pip install git+https://github.com/ai4trees/pointtorch.git
           python -m pip install --upgrade .'[dev, docs]'
           # install CPU version of spconv (pointtorch depends on the cuda version but the CI runner has no GPU)
-          python -m pip install --upgrade spconv
+          python -m pip uninstall -y spconv-cu102 spconv-cu113 spconv-cu114 spconv-cu117 spconv-cu120 spconv-cu124
+          python -m pip install --force-reinstall spconv
           coverage run -m pytest
           coverage-badge -f -o coverage.svg
       - name: Commit coverage badge

@@ -1,1 +1,1 @@
-""" Mypy stubs for the sklearn package. """
+"""Mypy stubs for the sklearn package."""

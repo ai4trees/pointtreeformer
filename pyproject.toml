@@ -31,7 +31,6 @@ dependencies = [
     "omegaconf",
     "pandas",
     "pointtorch",
-    "spconv-cu117",
     "tabulate",
     "timm",
     "tqdm",

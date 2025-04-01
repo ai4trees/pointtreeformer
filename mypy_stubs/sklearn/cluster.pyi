@@ -12,10 +12,12 @@ class MeanShift:
         min_bin_freq: int = ...,
         cluster_all: bool = ...,
         n_jobs: Optional[int] = ...,
-        max_iter: int = ...
+        max_iter: int = ...,
     ):
         self.cluster_centers_: numpy.ndarray
         self.labels_: numpy.ndarray
         self.n_iter_: int
         ...
-    def fit(self, X: numpy.ndarray, y: None = ...) -> MeanShift: ...
+
+    def fit(self, X: numpy.ndarray, y: None = ...) -> MeanShift:
+        ...

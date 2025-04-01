@@ -14,7 +14,7 @@ import pytest
 import torch
 
 from pointtorch_dev.config import (
-    BackboneModelConfig,
+    UNetConfig,
     SemanticSegmentationHeadConfig,
     CoarseSemanticSegmentationHeadConfig,
     InstanceEmbeddingHeadConfig,
@@ -58,7 +58,7 @@ class TestPanopticSegmentationModel:
         seed_everything(42)
 
         epochs = 30
-        backbone_config = BackboneModelConfig(input_columns=["x", "y", "z"], voxel_size=0.2)
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.2)
         semantic_segmentation_head_config = None
         if task in ["semantic_segmentation", "panoptic_segmentation"]:
             semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy", loss_weight=2.0)
@@ -184,7 +184,7 @@ class TestPanopticSegmentationModel:
             voxel_size=voxel_size,
         )
 
-        backbone_config = BackboneModelConfig(input_columns=["x", "y", "z"], voxel_size=voxel_size)
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=voxel_size)
 
         semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy")
         coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
@@ -393,7 +393,7 @@ class TestPanopticSegmentationModel:
         if input_intensities:
             input_columns.append("intensity")
 
-        backbone_config = BackboneModelConfig(input_columns=input_columns, voxel_size=0.03)
+        backbone_config = UNetConfig(input_columns=input_columns, voxel_size=0.03)
 
         semantic_segmentation_head_config = None
         coarse_semantic_segmentation_head_config = None
@@ -491,7 +491,7 @@ class TestPanopticSegmentationModel:
             pytest.skip()  # backward of spconv is currently only implemented for CUDA devices
 
         epochs = 1
-        backbone_config = BackboneModelConfig(input_columns=["x", "y", "z"], voxel_size=0.4)
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.4)
         semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy")
         coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
             classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
@@ -612,7 +612,7 @@ class TestPanopticSegmentationModel:
 
     @pytest.mark.parametrize("task", ["semantic_segmentation", "panoptic_segmentation"])
     def test_invalid_semantic_segmentation_config(self, task: str):
-        backbone_config = BackboneModelConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
         with pytest.raises(ValueError):
             PanopticSegmentationModel(
                 task=task,
@@ -623,7 +623,7 @@ class TestPanopticSegmentationModel:
 
     @pytest.mark.parametrize("task", ["instance_segmentation", "panoptic_segmentation"])
     def test_invalid_instance_segmentation_config(self, task: str):
-        backbone_config = BackboneModelConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
         with pytest.raises(ValueError):
             PanopticSegmentationModel(
                 task=task,
@@ -633,7 +633,7 @@ class TestPanopticSegmentationModel:
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation"])
     def test_invalid_config_coarse_masking(self, task: str):
-        backbone_config = BackboneModelConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
 
         instance_embedding_head_config = InstanceEmbeddingHeadConfig()
         instance_segmentation_config = InstanceSegmentationConfig(use_coarse_segmentation_for_instance_masking=True)

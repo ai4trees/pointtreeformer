@@ -1,0 +1,77 @@
+defaults:
+  - default_train_config
+  - _self_
+
+project_name: WACV 2024
+run_name: for-instance
+task: panoptic_segmentation
+checkpoint_dir: ./data/checkpoints/instance-seg-ptv3
+cache_dir: ./data/cache
+log_dir: ./data/logs
+seed: 42
+fast_dev_run: 0
+epochs: 100
+deterministic: full
+num_sanity_val_steps: 0
+
+dataset:
+  name: ForInstance
+  directory: ./data/for_instance
+  classes_to_drop:
+    - Unclassified
+    - Out points
+  columns:
+    - intensity
+    - classification
+    - instance_id
+  downsampling_voxel_size: 0.2
+  train_val_split: original_modified
+  val_size: 0.25
+
+dataloading:
+  batch_size: 4
+  tile_width: 10
+  buffer_width: 1
+  max_points_per_tile: 524288
+  load_files_async: False
+
+instance_segmentation:
+  invalid_instance_id: -1
+  use_coarse_segmentation_for_instance_masking: True
+
+model:
+  learning_rate: 0.1
+  learning_rate_scheduler: cosine_annealing
+  learning_rate_scheduler_min_lr: 0.00001
+  learning_rate_scheduler_warmup: 1
+  backbone_model:
+    _target_: pointtorch_dev.config.PointTransformerV3Config
+    architecture: point_transformer_v3
+    voxel_size: 0.2
+    input_columns:
+      - x
+      - y
+      - z
+  semantic_segmentation_head:
+    loss: focal
+  coarse_semantic_segmentation_head:
+    loss: focal
+    classes_to_aggregate:
+     Non-tree:
+      - Terrain
+      - Low vegetation
+     Tree:
+      - Stem
+      - Live branches
+      - Woody branches
+  instance_embedding_head:
+    embedding_dim: 5
+    ignore_classes:
+      - Non-tree
+  instance_offset_head:
+    offset_dim: 3
+    ignore_classes:
+      - Non-tree
+  score_net:
+    blocks: 2
+    kernel_size: 5

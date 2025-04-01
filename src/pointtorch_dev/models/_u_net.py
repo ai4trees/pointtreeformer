@@ -4,7 +4,7 @@ __all__ = ["UNet"]
 
 from collections import OrderedDict
 import functools
-from typing import Dict, Optional, Tuple, List, Union
+from typing import Optional, Tuple, List, Union
 
 import torch
 from torch import nn
@@ -27,7 +27,7 @@ class UNet(torch.nn.Module):
     The implementation currently only supports devices with a CUDA GPU.
 
     Args:
-        input_dim: Number of feature dimensions of the input points.
+        input_columns: Number of feature dimensions of the input points or list of input column names.
         blocks: The number of encoder blocks including the bottlneck block. The number of decoder blocks is
             :code:`blocks - 1`. Defaults to 4.
         encoder_layers: The number of residual blocks per encoder block. Defaults to :math:`(2, 2, 2, 2)`.
@@ -188,7 +188,7 @@ class UNet(torch.nn.Module):
         self.init_weights()
 
     def output_channels(self) -> int:
-        """Returns the number of feature channels output by the model."""
+        """Returns: The number of feature channels output by the model."""
 
         return self._output_channels
 
@@ -203,7 +203,7 @@ class UNet(torch.nn.Module):
 
     def forward(  # pylint: disable=too-many-locals
         self, x: torch.Tensor, batch_indices: torch.Tensor, point_cloud_sizes: torch.Tensor
-    ) -> Union[torch.Tensor, Dict[str, torch.Tensor]]:
+    ) -> torch.Tensor:
         r"""
         Forward pass of U.Net architecture.
 
@@ -213,18 +213,20 @@ class UNet(torch.nn.Module):
             point_cloud_sizes: Number of points contained in each input point cloud.
 
         Returns:
-            Task-specific segmentation outputs as returned by the task-specific segmentation head.
+            Output features of the last decoder layer.
 
         Shape:
-            - :code:`x`: :math:`(N, D)`
-            - :code:`batch_indices`: :math:`(N)`
+            - :code:`x`: :math:`(N_1 + ... + N_B, D_{int})`
+            - :code:`batch_indices`: :math:`(N_1 + ... + N_B)`
             - :code:`point_cloud_sizes`: :math:`(B)`
+            - Output: :math:`(N_1 + ... + N_B, D_{out})`
 
             | where
             |
-            | :math:`N = \text{ number of points}`
-            | :math:`D = \text{ number of input feature channels}`
             | :math:`B = \text{ batch size}`
+            | :math:`N_i = \text{ number of points in the i-th input point cloud}`
+            | :math:`D_{in} = \text{ number of input feature channels}`
+            | :math:`D_{out} = \text{ number of output feature channels}`
         """
 
         batch_size = len(point_cloud_sizes)

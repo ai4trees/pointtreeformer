@@ -1,4 +1,4 @@
-""" Mypy stubs for the jakteristiks package. """
+"""Mypy stubs for the jakteristiks package."""
 
 from typing import Optional, List, Literal
 

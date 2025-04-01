@@ -2,6 +2,7 @@ from typing import Optional, Union, List
 
 import torch
 
+
 def fps(
     src: torch.Tensor,
     batch: Optional[torch.Tensor] = ...,

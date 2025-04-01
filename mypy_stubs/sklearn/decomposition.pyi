@@ -2,6 +2,7 @@ from typing import Literal, Optional, Union
 
 import numpy
 
+
 class PCA:
     def __init__(
         self,
@@ -16,4 +17,6 @@ class PCA:
         random_state: Optional[Union[int, numpy.random.RandomState]] = ...,
     ):
         self.components_: numpy.ndarray
-    def fit(self, x: numpy.ndarray): ...
+
+    def fit(self, x: numpy.ndarray):
+        ...

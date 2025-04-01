@@ -12,7 +12,8 @@ import torch
 from pointtorch_dev.applications.tree_segmentation import get_tree_center
 from pointtorch_dev.config import (
     TrainingConfig,
-    BackboneModelConfig,
+    PointTransformerV3Config,
+    UNetConfig,
     SemanticSegmentationHeadConfig,
     CoarseSemanticSegmentationHeadConfig,
     InstanceEmbeddingHeadConfig,
@@ -27,7 +28,7 @@ from pointtorch_dev.models import PanopticSegmentationModel
 from ._common import create_data_module
 
 
-def train_model(config: TrainingConfig) -> None:
+def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-locals
     """
     Trains a model.
 
@@ -92,8 +93,10 @@ def train_model(config: TrainingConfig) -> None:
     else:
         model_config = ModelConfig(**config.model)
 
+    backbone_config_types = {"u_net": UNetConfig, "point_transformer_v3": PointTransformerV3Config}
+
     for key, config_type in [
-        ("backbone_model", BackboneModelConfig),
+        ("backbone_model", backbone_config_types[model_config.backbone_model.architecture]),
         ("semantic_segmentation_head", SemanticSegmentationHeadConfig),
         ("coarse_semantic_segmentation_head", CoarseSemanticSegmentationHeadConfig),
         ("instance_embedding_head", InstanceEmbeddingHeadConfig),

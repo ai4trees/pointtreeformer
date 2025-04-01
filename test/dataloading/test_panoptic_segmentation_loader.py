@@ -30,7 +30,8 @@ class TestPanopticSegmentationLoader:
             [
                 [[0, 0, 0, 1, 0, 1], [0, 0.5, 0, 2, 1, 1], [0, 10, 0, 1, 1, -1], [0, 10.8, 0, 2, 1, 2]],
                 [[1, 0, 0, 1, 0, 1], [1, 0.5, 0, 2, 1, 1], [1, 10, 0, 1, 1, -1], [1, 10.9, 0, 2, 1, 2]],
-            ]
+            ],
+            dtype=np.float64,
         )
         for idx, data in enumerate(points):
             file_path = Path(cache_dir) / f"point_cloud_{idx}.h5"
