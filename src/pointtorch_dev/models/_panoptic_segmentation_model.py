@@ -9,8 +9,13 @@ from typing import cast, Any, Dict, List, Literal, Optional, Union, Tuple
 from lightning.pytorch import LightningModule
 import numpy
 from pointtorch import PointCloud
-from pointtorch.operations.numpy import non_max_suppression, compute_pairwise_ious
-from pointtorch.operations.torch import knn_search, make_labels_consecutive
+from pointtorch.operations.numpy import (
+    non_max_suppression,
+    compute_pairwise_ious,
+    resolve_instance_overlaps,
+    make_labels_consecutive,
+)
+from pointtorch.operations.torch import knn_search
 from timm.scheduler import CosineLRScheduler
 from timm.scheduler.scheduler import Scheduler as TimmScheduler
 import torch
@@ -411,50 +416,95 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 torch.arange(len(output["instance_sizes"]), device=device, dtype=torch.long), output["instance_sizes"]
             )
 
-        if self.score_net is not None and len(output["instance_sizes"]) > 0:
-            instance_coords = x[output["instances"], :3]
-            instance_features_backbone = backbone_features[output["instances"]]
+        if self.score_net is not None:
+            if len(output["instance_sizes"]) > 0:
+                instance_coords = x[output["instances"], :3]
+                instance_features_backbone = backbone_features[output["instances"]]
 
-            output["instance_scores"] = self.score_net(
-                torch.column_stack([instance_coords, instance_features_backbone]),
-                output["instance_batch_indices"],
-                output["instance_sizes"],
-            )
-            output["instance_scores"] = torch.nn.functional.sigmoid(output["instance_scores"])
+                output["instance_score_logits"] = self.score_net(
+                    torch.column_stack([instance_coords, instance_features_backbone]),
+                    output["instance_batch_indices"],
+                    output["instance_sizes"],
+                )
+            else:
+                output["instance_score_logits"] = torch.empty((0,), device=device, dtype=torch.long)
 
         if not self.training and self.hparams.task in [  # type: ignore[attr-defined]
             "instance_segmentation",
             "panoptic_segmentation",
         ]:
-            if "instance_scores" not in output:
-                output["instance_scores"] = torch.ones(len(output["instance_sizes"]), device=device, dtype=torch.float)
-            # non-maximum suppression of predicted instances
-            ious = compute_pairwise_ious(output["instances"].cpu().numpy(), output["instance_sizes"].cpu().numpy())
-            picked_instance_ids = torch.tensor(
-                non_max_suppression(
-                    ious,
-                    output["instance_scores"].detach().cpu().numpy(),
-                    iou_threshold=self._instance_seg_config.threshold_non_max_suppression,
-                ),
-                device=device,
-                dtype=torch.long,
-            )
 
-            instance_ids = output["instance_batch_indices"].clone() + self._instance_seg_config.invalid_instance_id + 1
-            instance_ids[~torch.isin(instance_ids, picked_instance_ids)] = self._instance_seg_config.invalid_instance_id
-            instance_ids = cast(
-                torch.Tensor,
-                make_labels_consecutive(
-                    instance_ids, ignore_id=self._instance_seg_config.invalid_instance_id, inplace=True
-                ),
-            )
-
-            output["instance_segmentation"] = torch.full(
-                (len(x),), fill_value=self._instance_seg_config.invalid_instance_id, device=device, dtype=torch.long
-            )
-            output["instance_segmentation"][output["instances"]] = instance_ids
+            output["instance_segmentation"] = self._postprocess_instance_proposals(x, output)
 
         return output
+
+    def _postprocess_instance_proposals(self, x: torch.Tensor, output: Dict[str, Any]) -> torch.Tensor:
+        r"""
+        Merges the instance proposals using non-maximum suppression, resolves overlaps between the remaining instances
+        and maps the instance IDs to a consecutive range.
+
+        Args:
+            x: Model input.
+            output: Model output.
+
+        Returns:
+            Instance IDs for each point.
+
+        Shape:
+            - :attr:`x`: :math:`(N, D)`
+            - Output: :math:`(N)`
+
+            | where
+            |
+            | :math:`N = \text{ number of points }`
+            | :math:`D = \text{ number of input feature channels }`
+        """
+
+        if "instance_score_logits" not in output:
+            instance_scores = numpy.ones(len(output["instance_sizes"]), dtype=numpy.float32)
+        else:
+            instance_scores = torch.nn.functional.sigmoid(output["instance_score_logits"]).detach().cpu().numpy()
+        instances = output["instances"].cpu().numpy()
+        instance_sizes = output["instance_sizes"].cpu().numpy()
+        instance_batch_indices = output["instance_batch_indices"].cpu().numpy()
+
+        # non-maximum suppression of predicted instances
+        ious = compute_pairwise_ious(instances, instance_sizes)
+        picked_instance_ids = (
+            non_max_suppression(
+                ious,
+                instance_scores,
+                iou_threshold=self._instance_seg_config.threshold_non_max_suppression,
+            ),
+        )
+        instance_sizes = instance_sizes[picked_instance_ids]
+        instance_mask = numpy.isin(instance_batch_indices, picked_instance_ids)
+        instances = instances[instance_mask]
+        instance_scores = instance_scores[picked_instance_ids]
+
+        # when using multiple instance segmentation heads, the instances detected by the different heads can still
+        # overlap, after non-maximum suppression, i.e., points can be assigned to multiple instances
+        # such overlaps are resolved here, prefering the instances with higher scores
+        if self.instance_embedding_head is not None and self.instance_offset_head is not None:
+            instances, instance_batch_indices, instance_sizes = resolve_instance_overlaps(
+                instances, instance_sizes, instance_scores
+            )
+
+        instance_ids = cast(
+            numpy.ndarray,
+            make_labels_consecutive(
+                instance_batch_indices + self._instance_seg_config.invalid_instance_id + 1,
+                ignore_id=self._instance_seg_config.invalid_instance_id,
+                inplace=True,
+            ),
+        )
+
+        full_instance_ids = numpy.full(
+            (len(x),), fill_value=self._instance_seg_config.invalid_instance_id, dtype=numpy.int64
+        )
+        full_instance_ids[instances] = instance_ids
+
+        return torch.from_numpy(full_instance_ids).to(x.device)
 
     def training_step(  # pylint: disable=arguments-differ
         self, batch: Dict[str, Union[torch.Tensor, List[str]]], batch_idx: int
@@ -796,7 +846,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         loss_dict: Dict[str, torch.Tensor] = {}
         if self.score_net is not None and len(output["instances"]) > 0:
             local_loss = self._score_net_loss_weight * self.score_net_loss(  # type: ignore[misc]
-                output["instance_scores"],
+                output["instance_score_logits"],
                 output.pop("instances"),
                 output.pop("instance_sizes"),
                 batch["instance_segmentation_target"],

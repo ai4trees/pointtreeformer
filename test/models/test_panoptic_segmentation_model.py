@@ -159,8 +159,8 @@ class TestPanopticSegmentationModel:
 
             assert len(instance_detection_f1_score) == epochs
 
-            assert (best_instance_seg_m_iou - instance_seg_m_iou[0]) > 0.2
-            assert best_instance_seg_m_iou > 0.8
+            assert (best_instance_seg_m_iou - instance_seg_m_iou[0]) > 0.15
+            assert best_instance_seg_m_iou > 0.85
 
             assert (best_instance_detection_f1_score - instance_detection_f1_score[0]) > 0.2
             assert best_instance_detection_f1_score > 0.9
@@ -478,8 +478,8 @@ class TestPanopticSegmentationModel:
                 assert (num_points, instance_offset_head_config.offset_dim) == output["instance_offsets"].shape
 
             if use_score_net and not training:
-                assert "instance_scores" in output
-                assert len(output["instance_scores"]) < num_points
+                assert "instance_score_logits" in output
+                assert len(output["instance_score_logits"]) < num_points
 
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
     def test_reproducibility(  # pylint: disable=too-many-locals
