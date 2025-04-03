@@ -291,24 +291,29 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             for transform in self._transforms:
                 points = transform(points)
 
+        if self._max_points_per_tile is not None and mask.sum() > self._max_points_per_tile:
+            is_in_center_masked = is_in_center[mask]
+            center_points_to_draw = math.ceil(
+                self._max_points_per_tile * is_in_center_masked.sum() / len(is_in_center_masked)
+            )
+            buffer_points_to_draw = max(self._max_points_per_tile - center_points_to_draw, 0)
+
+            center_mask = numpy.logical_and(is_in_center, mask)
+            center_draw_mask = numpy.ones(center_mask.sum(), dtype=bool)
+            center_draw_mask[center_points_to_draw:] = False
+            mask[center_mask] = center_draw_mask
+
+            buffer_mask = numpy.logical_and(~is_in_center, mask)
+            buffer_draw_mask = numpy.ones(buffer_mask.sum(), dtype=bool)
+            buffer_draw_mask[buffer_points_to_draw:] = False
+            mask[buffer_mask] = buffer_draw_mask
+
         if mask[is_in_center].sum() == 0:
             empty_tile: Dict[str, Union[str, numpy.ndarray]] = {
                 "points": numpy.empty((0, 3), dtype=numpy.float32),
                 "indices": numpy.empty((0, 3), dtype=numpy.int64),
             }
             return empty_tile
-
-        if self._max_points_per_tile is not None and mask.sum() > self._max_points_per_tile:
-            center_points_to_draw = math.ceil(self._max_points_per_tile * is_in_center.sum() / len(is_in_center))
-            buffer_points_to_draw = self._max_points_per_tile - center_points_to_draw
-
-            center_mask = mask[is_in_center]
-            center_mask[center_points_to_draw:] = False
-            mask[is_in_center] = center_mask
-
-            buffer_mask = mask[~is_in_center]
-            buffer_mask[buffer_points_to_draw:] = False
-            mask[~is_in_center] = buffer_mask
 
         tile: Dict[str, Union[str, numpy.ndarray]] = {"dataset_id": str(self.point_cloud.identifier)}
 
