@@ -102,6 +102,8 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         self._mask_column = mask_column
         self._instance_segmentation_target_column = instance_segmentation_target_column
+        self._invalid_instance_id = invalid_instance_id
+        self._get_instance_center = get_instance_center
         if return_not_selected_points is not None:
             self._return_not_selected_points = return_not_selected_points
         else:
@@ -129,11 +131,6 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         if train and not self._is_labeled:
             raise ValueError("A dataset used for training must contain ground-truth labels.")
-
-        if self._task in ["instance_segmentation", "panoptic_segmentation"]:
-            self._prepare_instance_segmentation_labels(
-                get_instance_center=get_instance_center, invalid_instance_id=invalid_instance_id
-            )
 
     @staticmethod
     def _hash_point_cloud(point_cloud: PointCloud) -> str:
@@ -188,35 +185,6 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                     pickle.dump(kd_tree, file)
 
         return kd_tree
-
-    def _prepare_instance_segmentation_labels(
-        self,
-        get_instance_center: Optional[Callable[[PointCloud], numpy.ndarray]] = None,
-        invalid_instance_id: int = -1,
-    ) -> None:
-        """
-        Remaps the instance IDs to a continuous range and computes the center point of each instance.
-
-        Args:
-            get_instance_center: Callable that computes an instance center from a set of points of a given instance. The
-                instance centers are used to compute the offset vectors to be predicted by a deep learning model.
-            invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
-        """
-
-        self._remapped_instance_ids = numpy.full(len(self.point_cloud), fill_value=-1, dtype=numpy.int64)
-        unique_instance_ids = numpy.unique(self.point_cloud[self._instance_segmentation_target_column])
-        unique_instance_ids = unique_instance_ids[unique_instance_ids != invalid_instance_id]
-        self._instance_centers = numpy.zeros((len(unique_instance_ids), 3), dtype=numpy.float64)
-        for idx, instance_id in enumerate(unique_instance_ids):
-            instance_mask = self.point_cloud[self._instance_segmentation_target_column] == instance_id
-            if self._mask_column is not None:
-                instance_mask = numpy.logical_and(instance_mask, self.point_cloud[self._mask_column])
-            instance_points = self.point_cloud.loc[instance_mask].copy()
-            self._remapped_instance_ids[instance_mask] = idx
-            if get_instance_center is None:
-                self._instance_centers[idx] = instance_points.xyz().mean(axis=0)
-            else:
-                self._instance_centers[idx] = get_instance_center(instance_points)
 
     def __getitem__(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self, index_or_point: Union[int, numpy.ndarray]
@@ -340,16 +308,61 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                     dtype=numpy.int64
                 )
                 tile[f"semantic_segmentation_target{suffix}"] = labels
-            if self._task in ["instance_segmentation", "panoptic_segmentation"]:
-                instance_ids = self._remapped_instance_ids[indices].astype(numpy.int64)
 
-                points = self.point_cloud.iloc[indices].xyz()
-                offsets = self._instance_centers[instance_ids] - points
-                offsets[instance_ids == -1] = -1
-                tile[f"instance_segmentation_offset_target{suffix}"] = offsets.astype(numpy.float32)
+            if self._task in ["instance_segmentation", "panoptic_segmentation"]:
+                instance_ids = self.point_cloud.iloc[indices][self._instance_segmentation_target_column].to_numpy(
+                    dtype=numpy.int64
+                )
                 tile[f"instance_segmentation_target{suffix}"] = instance_ids
 
+                if suffix == "":
+                    offsets = self._compute_instance_offsets(points, instance_ids)
+                    tile[f"instance_segmentation_offset_target{suffix}"] = offsets
+
         return tile
+
+    def _compute_instance_offsets(self, points: PointCloud, instance_ids: numpy.ndarray) -> numpy.ndarray:
+        r"""
+        Computes offsets vectors between each point and its corresonding instance center.
+
+        Args:
+            points: Input point cloud.
+            instance_ids: Instance ID of each point.
+
+        Returns:
+            Offset vectors.
+
+        Shape:
+            - :attr:`xyz`: :math:`(N, D)`
+            - :attr:`instance_ids`: :math:`(N)`
+            - Output: :math:`(N, 3)`
+
+            | where
+            |
+            | :math:`N = \text{ number of points}`
+            | :math:`D = \text{ number of feature channels per point}`
+        """
+
+        remapped_instance_ids = numpy.full(len(points), fill_value=-1, dtype=numpy.int64)
+        unique_instance_ids = numpy.unique(instance_ids)
+        unique_instance_ids = unique_instance_ids[unique_instance_ids != self._invalid_instance_id]
+        instance_centers = numpy.zeros((len(unique_instance_ids), 3), dtype=numpy.float64)
+        for idx, instance_id in enumerate(unique_instance_ids):
+            instance_mask = instance_ids == instance_id
+            instance_points = points[instance_mask]
+            remapped_instance_ids[instance_mask] = idx
+            if self._get_instance_center is None:
+                instance_centers[idx] = instance_points.xyz().mean(axis=0)
+            else:
+                instance_centers[idx] = self._get_instance_center(instance_points)
+
+        instance_indices = numpy.flatnonzero(remapped_instance_ids != -1)
+        offsets = numpy.full((len(points), 3), fill_value=-1, dtype=numpy.float32)
+        offsets[instance_indices] = (
+            instance_centers[remapped_instance_ids[instance_indices]] - points.xyz()[instance_indices]
+        )
+
+        return offsets
 
     def __len__(self) -> int:
         """

@@ -10,6 +10,7 @@ import numpy
 
 from pointtorch import PointCloud
 from pointtorch_dev.dataloading import PanopticSegmentationDataset
+from pointtorch_dev.transforms import TranslateToOrigin, RandomRotate, RandomJitter
 
 
 class TestPanopticSegmentationDataset:
@@ -172,12 +173,17 @@ class TestPanopticSegmentationDataset:
         else:
             instance_segmentation_target_column = "instance_id"
 
+        transforms = []
+        if train:
+            transforms = [TranslateToOrigin(), RandomRotate(), RandomJitter()]
+
         dataset = PanopticSegmentationDataset(
             point_cloud,
             task=task,
             tile_width=2,
             buffer_width=1,
             train=train,
+            transforms=transforms,
             instance_segmentation_target_column=instance_segmentation_target_column,
             return_not_selected_points=return_not_selected_points,
         )
@@ -185,20 +191,35 @@ class TestPanopticSegmentationDataset:
         tile = dataset[1]
         tile_sort_indices = numpy.argsort(tile["indices"])
 
-        expected_instance_segmentation_offset_target = numpy.array(
-            [[0, 0.5, 0], [0, -0.5, 0], [-1, -1, -1]], dtype=numpy.float64
-        )
-        expected_instance_segmentation_target = numpy.array([0, 0, -1], dtype=numpy.float64)
-
-        numpy.testing.assert_array_equal(
-            expected_instance_segmentation_offset_target, tile["instance_segmentation_offset_target"][tile_sort_indices]
-        )
+        expected_instance_segmentation_target = numpy.array([1, 1, -1], dtype=numpy.float64)
 
         numpy.testing.assert_array_equal(
             expected_instance_segmentation_target, tile["instance_segmentation_target"][tile_sort_indices]
         )
         if return_not_selected_points:
             assert len(tile["instance_segmentation_target_not_selected"]) == 0
+
+        if len(transforms) == 0:
+            expected_instance_segmentation_offset_target = numpy.array(
+                [[0, 0.5, 0], [0, -0.5, 0], [-1, -1, -1]], dtype=numpy.float64
+            )
+
+            numpy.testing.assert_array_equal(
+                expected_instance_segmentation_offset_target,
+                tile["instance_segmentation_offset_target"][tile_sort_indices],
+            )
+        else:
+            instance_ids = tile["instance_segmentation_target"]
+            for instance_id in numpy.unique(instance_ids):
+                if instance_id == -1:
+                    assert (tile["instance_segmentation_offset_target"][instance_ids == instance_id] == -1).all()
+                else:
+                    instance_centers = (
+                        tile["points"][:, :3][instance_ids == instance_id]
+                        + tile["instance_segmentation_offset_target"][instance_ids == instance_id]
+                    )
+                    # offsets for all points of an instance should point to the same center
+                    assert (instance_centers - instance_centers[0] < 1e-4).all()
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"])
     @pytest.mark.parametrize("train", [True, False])
