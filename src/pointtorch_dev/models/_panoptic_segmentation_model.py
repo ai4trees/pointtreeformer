@@ -755,6 +755,9 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         Creates buffers for storing prediction results and the corresponding metric objects.
         """
 
+        if dataset_id in self.has_prediction[group]:
+            return
+
         self.has_prediction[group][dataset_id] = numpy.zeros((dataset_size,), dtype=bool)
 
         for key, task, create_only_for_eval in [
