@@ -986,8 +986,8 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                     ]
 
         for suffix in ["", "_not_selected"]:
-            _, input_batch_without_buffer[f"point_cloud_sizes{suffix}"] = torch.unique(
-                input_batch_without_buffer[f"batch_indices{suffix}"], return_counts=True, sorted=True
+            input_batch_without_buffer[f"point_cloud_sizes{suffix}"] = torch.bincount(
+                input_batch_without_buffer[f"batch_indices{suffix}"], minlength=len(input_batch["point_cloud_sizes"])
             )
 
         interpolated_values_without_buffer: Dict[str, List[torch.Tensor]] = {}
@@ -1105,7 +1105,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 setattr(self, key, buffer)
 
     @staticmethod
-    def interpolate_labels(  # pylint: disable=too-many-positional-arguments
+    def interpolate_labels(  # pylint: disable=too-many-positional-arguments, too-many-locals
         labels: Dict[str, torch.Tensor],
         keys: List[str],
         coords_predicted: torch.Tensor,
@@ -1156,16 +1156,39 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             | :math:`B = \text{ batch size}`
         """
 
-        # points for which no prediction was generated receive the label of their nearest neighbor
-        neighbor_indices, _ = knn_search(
-            coords_predicted,
-            coords_not_predicted,
-            batch_indices_predicted,
-            batch_indices_not_predicted,
-            point_cloud_sizes_predicted,
-            point_cloud_sizes_not_predicted,
-            k=1,
+        interpolate_mask = point_cloud_sizes_not_predicted > 0
+        interpolate_mask_predicted = interpolate_mask[batch_indices_predicted]
+        interpolate_mask_not_predicted = interpolate_mask[batch_indices_not_predicted]
+        point_cloud_sizes_predicted_masked = point_cloud_sizes_predicted[interpolate_mask]
+        point_cloud_sizes_not_predicted_masked = point_cloud_sizes_not_predicted[interpolate_mask]
+        batch_indices_predicted_masked = torch.repeat_interleave(
+            torch.arange(
+                len(point_cloud_sizes_predicted_masked),
+                device=point_cloud_sizes_predicted_masked.device,
+                dtype=torch.long,
+            ),
+            point_cloud_sizes_predicted_masked,
         )
+        batch_indices_not_predicted_masked = torch.repeat_interleave(
+            torch.arange(
+                len(point_cloud_sizes_not_predicted_masked),
+                device=point_cloud_sizes_not_predicted_masked.device,
+                dtype=torch.long,
+            ),
+            point_cloud_sizes_not_predicted_masked,
+        )
+
+        # points for which no prediction was generated receive the label of their nearest neighbor
+        if len(batch_indices_not_predicted) > 0:
+            neighbor_indices, _ = knn_search(
+                coords_predicted[interpolate_mask_predicted],
+                coords_not_predicted[interpolate_mask_not_predicted],
+                batch_indices_predicted_masked,
+                batch_indices_not_predicted_masked,
+                point_cloud_sizes_predicted_masked,
+                point_cloud_sizes_not_predicted_masked,
+                k=1,
+            )
 
         interpolated_output = {}
 
@@ -1173,12 +1196,22 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             if key not in labels:
                 raise ValueError(f"Key {key} is not contained in the labels dictionary.")
             split_values = labels[key].split(point_cloud_sizes_predicted.tolist())
-            split_values_interpolated = labels[key][neighbor_indices.flatten()].split(
-                point_cloud_sizes_not_predicted.tolist()
-            )
-            interpolated_output[key] = [
-                torch.concatenate([val_1, val_2]) for val_1, val_2 in zip(split_values, split_values_interpolated)
-            ]
+
+            if len(batch_indices_not_predicted) > 0:
+                split_values_interpolated = labels[key][neighbor_indices.flatten()].split(
+                    point_cloud_sizes_not_predicted_masked.tolist()
+                )
+            interpolated_values = []
+            idx_2 = 0
+            for idx_1, val_1 in enumerate(split_values):
+                if interpolate_mask[idx_1]:
+                    # pylint: disable=possibly-used-before-assignment
+                    val_2 = split_values_interpolated[idx_2]
+                    interpolated_values.append(torch.concatenate([val_1, val_2]))
+                    idx_2 += 1
+                else:
+                    interpolated_values.append(val_1)
+            interpolated_output[key] = interpolated_values
 
         return interpolated_output
 
