@@ -24,7 +24,7 @@ def merge_tiles(  # pylint: disable=too-many-locals
     for previously unsegmented areas, these are added.
 
     Args:
-        full_instance_ids: Instance IDs of the full point cloud.
+        full_instance_ids: Instance IDs of the full point cloud. Must be consecutive and start with 0.
         tile_instance_ids: Instance IDs of the new tile, including its buffer region.
         point_indices: Indices of the points in the new tile with respect to the full point cloud.
         is_in_center: Boolean masking indicating which points are in the center region of the tile (i.e., not the buffer
@@ -51,11 +51,9 @@ def merge_tiles(  # pylint: disable=too-many-locals
         | :math:`N_i = \text{ number of points in the point cloud tile }`
     """
 
-    unique_instance_ids, instance_sizes = np.unique(full_instance_ids, return_counts=True)
-    mask = unique_instance_ids != invalid_instance_id
-    instance_sizes = instance_sizes[mask]
-    unique_instance_ids = unique_instance_ids[mask]
-    del mask
+    max_id = full_instance_ids.max()
+    instance_sizes = np.bincount(full_instance_ids[full_instance_ids != invalid_instance_id], minlength=max_id + 1)
+    unique_instance_ids = np.arange(len(instance_sizes), dtype=np.int64)
 
     if len(unique_instance_ids) > 0:
         next_instance_id = unique_instance_ids.max() + 1
