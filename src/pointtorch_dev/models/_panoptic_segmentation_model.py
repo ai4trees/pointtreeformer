@@ -119,12 +119,14 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         instance_segmentation_config: Optional[InstanceSegmentationConfig] = None,
         id_to_class: Optional[Dict[int, str]] = None,
         class_distribution: Optional[numpy.ndarray] = None,
+        metrics_device: str = "cpu",
     ):
 
         super().__init__()
 
         self.save_hyperparameters()
 
+        self.metrics_device = metrics_device
         self._id_to_class = id_to_class
         self._class_to_id: Optional[Dict[str, int]]
         if id_to_class is not None:
@@ -747,7 +749,6 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         group: Literal["train", "val", "test", "predict"],
         dataset_id: str,
         dataset_size: int,
-        device: Union[str, torch.device],
         *,
         evaluation: bool = False,
     ) -> None:
@@ -757,6 +758,8 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
         if dataset_id in self.has_prediction[group]:
             return
+
+        device = self.metrics_device
 
         self.has_prediction[group][dataset_id] = numpy.zeros((dataset_size,), dtype=bool)
 
@@ -942,7 +945,6 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             output: Corresponding output of the forward method.
         """
 
-        device = input_batch["points"].device
         task = self.hparams["task"]
 
         dataloader = self._current_dataloader(dataloader_idx=dataloader_idx)
@@ -954,9 +956,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
         for dataset_id in numpy.unique(input_batch["dataset_id"]):
             dataset_size = dataloader.dataset_size(dataset_id)
-            self.init_prediction_buffers_and_metrics(
-                group, dataset_id, dataset_size, device, evaluation=group != "predict"
-            )
+            self.init_prediction_buffers_and_metrics(group, dataset_id, dataset_size, evaluation=group != "predict")
 
         indices_without_buffer = {
             "": torch.nonzero(input_batch["is_in_center"]).view(-1),

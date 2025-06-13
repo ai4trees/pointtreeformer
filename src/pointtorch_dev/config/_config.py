@@ -228,6 +228,7 @@ class ModelConfig:
     instance_offset_head: Optional[InstanceOffsetHeadConfig] = None
     score_net: Optional[ScoreNetConfig] = None
     save_input_dir: Optional[str] = None
+    metrics_device: str = "cpu"
 
 
 @dataclass

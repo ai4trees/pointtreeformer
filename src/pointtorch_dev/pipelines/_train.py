@@ -126,6 +126,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         learning_rate_scheduler_min_lr=model_config.learning_rate_scheduler_min_lr,
         learning_rate_scheduler_warmup=model_config.learning_rate_scheduler_warmup,
         save_input_dir=model_config.save_input_dir,
+        metrics_device=model_config.metrics_device,
     )
 
     torch.set_float32_matmul_precision("medium")
