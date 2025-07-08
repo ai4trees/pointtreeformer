@@ -472,13 +472,11 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
         # non-maximum suppression of predicted instances
         ious = compute_pairwise_ious(instances, instance_sizes)
-        picked_instance_ids = (
-            non_max_suppression(
-                ious,
-                instance_scores,
-                iou_threshold=self._instance_seg_config.threshold_non_max_suppression,
-            ),
+        picked_instance_ids = non_max_suppression(
+            ious, instance_scores, iou_threshold=self._instance_seg_config.threshold_non_max_suppression
         )
+
+        picked_instance_ids = numpy.sort(picked_instance_ids)
         instance_sizes = instance_sizes[picked_instance_ids]
         instance_mask = numpy.isin(instance_batch_indices, picked_instance_ids)
         instances = instances[instance_mask]
