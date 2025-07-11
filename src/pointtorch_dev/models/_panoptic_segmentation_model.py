@@ -1196,7 +1196,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             split_values = labels[key].split(point_cloud_sizes_predicted.tolist())
 
             if len(batch_indices_not_predicted) > 0:
-                split_values_interpolated = labels[key][neighbor_indices.flatten()].split(
+                split_values_interpolated = labels[key][interpolate_mask_predicted][neighbor_indices.flatten()].split(
                     point_cloud_sizes_not_predicted_masked.tolist()
                 )
             interpolated_values = []
