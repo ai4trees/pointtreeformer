@@ -9,7 +9,13 @@ from typing import Any, Dict, Sequence, Union, cast
 from lightning.pytorch import Trainer
 import torch
 
-from pointtorch_dev.config import PredictConfig, DataModuleConfig
+from pointtorch_dev.config import (
+    PredictConfig,
+    DataModuleConfig,
+    ForInstanceDataModuleConfig,
+    LocalDataModuleConfig,
+    TreeLearnDataModuleConfig,
+)
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
 from pointtorch_dev.models import PanopticSegmentationModel, PredictionWriter
 
@@ -25,10 +31,16 @@ def predict(config: PredictConfig):
         config: Prediction configuration.
     """
 
+    data_module_config_types = {
+        "ForInstance": ForInstanceDataModuleConfig,
+        "Local": LocalDataModuleConfig,
+        "TreeLearn": TreeLearnDataModuleConfig,
+    }
+
     if isinstance(config.dataset, DataModuleConfig):
         data_module_config = config.dataset
     else:
-        data_module_config = DataModuleConfig(**config.dataset)
+        data_module_config = data_module_config_types[config.dataset.name](**config.dataset)
 
     data_module = create_data_module(data_module_config)
 

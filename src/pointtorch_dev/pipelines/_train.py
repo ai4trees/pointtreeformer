@@ -21,6 +21,9 @@ from pointtorch_dev.config import (
     ModelConfig,
     ScoreNetConfig,
     DataModuleConfig,
+    ForInstanceDataModuleConfig,
+    LocalDataModuleConfig,
+    TreeLearnDataModuleConfig,
 )
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
 from pointtorch_dev.models import PanopticSegmentationModel
@@ -39,13 +42,21 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
     if config.seed is not None:
         seed_everything(config.seed)
 
+    data_module_config_types = {
+        "ForInstance": ForInstanceDataModuleConfig,
+        "Local": LocalDataModuleConfig,
+        "TreeLearn": TreeLearnDataModuleConfig,
+    }
+
     if isinstance(config.dataset, DataModuleConfig):
         data_module_config = config.dataset
     else:
-        data_module_config = DataModuleConfig(**config.dataset)
+        data_module_config = data_module_config_types[config.dataset.name](**config.dataset)
 
     data_module = create_data_module(
-        data_module_config, instance_segmentation_config=config.instance_segmentation, seed=config.seed
+        data_module_config,
+        instance_segmentation_config=config.instance_segmentation,
+        seed=config.seed,
     )
 
     dataloader_kwargs = {

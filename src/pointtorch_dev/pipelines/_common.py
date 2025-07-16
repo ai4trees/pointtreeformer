@@ -7,7 +7,7 @@ from typing import Optional
 
 from pointtorch_dev.config import DataModuleConfig, InstanceSegmentationConfig
 
-from pointtorch_dev.datasets import PointCloudDataModule, ForInstanceDataModule, TreeLearnDataModule
+from pointtorch_dev.datasets import PointCloudDataModule, ForInstanceDataModule, TreeLearnDataModule, LocalDataset
 
 
 def create_data_module(
@@ -29,7 +29,7 @@ def create_data_module(
         Data module.
     """
 
-    data_modules = {"ForInstance": ForInstanceDataModule, "TreeLearn": TreeLearnDataModule}
+    data_modules = {"ForInstance": ForInstanceDataModule, "TreeLearn": TreeLearnDataModule, "Local": LocalDataset}
 
     if config.name not in data_modules:
         raise ValueError(f"Unknown dataset: {config.name}")

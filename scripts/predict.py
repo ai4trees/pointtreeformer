@@ -14,6 +14,10 @@ cs.store(name="default_predict_config", node=PredictConfig)
 def main(config: PredictConfig):
     """Prediction script."""
 
+    datamodule_config = hydra.utils.instantiate(config.dataset)
+
+    config.dataset = datamodule_config
+
     predict(config)
 
 

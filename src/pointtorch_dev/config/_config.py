@@ -2,6 +2,9 @@
 
 __all__ = [
     "DataModuleConfig",
+    "ForInstanceDataModuleConfig",
+    "LocalDataModuleConfig",
+    "TreeLearnDataModuleConfig",
     "DataloaderConfig",
     "InstanceSegmentationConfig",
     "BackboneModelConfig",
@@ -35,7 +38,6 @@ class DataModuleConfig:
 
     name: str = MISSING
     directory: str = MISSING
-    buffer_width: float = 2.5
     classes_to_drop: Optional[List[str]] = None
     semantic_segmentation_target_column: str = "classification"
     columns: Optional[List[str]] = None
@@ -47,8 +49,44 @@ class DataModuleConfig:
     num_processes: int = 4
     overwrite_cache: bool = False
     remap_classes: Optional[Dict[str, List[str]]] = None
+
+
+@dataclass
+class ForInstanceDataModuleConfig(DataModuleConfig):
+    """
+    ForInstance data module configuration.
+    """
+
+    name: str = "ForInstance"
+    buffer_width: float = 2.5
     train_val_split: str = "random"
     val_size: float = 0.25
+
+
+@dataclass
+class TreeLearnDataModuleConfig(DataModuleConfig):
+    """
+    TreeLearn data module configuration.
+    """
+
+    name: str = "TreeLearn"
+    buffer_width: float = 2.5
+    train_val_split: str = "random"
+    val_size: float = 0.25
+
+
+@dataclass
+class LocalDataModuleConfig(DataModuleConfig):
+    """
+    Local data module configuration.
+    """
+
+    name: str = "Local"
+    id_to_class: Optional[Dict[int, str]] = None
+    classes_with_instance_labels: Optional[Dict[str, List[str]]] = None
+    unprocessed_semantic_segmentation_target_column: Optional[str] = None
+    unprocessed_instance_segmentation_target_column: Optional[str] = None
+    unprocessed_invalid_instance_id: Optional[int] = None
 
 
 @dataclass
@@ -240,7 +278,7 @@ class TrainingConfig:
     project_name: str = MISSING
     run_name: str = MISSING
     task: str = MISSING
-    dataset: DataModuleConfig = MISSING
+    dataset: Any = MISSING
     dataloading: DataloaderConfig = MISSING
     model: ModelConfig = MISSING
     checkpoint_dir: str = MISSING
@@ -284,7 +322,7 @@ class PredictConfig:
     Prediction configuration.
     """
 
-    dataset: DataModuleConfig = MISSING
+    dataset: Any = MISSING
     dataloading: DataloaderConfig = MISSING
     task: str = MISSING
     ckpt_path: Union[str, Path] = MISSING
