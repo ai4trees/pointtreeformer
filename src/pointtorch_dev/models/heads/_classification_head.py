@@ -27,6 +27,8 @@ class ClassificationHead(PointMLP):
         hidden_layers: Number of hidden layers that the head should have. Defaults to 1.
         class_distribution: Array containing the number of points for each class. Defaults to :code:`None`. Must not be
             :code:`None`, when :code:`loss_class_weight` is set to a value other than :code:`unweighted`.
+        invalid_class_id: Specifies a target value that is ignored in the loss computation and does not contribute to
+            the input gradient. Defaults to :code:`None`.
         label_smoothing: Amount of label smoothing to apply in the loss computation. Defaults to 0.
         loss: Loss function to be used to train the classification head: `"cross_entropy"` | `"focal"` | `"jaccard"`.
             Defaults to `"cross_entropy"`.
@@ -56,6 +58,7 @@ class ClassificationHead(PointMLP):
         *,
         hidden_layers: int = 1,
         class_distribution: Optional[npt.NDArray] = None,
+        invalid_class_id: Optional[int] = None,
         label_smoothing: float = 0.0,
         loss: Literal["cross_entropy", "focal", "jaccard"] = "cross_entropy",
         loss_exponent: float = 1.0,
@@ -80,11 +83,16 @@ class ClassificationHead(PointMLP):
 
         self._loss: SemanticSegmentationLoss
         if loss == "focal":
-            self._loss = FocalLoss(gamma=loss_exponent, label_smoothing=label_smoothing, weight=class_weight)
+            self._loss = FocalLoss(
+                gamma=loss_exponent, ignore_index=invalid_class_id, label_smoothing=label_smoothing, weight=class_weight
+            )
         elif loss == "jaccard":
-            self._loss = JaccardLoss(label_smoothing=label_smoothing, power=loss_exponent, weight=class_weight)
+            self._loss = JaccardLoss(
+                ignore_index=invalid_class_id, label_smoothing=label_smoothing, power=loss_exponent, weight=class_weight
+            )
         else:
             self._loss = CrossEntropyLoss(
+                ignore_index=invalid_class_id,
                 label_smoothing=label_smoothing,
                 weight=class_weight,
             )

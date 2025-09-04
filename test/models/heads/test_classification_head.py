@@ -67,6 +67,27 @@ class TestClassificationHead:
 
         np.testing.assert_almost_equal(expected_loss.numpy(), loss.cpu().numpy(), decimal=3)
 
+    @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
+    def test_invalid_class_id(self, device: str):
+        input_channels = 32
+        num_classes = 2
+
+        prediction = torch.tensor([[9, 10], [0, 10], [0, 10], [0, 10]], device=device, dtype=torch.float)
+        target = torch.tensor([0, 1, -1, 1], device=device, dtype=torch.long)
+
+        classification_head = ClassificationHead(
+            input_channels,
+            num_classes,
+            invalid_class_id=-1,
+            loss="cross_entropy",
+        ).to(device)
+
+        expected_loss = torch.tensor([-torch.log(torch.nn.functional.softmax(prediction[0].cpu())[0]), 0, 0]).mean()
+
+        loss = classification_head.compute_loss(prediction, target)
+
+        np.testing.assert_almost_equal(expected_loss.numpy(), loss.cpu().numpy(), decimal=3)
+
     @pytest.mark.parametrize("loss_class_weight", ["square_root", "linear"])
     def test_missing_class_distribution(self, loss_class_weight: str):
         input_channels = 32

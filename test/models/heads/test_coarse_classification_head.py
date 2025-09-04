@@ -114,6 +114,36 @@ class TestCoarseClassificationHead:
 
         np.testing.assert_almost_equal(expected_loss.numpy(), loss.cpu().numpy(), decimal=3)
 
+    @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
+    def test_invalid_class_id(self, device: str):
+        input_channels = 32
+        class_to_id = {"terrain": 0, "low vegetation": 1, "tree trunk": 2, "tree crown": 3}
+
+        classes_to_aggregate = {
+            "other": ["terrain", "low vegetation"],
+            "tree": ["tree trunk", "tree crown"],
+        }
+
+        prediction = torch.tensor([[10, 9], [10, 0], [10, 0], [10, 0]], device=device, dtype=torch.float)
+        target = torch.tensor([0, 0, 1, 2], device=device, dtype=torch.long)
+
+        coarse_classification_head = CoarseClassificationHead(
+            input_channels,
+            classes_to_aggregate,
+            class_to_id,
+            invalid_class_id=-1,
+            loss="cross_entropy",
+        ).to(device)
+
+        coarse_target = target[coarse_classification_head.class_remapping]
+        coarse_target[2] = -1
+
+        expected_loss = torch.tensor([-torch.log(torch.nn.functional.softmax(prediction[0].cpu())[0]), 0, 0]).mean()
+
+        loss = coarse_classification_head.compute_loss(prediction, coarse_target)
+
+        np.testing.assert_almost_equal(expected_loss.numpy(), loss.cpu().numpy(), decimal=3)
+
     @pytest.mark.parametrize("loss_class_weight", ["square_root", "linear"])
     def test_missing_class_distribution(self, loss_class_weight: str):
         input_channels = 32
