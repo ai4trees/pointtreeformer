@@ -3,7 +3,7 @@
 __all__ = ["SemanticSegmentationLoss"]
 
 from abc import ABC
-from typing import Literal
+from typing import Literal, Optional
 
 import torch
 
@@ -15,6 +15,7 @@ class SemanticSegmentationLoss(torch.nn.Module, ABC):
     Args:
         apply_softmax: Whether the predictions passed to the loss function are raw logits that have not yet been
             normalized by applying the softmax function. Defaults to `True`.
+        ignore_index: Specifies a target value that is ignored and does not contribute to the input gradient.
         label_smoothing: Amount of label smoothing. Label smoothing creates a probabilistic label tensor in which each
             class is given a uniform base probability, and the probability of the target class is reduced accordingly.
             Aiming to reduce overfitting, this technique was introduced in the paper `Cristian Szegedy, Vincent
@@ -35,6 +36,7 @@ class SemanticSegmentationLoss(torch.nn.Module, ABC):
     Attributes:
         apply_softmax: Whether the predictions passed to the loss function are raw logits that have not yet been
             normalized by applying the softmax function.
+        ignore_index: Target value that is ignored and does not contribute to the input gradient.
         label_smoothing: Amount of label smoothing.
         reduction: Reduction to aggregate the loss values of a batch and multiple classes.
     """
@@ -42,11 +44,13 @@ class SemanticSegmentationLoss(torch.nn.Module, ABC):
     def __init__(
         self,
         apply_softmax: bool = True,
+        ignore_index: Optional[int] = None,
         label_smoothing: float = 0.0,
         reduction: Literal["mean", "sum", "none"] = "mean",
     ) -> None:
         super().__init__()
         self.apply_softmax = apply_softmax
+        self.ignore_index = ignore_index
         self.label_smoothing = label_smoothing
         if reduction not in ["mean", "sum", "none"]:
             raise ValueError("Invalid reduction method.")

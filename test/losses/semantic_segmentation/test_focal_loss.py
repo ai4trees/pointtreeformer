@@ -341,6 +341,23 @@ class TestFocalLoss:
         if gamma == 0:
             numpy.testing.assert_array_equal(focal_loss, cross_entropy_loss)
 
+    @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_ignore_index(self, device: str):
+        prediction = torch.as_tensor(
+            [[0.5, 0.25, 0.25], [0.8, 0.1, 0.1], [0.6, 0.3, 0.1]], device=device, dtype=torch.float
+        )
+        target = torch.as_tensor([1, 0, -1], device=device, dtype=torch.long)
+
+        focal_loss_module = FocalLoss(apply_softmax=False, gamma=0, ignore_index=-1, reduction="mean")
+        focal_loss_module.to(device)
+        focal_loss = focal_loss_module(prediction, target).detach().cpu().numpy()
+
+        expected_loss = numpy.array([-numpy.log(0.25), -numpy.log(0.8)]).mean()
+
+        numpy.testing.assert_allclose(expected_loss, focal_loss, atol=1e-07)
+
+        numpy.testing.assert_allclose(expected_loss, focal_loss, atol=1e-07)
+
     @pytest.mark.parametrize(
         "reduction, label_smoothing, gamma, expected_loss",
         [

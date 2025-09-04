@@ -480,7 +480,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         instance_sizes = instance_sizes[picked_instance_ids]
         instance_mask = numpy.isin(instance_batch_indices, picked_instance_ids)
         instances = instances[instance_mask]
-        instance_scores = instance_scores[picked_instance_ids]
+        instance_scores = instance_scores[picked_instance_ids]  # type: ignore[assignment]
 
         # when using multiple instance segmentation heads, the instances detected by the different heads can still
         # overlap, after non-maximum suppression, i.e., points can be assigned to multiple instances

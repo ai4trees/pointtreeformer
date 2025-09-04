@@ -25,6 +25,8 @@ class FocalLoss(SemanticSegmentationLoss):
         gamma: Modulation factor that specifies the importance of hard samples. When :attr:`gamma` is set to zero, the
             Focal loss is equivalent to the cross-entropy loss. When :attr:`gamma` is greater than zero, the loss of
             hard-to-classify samples receives more weight than the loss of easy-to-classify samples. Defaults to `2.0`.
+        ignore_index: Specifies a target value that is ignored and does not contribute to the input gradient. Defaults
+            to :code:`None`.
         label_smoothing: Amount of label smoothing. Label smoothing creates a probabilistic label tensor in which each
             class is given a uniform base probability, and the probability of the target class is reduced accordingly.
             Aiming to reduce overfitting, this technique was introduced in the paper `Cristian Szegedy, Vincent
@@ -48,6 +50,7 @@ class FocalLoss(SemanticSegmentationLoss):
             normalized by applying the softmax function.
         clip_value: Maximum per-point loss value.
         gamma: Modulation factor that specifies importance of hard samples.
+        ignore_index: Target value that is ignored and does not contribute to the input gradient.
         label_smoothing: Amount of label smoothing.
         reduction: Reduction to aggregate the loss values of a batch and multiple classes.
         weight: Rescaling weight given to each class.
@@ -59,17 +62,21 @@ class FocalLoss(SemanticSegmentationLoss):
         apply_softmax: bool = True,
         clip_value: float = 100.0,
         gamma: float = 2.0,
+        ignore_index: Optional[int] = None,
         label_smoothing: float = 0.0,
         reduction: Literal["mean", "sum", "none"] = "mean",
         weight: Optional[torch.Tensor] = None,
     ):
-        super().__init__(apply_softmax=apply_softmax, label_smoothing=label_smoothing, reduction=reduction)
+        super().__init__(
+            apply_softmax=apply_softmax, ignore_index=ignore_index, label_smoothing=label_smoothing, reduction=reduction
+        )
 
         self.gamma = gamma
 
         self._cross_entropy_loss = CrossEntropyLoss(
             apply_softmax=apply_softmax,
             clip_value=clip_value,
+            ignore_index=ignore_index,
             label_smoothing=label_smoothing,
             reduction="none",
             weight=weight,
@@ -103,6 +110,11 @@ class FocalLoss(SemanticSegmentationLoss):
         """
 
         cross_entropy_loss = self._cross_entropy_loss(prediction, target, point_weight=point_weight)
+
+        if self.ignore_index is not None:
+            keep_mask = target != self.ignore_index
+            target = target[keep_mask]
+            prediction = prediction[keep_mask]
 
         probabilities = torch.nn.functional.softmax(prediction, dim=-1) if self.apply_softmax else prediction
         one_hot_target = self.one_hot_encode(target, prediction.size(-1))

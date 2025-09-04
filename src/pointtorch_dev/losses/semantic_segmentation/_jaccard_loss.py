@@ -49,6 +49,8 @@ class JaccardLoss(SemanticSegmentationLoss):
             normalized by applying the softmax function. Defaults to `True`.
         epsilon: Laplacian smoothing term to avoid divisions by zero. Defaults to `1e-8`.
         generalized: Whether to use generalized Jaccard loss instead of Jaccard loss. Defaults to `False`.
+        ignore_index: Specifies a target value that is ignored and does not contribute to the input gradient. Defaults
+            to :code:`None`.
         label_smoothing: Amount of label smoothing. Label smoothing creates a probabilistic label tensor in which each
             class is given a uniform base probability, and the probability of the target class is reduced accordingly.
             Aiming to reduce overfitting, this technique was introduced in the paper `Cristian Szegedy, Vincent
@@ -73,6 +75,7 @@ class JaccardLoss(SemanticSegmentationLoss):
             normalized by applying the softmax function.
         epsilon: Laplacian smoothing term to avoid divisions by zero.
         generalized: Whether to use generalized Jaccard loss instead of Jaccard loss.
+        ignore_index: Target value that is ignored and does not contribute to the input gradient.
         label_smoothing: Amount of label smoothing.
         power: Power to be used for computing the Jaccard loss.
         reduction: Reduction to aggregate the loss values of a batch and multiple classes.
@@ -85,12 +88,15 @@ class JaccardLoss(SemanticSegmentationLoss):
         apply_softmax: bool = True,
         epsilon: float = 1e-8,
         generalized: bool = False,
+        ignore_index: Optional[int] = None,
         label_smoothing: float = 0.0,
         power: float = 1.0,
         reduction: Literal["mean", "sum", "none"] = "mean",
         weight: Optional[torch.Tensor] = None,
     ) -> None:
-        super().__init__(apply_softmax=apply_softmax, label_smoothing=label_smoothing, reduction=reduction)
+        super().__init__(
+            apply_softmax=apply_softmax, ignore_index=ignore_index, label_smoothing=label_smoothing, reduction=reduction
+        )
         self.epsilon = epsilon
         self.power = power
         self.generalized = generalized
@@ -124,6 +130,12 @@ class JaccardLoss(SemanticSegmentationLoss):
               | :math:`N = \text{ number of points}`
               | :math:`C = \text{ number of classes}`
         """
+        if self.ignore_index is not None:
+            keep_mask = target != self.ignore_index
+            target = target[keep_mask]
+            prediction = prediction[keep_mask]
+            if point_weight is not None:
+                point_weight = point_weight[keep_mask]
 
         prediction = torch.nn.functional.softmax(prediction, dim=-1) if self.apply_softmax else prediction
 

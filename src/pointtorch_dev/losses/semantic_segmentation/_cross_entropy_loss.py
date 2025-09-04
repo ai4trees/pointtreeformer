@@ -18,6 +18,8 @@ class CrossEntropyLoss(SemanticSegmentationLoss):
             normalized by applying the softmax function. Defaults to `True`.
         clip_value: Maximum per-point loss value. Larger loss values are clipped to this value in order to prevent
             infinite values. Defaults to `100`.
+        ignore_index: Specifies a target value that is ignored and does not contribute to the input gradient. Defaults
+            to :code:`None`.
         label_smoothing: Amount of label smoothing. Label smoothing creates a probabilistic label tensor in which each
             class is given a uniform base probability, and the probability of the target class is reduced accordingly.
             Aiming to reduce overfitting, this technique was introduced in the paper `Cristian Szegedy, Vincent
@@ -40,6 +42,7 @@ class CrossEntropyLoss(SemanticSegmentationLoss):
         apply_softmax: Whether the predictions passed to the loss function are raw logits that have not yet been
             normalized by applying the softmax function.
         clip_value: Maximum per-point loss value.
+        ignore_index: Target value that is ignored and does not contribute to the input gradient.
         label_smoothing: Amount of label smoothing.
         reduction: Reduction to aggregate the loss values of a batch and multiple classes.
         weight: Rescaling weight given to each class.
@@ -50,11 +53,14 @@ class CrossEntropyLoss(SemanticSegmentationLoss):
         *,
         apply_softmax: bool = True,
         clip_value: float = 100.0,
+        ignore_index: Optional[int] = None,
         label_smoothing: float = 0.0,
         reduction: Literal["mean", "sum", "none"] = "mean",
         weight: Optional[torch.Tensor] = None,
     ):
-        super().__init__(apply_softmax=apply_softmax, label_smoothing=label_smoothing, reduction=reduction)
+        super().__init__(
+            apply_softmax=apply_softmax, ignore_index=ignore_index, label_smoothing=label_smoothing, reduction=reduction
+        )
 
         self.register_buffer("clip_value", torch.tensor(clip_value, dtype=torch.float), persistent=False)
         self.register_buffer("weight", weight, persistent=False)
@@ -90,6 +96,13 @@ class CrossEntropyLoss(SemanticSegmentationLoss):
               | :math:`N = \text{ number of points}`
               | :math:`C = \text{ number of classes}`
         """
+
+        if self.ignore_index is not None:
+            keep_mask = target != self.ignore_index
+            if point_weight is not None:
+                point_weight = point_weight[keep_mask]
+            target = target[keep_mask]
+            prediction = prediction[keep_mask]
 
         if self.apply_softmax:
             cross_entropy_loss = self._cross_entropy_loss(prediction, target)

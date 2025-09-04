@@ -199,6 +199,37 @@ class TestCrossEntropyLoss:
 
         numpy.testing.assert_allclose(expected_loss, actual_loss, atol=1e-07)
 
+    @pytest.mark.parametrize("apply_softmax", (True, False))
+    @pytest.mark.parametrize("point_weight", (None, numpy.array([0.1, 0.8, 0.7])))
+    @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_ignore_index(self, apply_softmax: bool, point_weight: numpy.ndarray, device: str):
+
+        prediction = torch.tensor(
+            [[0.5, 0.25, 0.25], [0.8, 0.1, 0.1], [0.6, 0.3, 0.1]], device=device, dtype=torch.float
+        )
+
+        if apply_softmax:
+            # compute logits for target probabilities
+            prediction = torch.log(prediction)
+            prediction = prediction - 1 / len(prediction) * prediction.sum()
+
+        target = torch.tensor([1, 0, -1], device=device, dtype=torch.long)
+
+        loss_module = CrossEntropyLoss(apply_softmax=apply_softmax, ignore_index=-1, reduction="mean")
+        loss_module.to(device)
+
+        expected_loss = numpy.array([-numpy.log(0.25), -numpy.log(0.8)])
+
+        if point_weight is not None:
+            expected_loss = expected_loss * point_weight[:2]
+            point_weight = torch.from_numpy(point_weight).to(device)
+
+        expected_loss = expected_loss.mean()
+
+        actual_loss = loss_module(prediction, target, point_weight=point_weight).detach().cpu().numpy()
+
+        numpy.testing.assert_allclose(expected_loss, actual_loss, atol=1e-07)
+
     # the formula for cross-entropy loss with label smoothing is -log(prediction) * smooth_target
     # where smooth_target = 1 / label_smoothing + (1 - label_smoothing)
     @pytest.mark.parametrize(
