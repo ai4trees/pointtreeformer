@@ -155,7 +155,7 @@ class EvoDataModule(PointCloudDataModule):
             progress_bar=True,
             progress_bar_desc=f"Download {name} dataset",
         )
-        unzip(zip_file_path, self._unprocessed_dir, progress_bar_desc=f"Extract {name}, file_name dataset")
+        unzip(zip_file_path, self._unprocessed_dir, progress_bar_desc=f"Extract {name} dataset")
         zip_file_path.unlink()
 
     def _split_dataset(self) -> None:

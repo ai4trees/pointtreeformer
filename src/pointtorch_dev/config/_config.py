@@ -1,6 +1,7 @@
 """Configuration objects."""
 
 __all__ = [
+    "BenchmarkingDataModuleConfig",
     "DataModuleConfig",
     "EvoDataModuleConfig",
     "ForInstanceDataModuleConfig",
@@ -50,6 +51,16 @@ class DataModuleConfig:
     num_processes: int = 4
     overwrite_cache: bool = False
     remap_classes: Optional[Dict[str, List[str]]] = None
+
+
+@dataclass
+class BenchmarkingDataModuleConfig(DataModuleConfig):
+    """
+    Benchmarking data module configuration.
+    """
+
+    name: str = "Benchmarking"
+    subset: Optional[str] = None
 
 
 @dataclass

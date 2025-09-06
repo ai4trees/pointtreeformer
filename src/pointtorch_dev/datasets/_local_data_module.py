@@ -1,6 +1,6 @@
 """Data module for creating custom local dasets."""
 
-__all__ = ["LocalDataset"]
+__all__ = ["LocalDataModule"]
 
 from pathlib import Path
 from typing import Optional, Literal, Dict, List
@@ -9,7 +9,7 @@ from pointtorch.io import PointCloudReader
 from ._point_cloud_data_module import PointCloudDataModule
 
 
-class LocalDataset(PointCloudDataModule):
+class LocalDataModule(PointCloudDataModule):
     """
     This class loads locally available point cloud files at runtime from the specified directory in the config.
     The directory should contain a subfolder named :code:`unprocessed`.

@@ -1,0 +1,239 @@
+"""Benchmarking data module."""
+
+__all__ = ["BenchmarkingDataModule"]
+
+from pathlib import Path
+from typing import Dict, List, Literal, Optional, Union
+
+from pointtorch.io import download_file, unzip
+
+from ._point_cloud_data_module import PointCloudDataModule
+
+
+class BenchmarkingDataModule(PointCloudDataModule):
+    """
+    Data module representing the benchmarking dataset described in the paper `Cherlet, Wout, et al. "Benchmarking Tree \
+    Instance Segmentation of Terrestrial Laser Scanning Point Clouds." [in review] (2025). \
+    <https://doi.org/10.5281/zenodo.14615492>`__. 
+    
+    Args:
+        unprocessed_dir: Path of the directory in which to store the unprocessed point cloud files managed by this
+            data module.
+        preprocessed_dir: Path of the directory in which to store the preprocessed point cloud files created by this
+            data module.
+        classes_to_drop: Names of classes for which the points should be removed during preprocessing. Defaults to
+            :code:`None`.
+        semantic_segmentation_target_column: Name of the point cloud column containing the class IDs for semantic
+            segmentation.
+        columns: Names of the point cloud columns to be kept during preprocessing. If set to `None`, all point cloud
+            columns are kept. Point coordinates are always kept. Defaults to `None`.
+        columns_to_normalize: Names of the point cloud columns to be normalized to the range :math:`[0, 1]` during
+            preprocessing.
+        downsampling_voxel_size: Voxel size to be used for voxel-based downsampling. Defaults to :code:`None`, which
+            means that the point clouds are not downsampled.
+        features_to_add: Names of geometric point features to be computed during preprocessing.
+        instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
+            segmentation.
+        invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        num_processes: Number of worker processes to be used for data preparation steps that can be parallelized
+            over multiple processes. Defaults to 4.
+        overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten.
+            Defaults to :code:`False`.
+        remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The
+            keys of the dictionary are the names of the renamed or aggregated class and the values are lists of
+            original class names.
+        subset: Subset of the dataset to use: :code:`"litchfield"` | :code:`"ofental"` | :code:`"robsoncreek"` |
+            :code:`"wytham"`. Defaults to :code:`None`, which means that all subsets are used.
+        litchfield_url: Url from which the Litchfield subset of the dataset can be downloaded.
+        ofental_url: Url from which the Ofental subset of the dataset can be downloaded.
+        robsoncreek_url: Url from which the Robson Creek subset of the dataset can be downloaded.
+        wytham_url: Url from which the Wytham Woods subset of the dataset can be downloaded.
+    """
+
+    def __init__(  # pylint: disable=too-many-arguments, too-many-locals
+        self,
+        unprocessed_dir: Union[str, Path],
+        preprocessed_dir: Union[str, Path],
+        *,
+        classes_to_drop: Optional[List[str]] = None,
+        semantic_segmentation_target_column: str = "classification",
+        columns: Optional[List[str]] = None,
+        columns_to_normalize: Optional[List[str]] = None,
+        downsampling_voxel_size: Optional[float] = None,
+        features_to_add: Optional[List[Literal["verticality"]]] = None,
+        instance_segmentation_target_column: str = "instance_id",
+        invalid_instance_id: int = -1,
+        num_processes: int = 4,
+        overwrite_cache: bool = False,
+        remap_classes: Optional[Dict[str, List[str]]] = None,
+        subset: Optional[Literal["litchfield", "ofental", "robsoncreek", "wytham"]] = None,
+        litchfield_url: str = "https://zenodo.org/records/16875688/files/litchfield.zip?download=1",
+        ofental_url: str = "https://zenodo.org/records/16875688/files/ofental.zip?download=1",
+        robsoncreek_url: str = "https://zenodo.org/records/16875688/files/robsoncreek.zip?download=1",
+        wytham_url: str = "https://zenodo.org/records/16875688/files/wytham.zip?download=1",
+    ) -> None:
+
+        super().__init__(
+            unprocessed_dir,
+            preprocessed_dir,
+            classes_to_drop=classes_to_drop,
+            semantic_segmentation_target_column=semantic_segmentation_target_column,
+            columns=columns,
+            columns_to_normalize=columns_to_normalize,
+            downsampling_voxel_size=downsampling_voxel_size,
+            features_to_add=features_to_add,
+            instance_segmentation_target_column=instance_segmentation_target_column,
+            invalid_instance_id=invalid_instance_id,
+            num_processes=num_processes,
+            overwrite_cache=overwrite_cache,
+            remap_classes=remap_classes,
+        )
+        if subset is not None:
+            if subset not in ["litchfield", "ofental", "robsoncreek", "wytham"]:
+                raise ValueError(f"Invalid subset for benchmarking dataset: {subset}.")
+            self._subsets = [subset]
+        else:
+            self._subsets = ["litchfield", "ofental", "robsoncreek", "wytham"]
+
+        self._urls = {
+            "litchfield": litchfield_url,
+            "ofental": ofental_url,
+            "robsoncreek": robsoncreek_url,
+            "wytham": wytham_url,
+        }
+
+        self.preprocess()
+
+    def _file_sizes(self) -> Dict[str, int]:
+        """
+        Returns:
+            Dictionary mapping file paths to the expected file size.
+        """
+
+        file_sizes = {
+            "litchfield_train.ply": 2739223811,
+            "litchfield_val.ply": 951173027,
+            "litchfield_test.ply": 947729315,
+            "ofental_train.ply": 3667724773,
+            "ofental_val.ply": 1341313292,
+            "ofental_test.ply": 1331448152,
+            "robsoncreek_train.ply": 2023290993,
+            "robsoncreek_val.ply": 616255492,
+            "robsoncreek_test.ply": 617609032,
+            "wytham_train.ply": 2052040293,
+            "wytham_val.ply": 609941512,
+            "wytham_test.ply": 600327472,
+        }
+        file_sizes = {
+            file_name: file_size
+            for file_name, file_size in file_sizes.items()
+            if file_name.split("_", maxsplit=1)[0] in self._subsets
+        }
+
+        return file_sizes
+
+    def _prepare_dataset(self) -> None:
+        """
+        Downloads the dataset.
+        """
+
+        if not self.is_downloaded():
+            self._download()
+
+    def _download(self) -> None:
+        """
+        Downloads and unzips the dataset.
+
+        Raises:
+            RuntimeError: If downloading or unzipping the downloaded files fails.
+        """
+        name = self.__class__.__name__.removesuffix("DataModule")
+
+        zip_file_path = self._unprocessed_dir / f"{name}.zip"
+
+        for subset in self._subsets:
+            download_file(
+                self._urls[subset],
+                zip_file_path,
+                progress_bar=True,
+                progress_bar_desc=f"Download {name} dataset ({subset.capitalize()})",
+            )
+            unzip(
+                zip_file_path,
+                self._unprocessed_dir,
+                items=[f"{subset}_train.ply", f"{subset}_val.ply", f"{subset}_test.ply"],
+                progress_bar_desc=f"Extract {name} dataset ({subset.capitalize()})",
+            )
+            zip_file_path.unlink()
+
+    def _unprocessed_class_map(self) -> Dict[int, str]:
+        """
+        Returns:
+            Mapping of numeric class IDs to class names for the unprocessed files.
+        """
+
+        return {
+            0: "Non-tree",
+            1: "Tree",
+        }
+
+    def _unprocessed_classes_with_instance_labels(self) -> Dict[str, List[str]]:
+        """
+        Returns:
+            A dictionary defining the semantic classes for which instance labels are available. They keys of the
+            dictionary are the class names, which either can be the name of an existing semantic classes of the dataset
+            or a newly introduced name for a class that results from the aggregation of several semantic classes. The
+            values of the dictionary are lists of semantic class names that form the aggregated classes.
+        """
+
+        return {"Tree": ["Tree"]}
+
+    def _unprocessed_semantic_segmentation_target_column(self) -> Optional[str]:
+        """
+        Returns:
+            Name of the point cloud column containing the semantic segmentation labels in the unprocessed point cloud
+            files, or :code:`None` if no such labels are available.
+        """
+
+        return "semantic"
+
+    def _unprocessed_instance_segmentation_target_column(self) -> Optional[str]:
+        """
+        Returns:
+            Name of the point cloud column containing the instance segmentation labels in the unprocessed point cloud
+            files, or :code:`None` if no such labels are available.
+        """
+
+        return "instance"
+
+    def _unprocessed_invalid_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset does
+            not contain labels for instance segmentation, :code:`None` is returned.
+        """
+
+        return 0
+
+    def _unprocessed_train_file_paths(self) -> List[Path]:
+        """
+        Returns:
+            File paths of the unprocessed point cloud files to be used for training.
+        """
+
+        return [self._unprocessed_dir / f"{subset}_train.ply" for subset in self._subsets]
+
+    def _unprocessed_val_file_paths(self) -> List[Path]:
+        """
+        Returns:
+            File paths of the unprocessed point cloud files to be used for validation.
+        """
+
+        return [self._unprocessed_dir / f"{subset}_val.ply" for subset in self._subsets]
+
+    def _unprocessed_test_file_paths(self) -> List[Path]:
+        """
+        Returns:
+            File paths of the unprocessed point cloud files to be used for testing.
+        """
+
+        return [self._unprocessed_dir / f"{subset}_test.ply" for subset in self._subsets]

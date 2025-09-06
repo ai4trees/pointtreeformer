@@ -20,6 +20,7 @@ from pointtorch_dev.config import (
     InstanceOffsetHeadConfig,
     ModelConfig,
     ScoreNetConfig,
+    BenchmarkingDataModuleConfig,
     DataModuleConfig,
     EvoDataModuleConfig,
     ForInstanceDataModuleConfig,
@@ -44,16 +45,17 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         seed_everything(config.seed)
 
     data_module_config_types = {
+        "Benchmarking": BenchmarkingDataModuleConfig,
         "Evo": EvoDataModuleConfig,
         "ForInstance": ForInstanceDataModuleConfig,
         "Local": LocalDataModuleConfig,
         "TreeLearn": TreeLearnDataModuleConfig,
     }
 
-    if isinstance(config.dataset, DataModuleConfig):
-        data_module_config = config.dataset
-    else:
+    if config.dataset.name in data_module_config_types:
         data_module_config = data_module_config_types[config.dataset.name](**config.dataset)
+    else:
+        data_module_config = DataModuleConfig(**config.dataset)
 
     data_module = create_data_module(
         data_module_config,

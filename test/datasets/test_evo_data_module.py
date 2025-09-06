@@ -56,7 +56,7 @@ class TestEvoDataModule:
     @pytest.fixture(name="zip_file_path")
     def zip_file_path(self, cache_dir: Path, point_cloud: PointCloud):
         zip_dir = cache_dir / "zip-contents"
-        os.makedirs(zip_dir, exist_ok=True)
+        zip_dir.mkdir(exist_ok=True, parents=True)
 
         file_path_a = zip_dir / "plot_a.ply"
         point_cloud.to(file_path_a)
@@ -64,8 +64,8 @@ class TestEvoDataModule:
         file_path_b = zip_dir / "plot_b.ply"
         point_cloud.to(file_path_b)
 
-        zip_file_path = os.path.join(zip_dir, "evo.zip")
-        shutil.make_archive(zip_file_path.rstrip(".zip"), "zip", zip_dir)
+        zip_file_path = zip_dir / "evo.zip"
+        shutil.make_archive(str(zip_file_path).rstrip(".zip"), "zip", zip_dir)
         yield zip_file_path
 
     @pytest.mark.parametrize("split", ["original", "plotwise"])

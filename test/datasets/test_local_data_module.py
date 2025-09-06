@@ -1,4 +1,4 @@
-"""Tests for the pointtorch.dataset.LocalDataset class."""
+"""Tests for the pointtorch.dataset.LocalDataModule class."""
 
 from pathlib import Path
 import os
@@ -7,15 +7,15 @@ import shutil
 import pytest
 
 from pointtorch import PointCloud
-from pointtorch_dev.datasets import LocalDataset
+from pointtorch_dev.datasets import LocalDataModule
 
 
-class TestLocalDataset:
-    """Tests for the pointtorch.dataset.LocalDataset class."""
+class TestLocalDataModule:
+    """Tests for the pointtorch.dataset.LocalDataModule class."""
 
     @pytest.fixture
     def cache_dir(self):
-        cache_dir = "./tmp/test/datasets/TestLocalDatasetDataModule"
+        cache_dir = "./tmp/test/datasets/TestLocalDataModuleDataModule"
         os.makedirs(cache_dir, exist_ok=True)
         yield cache_dir
         shutil.rmtree(cache_dir)
@@ -40,18 +40,18 @@ class TestLocalDataset:
 
     def test_missing_file(self, unprocessed_dir: str, preprocessed_dir: str):
         with pytest.raises(FileNotFoundError):
-            LocalDataset(unprocessed_dir=str(unprocessed_dir), preprocessed_dir=str(preprocessed_dir))
+            LocalDataModule(unprocessed_dir=str(unprocessed_dir), preprocessed_dir=str(preprocessed_dir))
 
     def test_no_valid_files(
         self, no_valid_files, unprocessed_dir: str, preprocessed_dir: str
     ):  # pylint: disable=unused-argument
         with pytest.raises(FileNotFoundError):
-            LocalDataset(unprocessed_dir=str(unprocessed_dir), preprocessed_dir=str(preprocessed_dir))
+            LocalDataModule(unprocessed_dir=str(unprocessed_dir), preprocessed_dir=str(preprocessed_dir))
 
     def test_valid_dataset_initialization(
         self, valid_dataset_dir, unprocessed_dir: str, preprocessed_dir: str
     ):  # pylint: disable=unused-argument, disable=protected-access
-        local_dataset = LocalDataset(
+        local_dataset = LocalDataModule(
             unprocessed_dir=str(unprocessed_dir),
             preprocessed_dir=str(preprocessed_dir),
             id_to_class={idx: "class_{idx}" for idx in range(7)},

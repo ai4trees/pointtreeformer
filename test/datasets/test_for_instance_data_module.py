@@ -1,7 +1,6 @@
 """Tests for the pointtorch.datasets.ForInstanceDataModule class."""
 
 from pathlib import Path
-import os
 import shutil
 from urllib.request import urlopen
 
@@ -21,14 +20,16 @@ class TestForInstanceDataModule:
 
     @pytest.fixture
     def cache_dir(self):
-        cache_dir = "./tmp/test/datasets/TestForInstanceDataModule"
-        os.makedirs(cache_dir, exist_ok=True)
+        cache_dir = Path("./tmp/test/datasets/TestForInstanceDataModule")
+        cache_dir.mkdir(exist_ok=True, parents=True)
         yield cache_dir
         shutil.rmtree(cache_dir)
 
-    @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
-    def test_download_url(self, for_instance_data_module: ForInstanceDataModule):
-        with urlopen(for_instance_data_module._url) as conn:  # pylint: disable=protected-access
+    def test_download_url(self, monkeypatch, unprocessed_dir: str, preprocessed_dir: str):
+        monkeypatch.setattr("pointtorch_dev.datasets.ForInstanceDataModule._prepare_dataset", lambda _: None)
+        data_module = ForInstanceDataModule(unprocessed_dir, preprocessed_dir)
+
+        with urlopen(data_module._url) as conn:  # pylint: disable=protected-access
             assert conn is not None
 
     @pytest.mark.parametrize(

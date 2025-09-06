@@ -76,6 +76,9 @@ def fixture_point_cloud(request) -> PointCloud:
     for class_id, new_class_id in remap_classes.items():
         updated_point_cloud.loc[point_cloud["classification"] == class_id, "classification"] = new_class_id
 
+    rename_columns = getattr(request, "param", {}).get("rename_columns", {})
+    updated_point_cloud.rename(rename_columns, axis=1, inplace=True)
+
     return updated_point_cloud
 
 

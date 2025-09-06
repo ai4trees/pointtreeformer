@@ -9,10 +9,11 @@ from pointtorch_dev.config import DataModuleConfig, InstanceSegmentationConfig
 
 from pointtorch_dev.datasets import (
     PointCloudDataModule,
+    BenchmarkingDataModule,
     EvoDataModule,
     ForInstanceDataModule,
     TreeLearnDataModule,
-    LocalDataset,
+    LocalDataModule,
 )
 
 
@@ -36,10 +37,11 @@ def create_data_module(
     """
 
     data_modules = {
+        "Benchmarking": BenchmarkingDataModule,
         "Evo": EvoDataModule,
         "ForInstance": ForInstanceDataModule,
         "TreeLearn": TreeLearnDataModule,
-        "Local": LocalDataset,
+        "Local": LocalDataModule,
     }
 
     if config.name not in data_modules:

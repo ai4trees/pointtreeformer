@@ -11,6 +11,7 @@ import torch
 
 from pointtorch_dev.config import (
     PredictConfig,
+    BenchmarkingDataModuleConfig,
     DataModuleConfig,
     EvoDataModuleConfig,
     ForInstanceDataModuleConfig,
@@ -33,6 +34,7 @@ def predict(config: PredictConfig):
     """
 
     data_module_config_types = {
+        "Benchmarking": BenchmarkingDataModuleConfig,
         "Evo": EvoDataModuleConfig,
         "ForInstance": ForInstanceDataModuleConfig,
         "Local": LocalDataModuleConfig,
