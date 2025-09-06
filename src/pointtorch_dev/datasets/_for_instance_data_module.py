@@ -158,7 +158,7 @@ class ForInstanceDataModule(PointCloudDataModule):
 
         return -1
 
-    def file_sizes(self) -> Dict[str, int]:
+    def _file_sizes(self) -> Dict[str, int]:
         """
         Returns:
             Dictionary mapping file paths to the expected file size.
@@ -208,23 +208,6 @@ class ForInstanceDataModule(PointCloudDataModule):
             self._download()
 
         self._split_train_val()
-
-    def is_downloaded(self) -> bool:
-        """Checks whether all files of the FOR-Instance dataset are already downloaded and cached."""
-        is_downloaded = True
-        for file_name, required_size in self.file_sizes().items():
-            file_path = self._unprocessed_dir / file_name
-            if not file_path.exists():
-                is_downloaded = False
-                break
-
-            actual_size = os.path.getsize(file_path)
-
-            if actual_size != required_size:
-                is_downloaded = False
-                break
-
-        return is_downloaded
 
     def _download(self) -> None:
         """

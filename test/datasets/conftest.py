@@ -47,7 +47,7 @@ def fixture_split_metadata() -> pandas.DataFrame:
 
 
 @pytest.fixture(name="point_cloud")
-def fixture_point_cloud() -> PointCloud:
+def fixture_point_cloud(request) -> PointCloud:
     point_cloud = PointCloud(
         numpy.array(
             [
@@ -68,7 +68,15 @@ def fixture_point_cloud() -> PointCloud:
     point_cloud["classification"] = point_cloud["classification"].astype(numpy.int64)
     point_cloud["treeID"] = point_cloud["treeID"].astype(numpy.int64)
 
-    return point_cloud
+    print("request", request)
+
+    remap_classes = getattr(request, "param", {}).get("remap_classes", {})
+
+    updated_point_cloud = point_cloud.copy()
+    for class_id, new_class_id in remap_classes.items():
+        updated_point_cloud.loc[point_cloud["classification"] == class_id, "classification"] = new_class_id
+
+    return updated_point_cloud
 
 
 @pytest.fixture(name="zip_file_path")
@@ -95,14 +103,16 @@ def fixture_file_server(zip_file_path: str, httpserver: HTTPServer):
 
     httpserver.expect_request("/dataset.zip", method="GET").respond_with_handler(send_zip_file)
 
-    return httpserver
+    yield httpserver
+
+    httpserver.clear()
 
 
 @pytest.fixture(name="for_instance_data_module")
 def fixture_for_instance_data_module(
     request, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer
 ) -> ForInstanceDataModule:
-    data_module_kwargs = request.param.copy() if request is not None else {}
+    data_module_kwargs = getattr(request, "param", {}).copy()
     if "buffer_width" not in data_module_kwargs:
         data_module_kwargs["buffer_width"] = 0.5
 

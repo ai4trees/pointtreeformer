@@ -51,7 +51,11 @@ class TestLocalDataset:
     def test_valid_dataset_initialization(
         self, valid_dataset_dir, unprocessed_dir: str, preprocessed_dir: str
     ):  # pylint: disable=unused-argument, disable=protected-access
-        local_dataset = LocalDataset(unprocessed_dir=str(unprocessed_dir), preprocessed_dir=str(preprocessed_dir))
+        local_dataset = LocalDataset(
+            unprocessed_dir=str(unprocessed_dir),
+            preprocessed_dir=str(preprocessed_dir),
+            id_to_class={idx: "class_{idx}" for idx in range(7)},
+        )
 
         expected_train_file = Path(unprocessed_dir) / "train" / "train_cloud.csv"
         expected_val_file = Path(unprocessed_dir) / "val" / "val_cloud.csv"

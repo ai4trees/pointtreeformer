@@ -1,4 +1,4 @@
-"""Tests for the pointtorch.dataset.ForInstanceDataModule class."""
+"""Tests for the pointtorch.datasets.ForInstanceDataModule class."""
 
 from pathlib import Path
 import os
@@ -17,7 +17,7 @@ from pointtorch_dev.datasets import ForInstanceDataModule
 
 
 class TestForInstanceDataModule:
-    """Tests for the pointtorch.dataset.ForInstanceDataModule class."""
+    """Tests for the pointtorch.datasets.ForInstanceDataModule class."""
 
     @pytest.fixture
     def cache_dir(self):
@@ -77,7 +77,7 @@ class TestForInstanceDataModule:
             with mock.patch(
                 "pointtorch_dev.datasets._for_instance_data_module.download_file", wraps=download_file
             ) as patched_download_file:
-                with mock.patch.object(ForInstanceDataModule, "file_sizes", return_value=mocked_file_sizes):
+                with mock.patch.object(ForInstanceDataModule, "_file_sizes", return_value=mocked_file_sizes):
                     for_instance_data_module_1 = ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
                     read_call_count_1 = patched_read.call_count
 

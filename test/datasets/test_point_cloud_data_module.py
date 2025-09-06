@@ -184,6 +184,15 @@ class TestPointCloudDataModule:
                 == 0
             )
 
+    @pytest.mark.parametrize("point_cloud", [{"remap_classes": {0: 100}}], indirect=["point_cloud"])
+    def test_class_remapping_unknown_class(self, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer):
+        with pytest.raises(KeyError):
+            ForInstanceDataModule(
+                unprocessed_dir,
+                preprocessed_dir,
+                url=file_server.url_for("/dataset.zip"),
+            )
+
     def test_class_dropping_empty(self, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer):
         with pytest.raises(KeyError):
             ForInstanceDataModule(

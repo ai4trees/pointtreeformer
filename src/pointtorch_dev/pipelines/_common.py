@@ -7,7 +7,13 @@ from typing import Optional
 
 from pointtorch_dev.config import DataModuleConfig, InstanceSegmentationConfig
 
-from pointtorch_dev.datasets import PointCloudDataModule, ForInstanceDataModule, TreeLearnDataModule, LocalDataset
+from pointtorch_dev.datasets import (
+    PointCloudDataModule,
+    EvoDataModule,
+    ForInstanceDataModule,
+    TreeLearnDataModule,
+    LocalDataset,
+)
 
 
 def create_data_module(
@@ -29,7 +35,12 @@ def create_data_module(
         Data module.
     """
 
-    data_modules = {"ForInstance": ForInstanceDataModule, "TreeLearn": TreeLearnDataModule, "Local": LocalDataset}
+    data_modules = {
+        "Evo": EvoDataModule,
+        "ForInstance": ForInstanceDataModule,
+        "TreeLearn": TreeLearnDataModule,
+        "Local": LocalDataset,
+    }
 
     if config.name not in data_modules:
         raise ValueError(f"Unknown dataset: {config.name}")
@@ -40,10 +51,11 @@ def create_data_module(
             data_module_kwargs[key] = val
     if instance_segmentation_config is not None:
         data_module_kwargs["invalid_instance_id"] = instance_segmentation_config.invalid_instance_id
+    if config.name == "ForInstance":
+        data_module_kwargs["seed"] = seed
 
     return data_modules[config.name](
         unprocessed_dir=f"{config.directory}/unprocessed",
         preprocessed_dir=f"{config.directory}/preprocessed",
-        seed=seed,
         **data_module_kwargs,
     )

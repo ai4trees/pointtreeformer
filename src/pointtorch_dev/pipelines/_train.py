@@ -21,6 +21,7 @@ from pointtorch_dev.config import (
     ModelConfig,
     ScoreNetConfig,
     DataModuleConfig,
+    EvoDataModuleConfig,
     ForInstanceDataModuleConfig,
     LocalDataModuleConfig,
     TreeLearnDataModuleConfig,
@@ -43,6 +44,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         seed_everything(config.seed)
 
     data_module_config_types = {
+        "Evo": EvoDataModuleConfig,
         "ForInstance": ForInstanceDataModuleConfig,
         "Local": LocalDataModuleConfig,
         "TreeLearn": TreeLearnDataModuleConfig,

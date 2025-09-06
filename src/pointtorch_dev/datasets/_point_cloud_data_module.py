@@ -110,10 +110,36 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         self._features_to_add = features_to_add
         self._overwrite_cache = overwrite_cache
 
-        os.makedirs(self._unprocessed_dir, exist_ok=True)
-        os.makedirs(self._preprocessed_dir, exist_ok=True)
+        self._unprocessed_dir.mkdir(exist_ok=True, parents=True)
+        self._preprocessed_dir.mkdir(exist_ok=True, parents=True)
 
         self._class_map, self._class_id_mapping, self._classes_with_instance_labels = self._remapped_class_map()
+
+    def _file_sizes(self) -> Dict[str, int]:
+        """
+        Returns:
+            Dictionary mapping file paths to the expected file size.
+        """
+
+        return {}
+
+    def is_downloaded(self) -> bool:
+        """Checks whether all files of the dataset are already downloaded and cached."""
+
+        is_downloaded = True
+        for file_name, required_size in self._file_sizes().items():
+            file_path = self._unprocessed_dir / file_name
+            if not file_path.exists():
+                is_downloaded = False
+                break
+
+            actual_size = os.path.getsize(file_path)
+
+            if actual_size != required_size:
+                is_downloaded = False
+                break
+
+        return is_downloaded
 
     @abc.abstractmethod
     def _unprocessed_class_map(self) -> Dict[int, str]:
@@ -326,7 +352,16 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         remapped_class_map = {}
         remap_classes_inverse = {}
-        class_id_remapping = numpy.zeros(len(self._unprocessed_class_map()), dtype=numpy.int64)
+        max_class_id = (
+            numpy.array(list(self._unprocessed_class_map().keys())).max()
+            if len(self._unprocessed_class_map().keys()) > 0
+            else 0
+        )
+        class_id_remapping = numpy.full(
+            max_class_id + 1,
+            dtype=numpy.int64,
+            fill_value=-1,
+        )
         remapped_classes_with_instance_labels = {}
         if self._remap_classes is not None:
             for aggregated_class_name, classes_to_aggregate in self._remap_classes.items():
@@ -436,13 +471,24 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         Returns:
             The point cloud with remapped class IDs.
+
+        Raises:
+            KeyError: If the point cloud contains class IDs not defined in the dataset.
         """
+
+        if self._semantic_segmentation_target_column in point_cloud.columns:
+            original_class_ids = point_cloud[self._semantic_segmentation_target_column].to_numpy()
+            expected_original_class_ids = numpy.argwhere(self._class_id_mapping >= 0).flatten()
+            print("original_class_ids", numpy.unique(original_class_ids))
+            print("expected_original_class_ids", expected_original_class_ids)
+            unknown_class_ids = numpy.setdiff1d(numpy.unique(original_class_ids), expected_original_class_ids)
+            if len(unknown_class_ids) > 0:
+                raise KeyError(f"Point cloud contains undefined class IDs: {unknown_class_ids}")
 
         if self._remap_classes is None and self._classes_to_drop is None:
             return point_cloud
 
         if self._semantic_segmentation_target_column in point_cloud.columns:
-            original_class_ids = point_cloud[self._semantic_segmentation_target_column].to_numpy()
             remapped_class_ids = self._class_id_mapping[original_class_ids]
             point_cloud[self._semantic_segmentation_target_column] = remapped_class_ids
 

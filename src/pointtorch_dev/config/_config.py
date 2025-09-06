@@ -2,6 +2,7 @@
 
 __all__ = [
     "DataModuleConfig",
+    "EvoDataModuleConfig",
     "ForInstanceDataModuleConfig",
     "LocalDataModuleConfig",
     "TreeLearnDataModuleConfig",
@@ -49,6 +50,18 @@ class DataModuleConfig:
     num_processes: int = 4
     overwrite_cache: bool = False
     remap_classes: Optional[Dict[str, List[str]]] = None
+
+
+@dataclass
+class EvoDataModuleConfig(DataModuleConfig):
+    """
+    Evo data module configuration.
+    """
+
+    name: str = "Evo"
+    buffer_width: float = 2.5
+    val_size: float = 0.25
+    split: str = "plotwise"
 
 
 @dataclass

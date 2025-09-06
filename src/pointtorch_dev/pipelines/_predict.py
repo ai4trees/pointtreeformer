@@ -12,6 +12,7 @@ import torch
 from pointtorch_dev.config import (
     PredictConfig,
     DataModuleConfig,
+    EvoDataModuleConfig,
     ForInstanceDataModuleConfig,
     LocalDataModuleConfig,
     TreeLearnDataModuleConfig,
@@ -32,6 +33,7 @@ def predict(config: PredictConfig):
     """
 
     data_module_config_types = {
+        "Evo": EvoDataModuleConfig,
         "ForInstance": ForInstanceDataModuleConfig,
         "Local": LocalDataModuleConfig,
         "TreeLearn": TreeLearnDataModuleConfig,

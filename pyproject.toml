@@ -18,6 +18,7 @@ classifiers = [
 keywords = ["point cloud", "deep learning"]
 requires-python = ">=3.9"
 dependencies = [
+    "certifi",
     "fire",
     "hydra-core",
     "inflection",
@@ -31,6 +32,7 @@ dependencies = [
     "omegaconf",
     "pandas",
     "pointtorch",
+    "rich",
     "tabulate",
     "timm",
     "tqdm",
