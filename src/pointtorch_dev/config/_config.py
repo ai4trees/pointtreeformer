@@ -6,6 +6,7 @@ __all__ = [
     "EvoDataModuleConfig",
     "ForInstanceDataModuleConfig",
     "LocalDataModuleConfig",
+    "LautXDataModuleConfig",
     "TreeLearnDataModuleConfig",
     "DataloaderConfig",
     "InstanceSegmentationConfig",
@@ -97,6 +98,16 @@ class TreeLearnDataModuleConfig(DataModuleConfig):
     buffer_width: float = 2.5
     train_val_split: str = "random"
     val_size: float = 0.25
+
+
+@dataclass
+class LautXDataModuleConfig(DataModuleConfig):
+    """
+    LAUTx data module configuration.
+    """
+
+    name: str = "LAUTx"
+    split: str = "all_test"
 
 
 @dataclass

@@ -24,6 +24,7 @@ from pointtorch_dev.config import (
     DataModuleConfig,
     EvoDataModuleConfig,
     ForInstanceDataModuleConfig,
+    LautXDataModuleConfig,
     LocalDataModuleConfig,
     TreeLearnDataModuleConfig,
 )
@@ -48,6 +49,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         "Benchmarking": BenchmarkingDataModuleConfig,
         "Evo": EvoDataModuleConfig,
         "ForInstance": ForInstanceDataModuleConfig,
+        "LAUTx": LautXDataModuleConfig,
         "Local": LocalDataModuleConfig,
         "TreeLearn": TreeLearnDataModuleConfig,
     }

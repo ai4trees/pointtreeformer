@@ -5,6 +5,7 @@ from ._evo_data_module import *
 from ._for_instance_data_module import *
 from ._point_cloud_data_module import *
 from ._tree_learn_data_module import *
+from ._laut_x_data_module import *
 from ._local_data_module import *
 
 __all__ = [name for name in globals().keys() if not name.startswith("_")]

@@ -13,6 +13,7 @@ from pointtorch_dev.datasets import (
     EvoDataModule,
     ForInstanceDataModule,
     TreeLearnDataModule,
+    LautXDataModule,
     LocalDataModule,
 )
 
@@ -41,6 +42,7 @@ def create_data_module(
         "Evo": EvoDataModule,
         "ForInstance": ForInstanceDataModule,
         "TreeLearn": TreeLearnDataModule,
+        "LAUTx": LautXDataModule,
         "Local": LocalDataModule,
     }
 

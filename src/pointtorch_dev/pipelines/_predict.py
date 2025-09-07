@@ -15,6 +15,7 @@ from pointtorch_dev.config import (
     DataModuleConfig,
     EvoDataModuleConfig,
     ForInstanceDataModuleConfig,
+    LautXDataModuleConfig,
     LocalDataModuleConfig,
     TreeLearnDataModuleConfig,
 )
@@ -37,6 +38,7 @@ def predict(config: PredictConfig):
         "Benchmarking": BenchmarkingDataModuleConfig,
         "Evo": EvoDataModuleConfig,
         "ForInstance": ForInstanceDataModuleConfig,
+        "LAUTx": LautXDataModuleConfig,
         "Local": LocalDataModuleConfig,
         "TreeLearn": TreeLearnDataModuleConfig,
     }
