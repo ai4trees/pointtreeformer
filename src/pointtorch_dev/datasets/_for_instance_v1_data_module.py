@@ -1,6 +1,6 @@
-"""FOR-Instance data module."""
+"""FOR-InstanceV1 data module."""
 
-__all__ = ["ForInstanceDataModule"]
+__all__ = ["ForInstanceV1DataModule"]
 
 import os
 from pathlib import Path
@@ -16,9 +16,9 @@ from pointtorch.operations.numpy import fit_oriented_bounding_box
 from ._point_cloud_data_module import PointCloudDataModule
 
 
-class ForInstanceDataModule(PointCloudDataModule):
+class ForInstanceV1DataModule(PointCloudDataModule):
     """
-    Data module representing the FOR-Instance dataset described in the paper
+    Data module representing the FOR-InstanceV! dataset described in the paper
     `Stefano Puliti, Grant Pearse, Peter Surový, Luke Wallace, Markus Hollaus, Maciej Wielgosz, and Rasmus Astrup.
     "FOR-instance: a UAV laser scanning benchmark dataset for semantic and instance segmentation of individual trees."
     arXiv preprint arXiv:2309.01279. 2023. <https://arxiv.org/abs/2309.01279>`__
@@ -47,7 +47,7 @@ class ForInstanceDataModule(PointCloudDataModule):
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over
             multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
-            ::code:`False`.
+            :code:`False`.
         remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The
             keys of the dictionary are the names of the renamed or aggregated class and the values are lists of original
             class names.

@@ -10,7 +10,7 @@ from pytest_httpserver import HTTPServer
 import werkzeug
 
 from pointtorch import PointCloud
-from pointtorch_dev.datasets import ForInstanceDataModule
+from pointtorch_dev.datasets import ForInstanceV1DataModule
 
 __all__ = [
     "fixture_unprocessed_dir",
@@ -114,12 +114,12 @@ def fixture_file_server(zip_file_path: str, httpserver: HTTPServer):
 @pytest.fixture(name="for_instance_data_module")
 def fixture_for_instance_data_module(
     request, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer
-) -> ForInstanceDataModule:
+) -> ForInstanceV1DataModule:
     data_module_kwargs = getattr(request, "param", {}).copy()
     if "buffer_width" not in data_module_kwargs:
         data_module_kwargs["buffer_width"] = 0.5
 
-    data_module = ForInstanceDataModule(
+    data_module = ForInstanceV1DataModule(
         unprocessed_dir,
         preprocessed_dir,
         url=file_server.url_for("/dataset.zip"),

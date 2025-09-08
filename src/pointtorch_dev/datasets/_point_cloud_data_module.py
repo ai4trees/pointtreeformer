@@ -479,13 +479,15 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         if self._semantic_segmentation_target_column in point_cloud.columns:
             original_class_ids = point_cloud[self._semantic_segmentation_target_column].to_numpy()
             expected_original_class_ids = numpy.argwhere(self._class_id_mapping >= 0).flatten()
-            print("original_class_ids", numpy.unique(original_class_ids))
-            print("expected_original_class_ids", expected_original_class_ids)
             unknown_class_ids = numpy.setdiff1d(numpy.unique(original_class_ids), expected_original_class_ids)
             if len(unknown_class_ids) > 0:
                 raise KeyError(f"Point cloud contains undefined class IDs: {unknown_class_ids}")
 
-        if self._remap_classes is None and self._classes_to_drop is None:
+        if (
+            self._remap_classes is None
+            and self._classes_to_drop is None
+            and (self._class_id_mapping == numpy.arange(len(self._class_id_mapping))).all()
+        ):
             return point_cloud
 
         if self._semantic_segmentation_target_column in point_cloud.columns:

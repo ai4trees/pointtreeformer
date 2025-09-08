@@ -1,4 +1,4 @@
-"""Tests for the pointtorch.datasets.ForInstanceDataModule class."""
+"""Tests for the pointtorch.datasets.ForInstanceV1DataModule class."""
 
 from pathlib import Path
 import shutil
@@ -12,22 +12,22 @@ from pytest_httpserver import HTTPServer
 
 from pointtorch import read, PointCloud
 from pointtorch.io import download_file
-from pointtorch_dev.datasets import ForInstanceDataModule
+from pointtorch_dev.datasets import ForInstanceV1DataModule
 
 
-class TestForInstanceDataModule:
-    """Tests for the pointtorch.datasets.ForInstanceDataModule class."""
+class TestForInstanceV1DataModule:
+    """Tests for the pointtorch.datasets.ForInstanceV1DataModule class."""
 
     @pytest.fixture
     def cache_dir(self):
-        cache_dir = Path("./tmp/test/datasets/TestForInstanceDataModule")
+        cache_dir = Path("./tmp/test/datasets/TestForInstanceV1DataModule")
         cache_dir.mkdir(exist_ok=True, parents=True)
         yield cache_dir
         shutil.rmtree(cache_dir)
 
     def test_download_url(self, monkeypatch, unprocessed_dir: str, preprocessed_dir: str):
-        monkeypatch.setattr("pointtorch_dev.datasets.ForInstanceDataModule._prepare_dataset", lambda _: None)
-        data_module = ForInstanceDataModule(unprocessed_dir, preprocessed_dir)
+        monkeypatch.setattr("pointtorch_dev.datasets.ForInstanceV1DataModule._prepare_dataset", lambda _: None)
+        data_module = ForInstanceV1DataModule(unprocessed_dir, preprocessed_dir)
 
         with urlopen(data_module._url) as conn:  # pylint: disable=protected-access
             assert conn is not None
@@ -38,7 +38,7 @@ class TestForInstanceDataModule:
         indirect=["for_instance_data_module"],
     )
     def test_file_splitting(
-        self, unprocessed_dir: str, point_cloud: PointCloud, for_instance_data_module: ForInstanceDataModule
+        self, unprocessed_dir: str, point_cloud: PointCloud, for_instance_data_module: ForInstanceV1DataModule
     ):
         del for_instance_data_module
         file_path_1_train = Path(unprocessed_dir, "subset1/file_1_train_50.laz")
@@ -76,13 +76,13 @@ class TestForInstanceDataModule:
 
         with mock.patch("pointtorch_dev.datasets._point_cloud_data_module.read", wraps=read) as patched_read:
             with mock.patch(
-                "pointtorch_dev.datasets._for_instance_data_module.download_file", wraps=download_file
+                "pointtorch_dev.datasets._for_instance_v1_data_module.download_file", wraps=download_file
             ) as patched_download_file:
-                with mock.patch.object(ForInstanceDataModule, "_file_sizes", return_value=mocked_file_sizes):
-                    for_instance_data_module_1 = ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+                with mock.patch.object(ForInstanceV1DataModule, "_file_sizes", return_value=mocked_file_sizes):
+                    for_instance_data_module_1 = ForInstanceV1DataModule(*args, **kwargs)  # type: ignore[arg-type]
                     read_call_count_1 = patched_read.call_count
 
-                    for_instance_data_module_2 = ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+                    for_instance_data_module_2 = ForInstanceV1DataModule(*args, **kwargs)  # type: ignore[arg-type]
                     for_instance_data_module_2.statistics()
 
                     read_call_count_2 = patched_read.call_count
@@ -91,19 +91,19 @@ class TestForInstanceDataModule:
                     assert read_call_count_1 > 0
                     assert read_call_count_1 == read_call_count_2
 
-                    ForInstanceDataModule(*args, overwrite_cache=True, **kwargs)  # type: ignore[arg-type, misc]
+                    ForInstanceV1DataModule(*args, overwrite_cache=True, **kwargs)  # type: ignore[arg-type, misc]
                     read_call_count_3 = patched_read.call_count
 
                     assert read_call_count_3 > read_call_count_2
 
                     kwargs["downsampling_voxel_size"] = 1
-                    ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+                    ForInstanceV1DataModule(*args, **kwargs)  # type: ignore[arg-type]
                     read_call_count_4 = patched_read.call_count
 
                     assert read_call_count_4 > read_call_count_3
 
                     kwargs["columns_to_normalize"] = None
-                    ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+                    ForInstanceV1DataModule(*args, **kwargs)  # type: ignore[arg-type]
                     read_call_count_5 = patched_read.call_count
 
                     assert read_call_count_5 > read_call_count_4
@@ -112,6 +112,6 @@ class TestForInstanceDataModule:
                     with open(Path(unprocessed_dir) / "subset1/file_1.laz", encoding="utf-8", mode="w") as f:
                         f.write("test")
 
-                    ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+                    ForInstanceV1DataModule(*args, **kwargs)  # type: ignore[arg-type]
 
                     assert patched_download_file.call_count > 0

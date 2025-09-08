@@ -5,7 +5,7 @@ __all__ = [
     "DataModuleConfig",
     "EvoDataModuleConfig",
     "ForestSemanticDataModuleConfig",
-    "ForInstanceDataModuleConfig",
+    "ForInstanceV1DataModuleConfig",
     "LocalDataModuleConfig",
     "LautXDataModuleConfig",
     "TreeLearnDataModuleConfig",
@@ -88,12 +88,12 @@ class ForestSemanticDataModuleConfig(DataModuleConfig):
 
 
 @dataclass
-class ForInstanceDataModuleConfig(DataModuleConfig):
+class ForInstanceV1DataModuleConfig(DataModuleConfig):
     """
-    ForInstance data module configuration.
+    ForInstanceV1 data module configuration.
     """
 
-    name: str = "ForInstance"
+    name: str = "ForInstanceV1"
     buffer_width: float = 2.5
     train_val_split: str = "random"
     val_size: float = 0.25

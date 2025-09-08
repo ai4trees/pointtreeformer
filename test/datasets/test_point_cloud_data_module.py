@@ -12,13 +12,13 @@ import pytest
 from pytest_httpserver import HTTPServer
 
 from pointtorch import PointCloud, read
-from pointtorch_dev.datasets import ForInstanceDataModule
+from pointtorch_dev.datasets import ForInstanceV1DataModule
 
 
 class TestPointCloudDataModule:
     """
     Tests for the pointtorch.datasets.PointCloudDataModule class. Since this class is an abstract class the tests are
-    done using the pointtorch.datasets.ForInstanceDataModule class derived from it.
+    done using the pointtorch.datasets.ForInstanceV1DataModule class derived from it.
     """
 
     @pytest.fixture
@@ -29,7 +29,7 @@ class TestPointCloudDataModule:
         shutil.rmtree(cache_dir)
 
     @pytest.mark.parametrize("for_instance_data_module", [{"seed": 0}], indirect=["for_instance_data_module"])
-    def test_unprocessed_file_paths(self, unprocessed_dir: str, for_instance_data_module: ForInstanceDataModule):
+    def test_unprocessed_file_paths(self, unprocessed_dir: str, for_instance_data_module: ForInstanceV1DataModule):
         unprocessed_train_file_paths = [
             Path(path)
             for path in for_instance_data_module._unprocessed_train_file_paths()  # pylint: disable=protected-access
@@ -53,7 +53,7 @@ class TestPointCloudDataModule:
 
     @pytest.mark.parametrize("for_instance_data_module", [{"seed": 0}], indirect=["for_instance_data_module"])
     @pytest.mark.parametrize("resolution", ["full_resolution", "downsampled"])
-    def test_preprocessed_file_paths(self, for_instance_data_module: ForInstanceDataModule, resolution: str):
+    def test_preprocessed_file_paths(self, for_instance_data_module: ForInstanceV1DataModule, resolution: str):
         downsampled = resolution == "downsampled"
         preprocessed_train_file_paths = [
             Path(path).as_posix()
@@ -141,7 +141,7 @@ class TestPointCloudDataModule:
     )
     def test_class_remapping_and_dropping(
         self,
-        for_instance_data_module: ForInstanceDataModule,
+        for_instance_data_module: ForInstanceV1DataModule,
         expected_class_map: Dict[int, str],
         expected_classification: numpy.ndarray,
         expected_renamed_tree_class_name: Optional[str],
@@ -187,7 +187,7 @@ class TestPointCloudDataModule:
     @pytest.mark.parametrize("point_cloud", [{"remap_classes": {0: 100}}], indirect=["point_cloud"])
     def test_class_remapping_unknown_class(self, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer):
         with pytest.raises(KeyError):
-            ForInstanceDataModule(
+            ForInstanceV1DataModule(
                 unprocessed_dir,
                 preprocessed_dir,
                 url=file_server.url_for("/dataset.zip"),
@@ -195,7 +195,7 @@ class TestPointCloudDataModule:
 
     def test_class_dropping_empty(self, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer):
         with pytest.raises(KeyError):
-            ForInstanceDataModule(
+            ForInstanceV1DataModule(
                 unprocessed_dir,
                 preprocessed_dir,
                 instance_segmentation_target_column="instance_id",
@@ -214,12 +214,12 @@ class TestPointCloudDataModule:
             )
 
     @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
-    def test_class_to_id_valid(self, for_instance_data_module: ForInstanceDataModule):
+    def test_class_to_id_valid(self, for_instance_data_module: ForInstanceV1DataModule):
         assert 2 == for_instance_data_module.class_to_id("Terrain")
         assert for_instance_data_module.id_to_class(2) == "Terrain"
 
     @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
-    def test_id_class_to_id_invalid(self, for_instance_data_module: ForInstanceDataModule):
+    def test_id_class_to_id_invalid(self, for_instance_data_module: ForInstanceV1DataModule):
         with pytest.raises(KeyError):
             for_instance_data_module.class_to_id("Unknown class")
 
@@ -246,7 +246,7 @@ class TestPointCloudDataModule:
     )
     def test_downsampling(
         self,
-        for_instance_data_module: ForInstanceDataModule,
+        for_instance_data_module: ForInstanceV1DataModule,
         expected_points_downsampled: numpy.ndarray,
         point_cloud: PointCloud,
     ):
@@ -270,7 +270,7 @@ class TestPointCloudDataModule:
         ],
         indirect=["for_instance_data_module"],
     )
-    def test_column_renaming(self, for_instance_data_module: ForInstanceDataModule, expected_columns: List[str]):
+    def test_column_renaming(self, for_instance_data_module: ForInstanceV1DataModule, expected_columns: List[str]):
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
 
         assert expected_columns == list(preprocessed_point_cloud.columns)
@@ -287,7 +287,7 @@ class TestPointCloudDataModule:
         ],
         indirect=["for_instance_data_module"],
     )
-    def test_column_selection(self, for_instance_data_module: ForInstanceDataModule, expected_columns: List[str]):
+    def test_column_selection(self, for_instance_data_module: ForInstanceV1DataModule, expected_columns: List[str]):
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
 
         assert expected_columns == list(preprocessed_point_cloud.columns)
@@ -298,7 +298,7 @@ class TestPointCloudDataModule:
         indirect=["for_instance_data_module"],
     )
     def test_instance_id_remapping(
-        self, for_instance_data_module: ForInstanceDataModule, expected_instance_ids: numpy.ndarray
+        self, for_instance_data_module: ForInstanceV1DataModule, expected_instance_ids: numpy.ndarray
     ):
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
 
@@ -309,7 +309,7 @@ class TestPointCloudDataModule:
         [{"features_to_add": ["verticality"]}],
         indirect=["for_instance_data_module"],
     )
-    def test_feature_computation(self, for_instance_data_module: ForInstanceDataModule):
+    def test_feature_computation(self, for_instance_data_module: ForInstanceV1DataModule):
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
 
         assert "verticality" in preprocessed_point_cloud.columns
@@ -322,7 +322,7 @@ class TestPointCloudDataModule:
         indirect=["for_instance_data_module"],
     )
     def test_column_normalization(
-        self, for_instance_data_module: ForInstanceDataModule, expected_intensity: numpy.ndarray
+        self, for_instance_data_module: ForInstanceV1DataModule, expected_intensity: numpy.ndarray
     ):
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
         numpy.testing.assert_array_equal(expected_intensity, preprocessed_point_cloud["intensity"].to_numpy())
@@ -331,7 +331,7 @@ class TestPointCloudDataModule:
         self, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer
     ):
         with pytest.raises(KeyError):
-            ForInstanceDataModule(
+            ForInstanceV1DataModule(
                 unprocessed_dir,
                 preprocessed_dir,
                 instance_segmentation_target_column="instance_id",
@@ -346,7 +346,7 @@ class TestPointCloudDataModule:
         indirect=["for_instance_data_module"],
     )
     def test_column_normalization_invalid_column(
-        self, for_instance_data_module: ForInstanceDataModule, point_cloud: PointCloud
+        self, for_instance_data_module: ForInstanceV1DataModule, point_cloud: PointCloud
     ):
         for_instance_data_module._columns_to_normalize = ["unknown_column"]  # pylint: disable=protected-access
 
@@ -361,14 +361,14 @@ class TestPointCloudDataModule:
     @pytest.mark.parametrize(
         "for_instance_data_module", [{"invalid_instance_id": -2}], indirect=["for_instance_data_module"]
     )
-    def test_invalid_instance_id(self, for_instance_data_module: ForInstanceDataModule):
+    def test_invalid_instance_id(self, for_instance_data_module: ForInstanceV1DataModule):
         assert for_instance_data_module.invalid_instance_id() == -2
 
     @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
     @pytest.mark.parametrize("processing", ["unprocessed", "preprocessed_full_resolution", "preprocessed_downsampled"])
     def test_statistics(
         self,
-        for_instance_data_module: ForInstanceDataModule,
+        for_instance_data_module: ForInstanceV1DataModule,
         processing: Literal["unprocessed", "preprocessed_full_resolution", "preprocessed_downsampled"],
         unprocessed_dir: str,
     ):
@@ -391,12 +391,12 @@ class TestPointCloudDataModule:
         assert stats_subset_2_file_1["Total"] == 9
 
     @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
-    def test_statistics_invalid_key(self, for_instance_data_module: ForInstanceDataModule):
+    def test_statistics_invalid_key(self, for_instance_data_module: ForInstanceV1DataModule):
         with pytest.raises(KeyError):
             for_instance_data_module.statistics(processing="invalid_key")  # type: ignore[arg-type]
 
     @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
-    def test_string_representation(self, for_instance_data_module: ForInstanceDataModule):
+    def test_string_representation(self, for_instance_data_module: ForInstanceV1DataModule):
         assert isinstance(str(for_instance_data_module), str)
 
     def test_caching(self, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer):
@@ -409,10 +409,10 @@ class TestPointCloudDataModule:
             "columns_to_normalize": ["intensity"],
         }
         with mock.patch("pointtorch_dev.datasets._point_cloud_data_module.read", wraps=read) as patched_read:
-            for_instance_data_module_1 = ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+            for_instance_data_module_1 = ForInstanceV1DataModule(*args, **kwargs)  # type: ignore[arg-type]
             read_call_count_1 = patched_read.call_count
 
-            for_instance_data_module_2 = ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+            for_instance_data_module_2 = ForInstanceV1DataModule(*args, **kwargs)  # type: ignore[arg-type]
             for_instance_data_module_2.statistics()
 
             read_call_count_2 = patched_read.call_count
@@ -421,19 +421,19 @@ class TestPointCloudDataModule:
             assert read_call_count_1 > 0
             assert read_call_count_1 == read_call_count_2
 
-            ForInstanceDataModule(*args, overwrite_cache=True, **kwargs)  # type: ignore[arg-type, misc]
+            ForInstanceV1DataModule(*args, overwrite_cache=True, **kwargs)  # type: ignore[arg-type, misc]
             read_call_count_3 = patched_read.call_count
 
             assert read_call_count_3 > read_call_count_2
 
             kwargs["downsampling_voxel_size"] = 1
-            ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+            ForInstanceV1DataModule(*args, **kwargs)  # type: ignore[arg-type]
             read_call_count_4 = patched_read.call_count
 
             assert read_call_count_4 > read_call_count_3
 
             kwargs["columns_to_normalize"] = None
-            ForInstanceDataModule(*args, **kwargs)  # type: ignore[arg-type]
+            ForInstanceV1DataModule(*args, **kwargs)  # type: ignore[arg-type]
             read_call_count_5 = patched_read.call_count
 
             assert read_call_count_5 > read_call_count_4
