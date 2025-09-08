@@ -24,7 +24,7 @@ class TestBenchmarkingDataModule:
         yield cache_dir
         shutil.rmtree(cache_dir)
 
-    @pytest.fixture(name="zip_file_path_litchfield")
+    @pytest.fixture
     def zip_file_path_litchfield(self, cache_dir: Path, point_cloud: PointCloud):
         zip_dir = cache_dir / "zip-contents"
         zip_dir.mkdir(exist_ok=True, parents=True)
@@ -42,7 +42,7 @@ class TestBenchmarkingDataModule:
         shutil.make_archive(str(zip_file_path).rstrip(".zip"), "zip", zip_dir)
         yield zip_file_path
 
-    @pytest.fixture(name="zip_file_path_ofental")
+    @pytest.fixture
     def zip_file_path_ofental(self, cache_dir: Path, point_cloud: PointCloud):
         zip_dir = cache_dir / "zip-contents"
         zip_dir.mkdir(exist_ok=True, parents=True)
@@ -60,7 +60,7 @@ class TestBenchmarkingDataModule:
         shutil.make_archive(str(zip_file_path).rstrip(".zip"), "zip", zip_dir)
         yield zip_file_path
 
-    @pytest.fixture(name="zip_file_path_robsoncreek")
+    @pytest.fixture
     def zip_file_path_robsoncreek(self, cache_dir: Path, point_cloud: PointCloud):
         zip_dir = cache_dir / "zip-contents"
         zip_dir.mkdir(exist_ok=True, parents=True)
@@ -78,7 +78,7 @@ class TestBenchmarkingDataModule:
         shutil.make_archive(str(zip_file_path).rstrip(".zip"), "zip", zip_dir)
         yield zip_file_path
 
-    @pytest.fixture(name="zip_file_path_wytham")
+    @pytest.fixture
     def zip_file_path_wytham(self, cache_dir: Path, point_cloud: PointCloud):
         zip_dir = cache_dir / "zip-contents"
         zip_dir.mkdir(exist_ok=True, parents=True)
@@ -96,7 +96,7 @@ class TestBenchmarkingDataModule:
         shutil.make_archive(str(zip_file_path).rstrip(".zip"), "zip", zip_dir)
         yield zip_file_path
 
-    @pytest.fixture(name="file_server")
+    @pytest.fixture
     def file_server(
         self,
         zip_file_path_litchfield: Path,

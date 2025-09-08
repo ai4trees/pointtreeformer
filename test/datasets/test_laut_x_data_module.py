@@ -22,7 +22,7 @@ class TestLautXDataModule:
         yield cache_dir
         shutil.rmtree(cache_dir)
 
-    @pytest.fixture(name="zip_file_path")
+    @pytest.fixture
     def zip_file_path(self, cache_dir: Path, point_cloud: PointCloud):
         zip_dir = cache_dir / "zip-contents"
         zip_dir.mkdir(exist_ok=True, parents=True)

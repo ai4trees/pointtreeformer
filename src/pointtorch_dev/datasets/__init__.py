@@ -2,6 +2,7 @@
 
 from ._benchmarking_data_module import *
 from ._evo_data_module import *
+from ._forest_semantic_data_module import *
 from ._for_instance_data_module import *
 from ._point_cloud_data_module import *
 from ._tree_learn_data_module import *

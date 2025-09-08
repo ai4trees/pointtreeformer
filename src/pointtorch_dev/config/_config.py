@@ -4,6 +4,7 @@ __all__ = [
     "BenchmarkingDataModuleConfig",
     "DataModuleConfig",
     "EvoDataModuleConfig",
+    "ForestSemanticDataModuleConfig",
     "ForInstanceDataModuleConfig",
     "LocalDataModuleConfig",
     "LautXDataModuleConfig",
@@ -77,6 +78,16 @@ class EvoDataModuleConfig(DataModuleConfig):
 
 
 @dataclass
+class ForestSemanticDataModuleConfig(DataModuleConfig):
+    """
+    ForestSemantic data module configuration.
+    """
+
+    name: str = "ForestSemantic"
+    split: Optional[Dict[str, List[str]]] = None
+
+
+@dataclass
 class ForInstanceDataModuleConfig(DataModuleConfig):
     """
     ForInstance data module configuration.
@@ -107,7 +118,7 @@ class LautXDataModuleConfig(DataModuleConfig):
     """
 
     name: str = "LAUTx"
-    split: str = "all_test"
+    split: Union[str, Dict[str, List[str]]] = "all_test"
 
 
 @dataclass

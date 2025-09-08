@@ -11,6 +11,7 @@ from pointtorch_dev.datasets import (
     PointCloudDataModule,
     BenchmarkingDataModule,
     EvoDataModule,
+    ForestSemanticDataModule,
     ForInstanceDataModule,
     TreeLearnDataModule,
     LautXDataModule,
@@ -40,6 +41,7 @@ def create_data_module(
     data_modules = {
         "Benchmarking": BenchmarkingDataModule,
         "Evo": EvoDataModule,
+        "ForestSemantic": ForestSemanticDataModule,
         "ForInstance": ForInstanceDataModule,
         "TreeLearn": TreeLearnDataModule,
         "LAUTx": LautXDataModule,
