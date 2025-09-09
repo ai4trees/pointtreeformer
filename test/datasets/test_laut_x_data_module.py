@@ -32,7 +32,7 @@ class TestLautXDataModule:
             file_path.parent.mkdir(exist_ok=True, parents=True)
             point_cloud.to(file_path)
 
-        zip_file_path = zip_dir / "LAUTx.zip"
+        zip_file_path = cache_dir / "LAUTx.zip"
         shutil.make_archive(str(zip_file_path).rstrip(".zip"), "zip", zip_dir)
         yield zip_file_path
 

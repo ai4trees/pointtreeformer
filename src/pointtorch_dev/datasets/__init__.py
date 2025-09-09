@@ -1,6 +1,7 @@
 """Point cloud datasets."""
 
 from ._benchmarking_data_module import *
+from ._boreal_3d_data_module import *
 from ._evo_data_module import *
 from ._forest_semantic_data_module import *
 from ._for_instance_v2_data_module import *

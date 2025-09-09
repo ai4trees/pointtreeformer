@@ -52,7 +52,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
             keys of the dictionary are the names of the renamed or aggregated class and the values are lists of original
             class names.
         seed: Random seed to be used for data shuffling. Defaults to :code:`None`, which means that random processes are
-            not seeded.
+            not seeded. Defaults to 42.
         val_size: Percentage of the files provided for method development that should be used for validation.
         url: Url from which the dataset can be downloaded.
     """
@@ -74,7 +74,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
         num_processes: int = 4,
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
-        seed: Optional[int] = None,
+        seed: Optional[int] = 42,
         train_val_split: Literal["random", "original", "original_modified"] = "random",
         val_size: float = 0.25,
         url: str = "https://zenodo.org/records/8287792/files/FORinstance_dataset.zip",

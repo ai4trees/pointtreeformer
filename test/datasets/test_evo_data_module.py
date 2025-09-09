@@ -64,7 +64,7 @@ class TestEvoDataModule:
         file_path_b = zip_dir / "plot_b.ply"
         point_cloud.to(file_path_b)
 
-        zip_file_path = zip_dir / "evo.zip"
+        zip_file_path = cache_dir / "evo.zip"
         shutil.make_archive(str(zip_file_path).rstrip(".zip"), "zip", zip_dir)
         yield zip_file_path
 

@@ -96,7 +96,7 @@ def fixture_zip_file_path(cache_dir: str, point_cloud: PointCloud, split_metadat
         os.makedirs(os.path.dirname(file_path), exist_ok=True)
         point_cloud.to(file_path)
 
-    zip_file_path = os.path.join(zip_dir, "test.zip")
+    zip_file_path = os.path.join(cache_dir, "test.zip")
     shutil.make_archive(zip_file_path.rstrip(".zip"), "zip", zip_dir)
     yield zip_file_path
 

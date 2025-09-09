@@ -21,6 +21,7 @@ from pointtorch_dev.config import (
     ModelConfig,
     ScoreNetConfig,
     BenchmarkingDataModuleConfig,
+    Boreal3dDataModuleConfig,
     DataModuleConfig,
     EvoDataModuleConfig,
     ForestSemanticDataModuleConfig,
@@ -49,6 +50,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
 
     data_module_config_types = {
         "Benchmarking": BenchmarkingDataModuleConfig,
+        "Boreal3d": Boreal3dDataModuleConfig,
         "Evo": EvoDataModuleConfig,
         "ForestSemantic": ForestSemanticDataModuleConfig,
         "ForInstanceV1": ForInstanceV1DataModuleConfig,

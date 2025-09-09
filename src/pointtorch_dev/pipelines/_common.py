@@ -10,6 +10,7 @@ from pointtorch_dev.config import DataModuleConfig, InstanceSegmentationConfig
 from pointtorch_dev.datasets import (
     PointCloudDataModule,
     BenchmarkingDataModule,
+    Boreal3dDataModule,
     EvoDataModule,
     ForestSemanticDataModule,
     ForInstanceV1DataModule,
@@ -42,6 +43,7 @@ def create_data_module(
 
     data_modules = {
         "Benchmarking": BenchmarkingDataModule,
+        "Boreal3d": Boreal3dDataModule,
         "Evo": EvoDataModule,
         "ForestSemantic": ForestSemanticDataModule,
         "ForInstanceV1": ForInstanceV1DataModule,

@@ -12,6 +12,7 @@ import torch
 from pointtorch_dev.config import (
     PredictConfig,
     BenchmarkingDataModuleConfig,
+    Boreal3dDataModuleConfig,
     DataModuleConfig,
     EvoDataModuleConfig,
     ForestSemanticDataModuleConfig,
@@ -38,6 +39,7 @@ def predict(config: PredictConfig):
 
     data_module_config_types = {
         "Benchmarking": BenchmarkingDataModuleConfig,
+        "Boreal3d": Boreal3dDataModuleConfig,
         "Evo": EvoDataModuleConfig,
         "ForestSemantic": ForestSemanticDataModuleConfig,
         "ForInstanceV1": ForInstanceV1DataModuleConfig,

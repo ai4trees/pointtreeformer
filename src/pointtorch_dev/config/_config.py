@@ -2,6 +2,7 @@
 
 __all__ = [
     "BenchmarkingDataModuleConfig",
+    "Boreal3dDataModuleConfig",
     "DataModuleConfig",
     "EvoDataModuleConfig",
     "ForestSemanticDataModuleConfig",
@@ -64,6 +65,19 @@ class BenchmarkingDataModuleConfig(DataModuleConfig):
 
     name: str = "Benchmarking"
     subset: Optional[str] = None
+
+
+@dataclass
+class Boreal3dDataModuleConfig(DataModuleConfig):
+    """
+    Boreal3D data module configuration.
+    """
+
+    name: str = "Boreal3d"
+    seed: Optional[int] = 42
+    val_size: float = 0.2
+    test_size: float = 0.2
+    platforms: Optional[List[str]] = None
 
 
 @dataclass

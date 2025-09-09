@@ -36,7 +36,7 @@ class TestForInstanceV2DataModule:
         file_path = zip_dir / "train_val_data/plot_2_val.ply"
         point_cloud.to(file_path)
 
-        zip_file_path = zip_dir / "train_val_data.zip"
+        zip_file_path = cache_dir / "train_val_data.zip"
         shutil.make_archive(str(zip_file_path).rstrip(".zip"), "zip", zip_dir)
         yield zip_file_path
 
@@ -49,7 +49,7 @@ class TestForInstanceV2DataModule:
         file_path.parent.mkdir(exist_ok=True, parents=True)
         point_cloud.to(file_path)
 
-        zip_file_path = zip_dir / "train_val_data.zip"
+        zip_file_path = cache_dir / "test_data.zip"
         shutil.make_archive(str(zip_file_path).rstrip(".zip"), "zip", zip_dir)
         yield zip_file_path
 

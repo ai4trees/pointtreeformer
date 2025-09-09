@@ -87,7 +87,7 @@ class TestNibioMlsDataModule:
         file_path.parent.mkdir(exist_ok=True, parents=True)
         point_cloud_2.to(file_path)
 
-        zip_file_path = zip_dir / "NIBIO_MLS.zip"
+        zip_file_path = cache_dir / "NIBIO_MLS.zip"
         shutil.make_archive(str(zip_file_path).rstrip(".zip"), "zip", zip_dir)
         yield zip_file_path
 
