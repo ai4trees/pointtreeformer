@@ -1,4 +1,4 @@
-"""Abstract base class for implementing point cloud data modules."""
+"""Abstract base class for implementing point cloud data modules."""  # pylint: disable=too-many-lines
 
 __all__ = ["PointCloudDataModule"]
 
@@ -8,7 +8,7 @@ import json
 import logging
 import os
 from pathlib import Path
-from typing import cast, Dict, List, Literal, Optional, Tuple, Union
+from typing import Any, cast, Dict, List, Literal, Optional, Tuple, Union
 from tqdm import tqdm
 
 from jakteristics import compute_features
@@ -109,6 +109,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         self._columns_to_normalize = columns_to_normalize
         self._features_to_add = features_to_add
         self._overwrite_cache = overwrite_cache
+
+        self._preprocessing_settings: Dict[str, Any] = {}
 
         self._unprocessed_dir.mkdir(exist_ok=True, parents=True)
         self._preprocessed_dir.mkdir(exist_ok=True, parents=True)
@@ -406,6 +408,24 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         return remapped_class_map, class_id_remapping, remapped_classes_with_instance_labels
 
+    def _custom_preprocessing(
+        self, point_cloud: PointCloud, file_id: str  # pylint: disable=unused-argument
+    ) -> PointCloud:
+        """
+        Method that can be overwritten to implement custom preprocessing to the point cloud. If the behaviour of this
+        method depends on instance attributes, these instance attributes must be stored in
+        :code:`self._processing_settings` in the constructor to ensure that the cache is invalidated when preprocessing
+        settings change.
+
+        Args:
+            point_cloud: Point cloud to preprocess.
+            file_id: ID of the point cloud to preprocess.
+
+        Returns:
+            The point cloud (unchanged unless overridden).
+        """
+        return point_cloud
+
     def _rename_columns(self, point_cloud: PointCloud) -> PointCloud:
         """
         Renames the semantic segmentation and instance segmentation target columns of the point cloud.
@@ -418,11 +438,24 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         """
 
         if self._unprocessed_semantic_segmentation_target_column() is not None:
+            if (
+                self._unprocessed_semantic_segmentation_target_column() != self._semantic_segmentation_target_column
+                and self._semantic_segmentation_target_column in point_cloud.columns
+            ):
+                logger.warning("Overwriting %s column.", self._semantic_segmentation_target_column)
+                point_cloud.drop([self._semantic_segmentation_target_column], axis=1, inplace=True)
             point_cloud = point_cloud.rename(  # type: ignore[assignment]
                 {self._unprocessed_semantic_segmentation_target_column(): self._semantic_segmentation_target_column},
                 axis=1,
             )
         if self._unprocessed_instance_segmentation_target_column() is not None:
+            if (
+                self._unprocessed_instance_segmentation_target_column() != self._instance_segmentation_target_column
+                and self._instance_segmentation_target_column in point_cloud.columns
+            ):
+                logger.warning("Overwriting %s column.", self._instance_segmentation_target_column)
+                point_cloud.drop([self._instance_segmentation_target_column], axis=1, inplace=True)
+
             point_cloud = point_cloud.rename(  # type: ignore[assignment]
                 {self._unprocessed_instance_segmentation_target_column(): self._instance_segmentation_target_column},
                 axis=1,
@@ -752,9 +785,13 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             point_cloud = read(unprocessed_file_path)
             point_cloud.identifier = relative_path.split(".")[0]
 
+            point_cloud = self._custom_preprocessing(
+                point_cloud, str(unprocessed_file_path.relative_to(self._unprocessed_dir)).replace("\\", "/")
+            )
             point_cloud = self._rename_columns(point_cloud)
             point_cloud = self._filter_columns(point_cloud)
             point_cloud = self._drop_classes(point_cloud)
+
             point_cloud = self._remap_class_ids(point_cloud)
             point_cloud = self._remap_instance_ids(point_cloud)
             point_cloud = self._add_features(point_cloud)
@@ -798,6 +835,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             str(self._features_to_add),
             str(self._remap_classes),
         ]
+        data_module_properties.extend(str(x) for x in self._preprocessing_settings.values())
 
         if self._unprocessed_semantic_segmentation_target_column() is not None:
             data_module_properties.append(self._semantic_segmentation_target_column)

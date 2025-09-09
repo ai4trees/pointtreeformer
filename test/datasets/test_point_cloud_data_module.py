@@ -7,7 +7,7 @@ import shutil
 from typing import Dict, List, Literal, Optional
 
 import mock
-import numpy
+import numpy as np
 import pytest
 from pytest_httpserver import HTTPServer
 
@@ -80,6 +80,15 @@ class TestPointCloudDataModule:
         r = re.compile(f".*/{resolution}/subset2/file_3.h5")
         assert len(list(filter(r.match, preprocessed_test_file_paths))) == 1
 
+    def test_custom_preprocessing(self, mocker, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer):
+        spy = mocker.spy(ForInstanceV1DataModule, "_custom_preprocessing")
+        data_module = ForInstanceV1DataModule(
+            unprocessed_dir,
+            preprocessed_dir,
+            url=file_server.url_for("/dataset.zip"),
+        )
+        assert spy.call_count == len(data_module.file_paths())
+
     @pytest.mark.parametrize(
         "for_instance_data_module, expected_class_map, expected_classification, expected_renamed_tree_class_name",
         [
@@ -94,7 +103,7 @@ class TestPointCloudDataModule:
                     5: "Live branches",
                     6: "Woody branches",
                 },
-                numpy.array([0, 1, 4, 5, 6, 0, 4, 4, 4]),
+                np.array([0, 1, 4, 5, 6, 0, 4, 4, 4]),
                 "Tree",
             ),
             (
@@ -106,7 +115,7 @@ class TestPointCloudDataModule:
                     3: "Live branches",
                     4: "Woody branches",
                 },
-                numpy.array([0, 3, 4, 0]),
+                np.array([0, 3, 4, 0]),
                 "Tree",
             ),
             (
@@ -117,7 +126,7 @@ class TestPointCloudDataModule:
                     2: "Terrain",
                     3: "Out points",
                 },
-                numpy.array([0, 1, 0]),
+                np.array([0, 1, 0]),
                 None,
             ),
             (
@@ -133,7 +142,7 @@ class TestPointCloudDataModule:
                     2: "Out points",
                     3: "TreeRenamed",
                 },
-                numpy.array([0, 0, 3, 3, 3, 0, 3, 3, 3]),
+                np.array([0, 0, 3, 3, 3, 0, 3, 3, 3]),
                 "TreeRenamed",
             ),
         ],
@@ -143,7 +152,7 @@ class TestPointCloudDataModule:
         self,
         for_instance_data_module: ForInstanceV1DataModule,
         expected_class_map: Dict[int, str],
-        expected_classification: numpy.ndarray,
+        expected_classification: np.ndarray,
         expected_renamed_tree_class_name: Optional[str],
     ):
         assert expected_class_map == for_instance_data_module.class_map()
@@ -152,7 +161,7 @@ class TestPointCloudDataModule:
         )
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
         remapped_classification = preprocessed_point_cloud["classification"].to_numpy()
-        numpy.testing.assert_array_equal(expected_classification, remapped_classification)
+        np.testing.assert_array_equal(expected_classification, remapped_classification)
 
         if expected_renamed_tree_class_name is not None:
             assert f"{expected_renamed_tree_class_name}Instances" in for_instance_data_module.statistics("unprocessed")
@@ -231,7 +240,7 @@ class TestPointCloudDataModule:
         [
             (
                 {"downsampling_voxel_size": 1},
-                numpy.array(
+                np.array(
                     [
                         [0.5, 0, 0, 1, 0, -1],
                         [5, 0.5, 0, 5, 5, 0],
@@ -247,14 +256,14 @@ class TestPointCloudDataModule:
     def test_downsampling(
         self,
         for_instance_data_module: ForInstanceV1DataModule,
-        expected_points_downsampled: numpy.ndarray,
+        expected_points_downsampled: np.ndarray,
         point_cloud: PointCloud,
     ):
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
         assert len(point_cloud) == len(preprocessed_point_cloud)
 
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=True)[1])
-        numpy.testing.assert_array_equal(expected_points_downsampled, preprocessed_point_cloud.to_numpy())
+        np.testing.assert_array_equal(expected_points_downsampled, preprocessed_point_cloud.to_numpy())
 
     @pytest.mark.parametrize(
         "for_instance_data_module, expected_columns",
@@ -276,6 +285,40 @@ class TestPointCloudDataModule:
         assert expected_columns == list(preprocessed_point_cloud.columns)
 
     @pytest.mark.parametrize(
+        "point_cloud", [{"add_columns": {"semantic_seg": np.zeros(9, dtype=np.int64)}}], indirect=["point_cloud"]
+    )
+    @pytest.mark.parametrize(
+        "for_instance_data_module",
+        [{"semantic_segmentation_target_column": "semantic_seg"}],
+        indirect=["for_instance_data_module"],
+    )
+    def test_column_renaming_overwrite_semantic_seg_column(
+        self, for_instance_data_module: ForInstanceV1DataModule, point_cloud: PointCloud
+    ):
+        preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
+
+        assert "semantic_seg" in preprocessed_point_cloud.columns
+        assert "classification" not in preprocessed_point_cloud.columns
+        np.testing.assert_array_equal(
+            point_cloud["classification"].to_numpy(), preprocessed_point_cloud["semantic_seg"].to_numpy()
+        )
+
+    @pytest.mark.parametrize(
+        "point_cloud", [{"add_columns": {"tree_instance": np.zeros(9, dtype=np.int64)}}], indirect=["point_cloud"]
+    )
+    @pytest.mark.parametrize(
+        "for_instance_data_module",
+        [{"instance_segmentation_target_column": "tree_instance"}],
+        indirect=["for_instance_data_module"],
+    )
+    def test_column_renaming_overwrite_instance_seg_column(self, for_instance_data_module: ForInstanceV1DataModule):
+        preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
+
+        assert "tree_instance" in preprocessed_point_cloud.columns
+        assert "treeID" not in preprocessed_point_cloud.columns
+        assert (preprocessed_point_cloud["tree_instance"] > 0).any()
+
+    @pytest.mark.parametrize(
         "for_instance_data_module, expected_columns",
         [
             ({"columns": None}, ["x", "y", "z", "intensity", "classification", "instance_id", "is_in_downsampled"]),
@@ -294,15 +337,15 @@ class TestPointCloudDataModule:
 
     @pytest.mark.parametrize(
         "for_instance_data_module, expected_instance_ids",
-        [({"invalid_instance_id": -2}, numpy.array([-2, -2, 0, 0, 1, -2, 1, 2, 2]))],
+        [({"invalid_instance_id": -2}, np.array([-2, -2, 0, 0, 1, -2, 1, 2, 2]))],
         indirect=["for_instance_data_module"],
     )
     def test_instance_id_remapping(
-        self, for_instance_data_module: ForInstanceV1DataModule, expected_instance_ids: numpy.ndarray
+        self, for_instance_data_module: ForInstanceV1DataModule, expected_instance_ids: np.ndarray
     ):
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
 
-        numpy.testing.assert_array_equal(expected_instance_ids, preprocessed_point_cloud["instance_id"].to_numpy())
+        np.testing.assert_array_equal(expected_instance_ids, preprocessed_point_cloud["instance_id"].to_numpy())
 
     @pytest.mark.parametrize(
         "for_instance_data_module",
@@ -317,15 +360,15 @@ class TestPointCloudDataModule:
     @pytest.mark.parametrize(
         "for_instance_data_module, expected_intensity",
         [
-            ({"columns_to_normalize": ["intensity"]}, numpy.array([0, 1 / 4, 1, 1, 1, 1, 1, 1, 1])),
+            ({"columns_to_normalize": ["intensity"]}, np.array([0, 1 / 4, 1, 1, 1, 1, 1, 1, 1])),
         ],
         indirect=["for_instance_data_module"],
     )
     def test_column_normalization(
-        self, for_instance_data_module: ForInstanceV1DataModule, expected_intensity: numpy.ndarray
+        self, for_instance_data_module: ForInstanceV1DataModule, expected_intensity: np.ndarray
     ):
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
-        numpy.testing.assert_array_equal(expected_intensity, preprocessed_point_cloud["intensity"].to_numpy())
+        np.testing.assert_array_equal(expected_intensity, preprocessed_point_cloud["intensity"].to_numpy())
 
     def test_get_min_max_column_values_invalid_column(
         self, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer

@@ -52,6 +52,7 @@ dev = [
     "pytest",
     "pytest-coverage",
     "pytest-httpserver",
+    "pytest-mock",
     "scipy-stubs",
     "types-mock",
     "types-tqdm",

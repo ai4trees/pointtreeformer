@@ -8,6 +8,7 @@ __all__ = [
     "ForInstanceV1DataModuleConfig",
     "LocalDataModuleConfig",
     "LautXDataModuleConfig",
+    "NibioMlsDataModuleConfig",
     "TreeLearnDataModuleConfig",
     "DataloaderConfig",
     "InstanceSegmentationConfig",
@@ -133,6 +134,15 @@ class LocalDataModuleConfig(DataModuleConfig):
     unprocessed_semantic_segmentation_target_column: Optional[str] = None
     unprocessed_instance_segmentation_target_column: Optional[str] = None
     unprocessed_invalid_instance_id: Optional[int] = None
+
+
+@dataclass
+class NibioMlsDataModuleConfig(DataModuleConfig):
+    """
+    NIBIO MLS data module configuration.
+    """
+
+    name: str = "NibioMls"
 
 
 @dataclass

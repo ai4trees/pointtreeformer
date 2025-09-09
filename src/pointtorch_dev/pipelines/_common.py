@@ -17,6 +17,7 @@ from pointtorch_dev.datasets import (
     TreeLearnDataModule,
     LautXDataModule,
     LocalDataModule,
+    NibioMlsDataModule,
 )
 
 
@@ -48,6 +49,7 @@ def create_data_module(
         "TreeLearn": TreeLearnDataModule,
         "LAUTx": LautXDataModule,
         "Local": LocalDataModule,
+        "NibioMls": NibioMlsDataModule,
     }
 
     if config.name not in data_modules:

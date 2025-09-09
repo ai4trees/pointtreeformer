@@ -18,6 +18,7 @@ from pointtorch_dev.config import (
     ForInstanceV1DataModuleConfig,
     LautXDataModuleConfig,
     LocalDataModuleConfig,
+    NibioMlsDataModuleConfig,
     TreeLearnDataModuleConfig,
 )
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
@@ -42,6 +43,7 @@ def predict(config: PredictConfig):
         "ForInstanceV1": ForInstanceV1DataModuleConfig,
         "LAUTx": LautXDataModuleConfig,
         "Local": LocalDataModuleConfig,
+        "NibioMls": NibioMlsDataModuleConfig,
         "TreeLearn": TreeLearnDataModuleConfig,
     }
 

@@ -68,8 +68,6 @@ def fixture_point_cloud(request) -> PointCloud:
     point_cloud["classification"] = point_cloud["classification"].astype(numpy.int64)
     point_cloud["treeID"] = point_cloud["treeID"].astype(numpy.int64)
 
-    print("request", request)
-
     remap_classes = getattr(request, "param", {}).get("remap_classes", {})
 
     updated_point_cloud = point_cloud.copy()
@@ -78,6 +76,10 @@ def fixture_point_cloud(request) -> PointCloud:
 
     rename_columns = getattr(request, "param", {}).get("rename_columns", {})
     updated_point_cloud.rename(rename_columns, axis=1, inplace=True)
+
+    add_columns = getattr(request, "param", {}).get("add_columns", {})
+    for column_name, column in add_columns.items():
+        updated_point_cloud[column_name] = column
 
     return updated_point_cloud
 
