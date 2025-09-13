@@ -433,6 +433,30 @@ class TestPointCloudDataModule:
 
         assert stats_subset_2_file_1["Total"] == 9
 
+    @pytest.mark.parametrize(
+        "for_instance_data_module",
+        [{"val_size": 0.5, "buffer_width": 0, "seed": 0}],
+        indirect=["for_instance_data_module"],
+    )
+    @pytest.mark.parametrize("processing", ["unprocessed", "preprocessed_full_resolution", "preprocessed_downsampled"])
+    def test_class_distribution(
+        self,
+        for_instance_data_module: ForInstanceV1DataModule,
+        processing: Literal["unprocessed", "preprocessed_full_resolution", "preprocessed_downsampled"],
+    ):
+        class_distribution = for_instance_data_module.class_distribution(processing=processing)
+
+        expected_class_distribution_per_point_cloud = np.array([2, 1, 0, 0, 4, 1, 1])
+        num_point_clouds = 5
+        np.testing.assert_array_equal(
+            class_distribution, expected_class_distribution_per_point_cloud * num_point_clouds
+        )
+
+        test_class_distribution = for_instance_data_module.class_distribution(processing=processing, subset="test")
+
+        expected_val_class_distribution = expected_class_distribution_per_point_cloud * 2
+        np.testing.assert_array_equal(test_class_distribution, expected_val_class_distribution)
+
     @pytest.mark.parametrize("for_instance_data_module", [{}], indirect=["for_instance_data_module"])
     def test_statistics_invalid_key(self, for_instance_data_module: ForInstanceV1DataModule):
         with pytest.raises(KeyError):

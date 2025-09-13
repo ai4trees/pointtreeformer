@@ -12,8 +12,9 @@ from typing import Any, cast, Dict, List, Literal, Optional, Tuple, Union
 from tqdm import tqdm
 
 from jakteristics import compute_features
-import numpy
-import pandas
+import numpy as np
+import numpy.typing as npt
+import pandas as pd
 from tabulate import tabulate
 
 from pointtorch.core import PointCloud, read
@@ -34,7 +35,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
     1. If :code:`instance_segmentation_target_column` or :code:`semantic_segmentation_target_column` are not
         :code:`None`, the point cloud columns containing the ground truth labels for instance segmentation or semantic
         segmentation are renamed accordingly if such labels are included in the dataset.
-    2. If :code:`columns` is not :code:``None`, point cloud columns not listed in :code:`columns` are discarded.
+    2. If :code:`columns` is not :code:`None`, point cloud columns not listed in :code:`columns` are discarded.
     3. If :code:`remap_classes` is not :code:`None`, class IDs are renamed or aggregated as defined by
        :code:`remap_classes`.
     5. If :code:`classes_to_drop` is not :code:`None`, all points with class labels listed in :code:`classes_to_drop`
@@ -60,8 +61,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             :code:`None`.
         semantic_segmentation_target_column: Name to be given to the point cloud column containing the class IDs for
             semantic segmentation, if the dataset contains such labels. Defaults to `"classification"`.
-        columns: Names of the point cloud columns to be kept during preprocessing. If set to `None`, all point cloud
-            columns are kept. Point coordinates are always kept. Defaults to `None`.
+        columns: Names of the point cloud columns to be kept during preprocessing. If set to :code:`None`, all point
+            cloud columns are kept. Point coordinates are always kept. Defaults to :code:`None`.
         columns_to_normalize: Names of the point cloud columns to be normalized to the range :math:`[0, 1]` during
             preprocessing.
         downsampling_voxel_size: Voxel size to be used for voxel-based downsampling. Defaults to :code:`None`, which
@@ -220,8 +221,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         """
 
         Args:
-            subset: Subset for which to return the point cloud file paths. If set to `None`, the paths of all
-                preprocessed point cloud files included in the data module are returned. Defaults to `None`.
+            subset: Subset for which to return the point cloud file paths. If set to :code:`None`, the paths of all
+                preprocessed point cloud files included in the data module are returned. Defaults to :code:`None`.
             downsampled: Whether the path of the downsampled or the full resolution point cloud files is to be returned.
                 Defaults to `True`.
 
@@ -343,7 +344,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
     def _remapped_class_map(  # pylint: disable=too-many-branches, disable=too-many-locals
         self,
-    ) -> Tuple[Dict[int, str], numpy.ndarray, Dict[str, List[str]]]:
+    ) -> Tuple[Dict[int, str], npt.NDArray, Dict[str, List[str]]]:
         """
         Remaps class IDs of a point cloud based on :code:`self._remap_classes`.
 
@@ -355,13 +356,13 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         remapped_class_map = {}
         remap_classes_inverse = {}
         max_class_id = (
-            numpy.array(list(self._unprocessed_class_map().keys())).max()
+            np.array(list(self._unprocessed_class_map().keys())).max()
             if len(self._unprocessed_class_map().keys()) > 0
             else 0
         )
-        class_id_remapping = numpy.full(
+        class_id_remapping = np.full(
             max_class_id + 1,
-            dtype=numpy.int64,
+            dtype=np.int64,
             fill_value=-1,
         )
         remapped_classes_with_instance_labels = {}
@@ -511,15 +512,15 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         if self._semantic_segmentation_target_column in point_cloud.columns:
             original_class_ids = point_cloud[self._semantic_segmentation_target_column].to_numpy()
-            expected_original_class_ids = numpy.argwhere(self._class_id_mapping >= 0).flatten()
-            unknown_class_ids = numpy.setdiff1d(numpy.unique(original_class_ids), expected_original_class_ids)
+            expected_original_class_ids = np.argwhere(self._class_id_mapping >= 0).flatten()
+            unknown_class_ids = np.setdiff1d(np.unique(original_class_ids), expected_original_class_ids)
             if len(unknown_class_ids) > 0:
                 raise KeyError(f"Point cloud contains undefined class IDs: {unknown_class_ids}")
 
         if (
             self._remap_classes is None
             and self._classes_to_drop is None
-            and (self._class_id_mapping == numpy.arange(len(self._class_id_mapping))).all()
+            and (self._class_id_mapping == np.arange(len(self._class_id_mapping))).all()
         ):
             return point_cloud
 
@@ -579,29 +580,29 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         point_cloud[self.instance_segmentation_target_column()] = point_cloud[
             self.instance_segmentation_target_column()
-        ].astype(numpy.int64)
+        ].astype(np.int64)
 
         invalid_instance_mask = (
             point_cloud[self.instance_segmentation_target_column()] == self._unprocessed_invalid_instance_id()
         ).to_numpy()
 
         if self.semantic_segmentation_target_column() is not None:
-            classes_without_instance_ids_mask = numpy.ones(len(point_cloud), dtype=bool)
+            classes_without_instance_ids_mask = np.ones(len(point_cloud), dtype=bool)
             for subclass_names in self.classes_with_instance_labels().values():
                 for subclass_name in subclass_names:
                     class_id = self.class_to_id(subclass_name)
                     semantic_segmentation_mask = point_cloud[self.semantic_segmentation_target_column()] == class_id
                     classes_without_instance_ids_mask[semantic_segmentation_mask] = False
 
-            invalid_instance_mask = numpy.logical_or(invalid_instance_mask, classes_without_instance_ids_mask)
+            invalid_instance_mask = np.logical_or(invalid_instance_mask, classes_without_instance_ids_mask)
 
         point_cloud.loc[
             invalid_instance_mask, self.instance_segmentation_target_column()  # type: ignore[index]
         ] = self._invalid_instance_id
-        valid_instance_mask = numpy.logical_not(invalid_instance_mask)
+        valid_instance_mask = np.logical_not(invalid_instance_mask)
 
         point_cloud.loc[valid_instance_mask, self.instance_segmentation_target_column()] = cast(
-            numpy.ndarray,
+            np.ndarray,
             make_labels_consecutive(
                 point_cloud.loc[valid_instance_mask, self.instance_segmentation_target_column()].to_numpy()
             ),
@@ -610,7 +611,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         return point_cloud
 
     @staticmethod
-    def replace_nan(features: numpy.ndarray) -> numpy.ndarray:
+    def replace_nan(features: npt.NDArray) -> npt.NDArray:
         """
         Replaces NaN values in an array by the columnwise mean value of the finite values.
 
@@ -621,8 +622,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             Array with NaN values replaced by the mean of the finite values.
         """
 
-        nan_mask = numpy.isnan(features)
-        mean_values = numpy.nanmean(features, axis=0)
+        nan_mask = np.isnan(features)
+        mean_values = np.nanmean(features, axis=0)
         logger.info("Replacing %d NaN values with the mean feature values.", nan_mask.sum())
 
         for column_idx in range(features.shape[1]):
@@ -654,7 +655,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             feature_names=self._features_to_add,
         )
         features = self.replace_nan(features)
-        features = features.astype(numpy.float32)
+        features = features.astype(np.float32)
         point_cloud[self._features_to_add] = features
 
         return point_cloud
@@ -682,7 +683,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             with open(json_file_path, "r", encoding="utf-8") as file:
                 return json.load(file)
 
-        min_max_values = {column: {"min": numpy.inf, "max": -numpy.inf} for column in self._columns_to_normalize}
+        min_max_values = {column: {"min": np.inf, "max": -np.inf} for column in self._columns_to_normalize}
         for unprocessed_file_path in self._unprocessed_file_paths():
             point_cloud = read(unprocessed_file_path)
             for column in self._columns_to_normalize:
@@ -730,12 +731,12 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
             min_value = min_max_values[column]["min"]
             max_value = min_max_values[column]["max"]
-            point_cloud[column] = point_cloud[column].astype(numpy.float64)
+            point_cloud[column] = point_cloud[column].astype(np.float64)
             point_cloud[column] = (point_cloud[column].to_numpy() - min_value) / (max_value - min_value)
 
         return point_cloud
 
-    def _downsample(self, point_cloud: PointCloud) -> Tuple[PointCloud, numpy.ndarray]:
+    def _downsample(self, point_cloud: PointCloud) -> Tuple[PointCloud, npt.NDArray]:
         """
         Downsamples a point cloud using the voxel size defined by :code:`self._downsampling_voxel_size`.
 
@@ -747,7 +748,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         """
 
         if self._downsampling_voxel_size is None:
-            return point_cloud, numpy.empty((0,), dtype=numpy.int64)
+            return point_cloud, np.empty((0,), dtype=np.int64)
 
         _, indices, _ = voxel_downsampling(
             point_cloud.xyz(), self._downsampling_voxel_size, point_aggregation="nearest_neighbor"
@@ -768,7 +769,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         progress_bar = tqdm(self._unprocessed_file_paths())
 
         for unprocessed_file_path in progress_bar:
-            relative_path = unprocessed_file_path.relative_to(self._unprocessed_dir).as_posix()
+            relative_path = unprocessed_file_path.relative_to(self._unprocessed_dir)
 
             description = f"Preprocess {self.__class__.__name__.removesuffix('DataModule')} dataset ({relative_path})."
             progress_bar.set_description(description)
@@ -783,7 +784,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             if file_path_full.exists() and file_path_downsampled.exists() and not self._overwrite_cache:
                 continue
             point_cloud = read(unprocessed_file_path)
-            point_cloud.identifier = relative_path.split(".")[0]
+            point_cloud.identifier = relative_path.with_suffix("").as_posix()
 
             point_cloud = self._custom_preprocessing(
                 point_cloud, str(unprocessed_file_path.relative_to(self._unprocessed_dir)).replace("\\", "/")
@@ -799,7 +800,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
             downsampled_point_cloud, indices = self._downsample(point_cloud)
 
-            is_in_downsampled = numpy.zeros(len(point_cloud), dtype=bool)
+            is_in_downsampled = np.zeros(len(point_cloud), dtype=bool)
             is_in_downsampled[indices] = True
 
             point_cloud["is_in_downsampled"] = is_in_downsampled
@@ -884,10 +885,10 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         if instance_segmentation_target_column in point_cloud.columns:
             if semantic_segmentation_target_column in point_cloud.columns:
                 for class_name, subclass_names in self.classes_with_instance_labels().items():
-                    semantic_segmentation_mask = numpy.zeros(len(point_cloud), dtype=bool)
+                    semantic_segmentation_mask = np.zeros(len(point_cloud), dtype=bool)
                     for subclass_name in subclass_names:
                         mask = point_cloud[semantic_segmentation_target_column] == self.class_to_id(subclass_name)
-                        semantic_segmentation_mask = numpy.logical_or(semantic_segmentation_mask, mask)
+                        semantic_segmentation_mask = np.logical_or(semantic_segmentation_mask, mask)
                     instance_ids = point_cloud.loc[
                         semantic_segmentation_mask, instance_segmentation_target_column
                     ].unique()
@@ -921,7 +922,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         ]:
 
             if os.path.exists(stats_path) and not self._overwrite_cache:
-                stats_df = pandas.read_csv(stats_path)
+                stats_df = pd.read_csv(stats_path)
             else:
                 stats = []
                 unprocessed_files: List[Tuple[str, Path]] = []
@@ -957,17 +958,26 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
                             total_stats[key] = sum(cast(int, item[key]) for item in stats)
                     stats.append(total_stats)
 
-                stats_df = pandas.DataFrame(stats)
+                stats_df = pd.DataFrame(stats)
                 os.makedirs(stats_path.parent, exist_ok=True)
                 stats_df.to_csv(stats_path, index=False)
 
     def statistics(
         self,
         processing: Literal["unprocessed", "preprocessed_full_resolution", "preprocessed_downsampled"] = "unprocessed",
-    ) -> pandas.DataFrame:
+    ) -> pd.DataFrame:
         """
+        Provides summary statistics for the data module.
+
+        Args:
+            subset: Subset for which to return the statistics. If set to :code:`None`, the statistics of the entire
+                dataset are returned. Defaults to :code:`None`.
+            processing: Processing variant for which to return the statistics: :code:`"unprocessed"`: unprocessed point
+                clouds | :code:`"preprocessed_full_resolution"`: preprocessed point clouds before downsampling |
+                :code:`"preprocessed_downsampled"`: preprocessed point clouds after downsampling.
+
         Returns:
-            Summary statistics for the data module. The returned pandas.DataFrame contains the following columns:
+            Summary statistics for the data module. The returned pd.DataFrame contains the following columns:
             - :code:`File`: Identifier of the point cloud.
             - :code:`Subset`: Can contain either the values "train", "val", or "test" and indicates whether a point
               cloud belongs to the training, validation, or test set.
@@ -988,7 +998,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         if not stats_path.exists():
             self._compute_summary_statistics()
 
-        return pandas.read_csv(stats_path)
+        return pd.read_csv(stats_path)
 
     def __str__(self) -> str:
         """
@@ -999,3 +1009,43 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         return tabulate(
             self.statistics(), headers=list(self.statistics().columns), tablefmt="psql"  # type: ignore[arg-type]
         )
+
+    def class_distribution(
+        self,
+        subset: Optional[Literal["train", "val", "test"]] = None,
+        processing: Literal["unprocessed", "preprocessed_full_resolution", "preprocessed_downsampled"] = "unprocessed",
+    ) -> npt.NDArray:
+        r"""
+        Args:
+            subset: Subset for which to return the class distribution. If set to :code:`None`, the class distributon of
+                the entire dataset is returned. Defaults to :code:`None`.
+            processing: Processing variant for which to return the class distribution: :code:`"unprocessed"`:
+                unprocessed point clouds | :code:`"preprocessed_full_resolution"`: preprocessed point clouds before
+                downsampling | :code:`"preprocessed_downsampled"`: preprocessed point clouds after downsampling.
+
+        Returns:
+            Array containing the number of points for each class.
+
+        Shape:
+            - Output: :math:`(C)`
+
+              | where
+              |
+              | :math:`C = \text{ number of classes}`
+        """
+
+        stats = self.statistics(processing=processing)
+
+        if subset is not None:
+            stats = stats[stats["Subset"] == subset]
+            stats = stats[stats["File"] != "Total"]
+        else:
+            stats = stats[stats["File"] == "Total"]
+
+        class_map = self.class_map()
+        class_distribution = np.zeros(len(class_map), dtype=np.int64)
+
+        for class_id, class_name in class_map.items():
+            class_distribution[class_id] = stats[class_name].sum()
+
+        return class_distribution
