@@ -45,7 +45,6 @@ class TestPanopticSegmentationLoader:
     @pytest.mark.parametrize("batch_size, max_points_per_tile", [(2, 10), (2, None)])
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
     @pytest.mark.parametrize("columns, expected_dims", [(None, 3), (["intensity"], 4)])
-    @pytest.mark.parametrize("load_files_async", [True, False])
     @pytest.mark.parametrize("num_workers", [0, 2])
     @pytest.mark.parametrize("seed", [42, None])
     @pytest.mark.parametrize("train", [True, False])
@@ -57,10 +56,10 @@ class TestPanopticSegmentationLoader:
         point_cloud_files: List[Path],
         columns: Optional[List[str]],
         expected_dims: int,
-        load_files_async: bool,
         num_workers: int,
         seed: Optional[int],
         train: bool,
+        cache_dir: Path,
     ):
 
         loader = PanopticSegmentationLoader(
@@ -70,11 +69,10 @@ class TestPanopticSegmentationLoader:
             tile_width=2.0,
             buffer_width=1.0,
             train=train,
-            cache_dir=None,
+            cache_dir=cache_dir,
             columns=columns,
             id_to_class={0: "test_0", 1: "test_1"},
             instance_segmentation_target_column="instance_id",
-            load_files_async=load_files_async,
             mask_column=None,
             max_points_per_tile=max_points_per_tile,
             num_workers=num_workers,
@@ -106,7 +104,7 @@ class TestPanopticSegmentationLoader:
         assert num_batches == 2
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation"])
-    def test_invalid_configuration(self, point_cloud_files: List[Path], task: str):
+    def test_invalid_configuration(self, point_cloud_files: List[Path], task: str, cache_dir: Path):
         with pytest.raises(ValueError):
             PanopticSegmentationLoader(
                 batch_size=2,
@@ -115,11 +113,10 @@ class TestPanopticSegmentationLoader:
                 tile_width=2.0,
                 buffer_width=1.0,
                 train=True,
-                cache_dir=None,
+                cache_dir=cache_dir,
                 columns=["x", "y", "z"],
                 id_to_class=None,
                 instance_segmentation_target_column="instance_id",
-                load_files_async=False,
                 mask_column=None,
                 max_points_per_tile=2,
                 overwrite_cache=False,

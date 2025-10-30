@@ -1,5 +1,7 @@
 """Tests for the pointtorch.dataloading.TileSampler class."""
 
+from typing import Optional
+
 import numpy
 import pytest
 from scipy.spatial import KDTree
@@ -68,9 +70,10 @@ class TestTileSampler:
 
         assert (num_points_per_tile > 0).all()
 
+    @pytest.mark.parametrize("coords_origin", [None, numpy.array([-1, -1, -1]), numpy.array([-1.5, -1.5, -1.5])])
     @pytest.mark.parametrize("dim", [2, 3, None])
     @pytest.mark.parametrize("shuffle", [True, False])
-    def test_point_grid(self, dim: int, shuffle: bool):
+    def test_point_grid(self, coords_origin: Optional[numpy.ndarray], dim: int, shuffle: bool):
         tile_width = 1
         point_coords = self._create_point_grid(grid_size=1)
 
@@ -78,13 +81,16 @@ class TestTileSampler:
 
         if dim == 2:
             expected_tile_coords = expected_tile_coords[expected_tile_coords[:, 2] == 0]
+        if coords_origin is not None:
+            offset = (point_coords.min(axis=0) - coords_origin) % tile_width
+            expected_tile_coords -= offset
         expected_tile_coords += tile_width / 2.0
 
         sort_dims = dim if dim is not None else 3
         sort_indices = numpy.lexsort(tuple([expected_tile_coords[:, d] for d in range(sort_dims)][::-1]))
         expected_tile_coords = expected_tile_coords[sort_indices]
 
-        tile_sampler = TileSampler(point_coords, tile_width, dim=dim, shuffle=shuffle)
+        tile_sampler = TileSampler(point_coords, tile_width, coords_origin=coords_origin, dim=dim, shuffle=shuffle)
 
         sampled_tile_coords = numpy.array(list(tile_sampler))
 
@@ -100,8 +106,20 @@ class TestTileSampler:
 
     @pytest.mark.parametrize("dim", [2, 3, None])
     @pytest.mark.parametrize("shuffle", [True, False])
-    def test_invalid_tile_width(self, dim: int, shuffle: bool):
+    def test_invalid_arguments(self, dim: int, shuffle: bool):
         point_coords = self._create_point_grid(grid_size=1)
-        tile_width = -1
+
         with pytest.raises(ValueError):
-            TileSampler(point_coords, tile_width, dim=dim, shuffle=shuffle)
+            TileSampler(point_coords, tile_width=-1, dim=dim, shuffle=shuffle)
+
+        coords_origin = numpy.array(3)
+        with pytest.raises(ValueError):
+            TileSampler(point_coords, tile_width=2, coords_origin=coords_origin, dim=dim, shuffle=shuffle)
+
+        coords_origin = numpy.array([[0, 1], [2, 3]])
+        with pytest.raises(ValueError):
+            TileSampler(point_coords, tile_width=2, coords_origin=coords_origin, dim=dim, shuffle=shuffle)
+
+        coords_origin = numpy.array([3])
+        with pytest.raises(ValueError):
+            TileSampler(point_coords, tile_width=2, coords_origin=coords_origin, dim=dim, shuffle=shuffle)

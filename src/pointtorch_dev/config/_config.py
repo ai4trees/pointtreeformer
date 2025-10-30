@@ -168,9 +168,9 @@ class DataloaderConfig:
     batch_size: int = MISSING
     tile_width: float = MISSING
     buffer_width: float = MISSING
-    load_files_async: bool = True
     max_points_per_tile: Optional[int] = None
     num_workers: int = 1
+    in_memory: bool = False
 
 
 @dataclass
@@ -354,8 +354,8 @@ class TrainingConfig:
     checkpoint_dir: str = MISSING
     epochs: int = MISSING
     log_dir: str = MISSING
+    cache_dir: str = MISSING
     precision: str = "16-mixed"
-    cache_dir: Optional[str] = None
     seed: Optional[int] = 42
     instance_segmentation: Optional[InstanceSegmentationConfig] = None
     fast_dev_run: Union[int, bool] = False
@@ -379,9 +379,9 @@ class EvaluationConfig:
     dataloading: DataloaderConfig = MISSING
     ckpt_path: Union[str, Path] = MISSING
     log_dir: str = MISSING
+    cache_dir: str = MISSING
     subset: str = "test"
     precision: str = "16-mixed"
-    cache_dir: Optional[str] = None
     seed: Optional[int] = 42
     deterministic: str = "none"
 
@@ -398,10 +398,10 @@ class PredictConfig:
     ckpt_path: Union[str, Path] = MISSING
     output_dir: Union[str, Path] = MISSING
     log_dir: str = MISSING
+    cache_dir: str = MISSING
     num_sanity_val_steps: Optional[int] = 2
     output_format: Optional[str] = None
     subsets: Optional[List[str]] = None
     precision: str = "16-mixed"
-    cache_dir: Optional[str] = None
     seed: Optional[int] = 42
     deterministic: str = "none"

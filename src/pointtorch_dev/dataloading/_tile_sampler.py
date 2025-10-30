@@ -18,6 +18,8 @@ class TileSampler(Sampler):
     Args:
         coords: Coordinates of the points from which to sample.
         tile_width: Tile width.
+        coords_origin: A custom point to use as the origin of tiling. Defaults to :code:`None`, which means that
+            the lower left corner of :code:`coords` bounding box is computed and used as origin.
         dim: Must be set to :code:`2` if 2D tiles are to be generated, and set to :code:`3` if 3D tiles are to be
             generated.
             Defaults to `None`, which means that `dim` is set to `min(point_coords.shape[1], 3)`.
@@ -26,17 +28,19 @@ class TileSampler(Sampler):
         max_shift: Maximum shift value to be used when :code:`random_shift` is :code:`True`. Defaults to :code:`None`,
             which means that the maximum shift value is set to :code:`tile_width/2`.
         shuffle: Whether the tiles should be shuffled. Defaults to :code:`False`.
-        random_shift: Wether random offsets should be added to the tile center positions. If set to :code:`True`, random
-            offset vectors are generated for each tile position by randomly sampling elements from
+        random_shift: Whether random offsets should be added to the tile center positions. If set to :code:`True`,
+            random offset vectors are generated for each tile position by randomly sampling elements from
             :code:`[-max_shift, max_shift)`. The random offsets are clipped so that for each tile, at least one of the
-            points in the tile before the shift remains in the tile after the shift. For training it is recommended, to
+            points in the tile before the shift remains in the tile after the shift. For training it is recommended to
             enable this option.
 
     Raises:
         ValueError: If `tile_width` is not a positive number.
+        ValueError: If `coords_origin` is given, but does not consist of one dimension and at least two coordinates.
 
     Shape:
         - :attr:`coords`: :math:`(N, D)`
+        - :attr:`coords_origin`: :math:`(D)`
 
           | where
           |
@@ -49,6 +53,7 @@ class TileSampler(Sampler):
         coords: numpy.ndarray,
         tile_width: float,
         *,
+        coords_origin: Optional[numpy.ndarray] = None,
         dim: Optional[int] = None,
         generator: Optional[numpy.random.Generator] = None,
         max_shift: Optional[float] = None,
@@ -60,6 +65,9 @@ class TileSampler(Sampler):
         if tile_width <= 0:
             raise ValueError("The tile width must be a positive value.")
 
+        if coords_origin is not None and (coords_origin.ndim != 1 or len(coords_origin) < 2):
+            raise ValueError("The specified origin must be one point of at least two coordinates.")
+
         if generator is None:
             generator = numpy.random.default_rng()
 
@@ -67,13 +75,15 @@ class TileSampler(Sampler):
 
         if dim is None:
             dim = min(coords.shape[1], 3)
+            if coords_origin is not None:
+                dim = min(len(coords_origin), dim)
 
         coords = coords[:, :dim]
-        start_coords = coords.min(axis=0)
+        coords_origin = coords_origin[:dim] if coords_origin is not None else coords.min(axis=0)
 
-        tile_indices = numpy.floor((coords - start_coords) / self.tile_width)
+        tile_indices = numpy.floor((coords - coords_origin) / self.tile_width)
         tile_indices, flat_index = numpy.unique(tile_indices, axis=0, return_inverse=True)
-        self._tile_coords = tile_indices * self.tile_width + start_coords + self.tile_width / 2
+        self._tile_coords = tile_indices * self.tile_width + coords_origin + self.tile_width / 2
 
         if random_shift:
             sorting_index = numpy.argsort(flat_index)

@@ -2,7 +2,6 @@
 
 __all__ = ["PanopticSegmentationLoader"]
 
-from concurrent import futures
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Literal, Optional, Sequence, Tuple, Union
 
@@ -32,7 +31,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         train: Whether the data loader is to be used for training and testing. If the data loader is used for training,
             the point clouds must contain ground truth labels for the selected task. Data shuffling and data
             augmentation are activated when :code:`train` is set to :code:`True`.
-        cache_dir: Path of a directory to be used for caching intermediate files.
+        cache_dir: Path of a directory to be used for caching internal files.
         columns: Names of the point cloud columns to be provided in the tiles. Defaults to `None`, which means that
             only the xyz-coordinates are provided.
         extra_columns: Names of point cloud columns to be provided as separate entries in the tiles. This should be used
@@ -41,9 +40,6 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
             :code:`None` if :code:`task` is set to :code:`semantic_segmentation` or :code:`panoptic_segmentation`.
         instance_segmentation_target_column: Name of the point cloud column containing the ground truth instance IDs for
             instance segmentation. Defaults to `"instance_id"`.
-        load_files_async: Whether the next point cloud file should be read from disk asynchronously while iterating over
-            the current one. Enabling this option increases data loading speed but also increases the memory
-            requirements. Defaults to `True`.
         mask_column: Name of a point cloud column to be used as a mask for selecting the model input points. If
             specified, the column must contain a boolean mask. Defaults to :code:`None`.
         max_points_per_tile: Maximum number of points that should be contained in a tile. If a tile contains more
@@ -69,13 +65,12 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         tile_width: float,
         buffer_width: float,
         train: bool,
+        cache_dir: Union[str, Path],
         *,
-        cache_dir: Optional[Union[str, Path]] = None,
         columns: Optional[List[str]] = None,
         extra_columns: Optional[List[str]] = None,
         id_to_class: Optional[Dict[int, str]] = None,
         instance_segmentation_target_column: str = "instance_id",
-        load_files_async: bool = True,
         mask_column: Optional[str] = None,
         max_points_per_tile: Optional[int] = None,
         num_workers: int = 1,
@@ -91,12 +86,11 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         self._tile_width = tile_width
         self._buffer_width = buffer_width
         self._train = train
-
         self._cache_dir = cache_dir
+
         self._columns = columns
         self._extra_columns = extra_columns
         self._instance_segmentation_target_column = instance_segmentation_target_column
-        self._load_files_async = load_files_async
         self._mask_column = mask_column
         self._max_points_per_tile = max_points_per_tile
         self._num_workers = num_workers
@@ -126,8 +120,6 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
                 )
                 self._class_distribution[class_indices] += counts  # type: ignore[index]
 
-        self._thread_pool = futures.ThreadPoolExecutor()
-        self._next_dataset: Optional[futures.Future[PanopticSegmentationDataset]] = None
         self._loader: Optional[Iterable[VariablePointCloudLoader]] = None
 
         self._shuffling_random_generator = numpy.random.default_rng(seed)
@@ -145,7 +137,6 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         self._shuffled_file_indices = self._shuffling_random_generator.permutation(len(self._file_paths))
         self._shuffled_file_idx = 0
         self._file_idx = self._shuffled_file_indices[self._shuffled_file_idx]
-        self._next_dataset = None
         self._load_next_file()
 
         return self
@@ -166,7 +157,9 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
 
         return numpy_random_generator, torch_random_generator
 
-    def _create_dataset(self, generator: Optional[numpy.random.Generator] = None) -> PanopticSegmentationDataset:
+    def _create_dataset(
+        self, generator: Optional[numpy.random.Generator] = None
+    ) -> Tuple[PanopticSegmentationDataset, PointCloud]:
         """
         Creates a dataset for the next point cloud file to be loaded.
 
@@ -175,7 +168,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
                 the default numpy random generator is used.
 
         Returns:
-            Dataset representing the next point cloud file.
+            Tuple representing the point cloud dataset and the point cloud itself.
         """
 
         columns_to_load = ["x", "y", "z"]
@@ -193,7 +186,6 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         point_cloud = read(self._file_paths[self._file_idx], columns=columns_to_load)
 
         transforms: List[Callable[[PointCloud], PointCloud]] = [TranslateToOrigin()]
-
         if self._train:
             transforms.extend(
                 [
@@ -210,7 +202,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
             self._tile_width,
             self._buffer_width,
             self._train,
-            cache_dir=self._cache_dir,
+            self._cache_dir,
             columns=self._columns,
             extra_columns=self._extra_columns,
             generator=generator,
@@ -224,17 +216,17 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
             **self._dataset_kwargs,  # type: ignore[arg-type]
         )
 
-        return dataset
+        return dataset, point_cloud
 
     def dataset_size(self, dataset_id: str) -> Optional[int]:
         """
-        Returns the size of a given dataset.
+        Returns the size of a given dataset, if it exists.
 
         Args:
             dataset_id: ID of the dataset whose size should be returned.
 
         Returns:
-            Number of points in the dataset.
+            Number of points in the dataset, or :code`None`, if the dataset does not exist.
         """
 
         return self._dataset_sizes.get(dataset_id)
@@ -257,6 +249,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
     def _create_dataloader(
         self,
         dataset: PanopticSegmentationDataset,
+        point_cloud: PointCloud,
         numpy_generator: Optional[numpy.random.Generator] = None,
         torch_generator: Optional[torch.Generator] = None,
     ) -> VariablePointCloudLoader:
@@ -265,6 +258,7 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
 
         Args:
             dataset: Dataset for which to create the dataloader.
+            point_cloud: Point cloud for which the dataset has been created.
             numpy_generator: Numpy random generator to be used for data sampling. Defaults to :code:`None`.
             torch_generator: Pytorch random generator to be used for data shuffling. Defaults to :code:`None`.
 
@@ -273,8 +267,9 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
         """
 
         sampler = TileSampler(
-            dataset.point_cloud.xyz(),
+            point_cloud.xyz(),
             self._tile_width,
+            coords_origin=dataset.tile_origin,
             dim=2,
             generator=numpy_generator,
             shuffle=self._train,
@@ -313,22 +308,13 @@ class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attribute
 
         numpy_generator, torch_generator = self._create_random_generators()
 
-        if self._next_dataset is None:
-            self._next_dataset = self._thread_pool.submit(self._create_dataset, generator=numpy_generator)
-
-        dataset = self._next_dataset.result()
-        dataloader = self._create_dataloader(dataset, numpy_generator=numpy_generator, torch_generator=torch_generator)
+        dataset, point_cloud = self._create_dataset(generator=numpy_generator)
+        dataloader = self._create_dataloader(dataset, point_cloud, numpy_generator, torch_generator)
         self._loader = iter(dataloader)
 
         self._shuffled_file_idx += 1
         if self._shuffled_file_idx < len(self._file_paths):
             self._file_idx = self._shuffled_file_indices[self._shuffled_file_idx]
-
-        if self._load_files_async and self._shuffled_file_idx != len(self._file_paths):
-            # load the next point cloud file in a background process while iteration over the currently loaded dataset
-            self._next_dataset = self._thread_pool.submit(self._create_dataset)
-        else:
-            self._next_dataset = None
 
     def __next__(self):
         try:
