@@ -38,6 +38,8 @@ class ClassificationHead(PointMLP):
             when training multi-head models. Defaults to 1.
         loss_class_weight: Weighting scheme for computing the weight of each class in the loss based on its frequency:
             :code:`"unweighted"` | :code:`"square_root"` | :code:`"linear"`. Defaults to :code:`unweighted`.
+        sampling_class_weight: Weighting scheme used for sampling of model inputs: :code:`"unweighted"` |
+            :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
 
     Raises:
         ValueError: If code:`class_distribution` is :code:`None` and :code:`loss_class_weight` is not
@@ -64,6 +66,7 @@ class ClassificationHead(PointMLP):
         loss_exponent: float = 1.0,
         loss_weight: float = 1.0,
         loss_class_weight: Literal["unweighted", "square_root", "linear"] = "unweighted",
+        sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
     ):
 
         super().__init__(
@@ -79,7 +82,9 @@ class ClassificationHead(PointMLP):
             if len(class_distribution) != num_classes:
                 raise ValueError("Length of class distribution must be equal to the number of classes.")
 
-            class_weight = loss_class_weights(loss_class_weight, class_distribution)
+            class_weight = loss_class_weights(
+                loss_class_weight, class_distribution, sampling_weight=sampling_class_weight
+            )
 
         self._loss: SemanticSegmentationLoss
         if loss == "focal":

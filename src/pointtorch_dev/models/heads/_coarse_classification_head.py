@@ -45,6 +45,8 @@ class CoarseClassificationHead(PointMLP):
             when training multi-head models. Defaults to 1.
         loss_class_weight: Weighting scheme for computing the weight of each class in the loss based on its frequency:
             :code:`"unweighted"` | :code:`"square_root"` | :code:`"linear"`. Defaults to :code:`unweighted`.
+        sampling_class_weight: Weighting scheme used for sampling of model inputs: :code:`"unweighted"` |
+            :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
 
     Raises:
         ValueError: If code:`class_distribution` is :code:`None` and :code:`loss_class_weight` is not
@@ -72,6 +74,7 @@ class CoarseClassificationHead(PointMLP):
         loss_exponent: float = 1.0,
         loss_weight: float = 1.0,
         loss_class_weight: Literal["unweighted", "square_root", "linear"] = "unweighted",
+        sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
     ):
 
         num_coarse_classes = len(classes_to_aggregate)
@@ -106,7 +109,9 @@ class CoarseClassificationHead(PointMLP):
 
             coarse_class_distribution = scatter_sum(torch.from_numpy(class_distribution), self.class_remapping, dim=-1)
 
-            class_weight = loss_class_weights(loss_class_weight, coarse_class_distribution.numpy())
+            class_weight = loss_class_weights(
+                loss_class_weight, coarse_class_distribution.numpy(), sampling_weight=sampling_class_weight
+            )
 
         self._loss: SemanticSegmentationLoss
         if loss == "focal":
@@ -137,8 +142,7 @@ class CoarseClassificationHead(PointMLP):
 
         Args:
             prediction: The prediction tensor. Each element is expected to be a raw logit value.
-            target: The target tensor, where each element is a class index of integer type (label encoding). The target
-                tensor is expected to contain the fine-grained class IDs and the aggregation is done internally.
+            coarse_target: The target tensor, where each element is a class index of integer type (label encoding).
 
         Returns:
             Loss value.

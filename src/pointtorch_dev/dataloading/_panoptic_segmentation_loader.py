@@ -1,326 +1,543 @@
-"""Data loader with which several point cloud files can be loaded sequentially."""
+"""Data loader that wraps multiple point clouds and yields model input tiles centered at precomputed query points."""
 
 __all__ = ["PanopticSegmentationLoader"]
 
+from functools import partial
+import multiprocessing
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Literal, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, Literal, Optional, Tuple, Union
 
+import numpy as np
+import numpy.typing as npt
 import torch
-import numpy
+from torch.utils.data import Dataset, Sampler, SequentialSampler, WeightedRandomSampler
 
 from pointtorch import PointCloud, read
+from pointtorch_dev.operations.numpy import tile_point_cloud
 from pointtorch_dev.transforms import RandomJitter, RandomRotate, RandomScale, RandomShift, TranslateToOrigin
 from ._panoptic_segmentation_dataset import PanopticSegmentationDataset
-from ._tile_sampler import TileSampler
+from ._regular_sampler import RegularSampler
 from ._variable_point_cloud_loader import VariablePointCloudLoader
 
 
-class PanopticSegmentationLoader:  # pylint: disable=too-many-instance-attributes, too-many-arguments, too-many-locals
-    """
-    Data loader with which several point cloud files can be loaded sequentially. A
-    :code:`PanopticSegmentationDataset` is created for each point cloud and all tiles of the dataset are returned by
-    the data loader. Once all tiles of a point cloud have been loaded, the next point cloud is loaded.
+class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-attributes
+    r"""
+    A data loader that wraps multiple point clouds, each one represented by a :code:`PanopticSegmentationDataset`
+    object. The loader is responsible for first determining potential query points of the tiles that afterwards serve
+    as model input. For training, these query points are sampled either randomly or regularly across all point clouds,
+    where the global class frequencies optionally are also taken into account. For predicting, sequential sampling over
+    each individual point cloud is used.
+
+    While iterating, the loader delegates requests with a query point to the corresponding dataset object in order to
+    compute and return the input tile. The actual number of drawn samples in one iteration is based on the point cloud
+    dimensions and given input tile width, and as such is the same in both training and prediction.
+
+    Furthermore, this class acts a PyTorch dataset and can be directly accessed via valid query point indices to get the
+    corresponding model input tiles.
 
     Args:
-        batch_size: Batch size.
-        file_paths: Paths of the point cloud files to be loaded.
-        task: Task for which the data loader is to be used: `"panoptic_segmentation"` | `"semantic_segmentation"` |
-            `"instance_segmentation"`.
-        tile_width: Width of the tiles to be output by the data loader.
-        buffer_width: Width of the buffer region to add to each tile.
-        train: Whether the data loader is to be used for training and testing. If the data loader is used for training,
-            the point clouds must contain ground truth labels for the selected task. Data shuffling and data
+        input_paths: Paths of the point cloud files to be wrapped and used in the loader.
+        task: Task for which the loader is to be used: :code:`"panoptic_segmentation"` | :code:`"semantic_segmentation"`
+            | :code:`"instance_segmentation"`.
+        input_tile_width: Width of the tiles that serve as model input. If :code:`train` is :code:`False`, also used as
+            the width of the grid from which to determine query points, which are located at the computed grid cells'
+            center positions.
+        input_buffer_width: Width of the buffer region to add to each model input tile.
+        batch_size: How many input tiles should be sampled for one batch. If :code:`max_points_per_tile` is not
+            :code:`None`, the actual batch size may differ from this value, as, in this case, tiles are added to a batch
+            as long as the batch contains less than :code:`max_points_per_tile` * :code:`batch_size` points.
+        train: Whether the data loader is to be used for training or prediction. If the data loader is used for
+            training, the point clouds must contain ground truth labels for the selected task. Data shuffling and data
             augmentation are activated when :code:`train` is set to :code:`True`.
         cache_dir: Path of a directory to be used for caching internal files.
-        columns: Names of the point cloud columns to be provided in the tiles. Defaults to `None`, which means that
-            only the xyz-coordinates are provided.
+        apply_random_shift: Whether each query point should be randomly and individually shifted from its original
+            location before delegating to the corresponding dataset object. This can increase the model input variety.
+            Only relevant, if :code:`train` is set to :code:`True`. Defaults to :code:`True`.
+        columns: Names of the point cloud columns to be provided in the model input tiles. Defaults to :code:`None`,
+            which means that only the xyz-coordinates are provided.
         extra_columns: Names of point cloud columns to be provided as separate entries in the tiles. This should be used
             for features that are not used as model input. Defaults to :code:`None`.
         id_to_class: Mapping from numeric semantic class IDs to class names. Defaults to :code:`None`. Must not be
             :code:`None` if :code:`task` is set to :code:`semantic_segmentation` or :code:`panoptic_segmentation`.
+        in_memory: Whether the individual datasets should all be kept in memory. If :code:`True` and :code:`train` is
+            set to :code:`False`, the datasets are not loaded into memory immediately, but one after another during
+            sequential sampling in order to limit resource usage. Defaults to :code:`False`.
         instance_segmentation_target_column: Name of the point cloud column containing the ground truth instance IDs for
             instance segmentation. Defaults to `"instance_id"`.
         mask_column: Name of a point cloud column to be used as a mask for selecting the model input points. If
             specified, the column must contain a boolean mask. Defaults to :code:`None`.
-        max_points_per_tile: Maximum number of points that should be contained in a tile. If a tile contains more
-            points, `max_points_per_tile` points are randomly sampled from it. Defaults to `None`, which means that all
-            points are kept.
-        num_workers: Number of worker processes to be used for data loading. Defaults to 1.
+        max_points_per_tile: Maximum number of points that should be contained in a model input tile. If a tile contains
+            more points, :code:`max_points_per_tile` points are randomly sampled from it. Defaults to :code:`None`,
+            which means that all points are kept.
+        max_shift: Maximum absolute shift applied per coordinate dimension of each query point before delegating to the
+            corresponding dataset object. Only relevant, if :code:`apply_random_shift` is set to :code:`True`. Defaults
+            to :code:`None`, which means that :code:`input_tile_width`/2 is used and that the original query point
+            location will still be part of the resulting model input tile.
+        num_workers: Number of worker processes to be used for data loading. Defaults to `1`. If set to a negative
+            number, the number of worker processes is set to the number of CPU cores. If set to `0`, one worker is used.
         overwrite_cache: Whether cached files should be ignored and overwritten. Defaults to :code:`False`.
-        seed: Random seed to be used for seeding random processes, such as data augmentation and shuffling. Defaults to
-            :code:`None`, which means that random processes are not seeded.
+        sampling_class_weight: If :code:`train` is :code:`True` and :code:`sampling_mode` is
+            :code:`"random_class_weighted"` or :code:`"regular_class_weighted"`, weighting scheme used for sampling
+            query points: :code:`"unweighted"` | :code:`"linear"` | :code:`"square_root"`. Determines the importance of
+            each query point as model input tile center by considering the highest class weight of all points in its
+            local query tile, where those weights depend on the global class frequencies. Defaults to
+            :code:`"square_root"`.
+        sampling_mode: If :code:`train` is :code:`True`, the method of sampling query points as model input tile
+            centers: :code:`"random_class_weighted"` | :code:`"regular"` | :code:`"regular_class_weighted"`. In case of
+            :code:`"random_class_weighted"` uses weighted random sampling, otherwise a regular sampling approach. If
+            `"class_weighted"` is part of the name, the sampling is influenced by the global class frequencies. The
+            specific weighting of classes is specified through :code:`sampling_class_weight`. Defaults to
+            :code:`"regular"`.
+        sampling_radius: If :code:`train` is :code:`True` and :code:`sampling_mode` is :code:`"regular"` or
+            :code:`"regular_class_weighted"`, radius to use for computing the neighboring query points of a newly
+            sampled query point. Subsequently, the probability of later selecting these neighbors in the regular
+            sampling is reduced. Defaults to :code:`None`, which means that :code:`input_tile_width` * 2 / 3 is used as
+            radius.
+        sampling_tile_width: If :code:`train` is :code:`True`, width of the grid from which to select query points
+            during the input sampling. Unless further shifted through :code:`apply_random_shift` being :code:`True`, the
+            query points are located at the computed grid cells' center positions. Defaults to :code:`None`, which means
+            that :code:`input_tile_width` / 10 is used as query tile width.
+        seed: Integer seed to be used for seeding random processes, such as data augmentation and query point shifting.
+            Defaults to :code:`None`, which means that random processes are not seeded.
         semantic_segmentation_target_column: Name of the point cloud column containing the ground truth class IDs for
             semantic segmentation. Defaults to `"classification"`.
-        dataset_kwargs: Additional keyword arguments to be passed to the :code:`PanopticSegmentationDataset`.
+        dataset_kwargs: Additional keyword arguments to be passed to the :code:`PanopticSegmentationDataset` of each
+            point cloud.
+
+    Raises:
+        ValueError:
+              | If :code:`batch_size` is not a positive integer.
+              | If :code:`input_tile_width` is not a positive number.
+              | If :code:`input_buffer_width` is a negative number.
+              | If :code:`id_to_class` is not specified in the :code:`semantic_segmentation` or
+                :code:`panoptic_segmentation` task.
+              | If any of :code:`max_points_per_tile`, :code:`max_shift`, :code:`sampling_radius` or
+                :code:`sampling_tile_width` is specified, but not a positive number.
+              | If :code:`task` is :code:`instance_segmentation` and :code:`sampling_mode` is
+                :code:`random_class_weighted` or :code:`regular_class_weighted`.
 
     Attributes:
-        seed: Random seed to be used for seeding random processes.
+        seed: If specified, integer seed used for seeding random processes.
     """
 
-    def __init__(  # pylint: disable=too-many-positional-arguments
+    def __init__(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals, too-many-branches, too-many-statements
         self,
-        batch_size: int,
-        file_paths: Sequence[Union[str, Path]],
+        input_paths: Union[List[str], List[Path]],
         task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
-        tile_width: float,
-        buffer_width: float,
+        input_tile_width: float,
+        input_buffer_width: float,
+        batch_size: int,
         train: bool,
         cache_dir: Union[str, Path],
         *,
+        apply_random_shift: bool = True,
         columns: Optional[List[str]] = None,
         extra_columns: Optional[List[str]] = None,
         id_to_class: Optional[Dict[int, str]] = None,
+        in_memory: bool = False,
         instance_segmentation_target_column: str = "instance_id",
         mask_column: Optional[str] = None,
         max_points_per_tile: Optional[int] = None,
+        max_shift: Optional[float] = None,
         num_workers: int = 1,
         overwrite_cache: bool = False,
+        sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
+        sampling_mode: Literal["random_class_weighted", "regular", "regular_class_weighted"] = "regular",
+        sampling_radius: Optional[float] = None,
+        sampling_tile_width: Optional[float] = None,
         seed: Optional[int] = None,
         semantic_segmentation_target_column: str = "classification",
         **dataset_kwargs: Dict[str, Any],
     ):
+        if batch_size <= 0:
+            raise ValueError(f"Batch size must be positive: {batch_size}.")
 
-        self._batch_size = batch_size
-        self._file_paths = file_paths
+        if input_tile_width <= 0:
+            raise ValueError(f"Input tile width must be positive: {input_tile_width}.")
+
+        if input_buffer_width < 0:
+            raise ValueError(f"Input buffer width must be non-negative: {input_buffer_width}.")
+
+        if id_to_class is None and task in ["semantic_segmentation", "panoptic_segmentation"]:
+            raise ValueError(f"id_to_class must be specified for task '{task}'.")
+
+        if max_points_per_tile is not None and max_points_per_tile <= 0:
+            raise ValueError(f"If specified, maximum points per tile must be positive: {max_points_per_tile}.")
+
+        if max_shift is not None and max_shift < 0:
+            raise ValueError(f"If specified, maximum shift must be non-negative: {max_shift}.")
+
+        if task == "instance_segmentation" and sampling_mode in ["random_class_weighted", "regular_class_weighted"]:
+            raise ValueError(f"Sampling mode {sampling_mode} is not applicable for instance segmentation.")
+
+        if sampling_tile_width is not None and sampling_tile_width <= 0:
+            raise ValueError(f"If specified, sampling tile width must be positive: {sampling_tile_width}.")
+
         self._task = task
-        self._tile_width = tile_width
-        self._buffer_width = buffer_width
+        self._batch_size = batch_size
         self._train = train
-        self._cache_dir = cache_dir
-
-        self._columns = columns
-        self._extra_columns = extra_columns
-        self._instance_segmentation_target_column = instance_segmentation_target_column
-        self._mask_column = mask_column
+        self._in_memory = in_memory
         self._max_points_per_tile = max_points_per_tile
-        self._num_workers = num_workers
-        self._overwrite_cache = overwrite_cache
+        if num_workers > 0:
+            self._num_workers = num_workers
+        elif num_workers == 0:
+            self._num_workers = 1
+        else:
+            self._num_workers = multiprocessing.cpu_count()
         self.seed = seed
-        self._semantic_segmentation_target_column = semantic_segmentation_target_column
-        self._dataset_kwargs = dataset_kwargs
 
-        self._dataset_sizes = {}
-        self._class_distribution: Optional[numpy.ndarray] = None
+        self._apply_random_shift = train and apply_random_shift
+        self._max_shift = max_shift if max_shift is not None else input_tile_width / 2
+        self._sampling_class_weight = sampling_class_weight
+        self._sampling_mode = sampling_mode
+        self._sampling_radius = sampling_radius if sampling_radius is not None else input_tile_width * 2 / 3
+        self._sampling_tile_width = sampling_tile_width if sampling_tile_width is not None else input_tile_width / 10
+        self._num_classes = len(id_to_class) if id_to_class is not None else -1
+
+        numpy_generator, _ = self._create_random_generators()
+        self._generator = numpy_generator
+
+        with multiprocessing.Pool(processes=self._num_workers) as mp_pool:
+            results = mp_pool.map(
+                partial(
+                    self._create_dataset,
+                    numpy_generator=numpy_generator,
+                    input_tile_width=input_tile_width,
+                    input_buffer_width=input_buffer_width,
+                    cache_dir=cache_dir,
+                    columns=columns,
+                    extra_columns=extra_columns,
+                    id_to_class=id_to_class,
+                    instance_segmentation_target_column=instance_segmentation_target_column,
+                    mask_column=mask_column,
+                    overwrite_cache=overwrite_cache,
+                    semantic_segmentation_target_column=semantic_segmentation_target_column,
+                    dataset_kwargs=dataset_kwargs,
+                ),
+                input_paths,
+            )
+
+        datasets, num_samples_per_dataset, query_points_per_dataset, sampling_tile_class_counts_per_dataset = zip(
+            *results
+        )
+
+        self._datasets: List[PanopticSegmentationDataset] = datasets
+        self._dataset_end_indices = np.cumsum([len(x) for x in query_points_per_dataset])
+        self._num_samples = int(np.sum(num_samples_per_dataset))
+
+        self._query_points: npt.NDArray = np.concatenate(query_points_per_dataset, axis=0)
+        self._offset_query_points: Optional[npt.NDArray] = None
+        if train and sampling_mode in ["regular", "regular_class_weighted"]:
+            self._offset_query_points = self._compute_offset_query_points()
+
+        self._sampling_tile_class_counts: Optional[npt.NDArray] = None
+        if train and task in ["semantic_segmentation", "panoptic_segmentation"]:
+            self._sampling_tile_class_counts = np.concatenate(sampling_tile_class_counts_per_dataset, axis=0)
+
+        self._global_class_counts: Optional[npt.NDArray] = None
         if task in ["semantic_segmentation", "panoptic_segmentation"]:
-            if id_to_class is None:
-                raise ValueError(f"id_to_class must not be None for task {task}.")
-            num_classes = len(id_to_class)
-            self._class_distribution = numpy.zeros(num_classes, dtype=numpy.int64)
+            semantic_class_counts_per_dataset = [dataset.semantic_class_distribution() for dataset in self._datasets]
+            self._global_class_counts = np.sum(semantic_class_counts_per_dataset, axis=0)  # type: ignore[arg-type]
 
-        for file_path in self._file_paths:
-            columns_to_read = ["x", "y", "z"]
-            if task in ["semantic_segmentation", "panoptic_segmentation"]:
-                columns_to_read.append(semantic_segmentation_target_column)
-            point_cloud = read(file_path, columns=columns_to_read)
-            self._dataset_sizes[point_cloud.identifier] = len(point_cloud)
-
-            if task in ["semantic_segmentation", "panoptic_segmentation"]:
-                class_indices, counts = numpy.unique(
-                    point_cloud[semantic_segmentation_target_column], return_counts=True
-                )
-                self._class_distribution[class_indices] += counts  # type: ignore[index]
-
-        self._loader: Optional[Iterable[VariablePointCloudLoader]] = None
-
-        self._shuffling_random_generator = numpy.random.default_rng(seed)
-        self._shuffled_file_indices = self._shuffling_random_generator.permutation(len(self._file_paths))
-        self._shuffled_file_idx = 0
-        self._file_idx = 0
-
-    def __iter__(self) -> "PanopticSegmentationLoader":
-        """
-        Returns:
-            Iterator over the datalaoder.
-        """
-
-        self._shuffling_random_generator = numpy.random.default_rng(self.seed)
-        self._shuffled_file_indices = self._shuffling_random_generator.permutation(len(self._file_paths))
-        self._shuffled_file_idx = 0
-        self._file_idx = self._shuffled_file_indices[self._shuffled_file_idx]
-        self._load_next_file()
-
-        return self
-
-    def _create_random_generators(self) -> Tuple[numpy.random.Generator, Optional[torch.Generator]]:
+    def _create_random_generators(self) -> Tuple[np.random.Generator, Optional[torch.Generator]]:
         """
         Creates new random generators seeded with :code:`self.seed`.
 
         Returns: Random generators for numpy and PyTorch.
         """
 
-        numpy_random_generator = numpy.random.default_rng(self.seed)
-        if self.seed is not None:
-            torch_random_generator = torch.Generator()
-            torch_random_generator.manual_seed(self.seed)
-        else:
-            torch_random_generator = None
+        numpy_generator = np.random.default_rng(self.seed)
+        torch_generator = torch.Generator().manual_seed(self.seed) if self.seed is not None else None
+        return numpy_generator, torch_generator
 
-        return numpy_random_generator, torch_random_generator
-
-    def _create_dataset(
-        self, generator: Optional[numpy.random.Generator] = None
-    ) -> Tuple[PanopticSegmentationDataset, PointCloud]:
-        """
-        Creates a dataset for the next point cloud file to be loaded.
+    def _create_dataset(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals
+        self,
+        file_path: Union[str, Path],
+        numpy_generator: np.random.Generator,
+        input_tile_width: float,
+        input_buffer_width: float,
+        cache_dir: Union[str, Path],
+        columns: Optional[List[str]],
+        extra_columns: Optional[List[str]],
+        id_to_class: Optional[Dict[int, str]],
+        instance_segmentation_target_column: str,
+        mask_column: Optional[str],
+        overwrite_cache: bool,
+        semantic_segmentation_target_column: str,
+        dataset_kwargs: Dict[str, Any],
+    ) -> Tuple[PanopticSegmentationDataset, int, npt.NDArray, Optional[npt.NDArray]]:
+        r"""
+        Creates a :code:`PanopticSegmentationDataset` object wrapping the point cloud that is represented by the given
+        file. All arguments not explicitly stated in this description are explained individually in this class'
+        constructor description.
 
         Args:
-            generator: Numpy random generator to be used for data shuffling. Defaults to :code:`None`, which means that
-                the default numpy random generator is used.
+            file_path: Path to a file representing a point cloud that is to be wrapped in the dataset.
+            numpy_generator: Numpy random generator to be used for data shuffling and augmentation.
 
         Returns:
-            Tuple representing the point cloud dataset and the point cloud itself.
+            A tuple of the dataset object, the number of samples to be drawn from the dataset, an array of the potential
+            query points for model input tiles, and - if :code:`train` is :code:`True`, else :code:`None` - an array
+            of the semantic class counts per sampling tile (length then equal to the number of query points). Note that
+            the number of query points depends on whether the train mode is activated or not.
+
+        Shape:
+            - Output (arguments 3 and 4): :math:`(Q, D)`, :math:`(Q, C)`
+
+              | where
+              |
+              | :math:`Q = \text{ total number of query points }`
+              | :math:`D = \text{ number of coordinate dimensions }`
+              | :math:`C = \text{ number of classes }`
         """
 
         columns_to_load = ["x", "y", "z"]
         if self._task in ["semantic_segmentation", "panoptic_segmentation"]:
-            columns_to_load.append(self._semantic_segmentation_target_column)
+            columns_to_load.append(semantic_segmentation_target_column)
         if self._task in ["instance_segmentation", "panoptic_segmentation"]:
-            columns_to_load.append(self._instance_segmentation_target_column)
-        if self._columns is not None:
-            columns_to_load.extend([column for column in self._columns if column not in columns_to_load])
-        if self._extra_columns is not None:
-            columns_to_load.extend([column for column in self._extra_columns if column not in columns_to_load])
-        if self._mask_column is not None:
-            columns_to_load.append(self._mask_column)
+            columns_to_load.append(instance_segmentation_target_column)
+        if columns is not None:
+            columns_to_load.extend([column for column in columns if column not in columns_to_load])
+        if extra_columns is not None:
+            columns_to_load.extend([column for column in extra_columns if column not in columns_to_load])
+        if mask_column is not None:
+            columns_to_load.append(mask_column)
 
-        point_cloud = read(self._file_paths[self._file_idx], columns=columns_to_load)
+        point_cloud = read(file_path, columns=columns_to_load)
 
         transforms: List[Callable[[PointCloud], PointCloud]] = [TranslateToOrigin()]
         if self._train:
-            transforms.extend(
-                [
-                    RandomRotate(generator=generator, inplace=True),
-                    RandomShift(generator=generator, inplace=True),
-                    RandomJitter(generator=generator, inplace=True),
-                    RandomScale(generator=generator, inplace=True),
-                ]
-            )
+            transform_classes = [RandomRotate, RandomShift, RandomJitter, RandomScale]
+            for transform_class in transform_classes:
+                transforms.append(transform_class(inplace=True, generator=numpy_generator))
 
         dataset = PanopticSegmentationDataset(
             point_cloud,
             self._task,
-            self._tile_width,
-            self._buffer_width,
+            input_tile_width,
+            input_buffer_width,
             self._train,
-            self._cache_dir,
-            columns=self._columns,
-            extra_columns=self._extra_columns,
-            generator=generator,
-            mask_column=self._mask_column,
+            cache_dir,
+            columns=columns,
+            extra_columns=extra_columns,
+            generator=numpy_generator,
+            id_to_class=id_to_class,
+            in_memory=self._train and self._in_memory,
+            instance_segmentation_target_column=instance_segmentation_target_column,
+            mask_column=mask_column,
             max_points_per_tile=self._max_points_per_tile,
-            instance_segmentation_target_column=self._instance_segmentation_target_column,
-            overwrite_cache=self._overwrite_cache,
+            overwrite_cache=overwrite_cache,
             return_not_selected_points=not self._train,
-            semantic_segmentation_target_column=self._semantic_segmentation_target_column,
+            semantic_segmentation_target_column=semantic_segmentation_target_column,
             transforms=transforms,
-            **self._dataset_kwargs,  # type: ignore[arg-type]
+            **dataset_kwargs,
         )
 
-        return dataset, point_cloud
+        tile_indices, _, query_points = tile_point_cloud(
+            point_cloud.xyz(), input_tile_width, dim=2, point_origin=dataset.tile_origin
+        )
 
-    def dataset_size(self, dataset_id: str) -> Optional[int]:
+        num_samples = len(tile_indices)  # in both train/predict make num. samples based on input tile width
+
+        sampling_tile_class_counts: Optional[npt.NDArray] = None
+        if self._train:
+            tile_indices, point_indices_per_tile, query_points = tile_point_cloud(
+                point_cloud.xyz(), self._sampling_tile_width, dim=2, point_origin=dataset.tile_origin
+            )
+
+            if self._task in ["semantic_segmentation", "panoptic_segmentation"]:
+                sampling_tile_class_counts = np.array(
+                    [
+                        np.bincount(
+                            point_cloud[semantic_segmentation_target_column].iloc[idx],
+                            minlength=self._num_classes,
+                        )
+                        for idx in point_indices_per_tile
+                    ]
+                )
+
+        return dataset, num_samples, query_points, sampling_tile_class_counts
+
+    def _compute_offset_query_points(self) -> npt.NDArray:
+        r"""
+        Applies an offset to the x-coordinate of the precomputed query points, where this offset is identical for all
+        query points belonging to the same point cloud. The offsetting guarantees that query points of different point
+        clouds do not overlap in a range of :code:`self._sampling_radius`, which is assumed by the regular sampling
+        approach.
+
+        Returns: The offset query points.
+
+        Shape:
+            - Output: :math:`(N, D)`
+
+              | where
+              |
+              | :math:`N = \text{ total number of query points }`
+              | :math:`D = \text{ number of coordinate dimensions }`
         """
-        Returns the size of a given dataset, if it exists.
+
+        all_offset_query_points: List[npt.NDArray] = []
+        global_x_offset = 0.0
+        start_idx = 0
+
+        for i, end_idx in enumerate(self._dataset_end_indices):
+            query_points = self._query_points[start_idx:end_idx]
+            offset_query_points = query_points - query_points.min(axis=0)
+            if i > 0:
+                offset_query_points[:, 0] += global_x_offset + 2 * self._sampling_radius
+            all_offset_query_points.append(offset_query_points)
+            global_x_offset = float(offset_query_points[:, 0].max())
+            start_idx = end_idx
+
+        return np.concatenate(all_offset_query_points, axis=0)
+
+    def _create_data_loader(
+        self,
+        numpy_generator: Optional[np.random.Generator] = None,
+        torch_generator: Optional[torch.Generator] = None,
+    ) -> VariablePointCloudLoader:
+        """
+        Creates a data loader for the dataset that this class represents.
 
         Args:
-            dataset_id: ID of the dataset whose size should be returned.
+            numpy_generator: Numpy random generator to be used for data sampling. Defaults to :code:`None`.
+            torch_generator: PyTorch random generator to be used for data sampling. Defaults to :code:`None`.
 
         Returns:
-            Number of points in the dataset, or :code`None`, if the dataset does not exist.
+            Data loader for the dataset.
         """
 
-        return self._dataset_sizes.get(dataset_id)
+        if self._max_points_per_tile is not None:
+            max_points_per_batch = self._max_points_per_tile * self._batch_size
+            batch_size = None
+        else:
+            max_points_per_batch = None
+            batch_size = self._batch_size
 
-    def class_distribution(self) -> Optional[numpy.ndarray]:
+        sampler: Sampler
+        if self._train:
+            class_labels: Optional[npt.NDArray] = None
+            class_weights: Optional[npt.NDArray] = None
+
+            if self._task in ["semantic_segmentation", "panoptic_segmentation"]:
+                assert self._global_class_counts is not None and self._sampling_tile_class_counts is not None
+                global_class_dist = self._global_class_counts / self._global_class_counts.sum()
+                if self._sampling_class_weight == "unweighted":
+                    class_weights = np.ones(self._num_classes, dtype=np.float64)
+                elif self._sampling_class_weight == "linear":
+                    class_weights = 1.0 / (global_class_dist + 1e-6)
+                else:  # self._sampling_class_weight == "square_root"
+                    class_weights = 1.0 / np.sqrt(global_class_dist + 1e-6)
+
+                per_point_class_weights = np.expand_dims(class_weights, axis=0).repeat(  # type: ignore[arg-type]
+                    len(self._query_points), axis=0
+                )
+                class_labels = ((self._sampling_tile_class_counts > 0) * per_point_class_weights).argmax(axis=-1)
+
+            if self._sampling_mode == "random_class_weighted":
+                point_weights = class_weights[class_labels].tolist()  # type: ignore[index]
+                sampler = WeightedRandomSampler(
+                    weights=point_weights,
+                    num_samples=self._num_samples,
+                    replacement=True,
+                    generator=torch_generator,
+                )
+            else:  # self._sampling_mode in ["regular", "regular_class_weighted"]
+                if self._sampling_mode == "regular_class_weighted":
+                    class_weights = class_weights * self._global_class_counts  # type: ignore[operator]
+                else:
+                    class_labels, class_weights = None, None
+                sampler = RegularSampler(
+                    points=self._offset_query_points,  # type: ignore[arg-type]
+                    num_samples=self._num_samples,
+                    radius=self._sampling_radius,
+                    class_labels=class_labels,
+                    class_weights=class_weights,
+                    dim=2,
+                    generator=numpy_generator,
+                )
+        else:
+            sampler = SequentialSampler(self._query_points)
+
+        return VariablePointCloudLoader(
+            self,  # loader also acts as dataset
+            batch_size=batch_size,
+            max_points_per_batch=max_points_per_batch,
+            num_workers=self._num_workers,
+            pin_memory=True,
+            sampler=sampler,
+            generator=torch_generator,
+        )
+
+    def __getitem__(self, index: int) -> Dict[str, Union[str, npt.NDArray]]:
         r"""
+        Returns a point cloud tile, which is retrieved from a :code:`PanopticSegmentationDataset` object via a query
+        point inferred from the specified global query point index. If :code:`self._apply_random_shift` is :code:`True`,
+        a freshly sampled offset is added per original query point coordinate.
+
+        Also, if :code:`self._train` is :code:`False` and :code:`self._in_memory` is :code:`True`, loads all internal
+        point cloud tiles of the respective dataset into memory, in case the requested query point is the first
+        belonging to the dataset.
+
+        Args:
+            index: The global index of the original query point to be used as the model input tile's center, which might
+                be shifted first.
+
         Returns:
-            Array containing the number of points for each class if task is :code:`"semantic_segmentation"` or
-            :code:`panoptic_segmentation`. Otherwise, :code:`None` is returned.
+            A dictionary containing the tile's point coordinates among other information. For more details, see
+            :code:`PanopticSegmentationDataset::__getitem__`.
+
+        Raises:
+            KeyError: If :code:`index` is negative or if it is larger than or equal to the number of precomputed query
+                points, which is based on :code:`self._sampling_tile_width` in training and :code:`input_tile_width`
+                (constructor argument) in prediction.
+        """
+
+        if index < 0 or index >= len(self._query_points):
+            raise KeyError(f"Index is out of range [0, number of query points), got {index}.")
+
+        dataset_idx = np.argmax(self._dataset_end_indices > index)
+        if not self._train and self._in_memory:
+            if dataset_idx == 0:
+                if index == 0:
+                    self._datasets[dataset_idx].load_tiles()
+            else:
+                if index == self._dataset_end_indices[dataset_idx - 1]:
+                    self._datasets[dataset_idx - 1].unload_tiles()
+                    self._datasets[dataset_idx].load_tiles()
+
+        query_point = self._query_points[index]
+        if self._apply_random_shift:
+            query_point += self._generator.uniform(-self._max_shift, self._max_shift, query_point.shape)
+
+        return self._datasets[dataset_idx][query_point]
+
+    def __iter__(self) -> Iterator[Dict[str, Union[torch.Tensor, List[torch.Tensor]]]]:
+        """
+        Returns an iterator over the loader. Each call to the iterator yields a batch of model input tiles corresponding
+        to the underlying :code:`VariablePointCloudLoader` instance and its collate function.
+        """
+
+        numpy_generator, torch_generator = self._create_random_generators()
+        self._generator = numpy_generator
+
+        for dataset in self._datasets:
+            dataset.set_generator(numpy_generator)
+
+        data_loader = self._create_data_loader(numpy_generator, torch_generator)
+        return iter(data_loader)
+
+    def semantic_class_distribution(self) -> Optional[npt.NDArray]:
+        r"""
+        Returns the frequency distribution of semantic classes across all point clouds that contain classes.
+        If no point cloud contains semantic classes, returns :code:`None`.
 
         Shape:
             - Output: :math:`(C)`
 
               | where
               |
-              | :math:`C = \text{ number of classes}`
-        """
-        return self._class_distribution
-
-    def _create_dataloader(
-        self,
-        dataset: PanopticSegmentationDataset,
-        point_cloud: PointCloud,
-        numpy_generator: Optional[numpy.random.Generator] = None,
-        torch_generator: Optional[torch.Generator] = None,
-    ) -> VariablePointCloudLoader:
-        """
-        Creates a data loader for a given dataset.
-
-        Args:
-            dataset: Dataset for which to create the dataloader.
-            point_cloud: Point cloud for which the dataset has been created.
-            numpy_generator: Numpy random generator to be used for data sampling. Defaults to :code:`None`.
-            torch_generator: Pytorch random generator to be used for data shuffling. Defaults to :code:`None`.
-
-        Returns:
-            Data loader for the dataset.
+              | :math:`C = \text{ number of classes }`
         """
 
-        sampler = TileSampler(
-            point_cloud.xyz(),
-            self._tile_width,
-            coords_origin=dataset.tile_origin,
-            dim=2,
-            generator=numpy_generator,
-            shuffle=self._train,
-            random_shift=self._train,
-        )
-
-        if self._max_points_per_tile is not None:
-            batch_size = None
-            max_points_per_batch = self._max_points_per_tile * self._batch_size
-        else:
-            batch_size = self._batch_size
-            max_points_per_batch = None
-
-        loader = VariablePointCloudLoader(
-            dataset,
-            batch_size=batch_size,
-            max_points_per_batch=max_points_per_batch,
-            overwrite_cache=self._overwrite_cache,
-            num_workers=self._num_workers,
-            pin_memory=True,
-            generator=torch_generator,
-            sampler=sampler,
-        )
-
-        return loader
-
-    def _load_next_file(self) -> None:
-        """
-        Loads a new point cloud file and creates a :code:`PanopticSegmentationDataset` and a
-        :code:`VariablePointCloudLoader` from it.
-        """
-
-        if self._shuffled_file_idx == len(self._file_paths):
-            raise StopIteration()
-        del self._loader  # Reset loader before loading new files
-
-        numpy_generator, torch_generator = self._create_random_generators()
-
-        dataset, point_cloud = self._create_dataset(generator=numpy_generator)
-        dataloader = self._create_dataloader(dataset, point_cloud, numpy_generator, torch_generator)
-        self._loader = iter(dataloader)
-
-        self._shuffled_file_idx += 1
-        if self._shuffled_file_idx < len(self._file_paths):
-            self._file_idx = self._shuffled_file_indices[self._shuffled_file_idx]
-
-    def __next__(self):
-        try:
-            next_sample = next(self._loader)
-        except StopIteration:
-            self._load_next_file()
-            next_sample = self.__next__()
-
-        return next_sample
+        return self._global_class_counts

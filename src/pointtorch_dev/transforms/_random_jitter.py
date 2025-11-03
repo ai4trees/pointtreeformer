@@ -47,9 +47,9 @@ class RandomJitter:  # pylint: disable=too-few-public-methods
             raise ValueError("The parameter 'scale' of the RandomJitter transform must not be negative.")
 
         if generator is None:
-            self._generator = numpy.random.default_rng()
+            self.generator = numpy.random.default_rng()
         else:
-            self._generator = generator
+            self.generator = generator
 
         self._clip = clip
         self._inplace = inplace
@@ -70,7 +70,7 @@ class RandomJitter:  # pylint: disable=too-few-public-methods
         if not self._inplace:
             point_cloud = point_cloud.copy()  # type: ignore[assignment]
 
-        jitter_values = numpy.random.normal(loc=self._mean, scale=self._scale, size=(len(point_cloud), 3))
+        jitter_values = self.generator.normal(loc=self._mean, scale=self._scale, size=(len(point_cloud), 3))
         if self._clip is not None:
             jitter_values = numpy.clip(jitter_values, self._mean - self._clip, self._mean + self._clip)
 

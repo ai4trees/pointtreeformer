@@ -34,22 +34,23 @@ def tile_point_cloud(  # pylint: disable=too-many-locals
             - Center coordinates of each tile
 
     Raises:
-        ValueError: If :code:`points` or :code:`point_origin` have invalid shapes or too few dimensions.
-        ValueError: If :code:`dim` is set to a value other than 2 or 3.
-        ValueError: If :code:`tile_width` is not positive.
-        ValueError: If :code:`buffer_width` is negative.
+        ValueError:
+            | If :code:`points` or :code:`point_origin` have invalid shapes or too few dimensions.
+            | If :code:`dim` is set to a value other than 2 or 3.
+            | If :code:`tile_width` is not positive.
+            | If :code:`buffer_width` is negative.
 
     Shape:
-        - | :code:`xyz`: :math:`(N, 2)` or :math:`(N, 3)`
+        - | :code:`points`: :math:`(N, 2)` or :math:`(N, 3)`
         - | :code:`point_origin`: :math:`(2)` or :math:`(3)`
         - | Output: :math:`(T, 2)` or :math:`(T, 3)`, list of length :math:`T` where each element is a numpy array of
           | length :math:`N_i`, :math:`(T, 2)` or :math:`(T, 3)`
           |
           | where
           |
-          | :math:`N = \text{ number of points}`
-          | :math:`N_i = \text{ number of points contained in the i-th tile}`
-          | :math:`T = \text{ number of tiles}`
+          | :math:`N = \text{ number of points }`
+          | :math:`N_i = \text{ number of points contained in the i-th tile }`
+          | :math:`T = \text{ number of tiles }`
     """
 
     if dim not in [2, 3]:
@@ -71,7 +72,7 @@ def tile_point_cloud(  # pylint: disable=too-many-locals
     origin = points.min(axis=0) if point_origin is None else point_origin[:dim]
     points = points - origin
 
-    tile_indices_per_point = np.floor((points) / tile_width).astype(np.int64)
+    tile_indices_per_point = np.floor(points / tile_width).astype(np.int64)
     point_indices = np.arange(len(points), dtype=np.int64)
 
     if buffer_width == 0.0:

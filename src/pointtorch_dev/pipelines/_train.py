@@ -88,14 +88,14 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
     }
 
     train_data_loader = PanopticSegmentationLoader(
-        file_paths=data_module.file_paths(subset="train"),
+        input_paths=data_module.file_paths(subset="train"),
         train=True,
         id_to_class=data_module.class_map(),
         **dataloader_kwargs,
     )
 
     train_data_loader_eval = PanopticSegmentationLoader(
-        file_paths=data_module.file_paths(subset="train", downsampled=False),
+        input_paths=data_module.file_paths(subset="train", downsampled=False),
         train=False,
         mask_column="is_in_downsampled",
         id_to_class=data_module.class_map(),
@@ -103,7 +103,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
     )
 
     val_data_loader = PanopticSegmentationLoader(
-        file_paths=data_module.file_paths(subset="val", downsampled=False),
+        input_paths=data_module.file_paths(subset="val", downsampled=False),
         train=False,
         mask_column="is_in_downsampled",
         id_to_class=data_module.class_map(),
@@ -137,7 +137,8 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         task=config.task,  # type: ignore[arg-type]
         instance_segmentation_config=config.instance_segmentation,
         id_to_class=data_module.class_map(),
-        class_distribution=train_data_loader.class_distribution(),
+        class_distribution=train_data_loader.semantic_class_distribution(),
+        sampling_class_weight=config.dataloading.sampling_class_weight,  # type: ignore[arg-type]
         backbone_model=model_config.backbone_model,
         semantic_segmentation_head=model_config.semantic_segmentation_head,
         coarse_semantic_segmentation_head=model_config.coarse_semantic_segmentation_head,
@@ -150,6 +151,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         learning_rate_scheduler_warmup=model_config.learning_rate_scheduler_warmup,
         save_input_dir=model_config.save_input_dir,
         metrics_device=model_config.metrics_device,
+        seed=config.seed,
     )
 
     torch.set_float32_matmul_precision("medium")

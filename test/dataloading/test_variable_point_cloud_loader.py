@@ -32,7 +32,7 @@ class MockDataset(Dataset):
 
         if index >= self._num_points:
             raise KeyError()
-        num_points = self.generator.integers(1, 10, (1))[0]
+        num_points = self.generator.integers(1, 10, 1)[0]
         points = self.generator.random((num_points, 3)) + float(index)
         point_indices = numpy.arange(index, index + num_points, dtype=numpy.int64)
 

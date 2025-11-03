@@ -4,7 +4,7 @@ __all__ = ["predict"]
 
 import functools
 from pathlib import Path
-from typing import Any, Dict, Sequence, Union, cast
+from typing import Any, Dict, List, cast
 
 from lightning.pytorch import Trainer
 import torch
@@ -75,7 +75,7 @@ def predict(config: PredictConfig):
         **cast(Dict[str, Any], config.dataloading),
     }
 
-    file_paths: Sequence[Union[str, Path]]
+    file_paths: List[Path]
     if config.subsets is None:
         file_paths = data_module.file_paths(downsampled=False)
     else:
@@ -84,7 +84,7 @@ def predict(config: PredictConfig):
             file_paths.extend(data_module.file_paths(subset=subset, downsampled=False))  # type: ignore[arg-type]
 
     data_loader = PanopticSegmentationLoader(
-        file_paths=file_paths,
+        input_paths=file_paths,
         train=False,
         mask_column="is_in_downsampled",
         id_to_class=data_module.class_map(),

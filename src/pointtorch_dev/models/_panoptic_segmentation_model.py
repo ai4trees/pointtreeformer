@@ -91,12 +91,17 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             :code:`None` if :code:`task` is set to :code:`semantic_segmentation` or :code:`panoptic_segmentation`.
         class_distribution: Array containing the number of points for each class. Defaults to :code:`None`. Must not be
             :code:`None`, if :code:`task` is set to :code:`semantic_segmentation` or :code:`panoptic_segmentation`.
+        sampling_class_weight: Weighting scheme used for sampling of model inputs: :code:`"unweighted"` |
+            :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
+        seed: Integer seed to be used for seeding random processes. Defaults to :code:`None`, which means that random
+            processes are not seeded.
 
     Raises:
-        ValueError: If :code:`task` is set to :code:`semantic_segmentation` or :code:`panoptic_segmentation` and
-            :code:`id_to_class` is :code:`None` or :code:`class_distribution` is :code:`None`.
-            If :code:`task` is set to :code:`instance_segmentation` or :code:`panoptic_segmentation` and
-            both :code:`instance_embedding_head` and :code:`instance_offset_head` are :code:`None`.
+        ValueError:
+            | If :code:`task` is set to :code:`semantic_segmentation` or :code:`panoptic_segmentation` and
+              :code:`id_to_class` is :code:`None` or :code:`class_distribution` is :code:`None`.
+            | If :code:`task` is set to :code:`instance_segmentation` or :code:`panoptic_segmentation` and
+              both :code:`instance_embedding_head` and :code:`instance_offset_head` are :code:`None`.
     """
 
     def __init__(  # pylint: disable=too-many-instance-attributes, too-many-arguments, too-many-branches, too-many-statements, too-many-locals
@@ -119,13 +124,16 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         instance_segmentation_config: Optional[InstanceSegmentationConfig] = None,
         id_to_class: Optional[Dict[int, str]] = None,
         class_distribution: Optional[numpy.ndarray] = None,
+        sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
         metrics_device: str = "cpu",
+        seed: Optional[int] = None,
     ):
 
         super().__init__()
 
         self.save_hyperparameters()
 
+        self._base_seed = seed
         self.metrics_device = metrics_device
         self._id_to_class = id_to_class
         self._class_to_id: Optional[Dict[str, int]]
@@ -173,6 +181,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 input_channels=self.backbone_model.output_channels(),
                 num_classes=len(self._class_to_id),  # type: ignore[arg-type]
                 class_distribution=class_distribution,
+                sampling_class_weight=sampling_class_weight,
                 **(asdict(semantic_segmentation_head)),
             )
             if coarse_semantic_segmentation_head is not None:
@@ -180,6 +189,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                     self._num_classes,
                     class_to_id=self._class_to_id,  # type: ignore[arg-type]
                     class_distribution=class_distribution,
+                    sampling_class_weight=sampling_class_weight,
                     **asdict(coarse_semantic_segmentation_head),
                 )
 
@@ -251,6 +261,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         """
         Initializes prediction buffers.
         """
+
         self.has_prediction: Dict[str, Dict[str, numpy.ndarray]] = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self.semantic_segmentation: Dict[str, Dict[str, numpy.ndarray]] = {
             "train": {},
@@ -353,6 +364,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             | :math:`O = \text{ number of offset dimensions }`
             | :math:`E = \text{ number of embedding dimensions }`
         """
+
         device = x.device
 
         if x.dtype == torch.double:
@@ -540,10 +552,11 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
         return loss
 
-    def on_train_epoch_end(self):
-        """Called in the training loop at the very end of the epoch."""
+    def on_train_epoch_start(self):
+        """Called in the training loop at the very start of the epoch."""
 
-        self.trainer.train_dataloader.seed += 1
+        if self._base_seed is not None:
+            self.trainer.train_dataloader.seed = self._base_seed + self.trainer.current_epoch
 
     def on_validation_start(self) -> None:
         """
@@ -1217,6 +1230,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         """
         Saves model inputs to files.
         """
+
         os.makedirs(self.hparams["save_input_dir"], exist_ok=True)
         for idx in torch.unique(batch["batch_indices"]):
             point_cloud = PointCloud(
@@ -1236,6 +1250,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
     def reset_metrics(self):
         """Resets all evaluation metrics."""
+
         for metric_group in [
             *self.semantic_segmentation_metrics.values(),
             *self.coarse_semantic_segmentation_metrics.values(),

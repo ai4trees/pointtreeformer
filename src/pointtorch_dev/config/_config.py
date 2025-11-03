@@ -166,11 +166,17 @@ class DataloaderConfig:
     """
 
     batch_size: int = MISSING
-    tile_width: float = MISSING
-    buffer_width: float = MISSING
-    max_points_per_tile: Optional[int] = None
-    num_workers: int = 1
+    input_tile_width: float = MISSING
+    input_buffer_width: float = MISSING
+    apply_random_shift: bool = True
     in_memory: bool = False
+    max_points_per_tile: Optional[int] = None
+    max_shift: Optional[float] = None
+    num_workers: int = 1
+    sampling_class_weight: str = "square_root"
+    sampling_mode: str = "regular"
+    sampling_radius: Optional[float] = None
+    sampling_tile_width: Optional[float] = None
 
 
 @dataclass

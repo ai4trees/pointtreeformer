@@ -33,9 +33,9 @@ class RandomShift:  # pylint: disable=too-few-public-methods
         scale: float = 0.05,
     ):
         if generator is None:
-            self._generator = numpy.random.default_rng()
+            self.generator = numpy.random.default_rng()
         else:
-            self._generator = generator
+            self.generator = generator
 
         self._clip = clip
         self._inplace = inplace
@@ -55,7 +55,7 @@ class RandomShift:  # pylint: disable=too-few-public-methods
         if not self._inplace:
             point_cloud = point_cloud.copy()  # type: ignore[assignment]
 
-        shifts = self._generator.normal(scale=self._scale, size=(3,))
+        shifts = self.generator.normal(scale=self._scale, size=(3,))
         if self._clip is not None:
             shifts = numpy.clip(shifts, -self._clip, self._clip)
         point_cloud[["x", "y", "z"]] += shifts

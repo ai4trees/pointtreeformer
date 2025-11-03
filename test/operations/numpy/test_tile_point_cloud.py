@@ -25,31 +25,19 @@ class TestTilePointCloud:
             ]
         )
 
-    def test_2d_tiling_no_buffer(self, point_cloud: npt.NDArray):
+    @pytest.mark.parametrize("use_buffer", [True, False])
+    def test_2d_tiling(self, point_cloud: npt.NDArray, use_buffer: bool):
         tile_indices, point_indices_per_tile, tile_centers = tile_point_cloud(
-            point_cloud, tile_width=2.0, buffer_width=0.0, dim=2
+            point_cloud, tile_width=2.0, buffer_width=1.0 if use_buffer else 0.0, dim=2
         )
 
         expected_tile_indices = np.array([[0, 0], [1, 1], [4, 4]])
         np.testing.assert_array_equal(expected_tile_indices, tile_indices)
 
-        expected_point_indices_per_tile = [np.array([0, 1, 2]), np.array([3, 4]), np.array([5])]
-        assert len(expected_point_indices_per_tile) == len(point_indices_per_tile)
-        for idx, point_indices in enumerate(point_indices_per_tile):
-            np.testing.assert_array_equal(expected_point_indices_per_tile[idx], point_indices)
-
-        expected_tile_centers = np.array([[1.5, 1.5], [3.5, 3.5], [9.5, 9.5]])
-        np.testing.assert_array_equal(expected_tile_centers, tile_centers)
-
-    def test_2d_tiling_with_buffer(self, point_cloud: npt.NDArray):
-        tile_indices, point_indices_per_tile, tile_centers = tile_point_cloud(
-            point_cloud, tile_width=2.0, buffer_width=1.0, dim=2
-        )
-
-        expected_tile_indices = np.array([[0, 0], [1, 1], [4, 4]])
-        np.testing.assert_array_equal(expected_tile_indices, tile_indices)
-
-        expected_point_indices_per_tile = [np.array([0, 1, 2, 3]), np.array([2, 3, 4]), np.array([5])]
+        if use_buffer:
+            expected_point_indices_per_tile = [np.array([0, 1, 2, 3]), np.array([2, 3, 4]), np.array([5])]
+        else:
+            expected_point_indices_per_tile = [np.array([0, 1, 2]), np.array([3, 4]), np.array([5])]
         assert len(expected_point_indices_per_tile) == len(point_indices_per_tile)
         for idx, point_indices in enumerate(point_indices_per_tile):
             np.testing.assert_array_equal(expected_point_indices_per_tile[idx], point_indices)

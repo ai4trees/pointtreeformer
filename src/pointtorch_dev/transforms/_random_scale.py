@@ -37,9 +37,9 @@ class RandomScale:  # pylint: disable=too-few-public-methods
     ):
 
         if generator is None:
-            self._generator = numpy.random.default_rng()
+            self.generator = numpy.random.default_rng()
         else:
-            self._generator = generator
+            self.generator = generator
 
         self._clip = clip
         self._inplace = inplace
@@ -60,7 +60,7 @@ class RandomScale:  # pylint: disable=too-few-public-methods
         if not self._inplace:
             point_cloud = point_cloud.copy()  # type: ignore[assignment]
 
-        scale_values = self._generator.normal(loc=self._mean, scale=self._scale, size=(3,))
+        scale_values = self.generator.normal(loc=self._mean, scale=self._scale, size=(3,))
         if self._clip is not None:
             scale_values = numpy.clip(scale_values, self._mean - self._clip, self._mean + self._clip)
 

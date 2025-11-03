@@ -22,9 +22,9 @@ class RandomRotate:  # pylint: disable=too-few-public-methods
 
     def __init__(self, generator: Optional[numpy.random.Generator] = None, inplace: bool = False):
         if generator is None:
-            self._generator = numpy.random.default_rng()
+            self.generator = numpy.random.default_rng()
         else:
-            self._generator = generator
+            self.generator = generator
         self._inplace = inplace
 
     def __call__(self, point_cloud: PointCloud) -> PointCloud:
@@ -41,7 +41,7 @@ class RandomRotate:  # pylint: disable=too-few-public-methods
         if not self._inplace:
             point_cloud = point_cloud.copy()  # type: ignore[assignment]
 
-        rotation_angle = numpy.random.uniform(0, 2 * numpy.pi)
+        rotation_angle = self.generator.uniform(0, 2 * numpy.pi)
         rotation_matrix = numpy.array(
             [
                 [numpy.cos(rotation_angle), -numpy.sin(rotation_angle), 0],

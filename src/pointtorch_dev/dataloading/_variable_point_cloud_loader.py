@@ -3,12 +3,13 @@
 __all__ = ["VariablePointCloudLoader", "worker_init_fn"]
 
 import random
-from typing import Any, Callable, cast, Dict, Iterator, List, Optional, Union
+from typing import Any, Callable, Dict, Iterator, List, Optional, Union
 
 import numpy
 import torch
 from torch.utils.data import DataLoader, Dataset
 
+from pointtorch import PointCloud
 from ._collate_functions import collate_variable_size_batch, identity_collate
 
 
@@ -59,7 +60,6 @@ class VariablePointCloudLoader:
             :code:`max_points_per_batch` must not be :code:`None`. Defaults to :code:`None`.
         num_samples: Maximum number of point clouds to load from the dataset. If set to `None`, the data loader will
             iterate over the whole dataset. Defaults to `None`.
-        overwrite_cache: Whether cached files should be ignored and overwritten. Defaults to `False`.
         kwargs: Keyword arguments to be passed to PyTorch's DataLoader class.
 
     Raises:
@@ -76,7 +76,6 @@ class VariablePointCloudLoader:
         max_points_per_batch: Optional[int] = None,
         num_samples: Optional[int] = None,
         num_workers: int = 0,
-        overwrite_cache: bool = False,
         **kwargs: Any,
     ):
 
@@ -100,68 +99,60 @@ class VariablePointCloudLoader:
         self._batch_size = batch_size
         self._max_points_per_batch = max_points_per_batch
         self._num_samples = num_samples
-        self._num_workers = num_workers
         self._collate_fn = collate_fn
-        self._overwrite_cache = overwrite_cache
 
-        self._loader: Optional[Iterator[DataLoader]] = None
-        self._drawn_point_clouds = 0
-        self._next_point_cloud = None
-
-    def __iter__(self):
-        self._loader = iter(self._data_loader)
-        self._drawn_point_clouds = 0
-        self._next_point_cloud = None
-        return self
-
-    def __next__(self) -> Dict[str, Union[torch.Tensor, List[torch.Tensor]]]:
+    def __iter__(self) -> Iterator[Dict[str, Union[torch.Tensor, List[torch.Tensor]]]]:
         """
-        Creates a batch containing a variable number of points per point cloud.
+        Returns an iterator over the dataset, which creates batches containing a variable number of points per point
+        cloud.
 
         Returns:
             Collated batch whose structure depends on `self.collate_fn`.
         """
+        loader = iter(self._data_loader)
+        num_drawn_point_clouds = 0
+        next_point_cloud: Optional[PointCloud] = None
+        exhausted = False
 
-        if self._drawn_point_clouds == self._num_samples:
-            raise StopIteration
+        while (self._num_samples is None or num_drawn_point_clouds < self._num_samples) and not exhausted:
+            num_points = 0
+            drawn_point_clouds = []
 
-        n_points = 0
-        drawn_point_clouds = []
-        try:
             while True:
-                if self._next_point_cloud is None:
-                    next_point_cloud = cast(Iterator[DataLoader], self._loader).__next__()[0]  # type: ignore[index]
-                else:
-                    next_point_cloud = self._next_point_cloud
+                try:
+                    if next_point_cloud is None:
+                        curr_point_cloud = next(loader)[0]
+                    else:
+                        curr_point_cloud = next_point_cloud
+                        next_point_cloud = None
+                except StopIteration:
+                    exhausted = True
+                    break
 
-                next_point_cloud_size = len(next_point_cloud["points"])
-
-                if next_point_cloud_size == 0:
+                curr_point_cloud_size = len(curr_point_cloud["points"])
+                if curr_point_cloud_size == 0:
                     continue
 
                 if self._batch_size is not None:
-                    drawn_point_clouds.append(next_point_cloud)
-                    self._drawn_point_clouds += 1
+                    drawn_point_clouds.append(curr_point_cloud)
+                    num_drawn_point_clouds += 1
                     if len(drawn_point_clouds) == self._batch_size:
                         break
                 else:
                     if (
-                        n_points + next_point_cloud_size <= self._max_points_per_batch  # type: ignore[operator]
-                        or n_points == 0
+                        num_points + curr_point_cloud_size <= self._max_points_per_batch  # type: ignore[operator]
+                        or num_points == 0
                     ):
-                        drawn_point_clouds.append(next_point_cloud)
-                        n_points += next_point_cloud_size
-                        self._drawn_point_clouds += 1
-                        self._next_point_cloud = None
+                        drawn_point_clouds.append(curr_point_cloud)
+                        num_points += curr_point_cloud_size
+                        num_drawn_point_clouds += 1
+                        next_point_cloud = None
                     else:
-                        self._next_point_cloud = next_point_cloud
+                        next_point_cloud = curr_point_cloud
                         break
-                if self._drawn_point_clouds == self._num_samples:
+
+                if num_drawn_point_clouds == self._num_samples:
                     break
 
-            return self._collate_fn(drawn_point_clouds)
-        except StopIteration as exception:
-            if len(drawn_point_clouds) > 0:  # return last incomplete batch
-                return self._collate_fn(drawn_point_clouds)
-
-            raise StopIteration from exception
+            if len(drawn_point_clouds) > 0:
+                yield self._collate_fn(drawn_point_clouds)

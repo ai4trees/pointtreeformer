@@ -56,3 +56,18 @@ class TestRandomJitter:
     def test_random_jitter_invalid_scale(self):
         with pytest.raises(ValueError):
             RandomJitter(scale=-1)
+
+    def test_seed(self):
+        point_cloud = PointCloud([[-1, -1, 0, 1], [1, 1, 1, 2]], columns=["x", "y", "z", "intensity"])
+
+        def get_transformed_point_cloud(seed: Optional[int]):
+            generator = numpy.random.default_rng(seed)
+            transform = RandomJitter(generator=generator)
+            return transform(point_cloud)
+
+        transformed_point_cloud_1 = get_transformed_point_cloud(seed=42)
+        transformed_point_cloud_2 = get_transformed_point_cloud(seed=42)
+        transformed_point_cloud_3 = get_transformed_point_cloud(seed=None)
+
+        assert transformed_point_cloud_1.equals(transformed_point_cloud_2)
+        assert not transformed_point_cloud_1.equals(transformed_point_cloud_3)

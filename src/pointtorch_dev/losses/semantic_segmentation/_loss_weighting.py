@@ -13,7 +13,7 @@ import torch
 def loss_class_weights(
     weight: Literal["unweighted", "linear", "square_root"],
     class_counts: npt.NDArray,
-    sampling_weight: Literal["unweighted", "linear", "square_root"] = "unweighted",
+    sampling_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
 ) -> Optional[torch.Tensor]:
     r"""
     Computes weights that can be used for rescaling the loss of each class. If the sampling of the model inputs
@@ -31,7 +31,7 @@ def loss_class_weights(
             the loss of the second class.
         class_counts: Array containing the number of points for each class. Note that this dictionary must contain the
             raw class counts as they are before model inputs are sampled from the training set.
-        sampling_weight: Weighting scheme used for sampling of model inputs. Defaults to :code:`unweighted`.
+        sampling_weight: Weighting scheme used for sampling of model inputs. Defaults to :code:`square_root`.
 
     Returns: `None` if `weight`, is set to `"unweighted"`. Otherwise a tensor containing the class weights is returned.
 

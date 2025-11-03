@@ -1,14 +1,15 @@
 """Tests for pointtorch.dataloading.PanopticSegmentationLoader."""
 
-import os
 from pathlib import Path
 import shutil
 from typing import List, Literal, Optional
 
-import pytest
 import numpy as np
+import numpy.typing as npt
+import pytest
+import torch
 
-from pointtorch import PointCloud
+from pointtorch import PointCloud, read
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
 
 
@@ -17,19 +18,29 @@ class TestPanopticSegmentationLoader:
 
     @pytest.fixture
     def cache_dir(self):
-        cache_dir = "./tmp/test/io/TestPanopticSegmentationLoader"
-        os.makedirs(cache_dir, exist_ok=True)
+        cache_dir = Path("./tmp/test/io/TestPanopticSegmentationLoader")
+        cache_dir.mkdir(exist_ok=True)
         yield cache_dir
         shutil.rmtree(cache_dir)
 
     @pytest.fixture
-    def point_cloud_files(self, cache_dir: str) -> List[Path]:
+    def point_cloud_files(self, cache_dir: Path) -> List[Path]:
         files = []
-        columns = ["x", "y", "z", "intensity", "classification", "instance_id"]
+        columns = ["x", "y", "z", "intensity", "classification", "instance_id", "mask"]
         points = np.array(
             [
-                [[0, 0, 0, 1, 0, 1], [0, 0.5, 0, 2, 1, 1], [0, 10, 0, 1, 1, -1], [0, 10.8, 0, 2, 1, 2]],
-                [[1, 0, 0, 1, 0, 1], [1, 0.5, 0, 2, 1, 1], [1, 10, 0, 1, 1, -1], [1, 10.9, 0, 2, 1, 2]],
+                [
+                    [0, 0.9, 0, 1, 0, 1, 1],  # cluster 1 of point cloud 1
+                    [0, 1.1, 0, 2, 0, 1, 1],
+                    [10, 10.9, 0, 1, 1, -1, 1],  # cluster 2 of point cloud 1
+                    [10, 11.1, 0, 2, 1, 2, 1],
+                ],
+                [
+                    [0.1, 0.9, 0, 1, 1, 1, 1],  # cluster 1 of point cloud 2
+                    [0.1, 1.1, 0, 2, 1, 1, 1],
+                    [10.1, 10.9, 0, 1, 1, -1, 1],  # cluster 2 of point cloud 2
+                    [10.1, 11.1, 0, 2, 1, 2, 1],
+                ],
             ],
             dtype=np.float64,
         )
@@ -38,87 +49,669 @@ class TestPanopticSegmentationLoader:
             point_cloud = PointCloud(data, columns=columns, identifier=f"point_cloud_{idx}")
             point_cloud["classification"] = point_cloud["classification"].astype(int)
             point_cloud["instance_id"] = point_cloud["instance_id"].astype(int)
+            point_cloud["mask"] = point_cloud["mask"].astype(bool)
             point_cloud.to(file_path)
             files.append(file_path)
         return files
 
     @pytest.mark.parametrize("batch_size, max_points_per_tile", [(2, 10), (2, None)])
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
-    @pytest.mark.parametrize("columns, expected_dims", [(None, 3), (["intensity"], 4)])
+    @pytest.mark.parametrize(
+        "columns, extra_columns, mask_column", [(None, None, None), (["intensity"], ["intensity"], "mask")]
+    )
     @pytest.mark.parametrize("num_workers", [0, 2])
-    @pytest.mark.parametrize("seed", [42, None])
     @pytest.mark.parametrize("train", [True, False])
-    def test_loader(
+    def test_loader(  # pylint: disable=too-many-positional-arguments, too-many-locals
         self,
         batch_size: int,
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         max_points_per_tile: Optional[int],
         point_cloud_files: List[Path],
         columns: Optional[List[str]],
-        expected_dims: int,
+        extra_columns: Optional[List[str]],
+        mask_column: Optional[str],
         num_workers: int,
-        seed: Optional[int],
         train: bool,
         cache_dir: Path,
     ):
 
         loader = PanopticSegmentationLoader(
-            batch_size,
             point_cloud_files,
             task=task,
-            tile_width=2.0,
-            buffer_width=1.0,
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=batch_size,
             train=train,
             cache_dir=cache_dir,
+            apply_random_shift=False,
             columns=columns,
+            extra_columns=extra_columns,
             id_to_class={0: "test_0", 1: "test_1"},
             instance_segmentation_target_column="instance_id",
-            mask_column=None,
+            mask_column=mask_column,
             max_points_per_tile=max_points_per_tile,
             num_workers=num_workers,
             overwrite_cache=False,
-            seed=seed,
+            sampling_mode="regular",
+            sampling_tile_width=1.0,
             semantic_segmentation_target_column="classification",
         )
 
-        assert loader.dataset_size("point_cloud_1") == 4
+        tile = loader[0]
 
-        if task in ["semantic_segmentation", "panoptic_segmentation"]:
-            np.testing.assert_array_equal(np.array([2, 6]), loader.class_distribution())
+        assert "dataset_id" in tile
+        assert tile["dataset_id"] == "point_cloud_0"
+
+        assert "indices" in tile and len(tile["indices"]) == 2
+        assert 0 in tile["indices"] and 1 in tile["indices"]
+
+        expected_dims = 4 if columns is not None else 3
+        # in the first case, all points of the mock dataset fit into one batch
+        expected_num_batch_items = 4 if max_points_per_tile is not None else 2
+        expected_num_batches = 4 // expected_num_batch_items
 
         num_batches = 0
         for batch in loader:
             num_batches += 1
 
-            assert "points" in batch
+            assert "points" in batch and isinstance(batch["points"], torch.Tensor)
             assert batch["points"].shape[1] == expected_dims
 
             assert "batch_indices" in batch
-            assert len(np.unique(batch["batch_indices"]) == 2)
+            assert len(np.unique(batch["batch_indices"])) == expected_num_batch_items
 
             assert "point_cloud_sizes" in batch
-            assert len(batch["point_cloud_sizes"]) == 2
-            assert batch["point_cloud_sizes"][0] in [1, 2] if train else [2]
-            assert batch["point_cloud_sizes"][1] in [1, 2] if train else [2]
+            assert len(batch["point_cloud_sizes"]) == expected_num_batch_items
 
-        assert num_batches == 2
+            if extra_columns is not None:
+                assert "intensity" in batch
 
-    @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation"])
-    def test_invalid_configuration(self, point_cloud_files: List[Path], task: str, cache_dir: Path):
-        with pytest.raises(ValueError):
-            PanopticSegmentationLoader(
+        assert num_batches == expected_num_batches
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
+    @pytest.mark.parametrize("sampling_class_weight", ["unweighted", "linear", "square_root"])
+    def test_prediction_mode(
+        self,
+        point_cloud_files: List[Path],
+        task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
+        sampling_class_weight: Literal["unweighted", "linear", "square_root"],
+        cache_dir: Path,
+    ):
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            task=task,
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            train=False,
+            cache_dir=cache_dir,
+            id_to_class={0: "test_0", 1: "test_1"},
+            instance_segmentation_target_column="instance_id",
+            sampling_tile_width=1.0,
+            sampling_class_weight=sampling_class_weight,
+            seed=None,  # is fully deterministic
+            semantic_segmentation_target_column="classification",
+        )
+
+        # both batches cover the two different point clouds completely and sequentially
+        for idx, batch in enumerate(loader):
+            assert all(dataset_id == f"point_cloud_{idx}" for dataset_id in batch["dataset_id"])
+            assert len(batch["indices"]) == 4
+            np.testing.assert_array_equal(np.array([0, 1, 2, 3], dtype=np.int64), batch["indices"])
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
+    @pytest.mark.parametrize("train", [True, False])
+    @pytest.mark.parametrize("max_shift", [0.0, 2.0, None])
+    def test_train_mode_random_offsets(
+        self,
+        point_cloud_files: List[Path],
+        task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
+        train: bool,
+        max_shift: Optional[float],
+        cache_dir: Path,
+    ):
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            task=task,
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            train=train,
+            cache_dir=cache_dir,
+            apply_random_shift=True,
+            id_to_class={0: "test_0", 1: "test_1"},
+            instance_segmentation_target_column="instance_id",
+            max_shift=max_shift,
+            sampling_tile_width=1.0,
+            seed=0,
+            semantic_segmentation_target_column="classification",
+        )
+
+        max_num_iter = 20
+        num_points_in_tile: List[int] = []
+        for idx in range(max_num_iter):
+            tile = loader[0]  # internally shifts query point with index 0
+            num_points = len(tile["indices"])
+            num_points_in_tile.append(num_points)
+            if idx > 0 and num_points != num_points_in_tile[0]:
+                break
+
+        # randomly offsetting query points from their original location occasionally yields a different number of points
+        # in the tile, but it is only applied in train mode
+        assert (len(np.unique(num_points_in_tile)) > 1) == (train and max_shift != 0)
+
+    @pytest.mark.parametrize("sampling_class_weight", ["unweighted", "linear", "square_root"])
+    def test_train_mode_random_sampling_class_weighted(
+        self,
+        point_cloud_files: List[Path],
+        sampling_class_weight: Literal["unweighted", "linear", "square_root"],
+        cache_dir: Path,
+    ):
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            task="panoptic_segmentation",
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            train=True,
+            cache_dir=cache_dir,
+            apply_random_shift=False,
+            id_to_class={0: "test_0", 1: "test_1"},
+            in_memory=True,  # to limit test execution time
+            instance_segmentation_target_column="instance_id",
+            sampling_class_weight=sampling_class_weight,
+            sampling_mode="random_class_weighted",
+            sampling_tile_width=1.0,
+            semantic_segmentation_target_column="classification",
+        )
+        # further limit test execution time (no full recreations of the loader, etc.)
+        loader._num_samples = 1000  # pylint: disable=protected-access
+
+        class_counts: List[int] = [0, 0]
+        for batch in loader:
+            for class_label in batch["semantic_segmentation_target"]:
+                class_counts[int(class_label)] += 1
+
+        # class 0 is present three times less than class 1 and gets oversampled in "linear" and "square_root"
+        # use high tolerance of 0.2 because of not too high sample size in order to limit test execution time
+        if sampling_class_weight == "unweighted":
+            assert 3 * class_counts[0] == pytest.approx(class_counts[1], rel=0.2)
+        elif sampling_class_weight == "linear":
+            assert class_counts[0] == pytest.approx(class_counts[1], rel=0.2)
+        else:  # sampling_class_weight == "square_root"
+            assert class_counts[0] < class_counts[1] < 3 * class_counts[0]
+
+    @pytest.mark.parametrize("sampling_class_weight", ["unweighted", "linear", "square_root"])
+    def test_train_mode_regular_sampling_unweighted(
+        self,
+        point_cloud_files: List[Path],
+        sampling_class_weight: Literal["unweighted", "linear", "square_root"],
+        cache_dir: Path,
+    ):
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            task="panoptic_segmentation",
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            train=True,
+            cache_dir=cache_dir,
+            apply_random_shift=False,
+            id_to_class={0: "test_0", 1: "test_1"},
+            in_memory=True,  # to limit test execution time
+            instance_segmentation_target_column="instance_id",
+            sampling_class_weight=sampling_class_weight,
+            sampling_mode="regular",
+            sampling_tile_width=1.0,
+            semantic_segmentation_target_column="classification",
+        )
+        # further limit test execution time (no full recreations of the loader, etc.)
+        loader._num_samples = 100  # pylint: disable=protected-access
+
+        class_counts: List[int] = [0, 0]
+        for batch in loader:
+            for class_label in batch["semantic_segmentation_target"]:
+                class_counts[int(class_label)] += 1
+
+        # class 0 is present three times less than class 1 and because no class info is provided to the regular sampler
+        # (and it doesn't sample a freshly sampled cluster right after), class 0 also gets sampled three times less
+        assert 3 * class_counts[0] == class_counts[1]
+
+    @pytest.mark.parametrize("sampling_class_weight", ["unweighted", "linear", "square_root"])
+    @pytest.mark.parametrize("num_samples", [50, 1000])
+    def test_train_mode_regular_sampling_class_weighted(
+        self,
+        point_cloud_files: List[Path],
+        sampling_class_weight: Literal["unweighted", "linear", "square_root"],
+        num_samples: int,
+        cache_dir: Path,
+    ):
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            task="panoptic_segmentation",
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            train=True,
+            cache_dir=cache_dir,
+            apply_random_shift=False,
+            id_to_class={0: "test_0", 1: "test_1"},
+            in_memory=True,  # to limit test execution time
+            instance_segmentation_target_column="instance_id",
+            sampling_class_weight=sampling_class_weight,
+            sampling_mode="regular_class_weighted",
+            sampling_tile_width=1.0,
+            semantic_segmentation_target_column="classification",
+        )
+        # further limit test execution time (no full recreations of the loader, etc.)
+        # test on very low and on reasonable sample size to also verify the spatial distribution of regular samples
+        loader._num_samples = num_samples  # pylint: disable=protected-access
+
+        class_0_counts = 0
+        per_cluster_class_1_counts: List[int] = [0, 0, 0]
+        for batch in loader:
+            for i, (class_label, point_idx) in enumerate(zip(batch["semantic_segmentation_target"], batch["indices"])):
+                dataset_id = batch["dataset_id"][0 if i < 2 else 1]
+                if int(class_label) == 0:
+                    class_0_counts += 1
+                else:
+                    if dataset_id == "point_cloud_0":
+                        per_cluster_class_1_counts[0] += 1
+                    else:
+                        if int(point_idx) in [0, 1]:
+                            per_cluster_class_1_counts[1] += 1
+                        else:
+                            per_cluster_class_1_counts[2] += 1
+
+        class_1_counts = sum(per_cluster_class_1_counts)
+
+        # class 0 is present three times less than class 1 and gets oversampled in "linear" and "square_root"
+        # use high tolerance of 0.2 because of (still) not too high sample size in order to limit test execution time
+        if num_samples == 1000:
+            if sampling_class_weight == "unweighted":
+                assert 3 * class_0_counts == pytest.approx(class_1_counts, rel=0.2)
+            elif sampling_class_weight == "linear":
+                assert class_0_counts == pytest.approx(class_1_counts, rel=0.2)
+            else:  # sampling_class_weight == "square_root"
+                assert class_0_counts < class_1_counts < 3 * class_0_counts
+
+        # Additionally, the regular sampling ensures that freshly sampled clusters are not directly resampled, which
+        # results in almost equal counts for all clusters of class 1 (even on a low number of samples).
+        # The second clusters of each point cloud (here, index 0 and 2) having equal counts (also to cluster 1 of
+        # point cloud 1) despite very similar coordinates further verifies that the regular sampling respects the
+        # belonging to different point clouds. Internally, the point clouds are offset in a way, such that reducing the
+        # sampling probability of a query point's neighbors is bounded to the points of the corresponding point cloud.
+        assert per_cluster_class_1_counts[0] == pytest.approx(per_cluster_class_1_counts[1], abs=3)
+        assert per_cluster_class_1_counts[0] == pytest.approx(per_cluster_class_1_counts[2], abs=3)
+        assert per_cluster_class_1_counts[1] == pytest.approx(per_cluster_class_1_counts[2], abs=3)
+
+    def test_train_mode_query_point_class_labels(self, point_cloud_files: List[Path], cache_dir: Path):
+        # change the semantic class of a specific point to get a sampling tile with two points of now different classes
+        point_cloud = read(point_cloud_files[0])
+        point_cloud.loc[2, "classification"] = 0
+        point_cloud.to(point_cloud_files[0])
+
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            task="panoptic_segmentation",
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            train=True,
+            cache_dir=cache_dir,
+            apply_random_shift=False,
+            id_to_class={0: "test_0", 1: "test_1"},
+            in_memory=True,  # to limit test execution time
+            instance_segmentation_target_column="instance_id",
+            sampling_class_weight="linear",
+            sampling_mode="random_class_weighted",
+            sampling_tile_width=1.0,
+            semantic_segmentation_target_column="classification",
+        )
+        # further limit test execution time (no full recreations of the loader, etc.)
+        loader._num_samples = 1000  # pylint: disable=protected-access
+
+        dataset_counts: List[int] = [0, 0]
+        for batch in loader:
+            for dataset_id in batch["dataset_id"]:
+                dataset_counts[0 if "0" in dataset_id else 1] += 1
+
+        # Here, class 0 is present 3 times and class 1 5 times, so their linear weights are 8/3 and 8/5, respectively.
+        # Because of taking as class label the class with the highest weight that is present in a sampling tile, both
+        # query points of point cloud 1 have label 0 (even for cluster 2), while those of point cloud 2 have label 1.
+        # The number of query points per label is the same, but the former two have a weight that is higher by
+        # (8/3) / (8/5) = 5/3. So, overall, points of point cloud 1 should be oversampled by a factor of 5/3.
+        # use high tolerance of 0.2 because of not too high sample size in order to limit test execution time
+        assert 5 / 3 * dataset_counts[1] == pytest.approx(dataset_counts[0], rel=0.2)
+
+    @pytest.mark.parametrize("train", [True, False])
+    @pytest.mark.parametrize("apply_random_shift", [True, False])
+    @pytest.mark.parametrize("sampling_mode", ["random_class_weighted", "regular", "regular_class_weighted"])
+    def test_seed(  # pylint: disable=too-many-locals
+        self,
+        point_cloud_files: List[Path],
+        train: bool,
+        apply_random_shift: bool,
+        sampling_mode: Literal["random_class_weighted", "regular", "regular_class_weighted"],
+        cache_dir: Path,
+    ):
+        def create_loader(seed: int) -> PanopticSegmentationLoader:
+            return PanopticSegmentationLoader(
+                point_cloud_files,
+                task="panoptic_segmentation",
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
                 batch_size=2,
-                file_paths=point_cloud_files,
-                task=task,
-                tile_width=2.0,
-                buffer_width=1.0,
-                train=True,
+                train=train,
                 cache_dir=cache_dir,
-                columns=["x", "y", "z"],
-                id_to_class=None,
+                apply_random_shift=apply_random_shift,
+                id_to_class={0: "test_0", 1: "test_1"},
+                in_memory=True,
                 instance_segmentation_target_column="instance_id",
-                mask_column=None,
-                max_points_per_tile=2,
-                overwrite_cache=False,
+                max_shift=0.5,
+                sampling_class_weight="linear",
+                sampling_mode=sampling_mode,
+                sampling_tile_width=1.0,
+                seed=seed,
                 semantic_segmentation_target_column="classification",
             )
+
+        loader_1 = create_loader(seed=42)
+        loader_2 = create_loader(seed=42)
+        loader_3 = create_loader(seed=41)
+
+        loader_3.seed += 1
+        all_iter_points: List[npt.NDArray] = []
+
+        for loader in [loader_1, loader_2, loader_3]:
+            iter_points_per_batch: List[npt.NDArray] = []
+            for batch in loader:
+                assert isinstance(batch["points"], torch.Tensor)
+                iter_points_per_batch.append(batch["points"].numpy())
+            iter_points = np.concatenate(iter_points_per_batch, axis=0)
+            all_iter_points.append(iter_points)
+
+        # Despite involving non-deterministic operations (in training mode also random transformations of the point
+        # cloud tiles), results should be consistent between multiple loaders under the same seed. This holds true even
+        # if a loader is initialized with another seed, but set to the same seed before starting the iteration.
+        np.testing.assert_array_equal(all_iter_points[0], all_iter_points[1])
+        np.testing.assert_array_equal(all_iter_points[0], all_iter_points[2])
+
+    @pytest.mark.parametrize("train", [True, False])
+    def test_in_memory_loading(self, point_cloud_files: List[Path], cache_dir: Path, train: bool):
+        def create_loader() -> PanopticSegmentationLoader:
+            return PanopticSegmentationLoader(
+                point_cloud_files,
+                task="panoptic_segmentation",
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                train=train,
+                cache_dir=cache_dir,
+                id_to_class={0: "test_0", 1: "test_1"},
+                in_memory=True,
+                instance_segmentation_target_column="instance_id",
+                sampling_tile_width=1.0,
+                semantic_segmentation_target_column="classification",
+            )
+
+        loader = create_loader()
+
+        ### prediction mode should not have loaded tiles into memory of later datasets ###
+
+        assert loader[0]
+
+        # delete all cache files to verify, if tiles are currently kept in memory
+        cache_files = list((cache_dir / "tiles").iterdir())
+        for cache_file in cache_files:
+            cache_file.unlink()
+
+        assert loader[1]
+
+        if train:
+            assert loader[3]
+        else:
+            with pytest.raises(FileNotFoundError):
+                _ = loader[3]
+
+        ### prediction mode should unload tiles from memory of a finished dataset ###
+
+        loader = create_loader()
+
+        assert loader[0]
+        assert loader[2]
+
+        cache_files = list((cache_dir / "tiles").iterdir())
+        for cache_file in cache_files:
+            cache_file.unlink()
+
+        assert loader[3]
+
+        if train:
+            assert loader[1]
+        else:
+            with pytest.raises(FileNotFoundError):
+                _ = loader[1]
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
+    @pytest.mark.parametrize("train", [True, False])
+    def test_semantic_class_distribution(
+        self,
+        point_cloud_files: List[Path],
+        cache_dir: Path,
+        task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
+        train: bool,
+    ):
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            task=task,
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            train=train,
+            cache_dir=cache_dir,
+            apply_random_shift=False,
+            id_to_class={0: "test_0", 1: "test_1"},
+            instance_segmentation_target_column="instance_id",
+            sampling_tile_width=1.0,
+            semantic_segmentation_target_column="classification",
+        )
+
+        if task in ["panoptic_segmentation", "semantic_segmentation"]:
+            expected_class_distribution = np.array([2, 6], dtype=np.int64)
+            np.testing.assert_array_equal(expected_class_distribution, loader.semantic_class_distribution())
+        else:  # task == "instance_segmentation"
+            assert loader.semantic_class_distribution() is None
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
+    @pytest.mark.parametrize("train", [True, False])
+    def test_invalid_batch_size(
+        self,
+        point_cloud_files: List[Path],
+        task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
+        train: bool,
+        cache_dir: Path,
+    ):
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                task=task,
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=0,
+                train=train,
+                cache_dir=cache_dir,
+                id_to_class={0: "test_0", 1: "test_1"},
+            )
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
+    @pytest.mark.parametrize("train", [True, False])
+    def test_invalid_input_tile_width(
+        self,
+        point_cloud_files: List[Path],
+        task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
+        train: bool,
+        cache_dir: Path,
+    ):
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                task=task,
+                input_tile_width=-1.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                train=train,
+                cache_dir=cache_dir,
+                id_to_class={0: "test_0", 1: "test_1"},
+            )
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
+    @pytest.mark.parametrize("train", [True, False])
+    def test_invalid_input_buffer_width(
+        self,
+        point_cloud_files: List[Path],
+        task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
+        train: bool,
+        cache_dir: Path,
+    ):
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                task=task,
+                input_tile_width=2.0,
+                input_buffer_width=-1.0,
+                batch_size=2,
+                train=train,
+                cache_dir=cache_dir,
+                id_to_class={0: "test_0", 1: "test_1"},
+            )
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
+    @pytest.mark.parametrize("train", [True, False])
+    def test_invalid_max_points_per_tile(
+        self,
+        point_cloud_files: List[Path],
+        task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
+        train: bool,
+        cache_dir: Path,
+    ):
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                task=task,
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                train=train,
+                cache_dir=cache_dir,
+                id_to_class={0: "test_0", 1: "test_1"},
+                max_points_per_tile=0,
+            )
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
+    @pytest.mark.parametrize("train", [True, False])
+    def test_invalid_max_shift(
+        self,
+        point_cloud_files: List[Path],
+        task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
+        train: bool,
+        cache_dir: Path,
+    ):
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                task=task,
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                train=train,
+                cache_dir=cache_dir,
+                id_to_class={0: "test_0", 1: "test_1"},
+                max_shift=-1.0,
+            )
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
+    @pytest.mark.parametrize("train", [True, False])
+    def test_invalid_sampling_tile_width(
+        self,
+        point_cloud_files: List[Path],
+        task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
+        train: bool,
+        cache_dir: Path,
+    ):
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                task=task,
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                train=train,
+                cache_dir=cache_dir,
+                id_to_class={0: "test_0", 1: "test_1"},
+                sampling_tile_width=-1.0,
+            )
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation"])
+    @pytest.mark.parametrize("train", [True, False])
+    def test_missing_id_to_class(
+        self,
+        point_cloud_files: List[Path],
+        task: Literal["panoptic_segmentation", "semantic_segmentation"],
+        train: bool,
+        cache_dir: Path,
+    ):
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                task=task,
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                train=train,
+                cache_dir=cache_dir,
+                id_to_class=None,
+            )
+
+    @pytest.mark.parametrize("train", [True, False])
+    @pytest.mark.parametrize("sampling_mode", ["random_class_weighted", "regular_class_weighted"])
+    def test_invalid_class_weighted_instance_segmentation(
+        self,
+        point_cloud_files: List[Path],
+        train: bool,
+        sampling_mode: Literal["random_class_weighted", "regular_class_weighted"],
+        cache_dir: Path,
+    ):
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                task="instance_segmentation",
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                train=train,
+                cache_dir=cache_dir,
+                sampling_mode=sampling_mode,
+            )
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
+    @pytest.mark.parametrize("train", [True, False])
+    def test_invalid_query_point_index(
+        self,
+        point_cloud_files: List[Path],
+        task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
+        train: bool,
+        cache_dir: Path,
+    ):
+        with pytest.raises(KeyError):
+            loader = PanopticSegmentationLoader(
+                point_cloud_files,
+                task=task,
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                train=train,
+                cache_dir=cache_dir,
+                id_to_class={0: "test_0", 1: "test_1"},
+            )
+            _ = loader[10]

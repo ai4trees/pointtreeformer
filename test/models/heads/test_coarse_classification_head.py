@@ -1,5 +1,7 @@
 """Tests for pointtorch_dev.models.heads.CoarseClassificationHead."""
 
+from typing import Literal
+
 import numpy as np
 import pytest
 import torch
@@ -13,7 +15,12 @@ class TestCoarseClassificationHead:
     @pytest.mark.parametrize("loss", ["cross_entropy", "focal", "jaccard"])
     @pytest.mark.parametrize("loss_class_weight", ["unweighted", "square_root", "linear"])
     @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
-    def test_forward(self, loss: str, loss_class_weight: str, device: str):
+    def test_forward(
+        self,
+        loss: Literal["cross_entropy", "focal", "jaccard"],
+        loss_class_weight: Literal["unweighted", "square_root", "linear"],
+        device: str,
+    ):
         num_points = 50
         input_channels = 32
         class_to_id = {"terrain": 0, "low vegetation": 1, "tree trunk": 2, "tree crown": 3}
@@ -78,7 +85,7 @@ class TestCoarseClassificationHead:
             CoarseClassificationHead(input_channels, classes_to_aggregate, class_to_id)
 
     @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
-    def test_loss_weighting(self, device: str):
+    def test_loss_weighting(self, device: str):  # pylint: disable=too-many-locals
         input_channels = 32
         class_to_id = {"terrain": 0, "low vegetation": 1, "tree trunk": 2, "tree crown": 3}
 
@@ -87,32 +94,49 @@ class TestCoarseClassificationHead:
             "tree": ["tree trunk", "tree crown"],
         }
 
-        loss_class_weight = "linear"
+        loss_class_weight: Literal["unweighted", "linear", "square_root"] = "linear"
         prediction = torch.tensor([[10, 9], [10, 0], [10, 0], [10, 0]], device=device, dtype=torch.float)
         target = torch.tensor([0, 0, 1, 2], device=device, dtype=torch.long)
         class_distribution = np.array([2, 1, 1, 0], dtype=np.int64)
         coarse_class_distribution = np.array([3, 1], dtype=np.int64)
 
-        coarse_classification_head = CoarseClassificationHead(
-            input_channels,
-            classes_to_aggregate,
-            class_to_id,
-            class_distribution=class_distribution,
-            loss="cross_entropy",
-            loss_class_weight=loss_class_weight,
-        ).to(device)
+        def create_head(
+            sampling_class_weight: Literal["unweighted", "linear", "square_root"],
+        ) -> CoarseClassificationHead:
+            return CoarseClassificationHead(
+                input_channels,
+                classes_to_aggregate,
+                class_to_id,
+                class_distribution=class_distribution,
+                loss="cross_entropy",
+                loss_class_weight=loss_class_weight,
+                sampling_class_weight=sampling_class_weight,
+            ).to(device)
+
+        coarse_classification_head_unweighted = create_head(sampling_class_weight="unweighted")
+        coarse_classification_head_linear = create_head(sampling_class_weight="linear")
+        coarse_classification_head_square_root = create_head(sampling_class_weight="square_root")
 
         loss_weight = torch.tensor([1, 3], dtype=torch.float)
         loss_weight = loss_weight * coarse_class_distribution.sum() / (loss_weight * coarse_class_distribution).sum()
 
-        expected_loss = (
-            loss_weight[coarse_classification_head.class_remapping.cpu()[target.cpu()]]
+        expected_loss_unweighted = (
+            loss_weight[coarse_classification_head_unweighted.class_remapping.cpu()[target.cpu()]]
             * torch.tensor([-torch.log(torch.nn.functional.softmax(prediction[0].cpu())[0]), 0, 0, 0])
         ).mean()
 
-        loss = coarse_classification_head.compute_loss(prediction, target[coarse_classification_head.class_remapping])
+        loss_unweighted = coarse_classification_head_unweighted.compute_loss(
+            prediction, target[coarse_classification_head_unweighted.class_remapping]
+        )
+        loss_linear = coarse_classification_head_linear.compute_loss(
+            prediction, target[coarse_classification_head_linear.class_remapping]
+        )
+        loss_square_root = coarse_classification_head_square_root.compute_loss(
+            prediction, target[coarse_classification_head_square_root.class_remapping]
+        )
 
-        np.testing.assert_almost_equal(expected_loss.numpy(), loss.cpu().numpy(), decimal=3)
+        np.testing.assert_almost_equal(expected_loss_unweighted.numpy(), loss_unweighted.cpu().numpy(), decimal=3)
+        assert loss_unweighted.tolist() != loss_linear.tolist() != loss_square_root.tolist()
 
     @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
     def test_invalid_class_id(self, device: str):
@@ -145,7 +169,7 @@ class TestCoarseClassificationHead:
         np.testing.assert_almost_equal(expected_loss.numpy(), loss.cpu().numpy(), decimal=3)
 
     @pytest.mark.parametrize("loss_class_weight", ["square_root", "linear"])
-    def test_missing_class_distribution(self, loss_class_weight: str):
+    def test_missing_class_distribution(self, loss_class_weight: Literal["square_root", "linear"]):
         input_channels = 32
         class_to_id = {"terrain": 0, "tree trunk": 1, "tree crown": 2}
 
@@ -160,7 +184,7 @@ class TestCoarseClassificationHead:
             )
 
     @pytest.mark.parametrize("loss_class_weight", ["square_root", "linear"])
-    def test_invalid_class_distribution(self, loss_class_weight: str):
+    def test_invalid_class_distribution(self, loss_class_weight: Literal["square_root", "linear"]):
         input_channels = 32
         class_to_id = {"terrain": 0, "tree trunk": 1, "tree crown": 2}
 
