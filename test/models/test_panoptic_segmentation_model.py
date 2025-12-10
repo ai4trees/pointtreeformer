@@ -15,6 +15,13 @@ import torch
 
 from pointtorch_dev.config import (
     UNetConfig,
+    OneFormer3DHeadConfig,
+    OneFormer3DVoxelSamplingQueryInitializerConfig,
+    OneFormer3DLearnedQueryInitializerConfig,
+    ForestFormer3DQueryInitializerConfig,
+    One2ManyMatcherConfig,
+    SparseMatcherConfig,
+    HungarianMatcherConfig,
     SemanticSegmentationHeadConfig,
     CoarseSemanticSegmentationHeadConfig,
     InstanceEmbeddingHeadConfig,
@@ -57,8 +64,11 @@ class TestPanopticSegmentationModel:
 
         seed_everything(42)
 
-        epochs = 30
-        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.2)
+        epochs = 40
+        backbone_config = UNetConfig(
+            input_columns=["x", "y", "z"],
+            voxel_size=0.2,
+        )
         semantic_segmentation_head_config = None
         if task in ["semantic_segmentation", "panoptic_segmentation"]:
             semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy", loss_weight=2.0)
@@ -92,6 +102,7 @@ class TestPanopticSegmentationModel:
             coarse_semantic_segmentation_head=coarse_semantic_segmentation_head_config,
             instance_embedding_head=instance_embedding_head_config,
             instance_segmentation_config=instance_seg_config,
+            # oneformer_3d_head=oneformer_3d_head,
             score_net=score_net_config,
             id_to_class=dataloader.id_to_class(),
             class_distribution=dataloader.class_distribution(),
@@ -147,6 +158,8 @@ class TestPanopticSegmentationModel:
         if task in ["semantic_segmentation", "panoptic_segmentation"]:
             sem_seg_m_iou = metrics["train/total/m_iou"].dropna().to_numpy()
 
+            print("Semantic segmentation IoU:", sem_seg_m_iou)
+
             assert len(sem_seg_m_iou) == epochs
             assert sem_seg_m_iou[-1] > 0.45
 
@@ -164,6 +177,138 @@ class TestPanopticSegmentationModel:
 
             assert (best_instance_detection_f1_score - instance_detection_f1_score[0]) > 0.2
             assert best_instance_detection_f1_score > 0.9
+
+    @pytest.mark.parametrize(
+        "query_initializer_type, matcher_type", (("voxel_sampling", "sparse"), ("forest_former_3d", "one2many"))
+    )
+    @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_training_one_former_3d(  # pylint: disable=too-many-locals
+        self,
+        query_initializer_type: str,
+        matcher_type: str,
+        device: str,
+        cache_dir: Path,
+    ):
+        if device == "cpu":
+            pytest.skip()  # backward of spconv is currently only implemented for CUDA devices
+
+        seed_everything(42)
+
+        epochs = 40
+        backbone_config = UNetConfig(
+            input_columns=["x", "y", "z"],
+            voxel_size=0.2,
+        )
+
+        instance_seg_config = InstanceSegmentationConfig()
+
+        if query_initializer_type == "learned_queries":
+            query_initializer = OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=15)
+        elif query_initializer_type == "voxel_sampling":
+            query_initializer = OneFormer3DVoxelSamplingQueryInitializerConfig(method="stratified", voxel_stride=5)
+        else:
+            query_initializer = ForestFormer3DQueryInitializerConfig(
+                num_instance_queries=15,
+                semantic_masking_head=CoarseSemanticSegmentationHeadConfig(
+                    classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
+                ),
+            )
+
+        if matcher_type == "hungarian":
+            matcher_config = HungarianMatcherConfig()
+        elif matcher_type == "sparse":
+            matcher_config = One2ManyMatcherConfig()
+        else:
+            matcher_config = SparseMatcherConfig()
+
+        oneformer_3d_head = OneFormer3DHeadConfig(
+            voxel_size=0.1,
+            query_initializer_config=query_initializer,
+            matcher_config=matcher_config,
+            max_instances=50,
+            min_points_per_instance=50,
+        )
+
+        log_dir = cache_dir / "logs"
+        checkpoint_dir = cache_dir / "checkpoints"
+
+        dataloader = MockDataloader(device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=0.2)
+
+        model = PanopticSegmentationModel(
+            task="panoptic_segmentation",
+            epochs=epochs,
+            backbone_model=backbone_config,
+            instance_segmentation_config=instance_seg_config,
+            oneformer_3d_head=oneformer_3d_head,
+            id_to_class=dataloader.id_to_class(),
+            class_distribution=dataloader.class_distribution(),
+            learning_rate=0.01,
+            learning_rate_scheduler_min_lr=0.001,
+            learning_rate_scheduler="cosine_annealing",
+        )
+
+        target_metric = "val/total/m_iou"
+
+        checkpoint_callback = ModelCheckpoint(
+            dirpath=checkpoint_dir,
+            auto_insert_metric_name=False,
+            filename="test" + "{epoch}",
+            monitor=target_metric,
+            mode="max",
+            save_last=True,
+            save_on_train_epoch_end=False,
+        )
+
+        torch.set_float32_matmul_precision("medium")
+
+        logger = CSVLogger(log_dir, name="test")
+
+        trainer = Trainer(
+            precision="16-mixed" if device == "cuda" else None,
+            fast_dev_run=0,
+            max_epochs=epochs,
+            num_sanity_val_steps=0,
+            deterministic=True,
+            benchmark=False,
+            inference_mode=True,
+            default_root_dir=checkpoint_dir,
+            callbacks=[checkpoint_callback],
+            log_every_n_steps=1,
+            logger=logger,
+        )
+
+        trainer.fit(
+            model=model,
+            train_dataloaders=dataloader,
+            val_dataloaders=[dataloader, dataloader],
+        )
+
+        checkpoint_files = glob.glob("test*.ckpt", root_dir=checkpoint_dir)
+
+        assert len(checkpoint_files) > 0
+
+        metrics = pd.read_csv(log_dir / "test/version_0/metrics.csv")
+
+        sem_seg_m_iou = metrics["train/total/m_iou"].dropna().to_numpy()
+
+        print("Semantic segmentation IoU:", sem_seg_m_iou)
+
+        assert len(sem_seg_m_iou) == epochs
+        assert sem_seg_m_iou[-1] > 0.45
+
+        instance_detection_f1_score = metrics["train/total/instance_detection_f1_score"].dropna().to_numpy()
+        best_instance_detection_f1_score = instance_detection_f1_score.max()
+
+        instance_seg_m_iou = metrics["train/total/instance_segmentation_m_iou"].dropna().to_numpy()
+        best_instance_seg_m_iou = instance_seg_m_iou.max()
+
+        assert len(instance_detection_f1_score) == epochs
+
+        assert (best_instance_seg_m_iou - instance_seg_m_iou[0]) > 0.05
+        assert best_instance_seg_m_iou > 0.65
+
+        assert (best_instance_detection_f1_score - instance_detection_f1_score[0]) > 0.1
+        assert best_instance_detection_f1_score > 0.65
 
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
     def test_perfect_model(  # pylint: disable=too-many-locals,too-many-statements

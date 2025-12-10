@@ -4,12 +4,12 @@ __all__ = ["UNet"]
 
 from collections import OrderedDict
 import functools
-from typing import Optional, Tuple, List, Union
+from typing import List, Optional, Tuple, Union
 
-import torch
-from torch import nn
 import spconv.pytorch as spconv
 from spconv.pytorch.utils import PointToVoxel
+import torch
+from torch import nn
 
 from pointtorch_dev.models.blocks.u_net import ResidualBlock, UNetDecoder, UNetEncoder
 
@@ -65,6 +65,7 @@ class UNet(torch.nn.Module):
         maximum_number_of_points_per_voxel: Optional[int] = None,
         use_input_conv: bool = True,
         voxel_size: Optional[float] = None,
+        min_spatial_shape: Optional[int] = None,
     ) -> None:
 
         super().__init__()
@@ -122,6 +123,7 @@ class UNet(torch.nn.Module):
         self.input_dim = input_columns if isinstance(input_columns, int) else len(input_columns)
 
         self.spatial_shape = spatial_shape
+        self.min_spatial_shape = min_spatial_shape
 
         norm_fn = functools.partial(nn.LayerNorm, eps=1e-4)
 
@@ -203,7 +205,7 @@ class UNet(torch.nn.Module):
 
     def forward(  # pylint: disable=too-many-locals
         self, x: torch.Tensor, batch_indices: torch.Tensor, point_cloud_sizes: torch.Tensor
-    ) -> torch.Tensor:
+    ) -> Union[torch.Tensor, Tuple[List[torch.Tensor], torch.Tensor]]:
         r"""
         Forward pass of U.Net architecture.
 
@@ -219,7 +221,7 @@ class UNet(torch.nn.Module):
             - :code:`x`: :math:`(N_1 + ... + N_B, D_{int})`
             - :code:`batch_indices`: :math:`(N_1 + ... + N_B)`
             - :code:`point_cloud_sizes`: :math:`(B)`
-            - Output: :math:`(N_1 + ... + N_B, D_{out})`
+            - Output: :math:`(N_1 + ... + N_B, D_{out})`.
 
             | where
             |
@@ -248,7 +250,10 @@ class UNet(torch.nn.Module):
             sparse_x, skip_features = self.encoder[i](sparse_x)
             skip_connections.append(
                 spconv.SparseConvTensor(
-                    skip_features.features, skip_features.indices, skip_features.spatial_shape, skip_features.batch_size
+                    skip_features.features,
+                    skip_features.indices,
+                    skip_features.spatial_shape,
+                    skip_features.batch_size,
                 )
             )
 
@@ -266,7 +271,13 @@ class UNet(torch.nn.Module):
         return output_feats
 
     def voxelize(  # pylint: disable=too-many-locals
-        self, feats: torch.Tensor, batch_indices: torch.Tensor, batch_size: int, k: int, *, epsilon: float = 1.0
+        self,
+        feats: torch.Tensor,
+        batch_indices: torch.Tensor,
+        batch_size: int,
+        k: int,
+        *,
+        epsilon: float = 1.0,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         r"""
         Assigns each point to a voxel.
@@ -318,7 +329,8 @@ class UNet(torch.nn.Module):
             assert torch.sum(v2p_map == -1) == 0
             voxel_coord[:, [0, 2]] = voxel_coord[:, [2, 0]]
             voxel_coord = torch.cat(
-                (torch.full((len(voxel_coord), 1), fill_value=batch_idx, device=feats.device), voxel_coord), dim=1
+                (torch.full((len(voxel_coord), 1), fill_value=batch_idx, device=feats.device), voxel_coord),
+                dim=1,
             )
             # get mean feature of voxel
             zero_rows = torch.sum(voxel_feat == 0, dim=2) == voxel_feat.shape[2]
@@ -356,5 +368,13 @@ class UNet(torch.nn.Module):
         voxel_feats_tensor = torch.cat(voxel_feats, dim=0)
         point_to_voxel_maps_tensor = torch.cat(v2p_maps, dim=0)
         spatial_shape = voxel_coords_tensor.max(dim=0).values + 1
+        spatial_shape = spatial_shape[1:]
+        if self.min_spatial_shape is not None:
+            spatial_shape = torch.clip(spatial_shape, self.min_spatial_shape)
 
-        return voxel_feats_tensor, voxel_coords_tensor, point_to_voxel_maps_tensor, spatial_shape[1:]
+        return (
+            voxel_feats_tensor,
+            voxel_coords_tensor,
+            point_to_voxel_maps_tensor,
+            spatial_shape,
+        )

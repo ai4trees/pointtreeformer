@@ -2,6 +2,7 @@
 
 __all__ = ["InstanceEmbeddingHead"]
 
+from functools import partial
 from typing import Dict, List, Optional
 
 from sklearn.cluster import MeanShift
@@ -58,6 +59,7 @@ class InstanceEmbeddingHead(PointMLP):
 
         super().__init__(
             [input_channels, *[input_channels] * hidden_layers, embedding_dim],
+            norm_fn=partial(torch.nn.LayerNorm, eps=1e-4),  # type: ignore[arg-type]
             last_layer_with_activation=False,
             last_layer_bias=True,
         )

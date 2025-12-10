@@ -2,34 +2,41 @@
 
 import functools
 import os
-from typing import cast, Any, Dict
+from typing import Any, Dict, cast
 
+import torch
 from lightning.pytorch import Trainer, seed_everything
 from lightning.pytorch.callbacks import ModelCheckpoint
 from lightning.pytorch.loggers import WandbLogger
-import torch
 
 from pointtorch_dev.applications.tree_segmentation import get_tree_center
 from pointtorch_dev.config import (
-    TrainingConfig,
-    PointTransformerV3Config,
-    UNetConfig,
-    SemanticSegmentationHeadConfig,
-    CoarseSemanticSegmentationHeadConfig,
-    InstanceEmbeddingHeadConfig,
-    InstanceOffsetHeadConfig,
-    ModelConfig,
-    ScoreNetConfig,
     BenchmarkingDataModuleConfig,
     Boreal3dDataModuleConfig,
+    CoarseSemanticSegmentationHeadConfig,
     DataModuleConfig,
     EvoDataModuleConfig,
+    ForestFormer3DQueryInitializerConfig,
     ForestSemanticDataModuleConfig,
     ForInstanceV1DataModuleConfig,
+    HungarianMatcherConfig,
+    InstanceEmbeddingHeadConfig,
+    InstanceOffsetHeadConfig,
     LautXDataModuleConfig,
+    OneFormer3DLearnedQueryInitializerConfig,
     LocalDataModuleConfig,
+    ModelConfig,
     NibioMlsDataModuleConfig,
+    One2ManyMatcherConfig,
+    OneFormer3DHeadConfig,
+    PointTransformerV3Config,
+    ScoreNetConfig,
+    SemanticSegmentationHeadConfig,
+    SparseMatcherConfig,
+    TrainingConfig,
     TreeLearnDataModuleConfig,
+    UNetConfig,
+    OneFormer3DVoxelSamplingQueryInitializerConfig,
 )
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
 from pointtorch_dev.models import PanopticSegmentationModel
@@ -37,7 +44,7 @@ from pointtorch_dev.models import PanopticSegmentationModel
 from ._common import create_data_module
 
 
-def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-locals
+def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-locals, too-many-branches
     """
     Trains a model.
 
@@ -116,21 +123,69 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
     else:
         model_config = ModelConfig(**config.model)
 
-    backbone_config_types = {"u_net": UNetConfig, "point_transformer_v3": PointTransformerV3Config}
+    backbone_config_types = {
+        "u_net": UNetConfig,
+        "point_transformer_v3": PointTransformerV3Config,
+    }
+
+    query_initializer_config_types = {
+        "learned_queries": OneFormer3DLearnedQueryInitializerConfig,
+        "voxel_sampling": OneFormer3DVoxelSamplingQueryInitializerConfig,
+        "forest_former_3d": ForestFormer3DQueryInitializerConfig,
+    }
+
+    matcher_config_types = {
+        "hungarian": HungarianMatcherConfig,
+        "sparse": SparseMatcherConfig,
+        "one2many": One2ManyMatcherConfig,
+    }
 
     for key, config_type in [
-        ("backbone_model", backbone_config_types[model_config.backbone_model.architecture]),
+        (
+            "backbone_model",
+            backbone_config_types[model_config.backbone_model.architecture],
+        ),
         ("semantic_segmentation_head", SemanticSegmentationHeadConfig),
         ("coarse_semantic_segmentation_head", CoarseSemanticSegmentationHeadConfig),
         ("instance_embedding_head", InstanceEmbeddingHeadConfig),
         ("instance_offset_head", InstanceOffsetHeadConfig),
         ("score_net", ScoreNetConfig),
+        ("oneformer_3d_head", OneFormer3DHeadConfig),
     ]:
         if getattr(model_config, key, None) is not None:
             module_config = getattr(model_config, key)
             if not isinstance(module_config, config_type):
                 module_config = config_type(**module_config)
             setattr(model_config, key, module_config)
+
+    if (
+        model_config.oneformer_3d_head is not None
+        and hasattr(model_config.oneformer_3d_head, "query_initializer_config")
+        and model_config.oneformer_3d_head.query_initializer_config is not None
+    ):
+
+        query_config = model_config.oneformer_3d_head.query_initializer_config
+        config_type = query_initializer_config_types[query_config.type]
+
+        if not isinstance(query_config, config_type):
+            model_config.oneformer_3d_head.query_initializer_config = config_type(**query_config)
+
+    if (
+        model_config.oneformer_3d_head is not None
+        and hasattr(model_config.oneformer_3d_head, "matcher_config")
+        and model_config.oneformer_3d_head.matcher_config is not None
+    ):
+        matcher_config = model_config.oneformer_3d_head.matcher_config
+        if hasattr(matcher_config, "matcher_type") or "matcher_type" in matcher_config:
+            matcher_type = (
+                matcher_config.matcher_type
+                if hasattr(matcher_config, "matcher_type")
+                else matcher_config["matcher_type"]
+            )
+            config_type = matcher_config_types[matcher_type]
+
+            if not isinstance(matcher_config, config_type):
+                model_config.oneformer_3d_head.matcher_config = config_type(**matcher_config)
 
     model = PanopticSegmentationModel(
         epochs=config.epochs,
@@ -145,6 +200,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         instance_embedding_head=model_config.instance_embedding_head,
         instance_offset_head=model_config.instance_offset_head,
         score_net=model_config.score_net,
+        oneformer_3d_head=model_config.oneformer_3d_head,
         learning_rate=model_config.learning_rate,
         learning_rate_scheduler=model_config.learning_rate_scheduler,  # type: ignore[arg-type]
         learning_rate_scheduler_min_lr=model_config.learning_rate_scheduler_min_lr,

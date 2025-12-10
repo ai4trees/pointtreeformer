@@ -60,9 +60,9 @@ class UNetDecoder(nn.Module):
                 f"block_{rep}": block(
                     2 * out_channels if rep == 0 else out_channels,
                     out_channels,
-                    norm_fn,
                     kernel_size,
                     indice_key=f"subm{indice_key_id}",
+                    norm_fn=norm_fn,
                 )
                 for rep in range(num_blocks)
             }

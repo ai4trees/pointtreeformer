@@ -3,13 +3,11 @@
 __all__ = ["ResidualBlock"]
 
 import functools
-from typing import Optional
+from typing import List, Optional
 
 from torch import nn
 import spconv.pytorch as spconv
 from spconv.pytorch.modules import SparseModule
-
-from ._sparse_voxel_mlp import SparseVoxelMLP
 
 
 class ResidualBlock(SparseModule):
@@ -19,19 +17,23 @@ class ResidualBlock(SparseModule):
     Args:
         in_channels: The number of input channels.
         out_channels: The number of output channels.
-        norm_fn: The function that should be used for normalizing the values before each convolutional layer.
         kernel_size: The kernel size of the two convolutions.
         indice_key: Key for indexing in sparse convolution operations. Defaults to :code:`None`.
+        norm_fn: The function that should be used for normalizing the values before each convolutional layer. By
+            default, batch normalization is used.
+        normalize_before_conv: Whether to apply :code:`norm_fn` before the first convolution layer.
+            Defaults to :code:`True`.
     """
 
     def __init__(
         self,
         in_channels: int,
         out_channels: int,
-        norm_fn: functools.partial,
         kernel_size: int,
         *,
         indice_key: Optional[str] = None,
+        norm_fn: functools.partial = functools.partial(nn.BatchNorm1d, eps=1e-4, momentum=0.1),
+        normalize_before_conv: bool = True,
     ):
         super().__init__()
 
@@ -39,30 +41,41 @@ class ResidualBlock(SparseModule):
         if in_channels == out_channels:
             self.identity = nn.Identity()
         else:
-            self.identity = SparseVoxelMLP(in_channels, out_channels, kernel_size=1, bias=False)
-        # 2 subsequent conv blocks, RF = 3x3x3 each
-        self.conv = spconv.SparseSequential(
-            norm_fn(in_channels),
-            nn.ReLU(),
-            spconv.SubMConv3d(
-                in_channels,
-                out_channels,
-                kernel_size=int(kernel_size),
-                padding=int((kernel_size - 1) / 2),
-                bias=False,
-                indice_key=indice_key,
-            ),
-            norm_fn(out_channels),
-            nn.ReLU(),
-            spconv.SubMConv3d(
-                out_channels,
-                out_channels,
-                kernel_size=int(kernel_size),
-                padding=int((kernel_size - 1) / 2),
-                bias=False,
-                indice_key=indice_key,
-            ),
+            self.identity = spconv.SubMConv3d(in_channels, out_channels, kernel_size=1, bias=False)
+
+        modules: List[nn.Module] = []
+        if normalize_before_conv:
+            modules.extend(
+                [
+                    norm_fn(in_channels),
+                    nn.ReLU(),
+                ]
+            )
+        modules.extend(
+            [
+                spconv.SubMConv3d(
+                    in_channels,
+                    out_channels,
+                    kernel_size=int(kernel_size),
+                    padding=int((kernel_size - 1) / 2),
+                    bias=False,
+                    indice_key=indice_key,
+                ),
+                norm_fn(out_channels),
+                nn.ReLU(),
+                spconv.SubMConv3d(
+                    out_channels,
+                    out_channels,
+                    kernel_size=int(kernel_size),
+                    padding=int((kernel_size - 1) / 2),
+                    bias=False,
+                    indice_key=indice_key,
+                ),
+            ]
         )
+
+        # 2 subsequent conv blocks, RF = 3x3x3 each
+        self.conv = spconv.SparseSequential(*modules)
 
     def forward(self, x: spconv.SparseConvTensor):
         r"""

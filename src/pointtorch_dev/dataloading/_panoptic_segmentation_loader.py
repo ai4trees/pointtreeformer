@@ -193,6 +193,8 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         self._sampling_radius = sampling_radius if sampling_radius is not None else input_tile_width * 2 / 3
         self._sampling_tile_width = sampling_tile_width if sampling_tile_width is not None else input_tile_width / 10
         self._num_classes = len(id_to_class) if id_to_class is not None else -1
+        self._dataset_sizes: Dict[str, int] = {}
+        self._global_class_counts: Optional[npt.NDArray] = None
 
         numpy_generator, _ = self._create_random_generators()
         self._generator = numpy_generator
@@ -234,7 +236,6 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         if train and task in ["semantic_segmentation", "panoptic_segmentation"]:
             self._sampling_tile_class_counts = np.concatenate(sampling_tile_class_counts_per_dataset, axis=0)
 
-        self._global_class_counts: Optional[npt.NDArray] = None
         if task in ["semantic_segmentation", "panoptic_segmentation"]:
             semantic_class_counts_per_dataset = [dataset.semantic_class_distribution() for dataset in self._datasets]
             self._global_class_counts = np.sum(semantic_class_counts_per_dataset, axis=0)  # type: ignore[arg-type]
@@ -304,6 +305,9 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             columns_to_load.append(mask_column)
 
         point_cloud = read(file_path, columns=columns_to_load)
+
+        if point_cloud.identifier is not None:
+            self._dataset_sizes[point_cloud.identifier] = len(point_cloud)
 
         transforms: List[Callable[[PointCloud], PointCloud]] = [TranslateToOrigin()]
         if self._train:
@@ -541,3 +545,16 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         """
 
         return self._global_class_counts
+
+    def dataset_size(self, dataset_id: str) -> Optional[int]:
+        """
+        Returns the size of a given dataset, if it exists.
+
+        Args:
+            dataset_id: ID of the dataset whose size should be returned.
+
+        Returns:
+            Number of points in the dataset, or :code`None`, if the dataset does not exist.
+        """
+
+        return self._dataset_sizes.get(dataset_id)

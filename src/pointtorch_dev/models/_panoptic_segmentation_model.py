@@ -2,18 +2,18 @@
 
 __all__ = ["PanopticSegmentationModel"]
 
-from dataclasses import asdict
 import os
-from typing import cast, Any, Dict, List, Literal, Optional, Union, Tuple
+from dataclasses import asdict
+from typing import Any, Dict, List, Literal, Optional, Tuple, Union, cast
 
-from lightning.pytorch import LightningModule
 import numpy
+from lightning.pytorch import LightningModule
 from pointtorch import PointCloud
 from pointtorch.operations.numpy import (
-    non_max_suppression,
     compute_pairwise_ious,
-    resolve_instance_overlaps,
     make_labels_consecutive,
+    non_max_suppression,
+    resolve_instance_overlaps,
 )
 from pointtorch.operations.torch import knn_search
 from timm.scheduler import CosineLRScheduler
@@ -24,14 +24,16 @@ from torchmetrics.classification import JaccardIndex, Precision, Recall
 
 from pointtorch_dev.config import (
     BackboneModelConfig,
-    SemanticSegmentationHeadConfig,
     CoarseSemanticSegmentationHeadConfig,
     InstanceEmbeddingHeadConfig,
     InstanceOffsetHeadConfig,
-    ScoreNetConfig,
     InstanceSegmentationConfig,
+    OneFormer3DHeadConfig,
+    ScoreNetConfig,
+    SemanticSegmentationHeadConfig,
 )
 from pointtorch_dev.dataloading import merge_tiles
+from pointtorch_dev.losses.instance_segmentation import ScoreNetLoss
 from pointtorch_dev.metrics.instance_segmentation import (
     InstanceDetectionF1Score,
     InstanceDetectionPrecision,
@@ -41,17 +43,16 @@ from pointtorch_dev.metrics.instance_segmentation import (
     InstanceSegmentationMeanRecall,
 )
 
-from pointtorch_dev.losses.instance_segmentation import ScoreNetLoss
-
-from ._u_net import UNet
-from ._point_transformer_v3 import PointTransformerV3
-from ._score_net import ScoreNet
 from .heads import (
     ClassificationHead,
     CoarseClassificationHead,
     InstanceEmbeddingHead,
     InstanceOffsetHead,
+    OneFormer3DHead,
 )
+from ._point_transformer_v3 import PointTransformerV3
+from ._score_net import ScoreNet
+from ._u_net import UNet
 
 # pylint: disable=unused-argument
 
@@ -115,6 +116,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None,
         instance_offset_head: Optional[InstanceOffsetHeadConfig] = None,
         score_net: Optional[ScoreNetConfig] = None,
+        oneformer_3d_head: Optional[OneFormer3DHeadConfig] = None,
         save_input_dir: Optional[str] = None,
         learning_rate: float = 0.0001,
         learning_rate_scheduler: Optional[Literal["cosine_annealing"]] = None,
@@ -158,43 +160,75 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
 
         backbone_config = asdict(backbone_model)
         self.input_columns = backbone_config["input_columns"]
-        self.backbone_model = backbone_architectures[backbone_config.pop("architecture")](**backbone_config)
+        self._backbone_architecture = backbone_config.pop("architecture")
+        self.backbone_model = backbone_architectures[self._backbone_architecture](**backbone_config)
 
         # Task-specific model heads
         self.semantic_seg_head: Optional[torch.nn.Module] = None
         self.coarse_semantic_seg_head: Optional[torch.nn.Module] = None
         self.instance_offset_head: Optional[torch.nn.Module] = None
         self.instance_embedding_head: Optional[torch.nn.Module] = None
+        self.oneformer_3d_head: Optional[torch.nn.Module] = None
 
         # ScoreNet for instance segmentation tasks
         self.score_net: Optional[torch.nn.Module] = None
         self.score_net_loss: Optional[torch.nn.Module] = None
         self._score_net_loss_weight = asdict(score_net).pop("loss_weight", 1.0) if score_net is not None else 1.0
 
+        if (
+            task in ["sematic_segmentation", "instance_segmentation", "panoptic_segmentation"]
+            and oneformer_3d_head is not None
+        ):
+            if instance_embedding_head is not None or instance_offset_head is not None:
+                raise ValueError(
+                    "Instance embedding head and instance offset heads cannot be used in combination "
+                    "with the OneFormer3D head."
+                )
+
+            self.oneformer_3d_head = OneFormer3DHead(
+                input_channels=self.backbone_model.output_channels(),
+                num_classes=self._num_classes,
+                class_distribution=class_distribution,
+                invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                **asdict(oneformer_3d_head),
+            )
+
         if task in ["semantic_segmentation", "panoptic_segmentation"]:
             if class_distribution is None:
                 raise ValueError("Class distribution must be specified for semantic segmentation tasks.")
 
-            if semantic_segmentation_head is None:
-                semantic_segmentation_head = SemanticSegmentationHeadConfig()
-            self.semantic_seg_head = ClassificationHead(
-                input_channels=self.backbone_model.output_channels(),
-                num_classes=len(self._class_to_id),  # type: ignore[arg-type]
-                class_distribution=class_distribution,
-                sampling_class_weight=sampling_class_weight,
-                **(asdict(semantic_segmentation_head)),
-            )
-            if coarse_semantic_segmentation_head is not None:
+            if oneformer_3d_head is None:
+                if semantic_segmentation_head is None:
+                    semantic_segmentation_head = SemanticSegmentationHeadConfig()
+                self.semantic_seg_head = ClassificationHead(
+                    input_channels=self.backbone_model.output_channels(),
+                    num_classes=len(self._class_to_id),  # type: ignore[arg-type]
+                    class_distribution=class_distribution,
+                    sampling_class_weight=sampling_class_weight,
+                    **(asdict(semantic_segmentation_head)),
+                )
+            if coarse_semantic_segmentation_head is not None or (
+                oneformer_3d_head is not None and oneformer_3d_head.query_initializer_config.type == "forest_former_3d"
+            ):
+                if coarse_semantic_segmentation_head is not None and oneformer_3d_head is not None:
+                    raise ValueError("Coarse semantic segmentation head and OneFormer3D head cannot be used together.")
+                if coarse_semantic_segmentation_head is not None:
+                    head_config = coarse_semantic_segmentation_head
+                else:
+                    head_config = cast(
+                        OneFormer3DHeadConfig, oneformer_3d_head
+                    ).query_initializer_config.semantic_masking_head
+
                 self.coarse_semantic_seg_head = CoarseClassificationHead(
-                    self._num_classes,
+                    self._num_classes if self.oneformer_3d_head is None else self.backbone_model.output_channels(),
                     class_to_id=self._class_to_id,  # type: ignore[arg-type]
                     class_distribution=class_distribution,
                     sampling_class_weight=sampling_class_weight,
-                    **asdict(coarse_semantic_segmentation_head),
+                    **asdict(head_config),
                 )
 
         if task in ["instance_segmentation", "panoptic_segmentation"]:
-            if instance_offset_head is None and instance_embedding_head is None:
+            if instance_offset_head is None and instance_embedding_head is None and oneformer_3d_head is None:
                 raise ValueError(
                     "At least one instance segmentation head must be specified for instance segmentation tasks."
                 )
@@ -215,12 +249,21 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             else:
                 class_to_id = None
 
-            if instance_embedding_head is not None:
+            if instance_embedding_head is not None or (
+                oneformer_3d_head is not None and oneformer_3d_head.query_initializer_config.type == "forest_former_3d"
+            ):
+                if instance_embedding_head is not None:
+                    embedding_head_config = instance_embedding_head
+                else:
+                    embedding_head_config = cast(
+                        OneFormer3DHeadConfig, oneformer_3d_head
+                    ).query_initializer_config.instance_embedding_head
+
                 self.instance_embedding_head = InstanceEmbeddingHead(
                     input_channels=self.backbone_model.output_channels(),
                     class_to_id=class_to_id,
                     invalid_instance_id=self._instance_seg_config.invalid_instance_id,
-                    **asdict(instance_embedding_head),
+                    **asdict(embedding_head_config),
                 )
 
             if instance_offset_head is not None:
@@ -232,6 +275,9 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 )
 
             if score_net is not None:
+                if self.instance_embedding_head is None and self.instance_offset_head is None:
+                    raise ValueError("ScoreNet can only be used with instance embedding and instance offset heads.")
+
                 self.score_net = ScoreNet(
                     self.backbone_model.output_channels() + 3,
                     blocks=score_net.blocks,
@@ -257,37 +303,37 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         self.instance_segmentation_target: Dict[str, Dict[str, numpy.ndarray]] = {}
         self.initialize_buffers()
 
-    def initialize_buffers(self):
+    def initialize_buffers(self) -> None:
         """
         Initializes prediction buffers.
         """
 
-        self.has_prediction: Dict[str, Dict[str, numpy.ndarray]] = {"train": {}, "val": {}, "test": {}, "predict": {}}
-        self.semantic_segmentation: Dict[str, Dict[str, numpy.ndarray]] = {
+        self.has_prediction = {"train": {}, "val": {}, "test": {}, "predict": {}}
+        self.semantic_segmentation = {
             "train": {},
             "val": {},
             "test": {},
             "predict": {},
         }
-        self.semantic_segmentation_target: Dict[str, Dict[str, numpy.ndarray]] = {"train": {}, "val": {}, "test": {}}
-        self.coarse_semantic_segmentation: Dict[str, Dict[str, numpy.ndarray]] = {
+        self.semantic_segmentation_target = {"train": {}, "val": {}, "test": {}}
+        self.coarse_semantic_segmentation = {
             "train": {},
             "val": {},
             "test": {},
             "predict": {},
         }
-        self.coarse_semantic_segmentation_target: Dict[str, Dict[str, numpy.ndarray]] = {
+        self.coarse_semantic_segmentation_target = {
             "train": {},
             "val": {},
             "test": {},
         }
-        self.instance_segmentation: Dict[str, Dict[str, numpy.ndarray]] = {
+        self.instance_segmentation = {
             "train": {},
             "val": {},
             "test": {},
             "predict": {},
         }
-        self.instance_segmentation_target: Dict[str, Dict[str, numpy.ndarray]] = {"train": {}, "val": {}, "test": {}}
+        self.instance_segmentation_target = {"train": {}, "val": {}, "test": {}}
 
     def configure_optimizers(  # type: ignore[override]
         self,
@@ -376,6 +422,8 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         # this memory caching of PyTorch does not work very well for variable-sized batches
         # so we have to manually empty the cache to avoid out-of-memory errors
         torch.cuda.empty_cache()
+
+        # Request voxel outputs only when OneFormer head is active
         backbone_features = self.backbone_model(x, batch_indices, point_cloud_sizes)
 
         output = {}
@@ -388,14 +436,36 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 output[head_name] = head(backbone_features)
 
         if self.coarse_semantic_seg_head is not None:
-            output["coarse_semantic_segmentation"] = self.coarse_semantic_seg_head(output["semantic_segmentation"])
+            if self.oneformer_3d_head is None:
+                output["coarse_semantic_segmentation"] = self.coarse_semantic_seg_head(output["semantic_segmentation"])
+            else:
+                output["coarse_semantic_segmentation"] = self.coarse_semantic_seg_head(backbone_features)
+
+        if self.oneformer_3d_head is not None:
+            semantic_labels = output.get("coarse_semantic_segmentation")
+            if semantic_labels is not None:
+                semantic_labels = torch.argmax(semantic_labels, dim=-1)
+            output["oneformer_3d"] = self.oneformer_3d_head(
+                x,
+                backbone_features,
+                batch_indices,
+                point_cloud_sizes,
+                instance_embeddings=output.get(
+                    "instance_embeddings",
+                ),
+                semantic_labels=semantic_labels,
+            )
+            output["semantic_segmentation"] = output["oneformer_3d"]["semantic_segmentation"]
 
         if not self.training or self.score_net is not None:
             instance_proposals = []
             instance_proposal_sizes = []
             for head_name, head in [
-                ("instance_embeddings", self.instance_embedding_head),
+                # instance proposals from instance embedding head should not be used if the head is part of the
+                # OneFormer3D head
+                ("instance_embeddings", self.instance_embedding_head if self.oneformer_3d_head is None else None),
                 ("instance_offsets", self.instance_offset_head),
+                *([("oneformer_3d", self.oneformer_3d_head)] if not self.training else []),
             ]:
                 if head is None:
                     continue
@@ -408,7 +478,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 else:
                     semantic_segmentation_labels = None
 
-                if head_name == "instance_embeddings":
+                if head_name in ["instance_embeddings", "oneformer_3d"]:
                     args = [output[head_name], batch_indices]
                 else:
                     args = [x[:, :3], output[head_name], batch_indices]
@@ -442,12 +512,12 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                 )
             else:
                 output["instance_score_logits"] = torch.empty((0,), device=device, dtype=torch.long)
+            output["instance_scores"] = torch.nn.functional.sigmoid(output["instance_score_logits"])
 
         if not self.training and self.hparams.task in [  # type: ignore[attr-defined]
             "instance_segmentation",
             "panoptic_segmentation",
         ]:
-
             output["instance_segmentation"] = self._postprocess_instance_proposals(x, output)
 
         return output
@@ -473,6 +543,14 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             | :math:`N = \text{ number of points }`
             | :math:`D = \text{ number of input feature channels }`
         """
+
+        if self.oneformer_3d_head is not None:
+            full_instance_ids = torch.full(
+                (len(x),), fill_value=self._instance_seg_config.invalid_instance_id, dtype=torch.long, device=x.device
+            )
+            full_instance_ids[output["instances"]] = output["instance_batch_indices"]
+
+            return full_instance_ids
 
         if "instance_score_logits" not in output:
             instance_scores = numpy.ones(len(output["instance_sizes"]), dtype=numpy.float32)
@@ -511,12 +589,12 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             ),
         )
 
-        full_instance_ids = numpy.full(
+        full_instance_ids_np = numpy.full(
             (len(x),), fill_value=self._instance_seg_config.invalid_instance_id, dtype=numpy.int64
         )
-        full_instance_ids[instances] = instance_ids
+        full_instance_ids_np[instances] = instance_ids
 
-        return torch.from_numpy(full_instance_ids).to(x.device)
+        return torch.from_numpy(full_instance_ids_np).to(x.device)
 
     def training_step(  # pylint: disable=arguments-differ
         self, batch: Dict[str, Union[torch.Tensor, List[str]]], batch_idx: int
@@ -871,6 +949,16 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             loss = loss + local_loss
             loss_dict["score_net"] = local_loss
 
+        if self.oneformer_3d_head is not None:
+            local_loss = self.oneformer_3d_head.compute_loss(
+                output["oneformer_3d"],
+                batch["semantic_segmentation_target"],
+                batch["instance_segmentation_target"],
+                batch["batch_indices"],
+            )
+            loss += local_loss
+            loss_dict["oneformer_3d"] = local_loss
+
         # apart from ScoreNet, only points in the center region of a tile are considered in the loss computation
         center_indices = torch.nonzero(cast(torch.Tensor, batch["is_in_center"])).view(-1)
 
@@ -1206,6 +1294,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         for key in keys:
             if key not in labels:
                 raise ValueError(f"Key {key} is not contained in the labels dictionary.")
+
             split_values = labels[key].split(point_cloud_sizes_predicted.tolist())
 
             if len(batch_indices_not_predicted) > 0:

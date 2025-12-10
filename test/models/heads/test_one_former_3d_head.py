@@ -1,0 +1,876 @@
+"""Tests for pointtorch_dev.models.heads.OneFormer3DHead."""
+
+from dataclasses import asdict
+
+import numpy as np
+import pytest
+import torch
+
+from pointtorch_dev.config import (
+    OneFormer3DQueryDecoderConfig,
+    OneFormer3DLearnedQueryInitializerConfig,
+    OneFormer3DVoxelSamplingQueryInitializerConfig,
+    HungarianMatcherConfig,
+    SparseMatcherConfig,
+    One2ManyMatcherConfig,
+    ForestFormer3DQueryInitializerConfig,
+    CoarseSemanticSegmentationHeadConfig,
+)
+from pointtorch_dev.models.heads import OneFormer3DHead
+from pointtorch_dev.losses.semantic_segmentation import loss_class_weights
+
+
+@pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
+class TestOneFormer3DHead:
+    """Tests for pointtorch_dev.models.heads.OneFormer3DHead."""
+
+    @pytest.fixture
+    def model_config(self):
+        return {
+            "input_channels": 32,
+            "num_classes": 3,
+            "voxel_size": 0.1,
+            "decoder_config": OneFormer3DQueryDecoderConfig(),
+            "matcher_config": HungarianMatcherConfig(),
+            "max_instances": 10,
+            "min_points_per_instance": 0,
+            "semantic_loss_class_weight": "unweighted",
+        }
+
+    @pytest.mark.parametrize("use_iterative_prediction", (True, False))
+    @pytest.mark.parametrize("non_maximum_supression", (True, False))
+    @pytest.mark.parametrize("min_points_per_instance", (100, -1))
+    @pytest.mark.parametrize("min_instance_score", (0.1, -1))
+    @pytest.mark.parametrize("query_initializer", ("learned_queries", "voxel_sampling", "forest_former_3d"))
+    def test_forward(  # pylint: disable=too-many-locals
+        self,
+        use_iterative_prediction: bool,
+        non_maximum_supression: bool,
+        min_points_per_instance: int,
+        min_instance_score: float,
+        query_initializer: str,
+        device: str,
+        model_config,
+    ):
+        if not use_iterative_prediction:
+            model_config["decoder_config"].use_iterative_prediction = False
+
+        model_config.pop("min_points_per_instance")
+
+        num_instance_queries = 2
+
+        if query_initializer == "learned_queries":
+            query_initializer_config = OneFormer3DLearnedQueryInitializerConfig(
+                num_instance_queries=num_instance_queries
+            )
+        elif query_initializer == "voxel_sampling":
+            query_initializer_config = OneFormer3DVoxelSamplingQueryInitializerConfig(method="random")
+        else:
+            query_initializer_config = ForestFormer3DQueryInitializerConfig(
+                num_instance_queries=num_instance_queries,
+                semantic_masking_head=CoarseSemanticSegmentationHeadConfig({}),
+            )
+
+        head = OneFormer3DHead(
+            query_initializer_config=query_initializer_config,
+            non_maximum_supression=non_maximum_supression,
+            min_points_per_instance=min_points_per_instance,
+            min_instance_score=min_instance_score,
+            **model_config,
+        ).to(device)
+
+        input_points = torch.tensor(
+            [
+                [0.01, 0, 0],
+                [0.02, 0, 0],
+                [2.01, 0, 0],
+                [2.02, 0, 0],
+                [4, 0, 0],
+                [0.01, 0, 0],
+                [0.02, 0, 0],
+                [2.01, 0, 0],
+                [2.02, 0, 0],
+            ],
+            dtype=torch.float,
+            device=device,
+        )
+        backbone_features = torch.randn(
+            (len(input_points), model_config["input_channels"]), dtype=torch.float, device=device
+        )
+        batch_indices = torch.tensor([0] * 5 + [1] * 4, dtype=torch.long, device=device)
+        point_cloud_sizes = torch.tensor([5, 4], dtype=torch.long, device=device)
+        downsampled_point_cloud_sizes = torch.tensor([3, 2], dtype=torch.long, device=device)
+
+        instance_embeddings = None
+        semantic_labels = None
+
+        if query_initializer == "forest_former_3d":
+            instance_embeddings = torch.randn((len(input_points), 5), dtype=torch.float, device=device)
+            semantic_labels = torch.zeros(len(input_points), dtype=torch.long, device=device)
+
+        head_output = head(
+            input_points,
+            backbone_features,
+            batch_indices,
+            point_cloud_sizes,
+            instance_embeddings=instance_embeddings,
+            semantic_labels=semantic_labels,
+        )
+
+        assert len(head_output["semantic_segmentation"]) == point_cloud_sizes.sum()
+        assert len(head_output["decoder_output"]["mask_logits"]) == len(point_cloud_sizes)
+        assert len(head_output["decoder_output"]["scores"]) == len(point_cloud_sizes)
+
+        for batch_idx in range(len(point_cloud_sizes)):
+            if query_initializer != "voxel_sampling":
+                assert head_output["decoder_output"]["mask_logits"][batch_idx].shape == (
+                    num_instance_queries + model_config["num_classes"],
+                    downsampled_point_cloud_sizes[batch_idx],
+                )
+                assert head_output["decoder_output"]["scores"][batch_idx].shape == (
+                    num_instance_queries + model_config["num_classes"],
+                    1,
+                )
+            else:
+                assert len(head_output["decoder_output"]["mask_logits"][batch_idx]) >= model_config["num_classes"]
+                assert len(head_output["decoder_output"]["scores"][batch_idx]) >= model_config["num_classes"]
+                assert (
+                    head_output["decoder_output"]["mask_logits"][batch_idx].shape[1]
+                    == downsampled_point_cloud_sizes[batch_idx]
+                )
+
+        np.testing.assert_array_equal(head_output["voxel_to_point"].cpu().numpy(), [0, 0, 1, 1, 2, 3, 3, 4, 4])
+        assert len(head_output["point_to_voxel"]), len(head_output["voxel_to_point"].unique())
+
+        if use_iterative_prediction:
+            assert (
+                len(head_output["decoder_output"]["auxiliary_outputs"])
+                == asdict(model_config["decoder_config"])["num_layers"]
+            )
+
+            for idx in range(len(head_output["decoder_output"]["auxiliary_outputs"])):
+                assert len(head_output["decoder_output"]["auxiliary_outputs"][idx]["mask_logits"]) == len(
+                    point_cloud_sizes
+                )
+                assert len(head_output["decoder_output"]["auxiliary_outputs"][idx]["scores"]) == len(point_cloud_sizes)
+
+        if query_initializer != "learned_queries":
+            assert len(head_output["voxel_query_indices"]) == len(point_cloud_sizes)
+
+    @pytest.mark.parametrize("max_instances", (20, 2))
+    def test_get_instance_proposals(
+        self, max_instances: int, device: str, model_config
+    ):  # pylint: disable=too-many-locals
+        model_config["max_instances"] = max_instances
+        model_config["min_points_per_instance"] = 3
+        model_config["min_instance_score"] = 0.5
+        model_config["point_score_threshold"] = 0.3
+        model_config["non_maximum_supression"] = True
+        model_config["instance_mask_score_normalization_threshold"] = None
+
+        head = OneFormer3DHead(
+            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            **model_config,
+        ).to(device)
+
+        mask_probs = [
+            torch.tensor(
+                [
+                    [0.1, 0.9, 0.8, 0.1, 0.1, 0.1, 0.1],  # valid instance 1
+                    [0.9, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],  # invalid because too few points
+                    [0.1, 0.9, 0.8, 0.5, 0.1, 0.1, 0.1],  # removed by NMS
+                    [0.1, 0.1, 0.1, 0.9, 0.9, 0.1, 0.1],  # valid instance 2
+                    [0.1, 0.1, 0.1, 0.1, 0.1, 0.9, 0.9],  # removed by min_instance_score
+                    [0.1] * 7,  # semantic class logits 1
+                    [0.1] * 7,  # semantic class logits 2
+                    [0.1] * 7,  # semantic class logits 3
+                ],
+                dtype=torch.float,
+                device=device,
+            ),
+            torch.tensor(
+                [
+                    [0.2, 0.8, 0.9, 0.1],  # valid instance 3
+                    [0.8, 0.2, 0.1, 0.9],  # valid instance 4
+                    [0.1] * 4,  # semantic class logits 1
+                    [0.1] * 4,  # semantic class logits 2
+                    [0.1] * 4,  # semantic class logits 3
+                ],
+                dtype=torch.float,
+                device=device,
+            ),
+        ]
+        mask_logits = [torch.logit(prob, eps=1e-6) for prob in mask_probs]
+
+        scores = [
+            torch.tensor([[0.95], [0.6], [0.7], [0.65], [0.3], [0.9], [0.9], [0.9]], dtype=torch.float, device=device),
+            torch.tensor([[0.7], [0.85], [0.9], [0.9], [0.9]], dtype=torch.float, device=device),
+        ]
+
+        num_voxels = mask_logits[0].shape[1] + mask_logits[1].shape[1]
+        voxel_to_point = torch.arange(num_voxels, device=device)
+        # create two points for each voxel
+        voxel_to_point = torch.repeat_interleave(voxel_to_point, repeats=2)
+
+        oneformer_3d_output = {
+            "decoder_output": {
+                "mask_logits": mask_logits,
+                "scores": scores,
+            },
+            "voxel_to_point": voxel_to_point,
+        }
+
+        batch_indices = torch.tensor(
+            [0] * mask_logits[0].shape[1] * 2 + [1] * mask_logits[1].shape[1] * 2, dtype=torch.long, device=device
+        )
+
+        if max_instances == 2:
+            # the two highest scoring instances are selected in the first place
+            # for the first batch item, instance 1 removes instance 3 by NMS
+            expected_instance_proposals = [[1, 2], [8, 9], [7, 10]]
+        else:
+            expected_instance_proposals = [[1, 2], [3, 4], [8, 9], [7, 10]]
+        # create two points for each voxel
+        expected_instance_proposals = [
+            list(np.array(proposal) * 2) + list(np.array(proposal) * 2 + 1) for proposal in expected_instance_proposals
+        ]
+        expected_instance_proposals_torch = [
+            np.array(proposal, dtype=np.int64) for proposal in expected_instance_proposals
+        ]
+
+        instance_proposals = head.get_instance_proposals(oneformer_3d_output, batch_indices)
+
+        for instance_proposal in instance_proposals:
+            matched = False
+            for expected_instance_proposal in expected_instance_proposals_torch:
+                if sorted(instance_proposal.cpu().numpy()) == sorted(expected_instance_proposal):
+                    matched = True
+                    break
+            assert matched
+
+    def test_get_instance_proposals_score_normalization(self, device: str, model_config):
+        model_config["max_instances"] = 20
+        model_config["min_points_per_instance"] = 2
+        model_config["min_instance_score"] = 0.5
+        model_config["point_score_threshold"] = 0.3
+        model_config["non_maximum_supression"] = False
+        model_config["instance_mask_score_normalization_threshold"] = 0.2
+
+        head = OneFormer3DHead(
+            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            **model_config,
+        ).to(device)
+
+        mask_probs = [
+            torch.tensor(
+                [
+                    [0.1, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4],  # invalid because too low mask quality
+                    [0.9, 0.1, 0.1, 0.1, 0.1, 0.1, 0.9],  # valid instance 1
+                    [0.1] * 7,  # semantic class logits 1
+                    [0.1] * 7,  # semantic class logits 2
+                    [0.1] * 7,  # semantic class logits 3
+                ],
+                dtype=torch.float,
+                device=device,
+            ),
+            torch.tensor(
+                [
+                    [0.35, 0.35, 0.1, 0.1],  # invalid because too low mask quality
+                    [0.1] * 4,  # semantic class logits 1
+                    [0.1] * 4,  # semantic class logits 2
+                    [0.1] * 4,  # semantic class logits 3
+                ],
+                dtype=torch.float,
+                device=device,
+            ),
+        ]
+        mask_logits = [torch.logit(prob, eps=1e-6) for prob in mask_probs]
+
+        scores = [
+            torch.tensor([0.9] * 5, dtype=torch.float, device=device).unsqueeze(1),
+            torch.tensor([0.9] * 4, dtype=torch.float, device=device).unsqueeze(1),
+        ]
+
+        expected_instance_proposal = np.array([0, 6], dtype=np.int64)
+
+        num_voxels = mask_logits[0].shape[1] + mask_logits[1].shape[1]
+        batch_indices = torch.tensor(
+            [0] * mask_logits[0].shape[1] + [1] * mask_logits[1].shape[1], dtype=torch.long, device=device
+        )
+
+        oneformer_3d_output = {
+            "decoder_output": {
+                "mask_logits": mask_logits,
+                "scores": scores,
+            },
+            "voxel_to_point": torch.arange(num_voxels, dtype=torch.long, device=device),
+        }
+
+        instance_proposals = head.get_instance_proposals(oneformer_3d_output, batch_indices)
+
+        assert len(instance_proposals) == 1
+        np.testing.assert_array_equal(expected_instance_proposal, instance_proposals[0].cpu().numpy())
+
+    def test_get_instance_proposals_invalid_inputs(self, device: str, model_config):
+        head = OneFormer3DHead(
+            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            **model_config,
+        ).to(device)
+
+        num_points = 3
+
+        oneformer_3d_output = {
+            "decoder_output": {
+                "mask_logits": [torch.randn((2, num_points), dtype=torch.float, device=device)],
+                "scores": [torch.randn((4, 1), dtype=torch.float, device=device)],
+            },
+            "voxel_to_point": torch.arange(num_points, dtype=torch.long, device=device),
+        }
+
+        batch_indices = torch.arange(num_points, dtype=torch.long, device=device)
+
+        with pytest.raises(ValueError):
+            head.get_instance_proposals(oneformer_3d_output, batch_indices)
+
+    @pytest.mark.parametrize("matcher_type", ("hungarian", "sparse", "one2many"))
+    @pytest.mark.parametrize(
+        "semantic_loss, semantic_loss_exponent", (("cross_entropy", 1.0), ("focal", 2.0), ("jaccard", 2.0))
+    )
+    @pytest.mark.parametrize(
+        "semantic_loss_class_weight, sampling_class_weight", (("unweighted", "square_root"), ("linear", "unweighted"))
+    )
+    @pytest.mark.parametrize("use_auxilliary_outputs", (True, False))
+    @pytest.mark.parametrize(
+        "compute_loss_on_point_level",
+        (
+            True,
+            False,
+        ),
+    )
+    def test_compute_loss(  # pylint: disable=too-many-locals, too-many-statements
+        self,
+        matcher_type: str,
+        semantic_loss: str,
+        semantic_loss_exponent: float,
+        semantic_loss_class_weight: str,
+        sampling_class_weight: str,
+        use_auxilliary_outputs: bool,
+        compute_loss_on_point_level: bool,
+        device: str,
+        model_config,
+    ):
+        semantic_loss_weight = 0.5
+        instance_bce_loss_weight = 1.5
+        instance_dice_loss_weight = 2.0
+        instance_score_loss_weight = 0.75
+        class_distribution = np.array([4, 6], dtype=np.int64)
+
+        model_config["num_classes"] = 2
+        model_config["instance_bce_loss_weight"] = instance_bce_loss_weight
+        model_config["instance_dice_loss_weight"] = instance_dice_loss_weight
+        model_config["instance_score_loss_weight"] = instance_score_loss_weight
+        model_config["semantic_loss_weight"] = semantic_loss_weight
+        model_config["semantic_loss"] = semantic_loss
+        model_config["semantic_loss_exponent"] = semantic_loss_exponent
+        model_config["compute_loss_on_point_level"] = compute_loss_on_point_level
+        model_config["semantic_loss_class_weight"] = semantic_loss_class_weight
+        model_config["sampling_class_weight"] = sampling_class_weight
+        model_config["class_distribution"] = class_distribution
+
+        if matcher_type == "hungarian":
+            model_config["matcher_config"] = HungarianMatcherConfig()
+        elif matcher_type == "sparse":
+            model_config["matcher_config"] = SparseMatcherConfig(topk=2)
+        else:
+            model_config["matcher_config"] = One2ManyMatcherConfig()
+
+        head = OneFormer3DHead(
+            query_initializer_config=OneFormer3DVoxelSamplingQueryInitializerConfig(method="stratified"),
+            **model_config,
+        ).to(device)
+
+        instance_masks_probs_1 = [
+            [[0.9, 0.8, 0, 0.6, 0, 0], [0.8, 0.8, 0.6, 0, 0, 0], [0, 0, 0.9, 0.9, 0, 0], [0, 0, 0, 0, 0, 0]],
+            [[0.1, 0.9, 0.9, 0], [0, 0, 0, 0]],
+        ]
+        instance_masks_probs_2 = [
+            [[0.8, 0.7, 0, 0.6, 0, 0], [0.8, 0.8, 0.6, 0, 0, 0], [0, 0, 0.9, 0.9, 0, 0], [0, 0, 0, 0, 0, 0]],
+            [[0.1, 0.9, 0.9, 0], [0, 0, 0, 0]],
+        ]
+        instance_masks_probs_3 = [
+            [[0.7, 0.6, 0, 0.6, 0, 0], [0.8, 0.8, 0.6, 0, 0, 0], [0, 0, 0.9, 0.9, 0, 0], [0, 0, 0, 0, 0, 0]],
+            [[0.1, 0.9, 0.9, 0], [0, 0, 0, 0]],
+        ]
+        instance_mask_logits_1 = [
+            torch.tensor(x, dtype=torch.float, device=device).logit(eps=1e-6) for x in instance_masks_probs_1
+        ]
+        instance_mask_logits_2 = [
+            torch.tensor(x, dtype=torch.float, device=device).logit(eps=1e-6) for x in instance_masks_probs_2
+        ]
+        instance_mask_logits_3 = [
+            torch.tensor(x, dtype=torch.float, device=device).logit(eps=1e-6) for x in instance_masks_probs_3
+        ]
+
+        voxel_query_indices = [
+            torch.tensor([0, 1, 3, 4], dtype=torch.long, device=device),
+            torch.tensor([2, 0], dtype=torch.long, device=device),
+        ]
+
+        semantic_class_probs_1 = [
+            [[0.1, 0.1, 0.1, 0.1, 0.9, 0.9], [0.9, 0.9, 0.9, 0.9, 0.1, 0.1]],
+            [[0.9, 0.1, 0.1, 0.9], [0.1, 0.9, 0.9, 0.1]],
+        ]
+        semantic_class_probs_2 = [
+            [[0.2, 0.2, 0.2, 0.2, 0.8, 0.8], [0.8, 0.8, 0.8, 0.8, 0.2, 0.2]],
+            [[0.8, 0.2, 0.2, 0.8], [0.2, 0.8, 0.8, 0.2]],
+        ]
+        semantic_class_probs_3 = [
+            [[0.3, 0.3, 0.3, 0.3, 0.7, 0.7], [0.7, 0.7, 0.7, 0.7, 0.3, 0.3]],
+            [[0.7, 0.3, 0.3, 0.7], [0.3, 0.7, 0.7, 0.3]],
+        ]
+        semantic_class_logits_1 = [
+            torch.tensor(x, dtype=torch.float, device=device).log() for x in semantic_class_probs_1
+        ]
+        semantic_class_logits_2 = [
+            torch.tensor(x, dtype=torch.float, device=device).log() for x in semantic_class_probs_2
+        ]
+        semantic_class_logits_3 = [
+            torch.tensor(x, dtype=torch.float, device=device).log() for x in semantic_class_probs_3
+        ]
+
+        mask_logits_1 = [
+            torch.row_stack((instance_mask, semantic_mask))
+            for (instance_mask, semantic_mask) in zip(instance_mask_logits_1, semantic_class_logits_1)
+        ]
+        mask_logits_2 = [
+            torch.row_stack((instance_mask, semantic_mask))
+            for (instance_mask, semantic_mask) in zip(instance_mask_logits_2, semantic_class_logits_2)
+        ]
+        mask_logits_3 = [
+            torch.row_stack((instance_mask, semantic_mask))
+            for (instance_mask, semantic_mask) in zip(instance_mask_logits_3, semantic_class_logits_3)
+        ]
+
+        target_semantic_classes = torch.tensor([1, 1, 1, 1, 0, 0, 0, 1, 1, 0], dtype=torch.long, device=device)
+        target_semantic_classes = torch.repeat_interleave(target_semantic_classes, repeats=2)
+        target_instance_ids = torch.tensor([0, 0, 1, 1, -1, -1] + [-1, 2, 2, -1], dtype=torch.long, device=device)
+        target_instance_ids = torch.repeat_interleave(target_instance_ids, repeats=2)
+
+        scores_1_list = [[0.9, 0.8, 0.7, 0.1, 0.9, 0.9], [0.85, 0.05, 0.9, 0.9]]
+        scores_2_list = [[0.8, 0.7, 0.7, 0.1, 0.9, 0.9], [0.85, 0.05, 0.9, 0.9]]
+        scores_3_list = [[0.7, 0.6, 0.7, 0.1, 0.9, 0.9], [0.85, 0.05, 0.9, 0.9]]
+
+        scores_1 = [torch.tensor(scores, dtype=torch.float, device=device).unsqueeze(1) for scores in scores_1_list]
+        scores_2 = [torch.tensor(scores, dtype=torch.float, device=device).unsqueeze(1) for scores in scores_2_list]
+        scores_3 = [torch.tensor(scores, dtype=torch.float, device=device).unsqueeze(1) for scores in scores_3_list]
+
+        num_voxels = instance_mask_logits_1[0].shape[1] + instance_mask_logits_1[1].shape[1]
+        voxel_to_point = torch.arange(num_voxels, device=device)
+        # create two duplicate points for each voxel
+        voxel_to_point = torch.repeat_interleave(voxel_to_point, repeats=2)
+
+        point_to_voxel = torch.arange(num_voxels, dtype=torch.long, device=device) * 2
+
+        batch_indices = torch.tensor(
+            [0] * instance_mask_logits_1[0].shape[1] * 2 + [1] * instance_mask_logits_1[1].shape[1] * 2,
+            dtype=torch.long,
+            device=device,
+        )
+
+        auxiliary_outputs = [
+            {
+                "mask_logits": mask_logits_2,
+                "scores": scores_2,
+            },
+            {
+                "mask_logits": mask_logits_3,
+                "scores": scores_3,
+            },
+        ]
+
+        oneformer_3d_output = {
+            "semantic_segmentation": torch.cat(
+                [torch.tensor(x, dtype=torch.float, device=device) for x in semantic_class_probs_1], dim=1
+            ),
+            "decoder_output": {
+                "mask_logits": mask_logits_1,
+                "scores": scores_1,
+            },
+            "voxel_query_indices": voxel_query_indices,
+            "voxel_to_point": voxel_to_point,
+            "point_to_voxel": point_to_voxel,
+        }
+        if use_auxilliary_outputs:
+            oneformer_3d_output["decoder_output"]["auxiliary_outputs"] = auxiliary_outputs
+
+        loss = head.compute_loss(oneformer_3d_output, target_semantic_classes, target_instance_ids, batch_indices)
+
+        if semantic_loss_class_weight != "unweighted":
+            expected_class_weights = loss_class_weights(
+                semantic_loss_class_weight, class_distribution, sampling_class_weight
+            ).numpy()
+        else:
+            expected_class_weights = np.ones(model_config["num_classes"], dtype=np.float32)
+        expected_point_weights = expected_class_weights[target_semantic_classes[point_to_voxel].cpu().numpy()]
+
+        if semantic_loss == "cross_entropy":
+            expected_semantic_loss_1 = (
+                -np.log(np.full((num_voxels,), fill_value=0.9, dtype=np.float32)) * expected_point_weights
+            ).mean()
+            expected_semantic_loss_2 = (
+                -np.log(np.full((num_voxels,), fill_value=0.8, dtype=np.float32)) * expected_point_weights
+            ).mean()
+            expected_semantic_loss_3 = (
+                -np.log(np.full((num_voxels,), fill_value=0.7, dtype=np.float32)) * expected_point_weights
+            ).mean()
+        elif semantic_loss == "focal":
+            expected_semantic_loss_1 = (
+                (0.1**2) * -np.log(np.full((num_voxels,), fill_value=0.9, dtype=np.float32)) * expected_point_weights
+            ).mean()
+            expected_semantic_loss_2 = (
+                (0.2**2) * -np.log(np.full((num_voxels,), fill_value=0.8, dtype=np.float32)) * expected_point_weights
+            ).mean()
+            expected_semantic_loss_3 = (
+                (0.3**2) * -np.log(np.full((num_voxels,), fill_value=0.7, dtype=np.float32)) * expected_point_weights
+            ).mean()
+        else:
+            expected_semantic_loss_1 = np.array(
+                [
+                    (1 - 0.9 * 4 / ((0.9**2 + 1 - 0.9) * 4 + (0.1**2 * 6))) * expected_class_weights[0],
+                    (1 - 0.9 * 6 / ((0.9**2 + 1 - 0.9) * 6 + (0.1**2 * 4))) * expected_class_weights[1],
+                ]
+            ).mean()
+
+            expected_semantic_loss_2 = np.array(
+                [
+                    (1 - 0.8 * 4 / ((0.8**2 + 1 - 0.8) * 4 + (0.2**2 * 6))) * expected_class_weights[0],
+                    (1 - 0.8 * 6 / ((0.8**2 + 1 - 0.8) * 6 + (0.2**2 * 4))) * expected_class_weights[1],
+                ]
+            ).mean()
+
+            expected_semantic_loss_3 = np.array(
+                [
+                    (1 - 0.7 * 4 / ((0.7**2 + 1 - 0.7) * 4 + (0.3**2 * 6))) * expected_class_weights[0],
+                    (1 - 0.7 * 6 / ((0.7**2 + 1 - 0.7) * 6 + (0.3**2 * 4))) * expected_class_weights[1],
+                ]
+            ).mean()
+
+        expected_bce_losses_1 = [
+            -np.log(
+                np.array([0.9, 0.8, 1, 0.4, 1, 1] + [0.8, 0.8, 1, 0.4, 1, 1] + [1, 1, 0.9, 0.9, 1, 1], dtype=np.float32)
+            ),
+            -np.log(np.array([0.9, 0.9, 0.9, 1], dtype=np.float32)),
+        ]
+        expected_bce_losses_2 = [
+            -np.log(
+                np.array([0.8, 0.7, 1, 0.4, 1, 1] + [0.8, 0.8, 1, 0.4, 1, 1] + [1, 1, 0.9, 0.9, 1, 1], dtype=np.float32)
+            ),
+            -np.log(np.array([0.9, 0.9, 0.9, 1], dtype=np.float32)),
+        ]
+        expected_bce_losses_3 = [
+            -np.log(
+                np.array([0.7, 0.6, 1, 0.4, 1, 1] + [0.8, 0.8, 1, 0.4, 1, 1] + [1, 1, 0.9, 0.9, 1, 1], dtype=np.float32)
+            ),
+            -np.log(np.array([0.9, 0.9, 0.9, 1], dtype=np.float32)),
+        ]
+        expected_dice_losses_1 = [
+            (
+                1
+                - np.array(
+                    [
+                        2 * (0.9 + 0.8) / (2 + 0.9 + 0.8 + 0.6),
+                        2 * (0.8 + 0.8) / (2 + 0.8 + 0.8 + 0.6),
+                        2 * (0.9 + 0.9) / (2 + 0.9 + 0.9),
+                    ],
+                    dtype=np.float32,
+                )
+            ),
+            (1 - np.array([2 * (0.9 + 0.9) / (2 + 0.9 + 0.9 + 0.1)], dtype=np.float32)),
+        ]
+        expected_dice_losses_2 = [
+            (
+                1
+                - np.array(
+                    [
+                        2 * (0.8 + 0.7) / (2 + 0.8 + 0.7 + 0.6),
+                        2 * (0.8 + 0.8) / (2 + 0.8 + 0.8 + 0.6),
+                        2 * (0.9 + 0.9) / (2 + 0.9 + 0.9),
+                    ],
+                    dtype=np.float32,
+                )
+            ),
+            (1 - np.array([2 * (0.9 + 0.9) / (2 + 0.9 + 0.9 + 0.1)], dtype=np.float32)),
+        ]
+        expected_dice_losses_3 = [
+            (
+                1
+                - np.array(
+                    [
+                        2 * (0.7 + 0.6) / (2 + 0.7 + 0.6 + 0.6),
+                        2 * (0.8 + 0.8) / (2 + 0.8 + 0.8 + 0.6),
+                        2 * (0.9 + 0.9) / (2 + 0.9 + 0.9),
+                    ],
+                    dtype=np.float32,
+                )
+            ),
+            (1 - np.array([2 * (0.9 + 0.9) / (2 + 0.9 + 0.9 + 0.1)], dtype=np.float32)),
+        ]
+
+        ious = [
+            np.array([2 / 3, 2 / 3, 1]),
+            np.array([1]),
+        ]
+        expected_score_losses_1 = [(np.array([0.9, 0.8, 0.7]) - ious[0]) ** 2, (np.array([0.85]) - ious[1]) ** 2]
+        expected_score_losses_2 = [(np.array([0.8, 0.7, 0.7]) - ious[0]) ** 2, (np.array([0.85]) - ious[1]) ** 2]
+        expected_score_losses_3 = [(np.array([0.7, 0.6, 0.7]) - ious[0]) ** 2, (np.array([0.85]) - ious[1]) ** 2]
+
+        expected_losses = [
+            {
+                "semantic": expected_semantic_loss_1,
+                "bce": expected_bce_losses_1,
+                "dice": expected_dice_losses_1,
+                "score": expected_score_losses_1,
+            }
+        ]
+        if use_auxilliary_outputs:
+            expected_losses.extend(
+                [
+                    {
+                        "semantic": expected_semantic_loss_2,
+                        "bce": expected_bce_losses_2,
+                        "dice": expected_dice_losses_2,
+                        "score": expected_score_losses_2,
+                    },
+                    {
+                        "semantic": expected_semantic_loss_3,
+                        "bce": expected_bce_losses_3,
+                        "dice": expected_dice_losses_3,
+                        "score": expected_score_losses_3,
+                    },
+                ]
+            )
+        expected_loss = {
+            "semantic": np.array(0, dtype=np.float32),
+            "bce": np.array(0, dtype=np.float32),
+            "dice": np.array(0, dtype=np.float32),
+            "score": np.array(0, dtype=np.float32),
+        }
+
+        for item in expected_losses:
+            if matcher_type == "hungarian":
+                # remove second match for first instance since Hungarian matcher matches only one query to each target
+                item["bce"][0] = np.concatenate((item["bce"][0][:6], item["bce"][0][12:]))
+                item["dice"][0] = item["dice"][0][[0, 2]]
+                item["score"][0] = item["score"][0][[0, 2]]
+
+            expected_loss["semantic"] += item["semantic"]
+            expected_loss["bce"] += np.mean([loss.mean() for loss in item["bce"]])
+            expected_loss["dice"] += np.mean([loss.mean() for loss in item["dice"]])
+            expected_loss["score"] += np.mean([loss.mean() for loss in item["score"]])
+
+        expected_loss = (
+            semantic_loss_weight * expected_loss["semantic"]
+            + instance_bce_loss_weight * expected_loss["bce"]
+            + instance_dice_loss_weight * expected_loss["dice"]
+            + instance_score_loss_weight * expected_loss["score"]
+        )
+
+        assert expected_loss == pytest.approx(loss.item(), abs=1e-4)
+
+    def test_get_instance_masks(self, device: str, model_config):
+        head = OneFormer3DHead(
+            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            **model_config,
+        ).to(device)
+
+        instance_ids = torch.tensor([0, 1, 0, -1, 2, 2, -1], dtype=torch.long, device=device)
+
+        instance_masks = head.get_instance_masks(instance_ids)
+
+        expected_instance_masks = np.array(
+            [
+                [True, False, True, False, False, False, False],
+                [False, True, False, False, False, False, False],
+                [False, False, False, False, True, True, False],
+            ],
+            dtype=bool,
+        )
+
+        np.testing.assert_array_equal(expected_instance_masks, instance_masks.cpu().numpy())
+
+    @pytest.mark.parametrize("valid_target_instances", (True, False))
+    def test_compute_loss_without_instance_predictions(  # pylint: disable=too-many-locals
+        self, valid_target_instances: bool, device: str, model_config
+    ):
+        model_config["num_classes"] = 2
+
+        head = OneFormer3DHead(
+            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            **model_config,
+        ).to(device)
+
+        mask_probs = [
+            torch.tensor([[0.1, 0.9, 0.9, 0.1], [0.9, 0.1, 0.1, 0.9]], dtype=torch.float, device=device),
+            torch.tensor([[0.1, 0.9], [0.9, 0.1]], dtype=torch.float, device=device),
+        ]
+        mask_logits = [x.log() for x in mask_probs]
+
+        scores = [
+            torch.tensor([0.9, 0.8], dtype=torch.float, device=device).unsqueeze(1),
+            torch.tensor([0.9], dtype=torch.float, device=device).unsqueeze(1),
+        ]
+
+        voxel_query_indices = [
+            torch.tensor([], dtype=torch.long, device=device),
+            torch.tensor([], dtype=torch.long, device=device),
+        ]
+
+        num_voxels = mask_logits[0].shape[1] + mask_logits[1].shape[1]
+        voxel_to_point = torch.arange(num_voxels, dtype=torch.long, device=device)
+        point_to_voxel = torch.arange(num_voxels, dtype=torch.long, device=device)
+
+        oneformer_3d_output = {
+            "decoder_output": {
+                "mask_logits": mask_logits,
+                "scores": scores,
+            },
+            "voxel_query_indices": voxel_query_indices,
+            "voxel_to_point": voxel_to_point,
+            "point_to_voxel": point_to_voxel,
+        }
+
+        target_semantic_classes = torch.tensor([1, 0, 0, 1, 1, 0], dtype=torch.long, device=device)
+        if valid_target_instances:
+            target_instance_ids = torch.tensor([-1, 0, 0, 0, -1, -1], dtype=torch.long, device=device)
+        else:
+            target_instance_ids = torch.tensor([-1, -1, -1, -1, -1, -1], dtype=torch.long, device=device)
+
+        batch_indices = torch.tensor([0] * 4 + [1] * 2, dtype=torch.long, device=device)
+
+        loss = head.compute_loss(oneformer_3d_output, target_semantic_classes, target_instance_ids, batch_indices)
+
+        expected_semantic_loss = -np.log(0.9)
+
+        assert expected_semantic_loss == pytest.approx(loss.item(), abs=1e-4)
+
+    def test_loss_no_valid_instances(self, device: str, model_config):  # pylint: disable=too-many-locals
+        num_instance_queries = 3
+        num_classes = 2
+        num_voxels = 4
+        model_config["num_classes"] = num_classes
+        model_config["instance_bce_loss_weight"] = 0
+        model_config["instance_dice_loss_weight"] = 0
+        model_config["instance_score_loss_weight"] = 1
+        model_config["semantic_loss_weight"] = 0
+        model_config["matcher_config"] = SparseMatcherConfig()
+
+        head = OneFormer3DHead(
+            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            **model_config,
+        ).to(device)
+
+        mask_logits = [
+            torch.full(
+                (num_instance_queries + num_classes, num_voxels), fill_value=0.5, dtype=torch.float, device=device
+            ).log(),
+        ]
+
+        scores = [
+            torch.tensor([0.1, 0.2, 0.05], dtype=torch.float, device=device).unsqueeze(1),
+        ]
+
+        voxel_query_indices = [
+            torch.tensor([0, 1, 2], dtype=torch.long, device=device),
+        ]
+
+        voxel_to_point = torch.arange(num_voxels, dtype=torch.long, device=device)
+        point_to_voxel = torch.arange(num_voxels, dtype=torch.long, device=device)
+
+        oneformer_3d_output = {
+            "decoder_output": {
+                "mask_logits": mask_logits,
+                "scores": scores,
+            },
+            "voxel_query_indices": voxel_query_indices,
+            "voxel_to_point": voxel_to_point,
+            "point_to_voxel": point_to_voxel,
+        }
+
+        target_semantic_classes = torch.tensor([1, 0, 0, 1], dtype=torch.long, device=device)
+        target_instance_ids = torch.tensor([0, -1, -1, 0], dtype=torch.long, device=device)
+
+        batch_indices = torch.tensor([0] * num_voxels, dtype=torch.long, device=device)
+
+        loss = head.compute_loss(oneformer_3d_output, target_semantic_classes, target_instance_ids, batch_indices)
+
+        expected_score_loss = 0
+
+        assert expected_score_loss == pytest.approx(loss.item(), abs=1e-4)
+
+    def test_get_instance_masks_no_valid_instances(self, device: str, model_config):
+        head = OneFormer3DHead(
+            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            **model_config,
+        ).to(device)
+
+        instance_ids = torch.tensor([-1, -1, -1], dtype=torch.long, device=device)
+
+        instance_masks = head.get_instance_masks(instance_ids)
+
+        assert instance_masks.shape == torch.Size([0, 3])
+
+    @pytest.mark.parametrize("pass_instance_embeddings, pass_semantic_labels", ((True, False), (False, True)))
+    def test_missing_inputs_for_forest_former_3d_query_initialization(
+        self, pass_instance_embeddings: bool, pass_semantic_labels: bool, device: str, model_config
+    ):
+        head = OneFormer3DHead(
+            query_initializer_config=ForestFormer3DQueryInitializerConfig(num_instance_queries=5),
+            **model_config,
+        ).to(device)
+
+        num_points = 10
+        input_points = torch.randn((num_points, 3), dtype=torch.float, device=device)
+        backbone_features = torch.randn((num_points, 32), dtype=torch.float, device=device)
+        batch_indices = torch.zeros(num_points, dtype=torch.long, device=device)
+        point_cloud_sizes = torch.tensor([num_points], dtype=torch.long, device=device)
+
+        if pass_instance_embeddings:
+            instance_embeddings = torch.randn((num_points, 5), dtype=torch.float, device=device)
+        else:
+            instance_embeddings = None
+        if pass_semantic_labels:
+            semantic_labels = torch.randint(0, 2, (num_points,), dtype=torch.long, device=device)
+        else:
+            semantic_labels = None
+
+        with pytest.raises(ValueError):
+            head(
+                input_points,
+                backbone_features,
+                batch_indices,
+                point_cloud_sizes,
+                instance_embeddings=instance_embeddings,
+                semantic_labels=semantic_labels,
+            )
+
+    @pytest.mark.parametrize("num_classes, class_distribution", ((2, None), (2, np.array([1, 2, 3]))))
+    def test_invalid_class_distribution(
+        self, num_classes: int, class_distribution: np.array, device: str, model_config
+    ):
+        model_config["num_classes"] = num_classes
+        model_config["semantic_loss_class_weight"] = "linear"
+        with pytest.raises(ValueError):
+            OneFormer3DHead(
+                query_initializer_config=ForestFormer3DQueryInitializerConfig(num_instance_queries=5),
+                class_distribution=class_distribution,
+                **model_config,
+            ).to(device)
+
+    def test_invalid_query_initializer_matcher_combination(self, device, model_config):
+        model_config["matcher_config"] = One2ManyMatcherConfig()
+
+        with pytest.raises(ValueError):
+            OneFormer3DHead(
+                query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+                **model_config,
+            ).to(device)

@@ -3,8 +3,7 @@
 __all__ = ["PointMLP"]
 
 from collections import OrderedDict
-import functools
-from typing import cast, List, Optional, Type, Tuple
+from typing import List, Optional, Type, Tuple
 
 import torch
 from torch import nn
@@ -23,11 +22,13 @@ class PointMLP(torch.nn.Module):
             layer, it is recommended to set this to :code:`False`, since the batch normalization will cancel out the
             bias anyways. Defaults to :code:`False`.
         norm_fn: Function that should be used for normalizing the values after each linear layer. Defaults to
-            :code:`None`, which means that layer normalization is applied.
+            :code:`None`, which means that no normalization is applied.
         last_layer_with_activation: Whether the last layer of the multi-layer perceptron should be followed by
             normalization and activation layers. Defaults to :code:`True`.
         last_layer_bias: Whether a learnable bias should be used in the last layer of the multi-layer perceptron.
             Defaults to :code:`False`.
+        p_dropout: Probability to apply dropout after each layer. Defaults to :math:`0`, which means that no dropout is
+            applied.
     """
 
     def __init__(
@@ -39,16 +40,13 @@ class PointMLP(torch.nn.Module):
         norm_fn: Optional[Type[torch.nn.Module]] = None,
         last_layer_with_activation: bool = True,
         last_layer_bias: bool = False,
+        p_dropout: float = 0.0,
     ):
         super().__init__()
         if activation_fn is None:
             activation_layer: torch.nn.Module = nn.LeakyReLU(negative_slope=0.1)
         else:
             activation_layer = activation_fn()
-
-        if norm_fn is None:
-            norm_fn = functools.partial(torch.nn.LayerNorm, eps=1e-4)  # type: ignore[assignment]
-        norm_fn = cast(Type[torch.nn.Module], norm_fn)
 
         modules: List[Tuple[str, nn.Module]] = []
         if last_layer_with_activation:
@@ -58,8 +56,11 @@ class PointMLP(torch.nn.Module):
         for i in range(num_layers_with_activation):
             use_bias = last_layer_bias if i == len(channels) - 2 else bias
             modules.append((f"linear_{i}", nn.Linear(channels[i], channels[i + 1], bias=use_bias)))
-            modules.append((f"norm_{i}", norm_fn(channels[i + 1])))
+            if norm_fn is not None:
+                modules.append((f"norm_{i}", norm_fn(channels[i + 1])))
             modules.append((f"activation_{i}", activation_layer))
+            if p_dropout > 0:
+                modules.append((f"dropout_{i}", nn.Dropout(p_dropout)))
         if not last_layer_with_activation:
             modules.append(
                 (f"linear_{num_layers_with_activation}", nn.Linear(channels[-2], channels[-1], bias=last_layer_bias))

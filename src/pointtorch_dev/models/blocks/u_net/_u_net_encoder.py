@@ -53,7 +53,13 @@ class UNetEncoder(nn.Module):
             blocks.append(
                 (
                     f"block_{i}",
-                    block(in_channels, current_out_channels, norm_fn, kernel_size, indice_key=f"sumb{indice_key_id}"),
+                    block(
+                        in_channels,
+                        current_out_channels,
+                        kernel_size,
+                        indice_key=f"sumb{indice_key_id}",
+                        norm_fn=norm_fn,
+                    ),
                 )
             )
         # 2 residual blocks with RF 5x5x5 each; RF += 8 ()

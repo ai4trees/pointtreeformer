@@ -3,6 +3,7 @@
 __all__ = ["CoarseClassificationHead"]
 
 
+from functools import partial
 from typing import Dict, List, Literal, Optional
 
 import numpy.typing as npt
@@ -81,6 +82,7 @@ class CoarseClassificationHead(PointMLP):
 
         super().__init__(
             [input_channels, *[input_channels] * hidden_layers, num_coarse_classes],
+            norm_fn=partial(torch.nn.LayerNorm, eps=1e-4),  # type: ignore[arg-type]
             last_layer_with_activation=False,
             last_layer_bias=True,
         )

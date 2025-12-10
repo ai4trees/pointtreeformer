@@ -2,21 +2,21 @@ defaults:
   - default_train_config
   - _self_
 
-project_name: WACV 2024
-run_name: for-instance
+project_name: Pointtorch
+run_name: FOR-Instance baseline
 task: panoptic_segmentation
-checkpoint_dir: ./data/checkpoints/instance-seg-ptv3
+checkpoint_dir: ./data/checkpoints
 cache_dir: ./data/cache
 log_dir: ./data/logs
 seed: 42
-fast_dev_run: 0
-epochs: 100
+epochs: 800
+fast_dev_run: 10
 deterministic: full
-num_sanity_val_steps: 0
 
 dataset:
   name: ForInstance
   directory: ./data/for_instance
+  buffer_width: 2.5
   classes_to_drop:
     - Unclassified
     - Out points
@@ -29,49 +29,63 @@ dataset:
   val_size: 0.25
 
 dataloading:
-  batch_size: 4
+  batch_size: 1
   tile_width: 10
   buffer_width: 1
-  max_points_per_tile: 524288
+  max_points_per_tile: 65536
   load_files_async: False
 
 instance_segmentation:
   invalid_instance_id: -1
-  use_coarse_segmentation_for_instance_masking: True
 
 model:
-  learning_rate: 0.1
+  learning_rate: 0.01
   learning_rate_scheduler: cosine_annealing
   learning_rate_scheduler_min_lr: 0.00001
   learning_rate_scheduler_warmup: 1
   backbone_model:
-    _target_: pointtorch_dev.config.PointTransformerV3Config
-    architecture: point_transformer_v3
-    voxel_size: 0.2
     input_columns:
       - x
       - y
       - z
-  semantic_segmentation_head:
-    loss: focal
-  coarse_semantic_segmentation_head:
-    loss: focal
-    classes_to_aggregate:
-     Non-tree:
-      - Terrain
-      - Low vegetation
-     Tree:
-      - Stem
-      - Live branches
-      - Woody branches
-  instance_embedding_head:
-    embedding_dim: 5
-    ignore_classes:
-      - Non-tree
-  instance_offset_head:
-    offset_dim: 3
-    ignore_classes:
-      - Non-tree
-  score_net:
-    blocks: 2
-    kernel_size: 5
+    voxel_size: 0.2
+    kernel_size: 3
+    architecture: u_net
+    min_spatial_shape: 128
+  oneformer_3d_head:
+    max_instances: 100 # MISSING
+    instance_score_threshold: 0.0 # MISSING
+    panoptic_score_threshold: 0.4 # MISSING
+    min_points_instance_threshold: 50 # MISSING
+    instance_mask_score_normalization: True # MISSING
+    instance_mask_score_normalization_threshold: 0.01 # MISSING
+    point_score_threshold: 0.15 # MISSING
+    nms: True # MISSING
+    matrix_nms_kernel: linear # MISSING
+    semantic_loss_weight: 0.3 # MISSING
+    instance_mask_bce_loss_weight: 1.0 # 1.0
+    instance_mask_dice_loss_weight: 1.0 # 1.0
+    instance_score_loss_weight: 0.5 # 0.5
+    fix_dice_loss_weight: True # False
+    fix_mean_loss: True # False
+    rematch_auxilary_layers: True # False
+    loss_class_weight: linear # unweighted
+    decoder_config:
+      input_channels: 32 # 64
+      embedding_dim: 256 # 256
+      ffn_hidden_dim: 1024 # 1024
+      num_layers: 6 # 3
+      num_heads: 8 # 8
+      p_dropout: 0.0 # 0.0
+      activation_fn: gelu # "gelu"
+      use_masked_cross_attention: True # True
+      use_iterative_prediction: True # True
+      use_batch_normalization: True # True
+    query_initializer_config:
+      query_initializer_type: forestformer_3d
+      query_point_num: 100
+    matcher_config:
+      matcher_type: sparse
+      mask_bce_cost_weight: 1.0
+      mask_dice_cost_weight: 1.0
+      topk: 1

@@ -2,6 +2,7 @@
 
 __all__ = ["ClassificationHead"]
 
+from functools import partial
 from typing import Literal, Optional
 
 import numpy.typing as npt
@@ -71,6 +72,7 @@ class ClassificationHead(PointMLP):
 
         super().__init__(
             channels=[input_channels, *[input_channels] * hidden_layers, num_classes],
+            norm_fn=partial(torch.nn.LayerNorm, eps=1e-4),  # type: ignore[arg-type]
             last_layer_with_activation=False,
             last_layer_bias=True,
         )

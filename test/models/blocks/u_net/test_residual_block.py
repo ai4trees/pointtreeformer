@@ -17,8 +17,9 @@ class TestResidualBlock:
 
     # the CPU and CUDA version of spconv cannot be installed together, therefore only the CUDA variant is tested
     # if CUDA is available
+    @pytest.mark.parametrize("normalize_before_conv", [True, False])
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
-    def test_forward_shape(self, device: str):
+    def test_forward_shape(self, normalize_before_conv: bool, device: str):
         """Tests that the tensor returned by the forward method has the correct shape."""
 
         batch_size = 2
@@ -29,8 +30,9 @@ class TestResidualBlock:
         residual_block_module = ResidualBlock(
             in_channels,
             out_channels,
-            norm_fn=functools.partial(nn.BatchNorm1d, eps=1e-4, momentum=0.1),
             kernel_size=3,
+            norm_fn=functools.partial(nn.BatchNorm1d, eps=1e-4, momentum=0.1),
+            normalize_before_conv=normalize_before_conv,
             indice_key="subm1",
         ).to(device)
 
