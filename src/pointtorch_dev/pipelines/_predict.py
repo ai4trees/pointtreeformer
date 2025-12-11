@@ -85,7 +85,7 @@ def predict(config: PredictConfig):
 
     data_loader = PanopticSegmentationLoader(
         input_paths=file_paths,
-        train=False,
+        stage="predict",
         mask_column="is_in_downsampled",
         id_to_class=data_module.class_map(),
         **dataloader_kwargs,

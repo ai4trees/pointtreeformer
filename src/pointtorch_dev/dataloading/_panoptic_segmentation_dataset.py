@@ -31,9 +31,10 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             `"instance_segmentation"`.
         tile_width: Width of the tiles to be output by the dataset.
         buffer_width: Width of the buffer region to add to each tile.
-        train: Whether the dataset is to be used for training and testing. If the dataset is used for training, it must
-            contain ground truth labels for the selected task. During training, the tiles of the dataset are randomly
-            rotated.
+        stage: Which stage of the model pipeline this dataset is to be used for: :code:`"train"` | :code:`"val"` |
+            :code:`"test"` | :code:`"predict"`. For all stages other than :code:`"predict"`, every point cloud must
+            contain ground truth labels depending on :code:`task`. Data shuffling and data augmentation is applied if
+            :code:`stage` == :code:`"train"`.
         cache_dir: Path of a directory to be used for caching internal files.
         columns: Names of the point cloud columns to be provided in the `points` entries of the tiles. Defaults to
             :code:`None`, which means that only the xyz-coordinates are provided.
@@ -52,14 +53,15 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             instance segmentation. Defaults to `"instance_id"`.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
         mask_column: Name of a point cloud column to be used as a mask for selecting the model input points. If
-            specified, the column must contain a boolean mask. Defaults to :code:`None`.
+            specified, the column must contain a boolean mask. Defaults to :code:`None`, which means that no point
+            masking is applied.
         max_points_per_tile: Maximum number of points that should be contained in a tile. If a tile contains more
             points, `max_points_per_tile` points are randomly sampled from it. Defaults to `None`, which means that all
             points are kept.
         overwrite_cache: Whether cached files should be ignored and overwritten. Defaults to `False`.
         return_not_selected_points: Whether points not selected as model input should be included in the tiles. Defaults
             to :code:`None`, which means that points not selected as input are included in the tiles only when
-            :code:`train` is :code:`False`.
+            :code:`stage` is not :code:`"train"`.
         semantic_segmentation_target_column: Name of the point cloud column containing the ground truth class IDs for
             semantic segmentation. Defaults to `"classification"`.
         transforms: List of callables each applying a transformation to a given point cloud tile. Defaults to
@@ -75,13 +77,12 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
     Attributes:
         tile_origin: Minimum coordinates of the tiled point cloud represented by the dataset.
 
-
     Shape:
         - :code:`tile_origin`: :math:`(D)`
 
         | where
         |
-        | :math:`D = \text{ number of coordinate dimensions }`
+        | :math:`D` = number of coordinate dimensions
     """
 
     def __init__(  # pylint: disable=too-many-arguments, too-many-locals, too-many-positional-arguments, too-many-statements
@@ -90,7 +91,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
         tile_width: float,
         buffer_width: float,
-        train: bool,
+        stage: Literal["train", "val", "test", "predict"],
         cache_dir: Union[str, Path],
         *,
         columns: Optional[List[str]] = None,
@@ -108,16 +109,16 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         semantic_segmentation_target_column: str = "classification",
         transforms: Optional[List[Callable]] = None,
     ):
+
         self._task = task
         self._query_radius = tile_width / 2
         self._buffer_width = buffer_width
-        self._train = train
+        self._stage = stage
         self._max_points_per_tile = max_points_per_tile
 
-        if mask_column is not None and mask_column not in point_cloud:
-            raise ValueError(
-                "'mask_column' is not None but the specified column name is not included in the point cloud."
-            )
+        self._check_for_missing_columns(
+            point_cloud, semantic_segmentation_target_column, instance_segmentation_target_column, mask_column
+        )
 
         self._mask_column = mask_column
         self._instance_segmentation_target_column = instance_segmentation_target_column
@@ -127,7 +128,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         if return_not_selected_points is not None:
             self._return_not_selected_points = return_not_selected_points
         else:
-            self._return_not_selected_points = not train
+            self._return_not_selected_points = stage != "train"
         self._semantic_segmentation_target_column = semantic_segmentation_target_column
         self._transforms = transforms
 
@@ -139,21 +140,6 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             columns = [column for column in columns if column not in ["x", "y", "z"]]
             self._columns.extend(columns)
         self._extra_columns = [] if extra_columns is None else extra_columns
-
-        self._is_labeled = False
-
-        if self._task == "panoptic_segmentation":
-            self._is_labeled = (
-                self._semantic_segmentation_target_column in point_cloud.columns
-                and self._instance_segmentation_target_column in point_cloud.columns
-            )
-        elif self._task == "semantic_segmentation":
-            self._is_labeled = self._semantic_segmentation_target_column in point_cloud.columns
-        elif self._task == "instance_segmentation":
-            self._is_labeled = self._instance_segmentation_target_column in point_cloud.columns
-
-        if train and not self._is_labeled:
-            raise ValueError("A dataset used for training must contain ground-truth labels.")
 
         self._class_distribution: Optional[npt.NDArray] = None
         if self._semantic_segmentation_target_column in point_cloud.columns and id_to_class is not None:
@@ -175,12 +161,51 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         )
 
         self._tile_width_files = tile_width
-        self._buffer_width_files = buffer_width if not train else 0.0
+        self._buffer_width_files = buffer_width if stage != "train" else 0.0
         self.tile_origin = point_cloud.xyz()[:, :2].min(axis=0)
         self._tiles: Dict[Tuple[int, int], PointCloud] = {}
 
         self._tile_point_cloud(point_cloud, in_memory, overwrite_cache)
         del point_cloud  # only keep tiles (potentially in memory), not full point cloud
+
+    def _check_for_missing_columns(
+        self,
+        point_cloud: PointCloud,
+        semantic_segmentation_target_column: str,
+        instance_segmentation_target_column: str,
+        mask_column: Optional[str],
+    ):
+        """
+        Checks whether the given point cloud is missing any column required as per :code:`self._task`,
+        :code:`self._stage` or :code:`mask_column`. All arguments not explicitly stated in this description are
+        explained individually in this class' constructor description.
+
+        Args:
+            point_cloud: A freshly loaded point cloud whose present columns are to be checked.
+
+        Raises:
+            ValueError:
+                  | If the given point cloud does not contain all required ground truth labels
+                    (:code:`instance_segmentation_target_column`, :code:`semantic_segmentation_target_column`) depending
+                    on :code:`task`.
+                  | If :code:`mask_column` is specified, but not present in the given point cloud's columns.
+        """
+
+        pc_id = point_cloud.identifier
+
+        if self._stage != "predict":
+            if self._task in ["semantic_segmentation", "panoptic_segmentation"] and (
+                semantic_segmentation_target_column not in point_cloud.columns
+            ):
+                raise ValueError(f"Point cloud '{pc_id}' does not contain the 'semantic_segmentation_target_column'.")
+
+            if self._task in ["instance_segmentation", "panoptic_segmentation"] and (
+                instance_segmentation_target_column not in point_cloud.columns
+            ):
+                raise ValueError(f"Point cloud '{pc_id}' does not contain the 'instance_segmentation_target_column'.")
+
+        if mask_column is not None and mask_column not in point_cloud.columns:
+            raise ValueError(f"Point cloud '{pc_id}' does not contain the 'mask_column'.")
 
     @staticmethod
     def _hash_point_cloud(point_cloud: PointCloud) -> str:
@@ -307,13 +332,13 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
             | where
             |
-            | :math:`D = \text{ number of coordinate dimensions }`
+            | :math:`D` = number of coordinate dimensions
         """
 
         tile_idx = np.floor((query_point - self.tile_origin) / self._tile_width_files).astype(np.int64)
         tile_center = self.tile_origin + tile_idx * self._tile_width_files + self._tile_width_files / 2
 
-        if self._train:
+        if self._stage == "train":
             search_radius = np.sqrt(2) * (self._query_radius + self._buffer_width)
             dist_query_to_tile_center = float(np.linalg.norm(query_point - tile_center, ord=np.inf))
             max_offset = np.round((search_radius + dist_query_to_tile_center) / self._tile_width_files)
@@ -326,7 +351,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             )
             tile_indices_to_load = tile_idx + offsets[intersects.reshape(-1)]
         else:
-            # no max_offset needed in this case, since prediction tiles contain full buffer
+            # no max_offset needed in this case, since non-training tiles contain full buffer
             offsets = np.array([[0, 0], [1, 0], [0, 1], [1, 1]])
             offsets = np.unique(offsets * ((query_point - tile_center) != 0), axis=0)
             offsets = offsets * np.where((query_point - tile_center) < 0, -1, 1)
@@ -347,7 +372,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         if len(tiles) == 0:
             return PointCloud({"x": [], "y": [], "z": []})
         concat_tiles = pandas.concat(tiles)
-        if not self._train:  # beware duplicate points due to applied buffer
+        if self._stage != "train":  # beware duplicate points due to applied buffer
             concat_tiles = concat_tiles.drop_duplicates(subset=["point_indices"], ignore_index=True)
         return PointCloud(concat_tiles)
 
@@ -361,30 +386,55 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         Args:
             query_point: The center coordinates of the tile to be returned.
 
-        Returns:
-            Dictionary representing the tile. The dictionary has the following keys: `"points"`: coordinates and
-            features of the points in the tile, :code:`max_points_per_tile` are kept at maximum, shape
-            :math:`(N, 3 + D)` | `"indices"`: Indices of the points in the tile with respect to the entire point cloud,
-            shape :math:`(N)` | `"not_selected_points"`: Coordinates and features of points in the tile that were
-            discarded because the number of points in the tile is greater than :code:`max_points_per_tile`, shape
-            :math:`(N', 3 + D)` | `"not_selected_indices"` indices of points in the tile that were
-            discarded because the number of points in the tile is greater than :code:`max_points_per_tile`, shape
-            :math:`(N')`. If :code:`task` is `"semantic_segmentation"` or `"panoptic_segmentation"`, the dictionary
-            additionally contains the key `"semantic_segmentation_target"` containing the ground truth semantic class
-            ID of each point, shape :math:`(N)`. If :code:`task` is `"instance_segmentation"` or
-            `"panoptic_segmentation"`, the dictionary additionally contains the key `"instance_segmentation_target"`
-            containing offset vectors between each point and the corresponing instance center, shape :math:`(N, 3)`. For
-            points not assigned to any instance, the offset vector is set to :math:`[-1, -1, -1]`.
+        Returns: A dictionary representing the tile. The dictionary has the following keys:
+            - :code:`"points"`: Coordinates and features of the points in the tile, :code:`max_points_per_tile` points are
+              kept at maximum.
+            - :code:`"indices"`: Indices of the points in the tile with respect to the entire point cloud.
+            - :code:`"points_not_selected"`: Coordinates and features of points in the tile that were discarded because
+              the number of points in the tile is greater than :code:`max_points_per_tile` or they were masked by
+              :code:`mask_column`.
+            - :code:`"indices_not_selected"`: Indices of points in the tile that were discarded because the number of
+              points in the tile is greater than :code:`max_points_per_tile`
+            - :code:`"semantic_segmentation_target"`: Ground-truth semantic class ID of each point in the tile. The key is
+              only provided if :code:`task` is :code:`"semantic_segmentation"` or :code:`"panoptic_segmentation"` and
+              :code:`stage` != :code:`"predict"`.
+            - :code:`"semantic_segmentation_target_not_selected"`: Ground-truth semantic class ID of each point in
+              :code:`"points_not_selected"`. The key is only provided if :code:`task` is
+              :code:`"semantic_segmentation"` or :code:`"panoptic_segmentation"` and
+              :code:`stage` != :code:`"predict"`.
+            - :code:`"instance_segmentation_target"`: Ground-truth instance ID of each point in the tile. The key is only
+              provided i :code:`task` is :code:`"instance_segmentation"` or :code:`"panoptic_segmentation"` and
+              :code:`stage` != :code:`"predict"`.
+            - :code:`"instance_segmentation_target_not_selected"`: Ground-truth instance ID of each point in
+              :code:`"points_not_selected"`. The key is only provided i :code:`task` is
+              :code:`"instance_segmentation"` or :code:`"panoptic_segmentation"` and
+              :code:`stage` != :code:`"predict"`.
+            - :code:`"instance_segmentation_offset_target"`: Offset vectors between each point in the tile and the
+              corresponding instance center. For points not assigned to any instance, the offset vector is set to
+              :math:`[-1, -1, -1]`. The key is only provided if :code:`task` is :code:`"instance_segmentation"` or
+              :code:`"panoptic_segmentation"` and :code:`stage` != :code:`"predict"`.
 
         Raises:
             ValueError: If not exactly one center point is specified or if it contains less than two dimensions.
 
         Shape:
             - :code:`query_point`: :math:`(D)`
-
+            - Output:
+                - :code:`"points"`: :math:`(N, 3 + D)`
+                - :code:`"indices"`: :math:`(N)`
+                - :code:`"points_not_selected"`: :math:`(N', 3 + D)`
+                - :code:`"indices_not_selected"`: :math:`(N')`
+                - :code:`"semantic_segmentation_target"`: (N) (optional)
+                - :code:`"semantic_segmentation_target_not_selected"`: (N') (optional)
+                - :code:`"instance_segmentation_target"`: (N) (optional)
+                - :code:`"instance_segmentation_target_not_selected"`: (N') (optional)
+                - :code:`"instance_segmentation_offset_target"`: (N, 3) (optional)
+            |
             | where
             |
-            | :math:`D = \text{ number of coordinate dimensions }`
+            | :math:`D` = number of feature dimensions
+            | :math:`N` = number of points in the output tile
+            | :math:`N'` = number of points that were discarded from the tile
         """
 
         if query_point.ndim != 1 or len(query_point) < 2:
@@ -397,7 +447,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         tiles[["x", "y"]] = tiles.xyz()[:, :2] - query_point
 
         tiles_copy = tiles
-        if self._train:
+        if self._stage == "train":
             rotation = RandomRotate(self._generator)
             tiles_copy = rotation(tiles)
 
@@ -411,7 +461,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         points[["x", "y"]] = points.xyz()[:, :2] + query_point
 
-        if self._train:
+        if self._stage == "train":
             permutation = self._generator.permutation(len(points))  # type: ignore[union-attr]
             points = cast(PointCloud, points.iloc[permutation])
             is_in_center = is_in_center[permutation]
@@ -465,11 +515,11 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             for column in self._extra_columns:
                 tile[f"{column}{suffix}"] = _points[column].to_numpy()
 
-            if self._task in ["semantic_segmentation", "panoptic_segmentation"]:
+            if self._stage != "predict" and self._task in ["semantic_segmentation", "panoptic_segmentation"]:
                 labels = _points[self._semantic_segmentation_target_column].to_numpy(dtype=np.int64)
                 tile[f"semantic_segmentation_target{suffix}"] = labels
 
-            if self._task in ["instance_segmentation", "panoptic_segmentation"]:
+            if self._stage != "predict" and self._task in ["instance_segmentation", "panoptic_segmentation"]:
                 instance_ids = _points[self._instance_segmentation_target_column].to_numpy(dtype=np.int64)
                 tile[f"instance_segmentation_target{suffix}"] = instance_ids
 
@@ -497,8 +547,8 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
             | where
             |
-            | :math:`N = \text{ number of points }`
-            | :math:`D = \text{ number of coordinate dimensions }`
+            | :math:`N` = number of points
+            | :math:`D` = number of coordinate dimensions
         """
 
         remapped_instance_ids = np.full(len(points), fill_value=-1, dtype=np.int64)
@@ -539,7 +589,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
               | where
               |
-              | :math:`C = \text{ number of classes}`
+              | :math:`C` = number of classes
         """
 
         return self._class_distribution

@@ -96,14 +96,14 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
 
     train_data_loader = PanopticSegmentationLoader(
         input_paths=data_module.file_paths(subset="train"),
-        train=True,
+        stage="train",
         id_to_class=data_module.class_map(),
         **dataloader_kwargs,
     )
 
     train_data_loader_eval = PanopticSegmentationLoader(
         input_paths=data_module.file_paths(subset="train", downsampled=False),
-        train=False,
+        stage="val",
         mask_column="is_in_downsampled",
         id_to_class=data_module.class_map(),
         **dataloader_kwargs,
@@ -111,7 +111,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
 
     val_data_loader = PanopticSegmentationLoader(
         input_paths=data_module.file_paths(subset="val", downsampled=False),
-        train=False,
+        stage="val",
         mask_column="is_in_downsampled",
         id_to_class=data_module.class_map(),
         **dataloader_kwargs,
@@ -158,6 +158,12 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
                 module_config = config_type(**module_config)
             setattr(model_config, key, module_config)
 
+    sampling_class_weight = (
+        config.dataloading.sampling_class_weight
+        if config.dataloading.sampling_mode in ["random_class_weighted", "regular_class_weighted"]
+        else "unweighted"
+    )
+
     if (
         model_config.oneformer_3d_head is not None
         and hasattr(model_config.oneformer_3d_head, "query_initializer_config")
@@ -193,7 +199,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         instance_segmentation_config=config.instance_segmentation,
         id_to_class=data_module.class_map(),
         class_distribution=train_data_loader.semantic_class_distribution(),
-        sampling_class_weight=config.dataloading.sampling_class_weight,  # type: ignore[arg-type]
+        sampling_class_weight=sampling_class_weight,  # type: ignore[arg-type]
         backbone_model=model_config.backbone_model,
         semantic_segmentation_head=model_config.semantic_segmentation_head,
         coarse_semantic_segmentation_head=model_config.coarse_semantic_segmentation_head,
