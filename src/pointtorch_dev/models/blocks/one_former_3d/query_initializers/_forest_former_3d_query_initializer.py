@@ -46,7 +46,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
         )
         self.query_embedding = nn.Embedding(num_classes, embedding_dim)
 
-    def forward(  # pylint: disable=too-many-local, too-many-positional-arguments
+    def forward(  # pylint: disable=too-many-locals, too-many-positional-arguments
         self,
         backbone_features: torch.Tensor,
         instance_embeddings: torch.Tensor,

@@ -387,23 +387,23 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             query_point: The center coordinates of the tile to be returned.
 
         Returns: A dictionary representing the tile. The dictionary has the following keys:
-            - :code:`"points"`: Coordinates and features of the points in the tile, :code:`max_points_per_tile` points are
-              kept at maximum.
+            - :code:`"points"`: Coordinates and features of the points in the tile, :code:`max_points_per_tile` points
+              are kept at maximum.
             - :code:`"indices"`: Indices of the points in the tile with respect to the entire point cloud.
             - :code:`"points_not_selected"`: Coordinates and features of points in the tile that were discarded because
               the number of points in the tile is greater than :code:`max_points_per_tile` or they were masked by
               :code:`mask_column`.
             - :code:`"indices_not_selected"`: Indices of points in the tile that were discarded because the number of
               points in the tile is greater than :code:`max_points_per_tile`
-            - :code:`"semantic_segmentation_target"`: Ground-truth semantic class ID of each point in the tile. The key is
-              only provided if :code:`task` is :code:`"semantic_segmentation"` or :code:`"panoptic_segmentation"` and
+            - :code:`"semantic_segmentation_target"`: Ground-truth semantic class ID of each point in the tile. The key
+              is only provided if :code:`task` is :code:`"semantic_segmentation"` or :code:`"panoptic_segmentation"` and
               :code:`stage` != :code:`"predict"`.
             - :code:`"semantic_segmentation_target_not_selected"`: Ground-truth semantic class ID of each point in
               :code:`"points_not_selected"`. The key is only provided if :code:`task` is
               :code:`"semantic_segmentation"` or :code:`"panoptic_segmentation"` and
               :code:`stage` != :code:`"predict"`.
-            - :code:`"instance_segmentation_target"`: Ground-truth instance ID of each point in the tile. The key is only
-              provided i :code:`task` is :code:`"instance_segmentation"` or :code:`"panoptic_segmentation"` and
+            - :code:`"instance_segmentation_target"`: Ground-truth instance ID of each point in the tile. The key is
+              only provided i :code:`task` is :code:`"instance_segmentation"` or :code:`"panoptic_segmentation"` and
               :code:`stage` != :code:`"predict"`.
             - :code:`"instance_segmentation_target_not_selected"`: Ground-truth instance ID of each point in
               :code:`"points_not_selected"`. The key is only provided i :code:`task` is

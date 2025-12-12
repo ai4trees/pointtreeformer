@@ -5,7 +5,6 @@ __all__ = ["HungarianMatcher"]
 from typing import Tuple
 
 import torch
-import torch.nn.functional as F
 from scipy.optimize import linear_sum_assignment
 
 from ._cost_matrix import cost_matrix

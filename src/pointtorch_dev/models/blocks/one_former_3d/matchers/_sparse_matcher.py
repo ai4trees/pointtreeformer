@@ -5,7 +5,6 @@ __all__ = ["SparseMatcher"]
 from typing import Tuple
 
 import torch
-import torch.nn.functional as F
 
 from ._cost_matrix import cost_matrix
 
