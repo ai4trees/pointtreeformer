@@ -70,6 +70,7 @@ class VariablePointCloudLoader:
     def __init__(
         self,
         dataset: Dataset,
+        point_count_keys: List[str],
         *,
         batch_size: Optional[int] = None,
         collate_fn: Callable = collate_variable_size_batch,
@@ -100,8 +101,11 @@ class VariablePointCloudLoader:
         self._max_points_per_batch = max_points_per_batch
         self._num_samples = num_samples
         self._collate_fn = collate_fn
+        self._point_count_keys = point_count_keys
 
-    def __iter__(self) -> Iterator[Dict[str, Union[torch.Tensor, List[torch.Tensor]]]]:
+    def __iter__(  # pylint: disable=too-many-branches
+        self,
+    ) -> Iterator[Dict[str, Union[torch.Tensor, List[torch.Tensor]]]]:
         """
         Returns an iterator over the dataset, which creates batches containing a variable number of points per point
         cloud.
@@ -115,9 +119,10 @@ class VariablePointCloudLoader:
         exhausted = False
 
         while (self._num_samples is None or num_drawn_point_clouds < self._num_samples) and not exhausted:
-            num_points = 0
-            drawn_point_clouds = []
 
+            drawn_point_clouds = []
+            num_points: dict[str, int] = {}
+            is_first_point_cloud = True
             while True:
                 try:
                     if next_point_cloud is None:
@@ -129,28 +134,44 @@ class VariablePointCloudLoader:
                     exhausted = True
                     break
 
-                curr_point_cloud_size = len(curr_point_cloud["points"])
-                if curr_point_cloud_size == 0:
+                if len(num_points) == 0:
+                    num_points = {key: 0 for key in self._point_count_keys}
+                all_point_clouds_empty = True
+                for key in self._point_count_keys:
+                    curr_point_cloud_size = len(curr_point_cloud[key])
+                    if curr_point_cloud_size > 0:
+                        all_point_clouds_empty = False
+
+                if all_point_clouds_empty:
                     continue
 
                 if self._batch_size is not None:
                     drawn_point_clouds.append(curr_point_cloud)
                     num_drawn_point_clouds += 1
+
                     if len(drawn_point_clouds) == self._batch_size:
                         break
                 else:
-                    if (
-                        num_points + curr_point_cloud_size <= self._max_points_per_batch  # type: ignore[operator]
-                        or num_points == 0
-                    ):
+                    point_cloud_fits = True
+                    for key in self._point_count_keys:
+                        if (
+                            num_points[key] + len(curr_point_cloud[key])  # type: ignore[operator]
+                            > self._max_points_per_batch
+                            # or num_points == 0
+                        ):
+                            point_cloud_fits = False
+                    if point_cloud_fits or is_first_point_cloud:
                         drawn_point_clouds.append(curr_point_cloud)
-                        num_points += curr_point_cloud_size
+
+                        for key in self._point_count_keys:
+                            num_points[key] += len(curr_point_cloud[key])
+
                         num_drawn_point_clouds += 1
                         next_point_cloud = None
+                        is_first_point_cloud = False
                     else:
                         next_point_cloud = curr_point_cloud
                         break
-
                 if num_drawn_point_clouds == self._num_samples:
                     break
 

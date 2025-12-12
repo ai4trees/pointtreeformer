@@ -5,7 +5,7 @@ __all__ = ["PanopticSegmentationLoader"]
 from functools import partial
 import multiprocessing
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Literal, Optional, Tuple, Union
+from typing import Any, cast, Callable, Dict, Iterator, List, Literal, Optional, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
@@ -14,8 +14,16 @@ from torch.utils.data import Dataset, Sampler, SequentialSampler, WeightedRandom
 
 from pointtorch import PointCloud, read
 from pointtorch_dev.operations.numpy import tile_point_cloud
-from pointtorch_dev.transforms import RandomJitter, RandomRotate, RandomScale, RandomShift, TranslateToOrigin
+from pointtorch_dev.transforms import (
+    RandomJitter,
+    RandomRotate,
+    RandomScale,
+    RandomShift,
+    TranslateToOrigin,
+    MultiViewGenerator,
+)
 from ._panoptic_segmentation_dataset import PanopticSegmentationDataset
+from ._unsupervised_pretraining_dataset import UnsupervisedPretrainingDataset
 from ._regular_sampler import RegularSampler
 from ._variable_point_cloud_loader import VariablePointCloudLoader
 
@@ -121,6 +129,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 :code:`sampling_tile_width` is specified, but not a positive number.
               | If :code:`task` is :code:`instance_segmentation` and :code:`sampling_mode` is
                 :code:`random_class_weighted` or :code:`regular_class_weighted`.
+              | If :code:`task` is :code:`unsupervised_pretraining` and :code:`view_generator` is :code:`None`.
 
     Attributes:
         seed: If specified, integer seed used for seeding random processes.
@@ -129,7 +138,9 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
     def __init__(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals, too-many-branches, too-many-statements
         self,
         input_paths: Union[List[str], List[Path]],
-        task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
+        task: Literal[
+            "panoptic_segmentation", "semantic_segmentation", "instance_segmentation", "unsupervised_pretraining"
+        ],
         input_tile_width: float,
         input_buffer_width: float,
         batch_size: int,
@@ -252,6 +263,13 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             semantic_class_counts_per_dataset = [dataset.semantic_class_distribution() for dataset in self._datasets]
             self._global_class_counts = np.sum(semantic_class_counts_per_dataset, axis=0)  # type: ignore[arg-type]
 
+        self._view_generator = None
+        if task == "unsupervised_pretraining":
+            if "view_generator" in dataset_kwargs:
+                self._view_generator = dataset_kwargs["view_generator"]
+            else:
+                raise ValueError("View generator must be specified for unsupervised pretraining task.")
+
     def _create_random_generators(self) -> Tuple[np.random.Generator, Optional[torch.Generator]]:
         """
         Creates new random generators seeded with :code:`self.seed`.
@@ -342,27 +360,46 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             for transform_class in transform_classes:
                 transforms.append(transform_class(inplace=True, generator=numpy_generator))
 
-        dataset = PanopticSegmentationDataset(
-            point_cloud,
-            self._task,
-            input_tile_width,
-            input_buffer_width,
-            self._stage,
-            cache_dir=cache_dir,
-            columns=columns,
-            extra_columns=extra_columns,
-            generator=numpy_generator,
-            id_to_class=id_to_class,
-            in_memory=self._stage == "train" and self._in_memory,
-            instance_segmentation_target_column=instance_segmentation_target_column,
-            mask_column=mask_column,
-            max_points_per_tile=self._max_points_per_tile,
-            overwrite_cache=overwrite_cache,
-            return_not_selected_points=self._stage != "train",
-            semantic_segmentation_target_column=semantic_segmentation_target_column,
-            transforms=transforms,
-            **dataset_kwargs,
-        )
+        if self._task == "unsupervised_pretraining":
+            dataset = UnsupervisedPretrainingDataset(
+                point_cloud,
+                input_tile_width,
+                input_buffer_width,
+                cache_dir,
+                columns=columns,
+                extra_columns=extra_columns,
+                generator=numpy_generator,
+                id_to_class=id_to_class,
+                in_memory=self._stage == "train" and self._in_memory,
+                mask_column=mask_column,
+                max_points_per_view=self._max_points_per_tile,
+                overwrite_cache=overwrite_cache,
+                return_not_selected_points=self._stage != "train",
+                transforms=transforms,
+                **dataset_kwargs,
+            )
+        else:
+            dataset = PanopticSegmentationDataset(  # type: ignore[assignment]
+                point_cloud,
+                self._task,
+                input_tile_width,
+                input_buffer_width,
+                self._stage,
+                cache_dir,
+                columns=columns,
+                extra_columns=extra_columns,
+                generator=numpy_generator,
+                id_to_class=id_to_class,
+                in_memory=self._stage == "train" and self._in_memory,
+                instance_segmentation_target_column=instance_segmentation_target_column,
+                mask_column=mask_column,
+                max_points_per_tile=self._max_points_per_tile,
+                overwrite_cache=overwrite_cache,
+                return_not_selected_points=self._stage != "train",
+                semantic_segmentation_target_column=semantic_segmentation_target_column,
+                transforms=transforms,
+                **dataset_kwargs,
+            )
 
         tile_indices, _, query_points = tile_point_cloud(
             point_cloud.xyz(), input_tile_width, dim=2, point_origin=dataset.tile_origin
@@ -422,7 +459,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
 
         return np.concatenate(all_offset_query_points, axis=0)
 
-    def _create_data_loader(
+    def _create_data_loader(  # pylint: disable=too-many-branches
         self,
         numpy_generator: Optional[np.random.Generator] = None,
         torch_generator: Optional[torch.Generator] = None,
@@ -492,8 +529,18 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         else:
             sampler = SequentialSampler(self._query_points)
 
+        if self._task == "unsupervised_pretraining":
+            point_count_keys = []
+            num_global_views = cast(MultiViewGenerator, self._view_generator).num_global_views
+            num_local_views = cast(MultiViewGenerator, self._view_generator).num_local_views
+            point_count_keys.extend([f"points_global_view_{i}" for i in range(num_global_views)])
+            point_count_keys.extend([f"points_local_view_{i}" for i in range(num_local_views)])
+        else:
+            point_count_keys = ["points"]
+
         return VariablePointCloudLoader(
             self,  # loader also acts as dataset
+            point_count_keys,
             batch_size=batch_size,
             max_points_per_batch=max_points_per_batch,
             num_workers=self._num_workers,

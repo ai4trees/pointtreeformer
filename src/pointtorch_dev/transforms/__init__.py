@@ -6,5 +6,6 @@ from ._random_scale import *
 from ._random_shift import *
 from ._scale import *
 from ._translate_to_origin import *
+from ._multi_view_generator import *
 
 __all__ = [name for name in globals().keys() if not name.startswith("_")]

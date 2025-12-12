@@ -88,7 +88,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
     def __init__(  # pylint: disable=too-many-arguments, too-many-locals, too-many-positional-arguments, too-many-statements
         self,
         point_cloud: PointCloud,
-        task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
+        task: Literal[
+            "panoptic_segmentation", "semantic_segmentation", "instance_segmentation", "unsupervised_pretraining"
+        ],
         tile_width: float,
         buffer_width: float,
         stage: Literal["train", "val", "test", "predict"],
