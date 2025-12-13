@@ -511,6 +511,7 @@ class TrainingConfig:
     gradient_clip_algorithm: Optional[str] = None
     deterministic: str = "none"
     ckpt_path: Union[str, Path, None] = None
+    check_val_every_n_epoch: Optional[int] = 1
 
 
 @dataclass

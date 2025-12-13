@@ -221,7 +221,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
     checkpoint_callback = ModelCheckpoint(
         dirpath=config.checkpoint_dir,
         auto_insert_metric_name=False,
-        filename=config.run_name + "{epoch}",
+        filename=config.run_name + "-{epoch}",
         monitor="val/total/m_iou",
         mode="max",
         save_last=True,
@@ -248,6 +248,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         callbacks=[checkpoint_callback],
         logger=wandb_logger,
         log_every_n_steps=1,
+        check_val_every_n_epoch=config.check_val_every_n_epoch,
     )
 
     trainer.fit(
