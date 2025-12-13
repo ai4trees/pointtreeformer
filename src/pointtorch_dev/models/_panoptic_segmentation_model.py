@@ -218,6 +218,8 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                     head_config = cast(
                         OneFormer3DHeadConfig, oneformer_3d_head
                     ).query_initializer_config.semantic_masking_head
+                    if not isinstance(head_config, CoarseSemanticSegmentationHeadConfig):
+                        head_config = CoarseSemanticSegmentationHeadConfig(**head_config)
 
                 self.coarse_semantic_seg_head = CoarseClassificationHead(
                     self._num_classes if self.oneformer_3d_head is None else self.backbone_model.output_channels(),

@@ -763,8 +763,9 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             ious = self._compute_iou(predicted_masks_binary, target_masks_float)
 
         keep = ious > 0.5
+        scores = scores.flatten()
         if keep.any():
-            score_loss = F.mse_loss(scores[keep].squeeze(), ious[keep])
+            score_loss = F.mse_loss(scores[keep], ious[keep])
         else:
             score_loss = None
 
