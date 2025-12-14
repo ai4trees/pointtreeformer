@@ -300,7 +300,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                 hdf_store.put(
                     "complete", pandas.DataFrame({"complete": [False]}), **hdf_kwargs  # type: ignore[arg-type]
                 )
-                desc = f"Tiling point cloud{' {self._point_cloud_id}' if len(self._point_cloud_id) > 0 else ''}..."
+                desc = f"Tiling point cloud{f' {self._point_cloud_id}' if len(self._point_cloud_id) > 0 else ''}..."
                 for tile_idx, point_indices in tqdm(zip(unique_tile_indices, point_indices_per_tile), desc=desc):
                     tile = cast(PointCloud, point_cloud.iloc[point_indices].copy())
                     tile["point_indices"] = point_indices
@@ -458,7 +458,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         )
         is_in_center = cast(npt.NDArray, (np.abs(tiles_copy.xyz()[:, :2]) <= self._query_radius).all(axis=-1))
 
-        points = cast(PointCloud, tiles[is_in_tile])
+        points = cast(PointCloud, tiles.loc[is_in_tile])
         is_in_center = is_in_center[is_in_tile]
 
         points[["x", "y"]] = points.xyz()[:, :2] + query_point
