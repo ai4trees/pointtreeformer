@@ -86,6 +86,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         "invalid_instance_id": data_module.invalid_instance_id(),
         "seed": config.seed,
         "semantic_segmentation_target_column": data_module.semantic_segmentation_target_column(),
+        "tree_mixing_config": config.tree_mixing,
         "get_instance_center": functools.partial(
             get_tree_center,
             class_to_id=dict((v, k) for k, v in data_module.class_map().items()),

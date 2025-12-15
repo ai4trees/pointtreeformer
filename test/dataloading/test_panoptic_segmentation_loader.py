@@ -11,6 +11,7 @@ import pytest
 import torch
 
 from pointtorch import PointCloud, read
+from pointtorch_dev.config import TreeMixingConfig
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
 
 
@@ -31,16 +32,16 @@ class TestPanopticSegmentationLoader:
         points = np.array(
             [
                 [
-                    [0, 0.9, 0, 1, 0, 1, 1],  # cluster 1 of point cloud 1
-                    [0, 1.1, 0, 2, 0, 1, 1],
+                    [0, 0.9, 0, 1, 0, 0, 1],  # cluster 1 of point cloud 1
+                    [0, 1.1, 0, 2, 0, 0, 1],
                     [10, 10.9, 0, 1, 1, -1, 1],  # cluster 2 of point cloud 1
-                    [10, 11.1, 0, 2, 1, 2, 1],
+                    [10, 11.1, 0, 2, 1, 1, 1],
                 ],
                 [
-                    [0.1, 0.9, 0, 1, 1, 1, 1],  # cluster 1 of point cloud 2
-                    [0.1, 1.1, 0, 2, 1, 1, 1],
+                    [0.1, 0.9, 0, 1, 1, 0, 1],  # cluster 1 of point cloud 2
+                    [0.1, 1.1, 0, 2, 1, 0, 1],
                     [10.1, 10.9, 0, 1, 1, -1, 1],  # cluster 2 of point cloud 2
-                    [10.1, 11.1, 0, 2, 1, 2, 1],
+                    [10.1, 11.1, 0, 2, 1, 1, 1],
                 ],
             ],
             dtype=np.float64,
@@ -60,7 +61,7 @@ class TestPanopticSegmentationLoader:
     @pytest.mark.parametrize(
         "columns, extra_columns, mask_column", [(None, None, None), (["intensity"], ["intensity"], "mask")]
     )
-    @pytest.mark.parametrize("num_workers", [0, 2])
+    @pytest.mark.parametrize("num_workers", [0, 2, -1])
     @pytest.mark.parametrize("stage", ["train", "predict"])
     def test_loader(  # pylint: disable=too-many-positional-arguments, too-many-locals
         self,
@@ -165,7 +166,7 @@ class TestPanopticSegmentationLoader:
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
     @pytest.mark.parametrize("stage", ["train", "predict"])
     @pytest.mark.parametrize("max_shift", [0.0, 2.0, None])
-    def test_train_mode_random_offsets(
+    def test_train_mode_random_offsets(  # pylint: disable=too-many-positional-arguments
         self,
         point_cloud_files: List[Path],
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
@@ -390,7 +391,7 @@ class TestPanopticSegmentationLoader:
     @pytest.mark.parametrize("stage", ["train", "predict"])
     @pytest.mark.parametrize("apply_random_shift", [True, False])
     @pytest.mark.parametrize("sampling_mode", ["random_class_weighted", "regular", "regular_class_weighted"])
-    def test_seed(  # pylint: disable=too-many-locals
+    def test_seed(  # pylint: disable=too-many-positional-arguments, too-many-locals
         self,
         point_cloud_files: List[Path],
         stage: str,
@@ -434,9 +435,9 @@ class TestPanopticSegmentationLoader:
             iter_points = np.concatenate(iter_points_per_batch, axis=0)
             all_iter_points.append(iter_points)
 
-        # Despite involving non-deterministic operations (in training mode also random transformations of the point
-        # cloud tiles), results should be consistent between multiple loaders under the same seed. This holds true even
-        # if a loader is initialized with another seed, but set to the same seed before starting the iteration.
+        # Despite involving several non-deterministic operations (at least in train mode), results should always be
+        # consistent between multiple loaders under the same seed. This holds true even if a loader is initialized with
+        # another seed, but set to the same seed before starting the iteration.
         np.testing.assert_array_equal(all_iter_points[0], all_iter_points[1])
         np.testing.assert_array_equal(all_iter_points[0], all_iter_points[2])
 
@@ -525,6 +526,43 @@ class TestPanopticSegmentationLoader:
             np.testing.assert_array_equal(expected_class_distribution, loader.semantic_class_distribution())
         else:  # stage == "predict" or task == "instance_segmentation"
             assert loader.semantic_class_distribution() is None
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
+    @pytest.mark.parametrize("stage", ["train", "predict"])
+    def test_tree_mixer(
+        self,
+        point_cloud_files: List[Path],
+        cache_dir: Path,
+        task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
+        stage: str,
+    ):
+        tree_mixing_config = TreeMixingConfig(replace_probability_per_instance=1)
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            task=task,
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            stage=stage,
+            cache_dir=cache_dir,
+            apply_random_shift=False,
+            id_to_class={0: "test_0", 1: "test_1"},
+            instance_segmentation_target_column="instance_id",
+            sampling_tile_width=1.0,
+            semantic_segmentation_target_column="classification",
+            tree_mixing_config=tree_mixing_config,
+        )
+
+        num_calls = 10
+        tiles = [loader[0] for _ in range(num_calls)]
+
+        # verify that the tree mixing config is correctly passed through and the TreeMixer instance occasionally causes
+        # changes in the tile points (here just due to instance switches, not tile rotation), but only in train mode and
+        # tasks involving instance IDs
+        # => specifically, instance 0 of point cloud 1 with indices 0, 1 might be switched out for an instance with just
+        # one point (i.e., instance 1 with index 3 of either point cloud 1 or 2)
+        instance_switched = any((0 not in tiles[i]["indices"] and 3 in tiles[i]["indices"]) for i in range(num_calls))
+        assert instance_switched == (stage == "train" and task in ["panoptic_segmentation", "instance_segmentation"])
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
     @pytest.mark.parametrize("stage", ["train", "val", "test", "predict"])

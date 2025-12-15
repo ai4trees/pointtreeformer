@@ -4,18 +4,19 @@ __all__ = ["PanopticSegmentationDataset"]
 
 import hashlib
 import math
+import sys
 from pathlib import Path
 from typing import Callable, cast, Dict, List, Literal, Optional, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
-import pandas
+import pandas as pd
 from torch.utils.data import Dataset
 from tqdm import tqdm
 
 from pointtorch import PointCloud
 from pointtorch_dev.operations.numpy import circles_intersect_rectangles, tile_point_cloud
-from pointtorch_dev.transforms import RandomRotate
+from pointtorch_dev.transforms import RandomRotate, TreeMixer
 
 
 class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance-attributes
@@ -23,12 +24,13 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
     PyTorch dataset for panoptic segmentation tasks. The dataset divides a given point cloud into tiles whose width is
     :code:`tile_width` in x- and y-direction and whose extent in z-direction is not limited. An additional buffer region
     of width :code:`buffer_width` is added in x- and y-direction. Depending on the specified segmentation task, ground
-    truth labels for semantic segmentation, instance segmentation, or both can be returned by the dataset.
+    truth labels for semantic segmentation, instance segmentation, or both can be returned by the dataset. If instance
+    IDs are present in the point cloud, they are expected to form a consecutive range starting from `0`.
 
     Args:
         point_cloud: The point cloud which the dataset should represent.
-        task: Task for which the dataset is to be used: `"panoptic_segmentation"` | `"semantic_segmentation"` |
-            `"instance_segmentation"`.
+        task: Task for which the dataset is to be used: :code:`"panoptic_segmentation"` |
+            :code:`"semantic_segmentation"` | :code:`"instance_segmentation"`.
         tile_width: Width of the tiles to be output by the dataset.
         buffer_width: Width of the buffer region to add to each tile.
         stage: Which stage of the model pipeline this dataset is to be used for: :code:`"train"` | :code:`"val"` |
@@ -36,7 +38,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             contain ground truth labels depending on :code:`task`. Data shuffling and data augmentation is applied if
             :code:`stage` == :code:`"train"`.
         cache_dir: Path of a directory to be used for caching internal files.
-        columns: Names of the point cloud columns to be provided in the `points` entries of the tiles. Defaults to
+        columns: Names of the point cloud columns to be provided in the `"points"` entries of the tiles. Defaults to
             :code:`None`, which means that only the xyz-coordinates are provided.
         extra_columns: Names of point cloud columns to be provided as separate entries in the tiles. This should be used
             for features that are not used as model input. Defaults to :code:`None`.
@@ -47,8 +49,8 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         id_to_class: A dictionary mapping the numerical ID of each semantic class to a string representation. Must be
             given, if semantic class distribution should be computed. Defaults to :code:`None`.
         in_memory: Whether the internal point cloud tiles should be loaded into memory immediately in addition to being
-            written to disk. If :code:`False`, can afterwards still be loaded into memory via :code:`load_tiles` method.
-            Defaults to :code:`False`.
+            written to disk. If :code:`False`, can afterwards still be loaded into memory via the :code:`load_tiles`
+            method. Defaults to :code:`False`.
         instance_segmentation_target_column: Name of the point cloud column containing the ground truth instance IDs for
             instance segmentation. Defaults to `"instance_id"`.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
@@ -58,7 +60,15 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         max_points_per_tile: Maximum number of points that should be contained in a tile. If a tile contains more
             points, `max_points_per_tile` points are randomly sampled from it. Defaults to `None`, which means that all
             points are kept.
-        overwrite_cache: Whether cached files should be ignored and overwritten. Defaults to `False`.
+        min_instance_proportion_per_tile: How many points of an instance, measured relatively via the proportion, need
+            to be included in an internal point cloud tile in order to mark the tile as "relevant" for the respective
+            instance. Only the points of relevant tiles are considered for computing instance-related data such as
+            their origin and shape and when loading the instances. Defaults to :code:`None`, which means that a single
+            point of an instance effectively is sufficient to mark the tile as relevant for that instance. Only in this
+            case it is guaranteed that the instance data and returned instances are identical to when all points of an
+            instance are considered. If no tile has been marked relevant for an existing instance, all tiles
+            containing points of that instance are used instead.
+        overwrite_cache: Whether cached files should be ignored and overwritten. Defaults to :code:`False`.
         return_not_selected_points: Whether points not selected as model input should be included in the tiles. Defaults
             to :code:`None`, which means that points not selected as input are included in the tiles only when
             :code:`stage` is not :code:`"train"`.
@@ -66,15 +76,24 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             semantic segmentation. Defaults to `"classification"`.
         transforms: List of callables each applying a transformation to a given point cloud tile. Defaults to
             :code:`None`, which means that no transformations are applied.
+        tree_mixer: If specified, a :code:`TreeMixer` object used for data augmentation by probabilistically switching
+            tree instances from across the instances of other :code:`PanopticSegmentationDataset` objects. Defaults to
+            :code:`None`, which means that this data augmentation is not applied.
 
     Raises:
         ValueError:
             | If :code:`mask_column` is specified, but not present in :code:`point_cloud`.
+            | If :code:`min_instance_proportion_per_tile` is specified, but not in the range (0, 1].
             | If :code:`train` is :code:`True`, but the necessary labels are not present in :code:`point_cloud`
               (:code:`instance_segmentation_target_column`, :code:`semantic_segmentation_target_column`) depending on
-              :code:`task`.
+              :code:`task` and :code:`stage`.
+            | If instance IDs are present in the point cloud, but the valid ones do not form a consecutive range
+              starting from 0 (only checked if :code:`stage` != :code:`"predict"`).
 
     Attributes:
+        dataset_id: Unique identifier of the dataset, which equals the point cloud's identifier, if specified, or else
+            the hash computed from several relevant attributes of the point cloud and dataset.
+        tree_mixer: :code:`TreeMixer` object used for data augmentation or :code:`None`.
         tile_origin: Minimum coordinates of the tiled point cloud represented by the dataset.
 
     Shape:
@@ -106,10 +125,12 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         invalid_instance_id: int = -1,
         mask_column: Optional[str] = None,
         max_points_per_tile: Optional[int] = None,
+        min_instance_proportion_per_tile: Optional[float] = None,
         overwrite_cache: bool = False,
         return_not_selected_points: Optional[bool] = None,
         semantic_segmentation_target_column: str = "classification",
         transforms: Optional[List[Callable]] = None,
+        tree_mixer: Optional[TreeMixer] = None,
     ):
 
         self._task = task
@@ -118,21 +139,37 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         self._stage = stage
         self._max_points_per_tile = max_points_per_tile
 
-        self._check_for_missing_columns(
-            point_cloud, semantic_segmentation_target_column, instance_segmentation_target_column, mask_column
-        )
-
         self._mask_column = mask_column
         self._instance_segmentation_target_column = instance_segmentation_target_column
         self._invalid_instance_id = invalid_instance_id
-        self._overwrite_cache = overwrite_cache
         self._get_instance_center = get_instance_center
         if return_not_selected_points is not None:
             self._return_not_selected_points = return_not_selected_points
         else:
             self._return_not_selected_points = stage != "train"
         self._semantic_segmentation_target_column = semantic_segmentation_target_column
+
+        self._check_columns(
+            point_cloud, semantic_segmentation_target_column, instance_segmentation_target_column, mask_column
+        )
+
         self._transforms = transforms
+        self.tree_mixer = tree_mixer
+
+        if min_instance_proportion_per_tile is not None and not 0 < min_instance_proportion_per_tile <= 1:
+            raise ValueError(
+                f"If specified, 'min_instance_proportion_per_tile' must be in (0, 1], "
+                f"got {min_instance_proportion_per_tile}."
+            )
+
+        # if not set, effectively only require one point per instance in a tile
+        self._min_instance_prop_per_tile = min_instance_proportion_per_tile or 1e-6
+        self._instance_origins: Optional[npt.NDArray] = None
+        self._instance_shapes: Optional[npt.NDArray] = None
+        self._instance_tiles: List[List[Tuple[int, int]]] = []
+
+        self._instance_origin_columns = ["origin_x", "origin_y", "origin_z"]
+        self._instance_shape_columns = ["width", "height"]
 
         self._generator: Optional[np.random.Generator] = None
         self.set_generator(generator)
@@ -151,26 +188,26 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                 minlength=num_classes,
             ).astype(np.int64)
 
-        self._point_cloud_len = len(point_cloud)
-        self._point_cloud_id = str(point_cloud.identifier) if point_cloud.identifier is not None else ""
-
-        tiles_dir = Path(cache_dir) / "tiles"
-        tiles_dir.mkdir(parents=True, exist_ok=True)
-        point_cloud_hash = self._hash_point_cloud(point_cloud)
-        self._tiles_path = (
-            tiles_dir / f"{point_cloud_hash}{'_' if len(self._point_cloud_id) > 0 else ''}"
-            f"{self._point_cloud_id.replace('/', '_')}.h5"
-        )
-
         self._tile_width_files = tile_width
         self._buffer_width_files = buffer_width if stage != "train" else 0.0
         self.tile_origin = point_cloud.xyz()[:, :2].min(axis=0)
         self._tiles: Dict[Tuple[int, int], PointCloud] = {}
 
-        self._tile_point_cloud(point_cloud, in_memory, overwrite_cache)
+        point_cloud_hash = self._hash_point_cloud(point_cloud)
+        self._point_cloud_len = len(point_cloud)
+        self.dataset_id = str(point_cloud.identifier) if point_cloud.identifier is not None else point_cloud_hash
+
+        tiles_dir = Path(cache_dir) / "tiles"
+        tiles_dir.mkdir(parents=True, exist_ok=True)
+        self._tiles_path = (
+            tiles_dir / f"{point_cloud_hash}"
+            f"_{point_cloud.identifier.replace('/', '_') if point_cloud.identifier is not None else ''}.h5"
+        )
+
+        self._preprocess_point_cloud(point_cloud, in_memory, overwrite_cache)
         del point_cloud  # only keep tiles (potentially in memory), not full point cloud
 
-    def _check_for_missing_columns(
+    def _check_columns(
         self,
         point_cloud: PointCloud,
         semantic_segmentation_target_column: str,
@@ -187,10 +224,12 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         Raises:
             ValueError:
-                  | If the given point cloud does not contain all required ground truth labels
-                    (:code:`instance_segmentation_target_column`, :code:`semantic_segmentation_target_column`) depending
-                    on :code:`task`.
-                  | If :code:`mask_column` is specified, but not present in the given point cloud's columns.
+                | If the given point cloud does not contain all required ground truth labels
+                  (:code:`instance_segmentation_target_column`, :code:`semantic_segmentation_target_column`) depending
+                  on :code:`task` and :code:`stage`.
+                | If :code:`mask_column` is specified, but not present in the given point cloud's columns.
+                | If instance IDs are present in the point cloud, but the valid ones do not form a consecutive range
+                  starting from 0 (only checked if :code:`stage` != :code:`"predict"`).
         """
 
         pc_id = point_cloud.identifier
@@ -206,11 +245,18 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             ):
                 raise ValueError(f"Point cloud '{pc_id}' does not contain the 'instance_segmentation_target_column'.")
 
+            if self._instance_segmentation_target_column in point_cloud.columns:
+                unique_instance_ids = np.unique(point_cloud[self._instance_segmentation_target_column])
+                unique_instance_ids = unique_instance_ids[unique_instance_ids != self._invalid_instance_id]
+                if not np.array_equal(unique_instance_ids, np.arange(len(unique_instance_ids))):
+                    raise ValueError(
+                        "If available, the valid instance IDs must form a consecutive range starting from 0."
+                    )
+
         if mask_column is not None and mask_column not in point_cloud.columns:
             raise ValueError(f"Point cloud '{pc_id}' does not contain the 'mask_column'.")
 
-    @staticmethod
-    def _hash_point_cloud(point_cloud: PointCloud) -> str:
+    def _hash_point_cloud(self, point_cloud: PointCloud) -> str:
         """
         Computes a hash of a point cloud that can be used as an identifier for caching.
 
@@ -228,61 +274,160 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             str(point_cloud.head(2)),
             str(point_cloud.tail(2)),
             str(point_cloud.xyz().mean(axis=0)),
+            str(self._tile_width_files),
+            str(self._buffer_width_files),
+            str(self._min_instance_prop_per_tile),
         ]
 
         return hashlib.md5("".join(point_cloud_properties).encode("utf-8")).hexdigest()[:20]
 
-    def _tile_identifier(self, tile_key: Tuple[int, int]) -> str:
+    def _point_cloud_identifier(self, point_cloud_type: str, key: Union[int, Tuple[int, int]]) -> str:
         """
-        Creates a unique identifier for a given point cloud tile.
+        Creates a unique identifier for a given point cloud type and its key.
 
         Args:
-            tile_key: Key of the point cloud tile, representing its two-dimensional grid position.
+            point_cloud_type: The type of the point cloud to create an identifier for, e.g., a tile or an instance.
+            key: Key of the point cloud, which can either represent an integer index or a two-dimensional grid position.
 
         Returns:
             Unique identifier of the given point cloud tile.
         """
-        return f"{self._point_cloud_id}{'_' if len(self._point_cloud_id) > 0 else ''}tile_{tile_key[0]}_{tile_key[1]}"
 
-    def load_tiles(self) -> None:
-        """
-        Loads all point cloud tiles from disk into memory, if not already loaded.
-        """
+        key_id = str(key) if isinstance(key, int) else f"{key[0]}_{key[1]}"
+        return f"{self.dataset_id}{'_' if len(self.dataset_id) > 0 else ''}{point_cloud_type}_{key_id}"
 
-        if len(self._tiles) > 0:
-            return
-        with pandas.HDFStore(self._tiles_path, "r") as hdf_store:
-            for key in hdf_store.keys():
-                if key.startswith("/tile_"):
-                    key = key.removeprefix("/")
-                    tile_idx = [int(idx) for idx in key.removeprefix("tile_").split("_")]
-                    tuple_key = (tile_idx[0], tile_idx[1])
-                    tile_id = self._tile_identifier(tuple_key)
-                    self._tiles[tuple_key] = PointCloud(hdf_store.get(key), identifier=tile_id)
-
-    def unload_tiles(self) -> None:
-        """
-        Removes all point cloud tiles from memory, if any.
-        """
-
-        self._tiles.clear()
-
-    def _tile_point_cloud(  # pylint: disable=too-many-locals
-        self, point_cloud: PointCloud, in_memory: bool, overwrite_cache: bool
-    ) -> None:
-        """
-        Tiles a point cloud, if not already done so or if overwriting the cache, and writes the tiles to disk.
-        If :code:`in_memory` (constructor argument) is :code:`True`, also loads all tiles into memory.
+    def _update_instance_data_per_tile(  # pylint: disable=too-many-positional-arguments
+        self,
+        tile_idx: Tuple[int, int],
+        tile: PointCloud,
+        relevant_instance_points_mask: npt.NDArray,
+        instance_num_points: npt.NDArray,
+        all_instance_tiles: List[List[Tuple[int, int]]],
+    ) -> Tuple[npt.NDArray, List[List[Tuple[int, int]]]]:
+        r"""
+        Determines the instances contained in a given point cloud tile and for which of these instances a sufficient
+        proportion of points is present in the tile according to :code:`min_instance_proportion_per_tile`. Updates a
+        corresponding point relevance mask as well as a list of tile grid indices for all present instances and those
+        instances with a sufficient proportion of points, respectively.
 
         Args:
-            point_cloud: Point cloud to be tiled or whose tiles to load.
-            in_memory: Whether the tiles should be kept in or loaded into memory.
-            overwrite_cache: Whether already cached tiles on disk should be ignored and overwritten.
+            tile_idx: The grid index of the tile.
+            tile: The tile for which to determine the instances and their present proportion of points.
+            relevant_instance_points_mask: Boolean mask over all points to indicate their relevance for any instance
+                according to :code:`min_instance_proportion_per_tile`. This mask is modified inplace by this method.
+            instance_num_points: Number of points belonging to each instance.
+            all_instance_tiles: For all instances, list of the grid indices of the tiles including any point of them.
+                This list is modified inplace by this method.
+
+        Returns: A tuple with the following elements:
+            :code:`relevant_instance_points_mask`: Updated point relevance mask.
+            :code:`all_instance_tiles`: Updated list of tile grid indices for all instances.
+
+        Shape:
+            - :code:`relevant_instance_points_mask`: :math:`(N)`
+            - :code:`instance_num_points`: :math:`(I)`
+            - :code:`all_instance_tiles`: List of length :math:`I` where each element is a list of length :math:`T_i`
+
+            | where
+            |
+            | :math:`N` = number of total points
+            | :math:`I` = number of total instances
+            | :math:`T_i` = number of tiles in which the i-th instance is included
+        """
+
+        tile_instance_ids = tile[self._instance_segmentation_target_column]
+        valid_tile_instance_ids = tile_instance_ids[tile_instance_ids != self._invalid_instance_id]
+        tile_instance_counts = np.bincount(valid_tile_instance_ids, minlength=len(all_instance_tiles))
+        tile_instance_prop = tile_instance_counts / instance_num_points
+
+        present_instance_ids = np.flatnonzero(tile_instance_prop)
+        relevant_instance_ids = present_instance_ids[
+            tile_instance_prop[present_instance_ids] >= self._min_instance_prop_per_tile
+        ]
+        relevant_instance_points_indices = tile.loc[
+            tile_instance_ids.isin(relevant_instance_ids), "point_indices"
+        ].to_numpy()
+
+        relevant_instance_points_mask[relevant_instance_points_indices] = True
+        for instance_id in relevant_instance_ids:
+            self._instance_tiles[instance_id].append((tile_idx[0], tile_idx[1]))
+        for instance_id in present_instance_ids:
+            all_instance_tiles[instance_id].append((tile_idx[0], tile_idx[1]))
+
+        return relevant_instance_points_mask, all_instance_tiles
+
+    def _compute_instance_origins_and_shapes(
+        self,
+        point_cloud: PointCloud,
+        relevant_instance_points_mask: npt.NDArray,
+        all_instance_tiles: List[List[Tuple[int, int]]],
+    ):
+        r"""
+        For each instance of the point cloud, computes the corresponding origin and shape as described in
+        :code:`self.instance_origins_and_shapes`. Also, in case no point cloud tile fulfills the threshold set by
+        :code:`self._min_instance_prop_per_tile` for an instance, all tiles containing at least one point of the
+        respective instance are marked as relevant tiles instead.
+
+        Args:
+            point_cloud: Point cloud for which to compute the origins and shapes of all of its instances.
+            relevant_instance_points_mask: Boolean mask over all points to indicate their relevance for any instance.
+            all_instance_tiles: For all instances, list of the grid indices of the tiles including any point of them.
+
+        Shape:
+            - :code:`relevant_instance_points_mask`: :math:`(N)`
+            - :code:`all_instance_tiles`: List of length :math:`I` where each element is a list of length :math:`T_i`
+
+            | where
+            |
+            | :math:`N` = number of points
+            | :math:`I` = number of instances
+            | :math:`T_i` = number of tiles in which the i-th instance is included
+
+        Raises:
+            RuntimeError: If :code:`self._instance_origins` or :code:`self._instance_shapes` is :code:`None` when
+                calling the method.
+        """
+
+        if self._instance_origins is None or self._instance_shapes is None:
+            raise RuntimeError(
+                "self._instance_origins and  self._instance_shapes must not be None when computung instance data."
+            )
+
+        for instance_id, tiles in enumerate(all_instance_tiles):
+            instance_mask = point_cloud[self._instance_segmentation_target_column] == instance_id
+            # consider only its relevant points, if an instance is present in at least one tile, else all
+            if len(self._instance_tiles[instance_id]) > 0:
+                instance_mask = np.logical_and(instance_mask, relevant_instance_points_mask)
+            else:
+                self._instance_tiles[instance_id] = tiles
+
+            instance_xyz = point_cloud.loc[instance_mask].xyz()  # type: ignore[operator]
+            instance_center_xy = instance_xyz[:, :2].mean(axis=0)
+            instance_min_z = instance_xyz[:, 2].min(axis=0)
+            self._instance_origins[instance_id] = np.concatenate((instance_center_xy, np.array([instance_min_z])))
+
+            width = np.linalg.norm(instance_xyz[:, :2] - instance_center_xy, axis=1).max()
+            height = instance_xyz[:, 2].max(axis=0) - instance_min_z
+            self._instance_shapes[instance_id] = np.array([width, height])
+
+    def _preprocess_point_cloud(  # pylint: disable=too-many-locals, too-many-statements, too-many-branches
+        self, point_cloud: PointCloud, in_memory: bool, overwrite_cache: bool
+    ):
+        """
+        If not already done so or if overwriting the cache, regularly tiles a point cloud and computes its
+        instance-related data. The tiles are written to disk and, if :code:`in_memory` is :code:`True`, also directly
+        loaded into memory. The instance data is always loaded into memory.
+
+        Args:
+            point_cloud: Point cloud to be regularly tiled and whose instance data is to be computed, or whose tiles and
+                instance data to load.
+            in_memory: Whether the tiles should also be kept in or loaded into memory.
+            overwrite_cache: Whether already cached tiles and instance data on disk should be ignored and overwritten.
         """
 
         # handle case of non-existing or wrongly formatted tiles file
         try:
-            tiles_are_complete = pandas.read_hdf(self._tiles_path, key="complete")["complete"].iloc[0]
+            tiles_are_complete = pd.read_hdf(self._tiles_path, key="complete")["complete"].iloc[0]
         except Exception:  # pylint: disable=broad-except
             tiles_are_complete = False
 
@@ -295,39 +440,112 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                 point_origin=self.tile_origin,
             )
 
-            with pandas.HDFStore(self._tiles_path, "w") as hdf_store:
+            preprocess_instances = False
+            if self._task in ["instance_segmentation", "panoptic_segmentation"] and self._stage == "train":
+                instance_ids = point_cloud[self._instance_segmentation_target_column]
+                instance_ids = instance_ids[instance_ids != self._invalid_instance_id]
+                instance_num_points = np.bincount(instance_ids)
+
+                num_instances = len(instance_num_points)
+                relevant_instance_points_mask = np.zeros(len(point_cloud), dtype=bool)
+                if num_instances > 0:
+                    preprocess_instances = True
+                    self._instance_origins = np.full((num_instances, len(self._instance_origin_columns)), np.nan)
+                    self._instance_shapes = np.full((num_instances, len(self._instance_shape_columns)), np.nan)
+                    self._instance_tiles = cast(List[List[Tuple[int, int]]], [[] for _ in range(num_instances)])
+                    all_instance_tiles: List[List[Tuple[int, int]]] = [[] for _ in range(num_instances)]
+
+            with pd.HDFStore(self._tiles_path, "w") as hdf_store:
                 hdf_kwargs = {"format": "fixed", "data_columns": False, "index": False}
-                hdf_store.put(
-                    "complete", pandas.DataFrame({"complete": [False]}), **hdf_kwargs  # type: ignore[arg-type]
+                hdf_store.put("complete", pd.DataFrame({"complete": [False]}), **hdf_kwargs)  # type: ignore[arg-type]
+                desc = (
+                    f"Tiling point cloud{(' ' + self.dataset_id) if len(self.dataset_id) > 0 else ''} "
+                    f"{'and collecting its instances...' if preprocess_instances else '...'}"
                 )
-                desc = f"Tiling point cloud{f' {self._point_cloud_id}' if len(self._point_cloud_id) > 0 else ''}..."
                 for tile_idx, point_indices in tqdm(zip(unique_tile_indices, point_indices_per_tile), desc=desc):
                     tile = cast(PointCloud, point_cloud.iloc[point_indices].copy())
                     tile["point_indices"] = point_indices
-                    tile.identifier = self._tile_identifier(tuple(tile_idx))
+                    tile.identifier = self._point_cloud_identifier("tile", (tile_idx[0], tile_idx[1]))
                     if in_memory:
-                        self._tiles[tuple(tile_idx)] = tile
-                    hdf_store.put(
-                        f"tile_{int(tile_idx[0])}_{int(tile_idx[1])}", tile, **hdf_kwargs  # type: ignore[arg-type]
+                        self._tiles[(tile_idx[0], tile_idx[1])] = tile
+                    hdf_store.put(f"tile_{tile_idx[0]}_{tile_idx[1]}", tile, **hdf_kwargs)  # type: ignore[arg-type]
+
+                    if preprocess_instances:
+                        relevant_instance_points_mask, all_instance_tiles = (
+                            self._update_instance_data_per_tile(  # type: ignore[assignment]
+                                tile_idx, tile, relevant_instance_points_mask, instance_num_points, all_instance_tiles
+                            )
+                        )
+
+                if preprocess_instances:
+                    self._compute_instance_origins_and_shapes(
+                        point_cloud, relevant_instance_points_mask, all_instance_tiles
                     )
-                hdf_store.put(
-                    "complete", pandas.DataFrame({"complete": [True]}), **hdf_kwargs  # type: ignore[arg-type]
-                )
-        elif in_memory:
-            self.load_tiles()
+                    instance_df = pd.DataFrame(
+                        np.hstack([self._instance_origins, self._instance_shapes]),  # type: ignore[list-item]
+                        columns=self._instance_origin_columns + self._instance_shape_columns,
+                    )
+                    instance_df["tiles"] = self._instance_tiles
+                    hdf_store.put("instances", instance_df, **hdf_kwargs)  # type: ignore[arg-type]
+                hdf_store.put("complete", pd.DataFrame({"complete": [True]}), **hdf_kwargs)  # type: ignore[arg-type]
+
+        else:
+            try:  # always, if present, load instance-related metadata into memory
+                instance_df = cast(pd.DataFrame, pd.read_hdf(self._tiles_path, key="instances"))
+                self._instance_origins = instance_df[self._instance_origin_columns].to_numpy()
+                self._instance_shapes = instance_df[self._instance_shape_columns].to_numpy()
+                self._instance_tiles = instance_df["tiles"].tolist()
+            except KeyError:
+                pass
+            if in_memory:
+                self.load_tiles()
+
+    def _get_tiles_by_index(self, tile_indices: List[Tuple[int, int]]) -> PointCloud:
+        """
+        Loads all requested point cloud tiles from disk or memory, based on the given grid indices. Only present and
+        unique tiles are returned, so invalid, missing or duplicate indices are ignored.
+
+        Args:
+            tile_indices: A list of the requested tiles' grid indices.
+
+        Returns:
+            A point cloud representing all present and unique requested tiles, or an empty point cloud in case no
+            tile is present. The point cloud uses this dataset object's ID as identifier.
+        """
+
+        unique_tile_indices = set(tile_indices)  # avoid reloading duplicate tiles
+        tiles = []
+        if len(self._tiles) > 0:
+            for tile_idx in unique_tile_indices:
+                if (tile_idx[0], tile_idx[1]) in self._tiles:
+                    tiles.append(self._tiles[(tile_idx[0], tile_idx[1])])
+        else:
+            with pd.HDFStore(self._tiles_path, "r") as hdf_store:
+                for tile_idx in unique_tile_indices:
+                    key = f"tile_{tile_idx[0]}_{tile_idx[1]}"
+                    if key in hdf_store:
+                        tiles.append(PointCloud(hdf_store.get(key)))
+
+        if len(tiles) == 0:
+            return PointCloud({"x": [], "y": [], "z": []}, identifier=self.dataset_id)
+        concat_tiles = pd.concat(tiles)
+        if self._stage != "train":  # beware duplicate points due to applied buffer
+            concat_tiles = concat_tiles.drop_duplicates(subset=["point_indices"], ignore_index=True)
+        return PointCloud(concat_tiles, identifier=self.dataset_id)
 
     def _fetch_tiles(self, query_point: npt.NDArray) -> PointCloud:  # pylint: disable=too-many-locals
         r"""
-        Fetches all point cloud tiles (from disk or memory), which are within reach of the specified query point w.r.t.
-        :code:`self._query_radius`and :code:`self._buffer_width`. The result also depends on whether the train mode
-        is activated or deactivated.
+        Fetches all point cloud tiles, which are within reach of the specified query point of the desired model input
+        tile. The search for neighbor tiles is based on :code:`self._query_radius`and :code:`self._buffer_width`, yet
+        no final cropping to these bounds is performed. The result depends on whether the train mode is activated or
+        deactivated, as only in the latter case a buffer is applied around the saved point cloud tiles.
 
         Args:
             query_point: The center point of the model input tile, which is used to search for all neighbor tiles.
 
         Returns:
             A point cloud representing all tiles within reach of the query point, or an empty point cloud in case no
-            tile is within reach.
+            tile is within reach. The point cloud uses this dataset object's ID as identifier.
 
         Shape:
             - :code:`query_point`: :math:`(D)`
@@ -347,7 +565,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             offsets = np.transpose(np.mgrid[-max_offset : max_offset + 1, -max_offset : max_offset + 1])
             offsets = offsets.reshape(-1, 2)
             tile_starts = self.tile_origin + (tile_idx + offsets) * self._tile_width_files
-            tile_widths = np.full((len(tile_starts), 2), self._tile_width_files, dtype=np.float32)
+            tile_widths = np.full((len(tile_starts), 2), fill_value=self._tile_width_files, dtype=np.float32)
             intersects = circles_intersect_rectangles(
                 np.expand_dims(query_point, 0), np.expand_dims(search_radius, 0), tile_starts, tile_widths
             )
@@ -359,24 +577,8 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             offsets = offsets * np.where((query_point - tile_center) < 0, -1, 1)
             tile_indices_to_load = tile_idx + offsets
 
-        tiles = []
-        if len(self._tiles) > 0:
-            for tile_idx in tile_indices_to_load:
-                if tuple(tile_idx) in self._tiles:
-                    tiles.append(self._tiles[tuple(tile_idx)])
-        else:
-            with pandas.HDFStore(self._tiles_path, "r") as hdf_store:
-                for tile_idx in tile_indices_to_load:
-                    key = f"tile_{int(tile_idx[0])}_{int(tile_idx[1])}"
-                    if key in hdf_store:
-                        tiles.append(PointCloud(hdf_store.get(key), identifier=self._tile_identifier(tuple(tile_idx))))
-
-        if len(tiles) == 0:
-            return PointCloud({"x": [], "y": [], "z": []})
-        concat_tiles = pandas.concat(tiles)
-        if self._stage != "train":  # beware duplicate points due to applied buffer
-            concat_tiles = concat_tiles.drop_duplicates(subset=["point_indices"], ignore_index=True)
-        return PointCloud(concat_tiles)
+        tile_indices_to_load = [(int(tile_idx[0]), int(tile_idx[1])) for tile_idx in tile_indices_to_load]
+        return self._get_tiles_by_index(tile_indices_to_load)
 
     def __getitem__(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self, query_point: npt.NDArray
@@ -444,38 +646,29 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         query_point = query_point[:2]
 
-        tiles = self._fetch_tiles(query_point)
+        rotation_seed = int(self._generator.integers(sys.maxsize))  # type: ignore[union-attr]
 
-        tiles[["x", "y"]] = tiles.xyz()[:, :2] - query_point
+        reachable_tiles = self._fetch_tiles(query_point)
 
-        tiles_copy = tiles
-        if self._stage == "train":
-            rotation = RandomRotate(self._generator)
-            tiles_copy = rotation(tiles)
+        point_cloud, is_in_center = self._crop_input_tile(reachable_tiles, query_point, rotation_seed)
 
-        is_in_tile = cast(
-            npt.NDArray, (np.abs(tiles_copy.xyz()[:, :2]) <= self._query_radius + self._buffer_width).all(axis=-1)
-        )
-        is_in_center = cast(npt.NDArray, (np.abs(tiles_copy.xyz()[:, :2]) <= self._query_radius).all(axis=-1))
+        if self.tree_mixer is not None:
+            point_cloud = self.tree_mixer(point_cloud)
+            point_cloud, is_in_center = self._crop_input_tile(point_cloud, query_point, rotation_seed)
 
-        points = cast(PointCloud, tiles.loc[is_in_tile])
-        is_in_center = is_in_center[is_in_tile]
-
-        points[["x", "y"]] = points.xyz()[:, :2] + query_point
+        if len(point_cloud) > 0 and self._transforms is not None:
+            for transform in self._transforms:
+                point_cloud = transform(point_cloud)
 
         if self._stage == "train":
-            permutation = self._generator.permutation(len(points))  # type: ignore[union-attr]
-            points = cast(PointCloud, points.iloc[permutation])
+            permutation = self._generator.permutation(len(point_cloud))  # type: ignore[union-attr]
+            point_cloud = cast(PointCloud, point_cloud.iloc[permutation])
             is_in_center = is_in_center[permutation]
 
         if self._mask_column is not None:
-            mask = points[self._mask_column].to_numpy(dtype=bool)
+            mask = point_cloud[self._mask_column].to_numpy(dtype=bool)
         else:
-            mask = np.ones(len(points), dtype=bool)
-
-        if len(points) > 0 and self._transforms is not None:
-            for transform in self._transforms:
-                points = transform(points)
+            mask = np.ones(len(point_cloud), dtype=bool)
 
         if self._max_points_per_tile is not None and mask.sum() > self._max_points_per_tile:
             is_in_center_masked = is_in_center[mask]
@@ -494,42 +687,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             buffer_draw_mask[buffer_points_to_draw:] = False
             mask[buffer_mask] = buffer_draw_mask
 
-        if mask[is_in_center].sum() == 0:
-            empty_tile: Dict[str, Union[str, npt.NDArray]] = {
-                "points": np.empty((0, 3), dtype=np.float32),
-                "indices": np.empty((0, 3), dtype=np.int64),
-            }
-            return empty_tile
-
-        tile: Dict[str, Union[str, npt.NDArray]] = {"dataset_id": self._point_cloud_id}
-
-        data_to_return = [("", points[mask], is_in_center[mask])]
-
-        if self._return_not_selected_points:
-            data_to_return.append(("_not_selected", points[~mask], is_in_center[~mask]))
-
-        for suffix, _points, _is_in_center in data_to_return:
-
-            tile[f"points{suffix}"] = _points[self._columns].to_numpy(dtype=np.float32)
-            tile[f"indices{suffix}"] = _points["point_indices"].to_numpy(dtype=np.int64)
-            tile[f"is_in_center{suffix}"] = _is_in_center
-
-            for column in self._extra_columns:
-                tile[f"{column}{suffix}"] = _points[column].to_numpy()
-
-            if self._stage != "predict" and self._task in ["semantic_segmentation", "panoptic_segmentation"]:
-                labels = _points[self._semantic_segmentation_target_column].to_numpy(dtype=np.int64)
-                tile[f"semantic_segmentation_target{suffix}"] = labels
-
-            if self._stage != "predict" and self._task in ["instance_segmentation", "panoptic_segmentation"]:
-                instance_ids = _points[self._instance_segmentation_target_column].to_numpy(dtype=np.int64)
-                tile[f"instance_segmentation_target{suffix}"] = instance_ids
-
-                if suffix == "":
-                    offsets = self._compute_instance_offsets(cast(PointCloud, _points), instance_ids)
-                    tile["instance_segmentation_offset_target"] = offsets
-
-        return tile
+        return self._create_model_input_dict(point_cloud, is_in_center, mask)
 
     def _compute_instance_offsets(self, points: PointCloud, instance_ids: npt.NDArray) -> npt.NDArray:
         r"""
@@ -574,12 +732,144 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         return offsets
 
+    def _crop_input_tile(
+        self, point_cloud: PointCloud, center_point: npt.NDArray, rotation_seed: int
+    ) -> Tuple[PointCloud, npt.NDArray]:
+        r"""
+        Selects and extracts a tile from the given point cloud using this dataset's :code:`tile_width` and
+        :code:`buffer_width` (constructor arguments) around the given center point. If :code:`self._stage` is
+        :code:`"train"`, the extracted tile is randomly rotated around the z-axis, otherwise the tile is aligned with
+        the x- and y-axes.
+
+        Args:
+            point_cloud: The point cloud from which to extract a tile.
+            center_point: The point at which to center the tile to extract.
+            rotation_seed: Seed for randomly sampling the tile rotation angle during training.
+
+        Returns: A tuple with two elements:
+            :code:`tile`: Extracted point cloud tile
+            :code:`is_in_center`: A boolean array indicating which tile points lie in its center region.
+
+        Shape:
+            - :code:`query_point`: :math:`(2)`
+            - Output:
+                - :code:`tile`: `(N, D)`
+                - :code:`is_in_center`: :math:`(N)`
+
+              | where
+              |
+              | :math:`N` = number of points in the cropped point cloud tile
+              | :math:`D` = number of point features
+        """
+
+        xy = point_cloud.xyz()[:, :2] - center_point
+
+        if self._stage == "train":
+            generator = np.random.default_rng(seed=rotation_seed)
+            rotation = RandomRotate(generator=generator, inplace=True)
+            point_cloud_copy = cast(PointCloud, point_cloud.copy())
+            point_cloud_copy.loc[:, ["x", "y"]] = xy
+            point_cloud_copy = rotation(point_cloud_copy)
+
+            xy = point_cloud_copy.xyz()[:, :2]
+
+        is_in_tile = cast(npt.NDArray, (np.abs(xy) <= self._query_radius + self._buffer_width).all(axis=-1))
+        is_in_center = cast(npt.NDArray, (np.abs(xy) <= self._query_radius).all(axis=-1))
+
+        point_cloud = cast(PointCloud, point_cloud[is_in_tile])
+        is_in_center = is_in_center[is_in_tile]
+
+        return point_cloud, is_in_center
+
+    def _create_model_input_dict(
+        self, point_cloud: PointCloud, is_in_center: npt.NDArray, mask: npt.NDArray
+    ) -> Dict[str, Union[str, npt.NDArray]]:
+        r"""
+        Creates and returns the final model input dictionary from the given data, whose structure is as described in
+        :code:`self.__getitem__`.
+
+        Args:
+            point_cloud: Point cloud from which to create the model input tile.
+            is_in_center: Boolean mask to indicate which points lie in the center region, i.e., not in the tile buffer.
+            mask: Boolean mask to indicate the points and their data to be included in the model input tile. If
+                :code:`self._return_not_selected_points` is :code:`True`, the inverse of this mask is included
+                separately in the model input tile.
+
+        Shape:
+            - :code:`mask`: :math:`(N)`
+            - :code:`is_in_center`: :math:`(N)`
+
+            | where
+            |
+            | :math:`N` = number of points
+        """
+
+        if mask[is_in_center].sum() == 0:
+            empty_tile: Dict[str, Union[str, npt.NDArray]] = {
+                "points": np.empty((0, 3), dtype=np.float32),
+                "indices": np.empty((0,), dtype=np.int64),
+            }
+            return empty_tile
+
+        tile: Dict[str, Union[str, npt.NDArray]] = {"dataset_id": self.dataset_id}
+
+        data_to_return = [("", point_cloud[mask], is_in_center[mask])]
+
+        if self._return_not_selected_points:
+            data_to_return.append(("_not_selected", point_cloud[~mask], is_in_center[~mask]))
+
+        for suffix, _point_cloud, _is_in_center in data_to_return:
+
+            tile[f"points{suffix}"] = _point_cloud[self._columns].to_numpy(dtype=np.float32)
+            tile[f"indices{suffix}"] = _point_cloud["point_indices"].to_numpy(dtype=np.int64)
+            tile[f"is_in_center{suffix}"] = _is_in_center
+
+            for column in self._extra_columns:
+                tile[f"{column}{suffix}"] = _point_cloud[column].to_numpy()
+
+            if self._task in ["semantic_segmentation", "panoptic_segmentation"] and self._stage != "predict":
+                labels = _point_cloud[self._semantic_segmentation_target_column].to_numpy(dtype=np.int64)
+                tile[f"semantic_segmentation_target{suffix}"] = labels
+
+            if self._task in ["instance_segmentation", "panoptic_segmentation"] and self._stage != "predict":
+                instance_ids = _point_cloud[self._instance_segmentation_target_column].to_numpy(dtype=np.int64)
+                tile[f"instance_segmentation_target{suffix}"] = instance_ids
+
+                if suffix == "":
+                    offsets = self._compute_instance_offsets(cast(PointCloud, _point_cloud), instance_ids)
+                    tile["instance_segmentation_offset_target"] = offsets
+
+        return tile
+
     def __len__(self) -> int:
         """
         Returns the number of points contained in the dataset.
         """
 
         return self._point_cloud_len
+
+    def load_tiles(self):
+        """
+        Loads all point cloud tiles from disk into memory, if not already loaded.
+        """
+
+        if len(self._tiles) > 0:
+            return
+        with pd.HDFStore(self._tiles_path, "r") as hdf_store:
+            for key in hdf_store.keys():
+                if key.startswith("/tile_"):
+                    key = key.removeprefix("/")
+                    tile_idx = [int(idx) for idx in key.removeprefix("tile_").split("_")]
+                    tuple_key = (tile_idx[0], tile_idx[1])
+                    tile_identifier = self._point_cloud_identifier("tile", tuple_key)
+                    self._tiles[tuple_key] = PointCloud(hdf_store.get(key), identifier=tile_identifier)
+
+    def unload_tiles(self):
+        """
+        Removes all point cloud tiles from memory, if any.
+        """
+
+        self._tiles.clear()
 
     def semantic_class_distribution(self) -> Optional[npt.NDArray]:
         r"""
@@ -596,10 +886,85 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         return self._class_distribution
 
+    def instance_origins_and_shapes(self) -> Tuple[Optional[npt.NDArray], Optional[npt.NDArray]]:
+        r"""
+        Returns a tuple of the origins and shapes of all of the point cloud's instances, :code:`task` is
+        :code:`"instance_segmentation"` or :code:`"panoptic_segmentation"` and :code:`stage` is :code:`"train"` and any
+        instances are present. Otherwise, a tuple of :code:`None` is returned. As explained in the constructor argument
+        :code:`min_instance_proportion_per_tile`, some border tiles may be excluded from the computation of the origins
+        and shapes, so the values may slightly differ from those computed from all points of an instance.
+
+        Returns: A tuple with two elements:
+            - :code:`instance_origins`: 2D center and minimum z-coordinate of each instance.
+            - :code:`instance_shapes`: Width (maximum distance of any point to the instance's 2D center) and height
+              (maximum extent along z-coordinates), which make the shape invariant to rotations around the z-axis.
+
+        Shape:
+            - Output: :math:`(I, 3)`, :math:`(I, 2)`
+
+              | where
+              |
+              | :math:`I` = number of instances
+        """
+        return self._instance_origins, self._instance_shapes
+
+    def get_instances_by_id(self, instance_ids: npt.NDArray) -> List[PointCloud]:
+        r"""
+        Loads and returns the requested instances of the point cloud. As explained in the constructor argument
+        :code:`min_instance_proportion_per_tile`, the returned instances might differ from the actual instances since
+        some border tiles may be excluded. Note that instance information is only available if :code:`task` is
+        :code:`"panoptic_segmentation"` or :code:`"instance_segmentation"` and :code:`stage` != :code:`"predict"`.
+
+        Args:
+            instance_ids: The IDs of the requested instances.
+
+        Returns:
+            A list of point clouds, each representing a requested instance. Each point cloud's identifier includes the
+            respective instance ID.
+
+        Raises:
+            IndexError: If any ID of :code:`instance_ids` is out of the valid range [0, :code:`num_instances`).]
+            ValueError:
+                | If the dataset does not contain instance information, i.e., if :code:`task` is not
+                  :code:`"panoptic_segmentation"` or :code:`"instance_segmentation"` or :code:`stage` is
+                  :code:`"predict"`, or if all instance IDs are equal to :code:`invalid_instance_id`.
+                | If the :code:`instance_ids` array is not one-dimensionsal or if it's empty.
+
+        Shape:
+            - :code:`instance_ids`: :math:`(I)`
+
+              | where
+              |
+              | :math:`I` = number of requested instances
+        """
+
+        if self._instance_shapes is None:
+            raise ValueError("No instances could be found in the dataset.")
+
+        if instance_ids.ndim != 1 or len(instance_ids) == 0:
+            raise ValueError("Instance IDs array must have exactly one dimension and contain at least one element.")
+
+        if not np.all((instance_ids >= 0) & (instance_ids < len(self._instance_shapes))):
+            raise IndexError(f"All instance IDs must lie in the range [0, {len(self._instance_shapes) - 1}].")
+
+        tile_indices_to_load: List[Tuple[int, int]] = []
+        for instance_id in instance_ids:
+            tile_indices_to_load.extend(self._instance_tiles[instance_id])
+        tiles = self._get_tiles_by_index(tile_indices_to_load)
+
+        instances = [
+            PointCloud(
+                tiles[tiles[self._instance_segmentation_target_column] == instance_id],
+                identifier=self._point_cloud_identifier("instance", int(instance_id)),
+            )
+            for instance_id in instance_ids
+        ]
+        return instances
+
     def set_generator(self, generator: Optional[np.random.Generator] = None) -> None:
         """
-        Sets a new numpy generator for the dataset object and, where applicable, propagates it to the objects of
-        :code:`self._transforms`.
+        Sets a new numpy generator for the dataset object and, where applicable, propagates it to the
+        :code:`self.tree_mixer` and :code:`self._transforms` objects.
 
         Args:
             generator: A numpy generator used for data shuffling and augmentation. If not specified, a default one will
@@ -611,3 +976,5 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             for transform in self._transforms:
                 if hasattr(transform, "generator"):
                     transform.generator = self._generator
+        if self.tree_mixer is not None:
+            self.tree_mixer.generator = self._generator

@@ -12,6 +12,7 @@ __all__ = [
     "NibioMlsDataModuleConfig",
     "TreeLearnDataModuleConfig",
     "DataloaderConfig",
+    "TreeMixingConfig",
     "InstanceSegmentationConfig",
     "BackboneModelConfig",
     "PointTransformerV3Config",
@@ -182,11 +183,25 @@ class DataloaderConfig:
     in_memory: bool = False
     max_points_per_tile: Optional[int] = None
     max_shift: Optional[float] = None
+    min_instance_proportion_per_tile: Optional[float] = None
     num_workers: int = 1
     sampling_class_weight: str = "square_root"
     sampling_mode: str = "regular"
     sampling_radius: Optional[float] = None
     sampling_tile_width: Optional[float] = None
+
+
+@dataclass
+class TreeMixingConfig:
+    """
+    Tree mixing configuration.
+    """
+
+    max_num_replacements_per_input: Optional[int] = None
+    max_shape_deviation_to_replaced_instance: Optional[float] = None
+    randomly_rotate_replacements: bool = True
+    replace_probability_per_instance: float = 0.1
+    rescale_to_replaced_instance: bool = False
 
 
 @dataclass
@@ -504,6 +519,7 @@ class TrainingConfig:
     precision: str = "16-mixed"
     seed: Optional[int] = 42
     instance_segmentation: Optional[InstanceSegmentationConfig] = None
+    tree_mixing: Optional[TreeMixingConfig] = None
     fast_dev_run: Union[int, bool] = False
     num_sanity_val_steps: Optional[int] = 2
     accumulate_grad_batches: int = 1

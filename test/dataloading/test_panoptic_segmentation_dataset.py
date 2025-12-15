@@ -1,8 +1,8 @@
-"""Tests for pointtorch.dataloading.PanopticSegmentationDataset"""
+"""Tests for pointtorch.dataloading.PanopticSegmentationDataset"""  # pylint: disable=too-many-lines
 
 from pathlib import Path
 import shutil
-from typing import cast, Any, Dict, Optional, List, Literal
+from typing import cast, Any, Dict, List, Literal, Optional, Union
 
 import numpy as np
 import numpy.typing as npt
@@ -10,17 +10,17 @@ import pytest
 
 from pointtorch import PointCloud
 from pointtorch_dev.dataloading import PanopticSegmentationDataset
-from pointtorch_dev.transforms import RandomJitter, RandomRotate, TranslateToOrigin
+from pointtorch_dev.transforms import RandomJitter, RandomRotate, TranslateToOrigin, TreeMixer
 
 
-class TestPanopticSegmentationDataset:
-    """Tests for pointtorch.dataloading.PanopticSegmentationDataset"""
+class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-methods
+    """Tests for pointtorch.dataloading.PanopticSegmentationDataset."""
 
     @pytest.fixture
     def point_cloud(self) -> PointCloud:
         columns = ["x", "y", "z", "intensity", "classification", "instance_id"]
         return PointCloud(
-            [[0, 0, 0, 1, 0, 1], [0, 1, 0, 2, 1, 1], [0, 2.5, 0, 2, 1, -1], [0, 4, 0, 1, 1, -1], [0, 5, 0, 2, 0, 2]],
+            [[0, 0, 0, 1, 0, 0], [0, 1, 2, 2, 1, 0], [0, 2.5, 1, 2, 1, -1], [0, 4, 0, 1, 1, -1], [0, 5, 0, 2, 0, 1]],
             columns=columns,
             identifier="test",
         )
@@ -30,13 +30,13 @@ class TestPanopticSegmentationDataset:
         columns = ["x", "y", "z", "intensity", "classification", "instance_id", "is_in_downsampled"]
         return PointCloud(
             [
-                [0, 0, 0, 1, 0, 1, True],
-                [0, 0.9, 0, 1, 0, 1, False],
-                [0, 1, 0, 2, 1, 1, True],
-                [0, 1.2, 0, 2, 1, 1, False],
-                [0, 2.5, 0, 2, 1, -1, True],
+                [0, 0, 0, 1, 0, 0, True],
+                [0, 0.9, 0, 1, 0, 0, False],
+                [0, 1, 2, 2, 1, 0, True],
+                [0, 1.2, 0, 2, 1, 0, False],
+                [0, 2.5, 1, 2, 1, -1, True],
                 [0, 4, 0, 1, 1, -1, True],
-                [0, 5, 0, 2, 0, 2, True],
+                [0, 5, 0, 2, 0, 1, True],
             ],
             columns=columns,
             identifier="test",
@@ -59,16 +59,20 @@ class TestPanopticSegmentationDataset:
         in_memory: bool,
     ):
         def create_dataset(
-            num_points: Optional[int] = None, overwrite_cache: bool = False
+            num_points: Optional[int] = None,
+            tile_width: float = 2,
+            min_instance_proportion_per_tile: Optional[float] = None,
+            overwrite_cache: bool = False,
         ) -> PanopticSegmentationDataset:
             return PanopticSegmentationDataset(
                 point_cloud.iloc[:num_points],
                 task="panoptic_segmentation",
-                tile_width=2,
+                tile_width=tile_width,
                 buffer_width=1,
                 stage=stage,
                 cache_dir=cache_dir,
                 in_memory=in_memory,
+                min_instance_proportion_per_tile=min_instance_proportion_per_tile,
                 overwrite_cache=overwrite_cache,
             )
 
@@ -109,16 +113,16 @@ class TestPanopticSegmentationDataset:
         assert file_path == str(cache_files[0])
         assert file_size == cache_files[0].stat().st_size
 
-        # check that a different file results from creating a dataset with identical parameters, but on a subset of the
-        # original point cloud
-        cache_files[0].unlink()
+        # check that a new and different file results from creating a dataset with identical parameters, but on a subset
+        # of the original point cloud or on the same point cloud, but with a major parameter changed
+        for params in [{"num_points": 3}, {"tile_width": 1}, {"min_instance_proportion_per_tile": 0.5}]:
+            cache_files[0].unlink()
 
-        _ = create_dataset(num_points=3)
+            _ = create_dataset(**params)
 
-        cache_files = list(tiles_dir.iterdir())
-        assert len(cache_files) == 1
-        assert file_path != str(cache_files[0])
-        assert file_size > cache_files[0].stat().st_size
+            cache_files = list(tiles_dir.iterdir())
+            assert len(cache_files) == 1
+            assert file_path != str(cache_files[0])
 
     @pytest.mark.parametrize("stage", ["train", "predict"])
     @pytest.mark.parametrize("in_memory", [True, False])
@@ -135,12 +139,23 @@ class TestPanopticSegmentationDataset:
                 in_memory=in_memory,
             )
 
+            tile_indices = [(0, 0), (0, 0)]
+            tiles = dataset._get_tiles_by_index(tile_indices)  # pylint: disable=protected-access
+
+            # verify that only unique tiles of all requested (duplicate) ones are loaded and returned
+            expected_point_indices = np.array([0, 1]) if stage == "train" else np.array([0, 1, 2])
+            np.testing.assert_array_equal(expected_point_indices, tiles["point_indices"].sort_values())
+
             query_point = np.array([0.0, 1.4])
             tiles = dataset._fetch_tiles(query_point)  # pylint: disable=protected-access
 
             expected_tile_columns = ["x", "y", "z", "intensity", "classification", "instance_id", "point_indices"]
             assert isinstance(tiles, PointCloud) and expected_tile_columns == tiles.columns.tolist()
 
+            # Train mode: All indices being part of the result verifies that the search for tiles in reach (here of
+            # the tile with index [0, 0]) is not bounded to direct neighbors => result includes tiles [0, 1] and [0, 2].
+            # Non-train mode: Indices 1 and 2 each being part of the result only once also verifies the internal de-
+            # duplication of indices, as they are shared with the tiles [0, 0] and [0, 1] (their buffer regions).
             expected_point_indices = np.array([0, 1, 2, 3, 4] if stage == "train" else [0, 1, 2, 3])
             np.testing.assert_array_equal(expected_point_indices, tiles["point_indices"].sort_values())
 
@@ -157,7 +172,7 @@ class TestPanopticSegmentationDataset:
     @pytest.mark.parametrize("stage", ["train", "predict"])
     @pytest.mark.parametrize("in_memory", [True, False])
     @pytest.mark.parametrize("test_loading", [True, False])
-    def test_internal_tile_in_memory_loading(
+    def test_internal_tile_in_memory_loading(  # pylint: disable=too-many-positional-arguments
         self,
         point_cloud: PointCloud,
         cache_dir: Path,
@@ -201,7 +216,7 @@ class TestPanopticSegmentationDataset:
     @pytest.mark.parametrize("full_resolution", [True, False])
     @pytest.mark.parametrize("stage", ["train", "predict"])
     @pytest.mark.parametrize("return_not_selected_points", [True, False])
-    def test_panoptic_segmentation_dataset(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
+    def test_panoptic_segmentation_dataset(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements, too-many-positional-arguments
         self,
         task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
         columns: Optional[List[str]],
@@ -307,7 +322,7 @@ class TestPanopticSegmentationDataset:
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation"])
     @pytest.mark.parametrize("stage", ["train", "val", "test", "predict"])
     @pytest.mark.parametrize("return_not_selected_points", [True, False])
-    def test_instance_segmentation_target(  # pylint: disable=too-many-locals
+    def test_instance_segmentation_target(  # pylint: disable=too-many-locals, too-many-positional-arguments
         self,
         point_cloud: PointCloud,
         cache_dir: Path,
@@ -342,7 +357,7 @@ class TestPanopticSegmentationDataset:
         tile_sort_indices = np.argsort(tile["indices"])
 
         if stage != "predict":
-            expected_instance_segmentation_target = np.array([1, 1, -1], dtype=np.float64)
+            expected_instance_segmentation_target = np.array([0, 0, -1], dtype=np.float64)
 
             np.testing.assert_array_equal(
                 expected_instance_segmentation_target, tile["instance_segmentation_target"][tile_sort_indices]
@@ -352,7 +367,7 @@ class TestPanopticSegmentationDataset:
 
             if len(transforms) == 0:
                 expected_instance_segmentation_offset_target = np.array(
-                    [[0, 0.5, 0], [0, -0.5, 0], [-1, -1, -1]], dtype=np.float64
+                    [[0, 0.5, 1], [0, -0.5, -1], [-1, -1, -1]], dtype=np.float64
                 )
 
                 np.testing.assert_array_equal(
@@ -378,10 +393,206 @@ class TestPanopticSegmentationDataset:
             assert "instance_segmentation_target_not_selected" not in tile
             assert "instance_segmentation_offset_target" not in tile
 
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation"])
+    def test_custom_instance_center(
+        self,
+        task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
+        point_cloud: PointCloud,
+        cache_dir: Path,
+    ):
+        def get_instance_center(instance_points: PointCloud) -> npt.NDArray:
+            return instance_points.xyz().min(axis=0)
+
+        dataset = PanopticSegmentationDataset(
+            point_cloud,
+            cache_dir=cache_dir,
+            task=task,
+            tile_width=2,
+            buffer_width=0,
+            stage="train",
+            get_instance_center=get_instance_center,
+        )
+
+        tile = dataset[np.array([0.0, 1.0])]
+        tile_sort_indices = np.argsort(tile["indices"])
+
+        np.testing.assert_array_equal(
+            np.array([[0, 0, 0], [0, -1, -2]], dtype=np.float64),
+            tile["instance_segmentation_offset_target"][tile_sort_indices],
+        )
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation"])
+    @pytest.mark.parametrize("invalid_instance_id", [-1, -2])
+    def test_offset_for_points_without_instance_id(
+        self,
+        task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
+        invalid_instance_id: int,
+        point_cloud: PointCloud,
+        cache_dir: Path,
+    ):
+        point_cloud.replace({"instance_id": {-1: invalid_instance_id}}, inplace=True)
+        dataset = PanopticSegmentationDataset(
+            point_cloud,
+            cache_dir=cache_dir,
+            task=task,
+            tile_width=0.5,
+            buffer_width=0.5,
+            stage="train",
+            invalid_instance_id=invalid_instance_id,
+        )
+
+        tile = dataset[np.array([0.0, 2.5])]
+
+        assert tile["instance_segmentation_offset_target"][0, 0] == -1  # type: ignore[index]
+
+    @pytest.mark.parametrize("min_instance_proportion_per_tile", [None, 0.5, 0.8])
+    @pytest.mark.parametrize("use_large_instance", [True, False])
+    @pytest.mark.parametrize("instance_ids_mode", ["default", "invalid"])
+    def test_instance_origins_and_shapes(  # pylint: disable=too-many-positional-arguments
+        self,
+        point_cloud: PointCloud,
+        cache_dir: Path,
+        min_instance_proportion_per_tile: Optional[float],
+        use_large_instance: bool,
+        instance_ids_mode: Literal["default", "invalid"],
+    ):
+        # temp. create an instance that spans multiple internal tiles (then only one instance present overall)
+        if use_large_instance:
+            point_cloud.loc[4, "instance_id"] = 0
+
+        if instance_ids_mode == "invalid":
+            point_cloud["instance_id"] = -1
+
+        # run twice to test fresh collection of instances and then loading their data from disk
+        for _ in range(2):
+            dataset = PanopticSegmentationDataset(
+                point_cloud,
+                cache_dir=cache_dir,
+                task="panoptic_segmentation",
+                stage="train",
+                tile_width=2,
+                buffer_width=1,
+                min_instance_proportion_per_tile=min_instance_proportion_per_tile,
+            )
+
+            instance_origins, instance_shapes = dataset.instance_origins_and_shapes()
+
+            if instance_ids_mode == "invalid":
+                assert instance_origins is None and instance_shapes is None
+            else:
+                if use_large_instance:
+                    if min_instance_proportion_per_tile in [None, 0.8]:  # all 3 points considered
+                        expected_instance_origins = np.array([[0, 2, 0]])
+                        expected_instance_shapes = np.array([[3, 2]])
+                    else:  # single point in distant tile is ignored
+                        expected_instance_origins = np.array([[0, 0.5, 0]])
+                        expected_instance_shapes = np.array([[0.5, 2]])
+                else:
+                    expected_instance_origins = np.array([[0, 0.5, 0], [0, 5, 0]])
+                    expected_instance_shapes = np.array([[0.5, 2], [0, 0]])
+
+                np.testing.assert_array_equal(expected_instance_origins, instance_origins)
+                np.testing.assert_array_equal(expected_instance_shapes, instance_shapes)
+
+    @pytest.mark.parametrize("min_instance_proportion_per_tile", [None, 0.5, 0.8])
+    @pytest.mark.parametrize("use_large_instance", [True, False])
+    def test_get_instances_by_id(  # pylint: disable=too-many-positional-arguments
+        self,
+        point_cloud: PointCloud,
+        cache_dir: Path,
+        min_instance_proportion_per_tile: Optional[float],
+        use_large_instance: bool,
+    ):
+        # temp. create an instance that spans multiple internal tiles (then only one instance present overall)
+        if use_large_instance:
+            point_cloud.loc[4, "instance_id"] = 0
+
+        # run twice to test fresh collection of instances and then loading their data from disk
+        for _ in range(2):
+            dataset = PanopticSegmentationDataset(
+                point_cloud,
+                cache_dir=cache_dir,
+                task="panoptic_segmentation",
+                stage="train",
+                tile_width=2,
+                buffer_width=1,
+                min_instance_proportion_per_tile=min_instance_proportion_per_tile,
+            )
+
+            instance_ids = np.array([0]) if use_large_instance else np.array([0, 1])
+            instances = dataset.get_instances_by_id(instance_ids)
+            assert len(instances) == len(instance_ids)
+
+            instance = instances[0]
+            assert isinstance(instance, PointCloud)
+            assert instance.identifier is not None and "0" in instance.identifier
+            assert instance.columns.tolist() == [
+                "x",
+                "y",
+                "z",
+                "intensity",
+                "classification",
+                "instance_id",
+                "point_indices",
+            ]
+
+            sorting_indices = np.argsort(instance["point_indices"])
+
+            if use_large_instance and min_instance_proportion_per_tile in [None, 0.8]:
+                expected_instance_point_indices = np.array([0, 1, 4])
+                expected_instance_classificaton = np.array([0, 1, 0])
+            else:
+                expected_instance_point_indices = np.array([0, 1])
+                expected_instance_classificaton = np.array([0, 1])
+
+            np.testing.assert_array_equal(
+                expected_instance_point_indices, instance["point_indices"].iloc[sorting_indices]
+            )
+            np.testing.assert_array_equal(
+                expected_instance_classificaton, instance["classification"].iloc[sorting_indices]
+            )
+
+    @pytest.mark.parametrize("in_memory", [True, False])
+    @pytest.mark.parametrize("test_loading", [True, False])
+    def test_instance_data_in_memory(  # pylint: disable=too-many-positional-arguments
+        self,
+        point_cloud: PointCloud,
+        cache_dir: Path,
+        in_memory: bool,
+        test_loading: bool,
+    ):
+        def create_dataset() -> PanopticSegmentationDataset:
+            return PanopticSegmentationDataset(
+                point_cloud,
+                cache_dir=cache_dir,
+                task="panoptic_segmentation",
+                stage="train",
+                tile_width=2,
+                buffer_width=1,
+                in_memory=in_memory,
+            )
+
+        # create the dataset already once to generate cache files, so the next dataset loads all tile and instance data
+        # from disk first instead of initially computing it
+        if test_loading:
+            _ = create_dataset()
+
+        dataset = create_dataset()
+
+        # delete all cache files to verify, if instance data is currently kept in memory
+        cache_files = list((cache_dir / "tiles").iterdir())
+        for cache_file in cache_files:
+            cache_file.unlink()
+
+        assert dataset.instance_origins_and_shapes()[0] is not None
+        # loading an instance requires the internal tiles to still be accessible
+        if in_memory:
+            assert dataset.get_instances_by_id(np.array([0])) is not None
+
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"])
     @pytest.mark.parametrize("id_to_class", [None, {0: "class_0", 1: "class_1"}])
     @pytest.mark.parametrize("use_semantic_segmentation_target_column", [True, False])
-    def test_semantic_class_distribution(
+    def test_semantic_class_distribution(  # pylint: disable=too-many-positional-arguments
         self,
         point_cloud: PointCloud,
         cache_dir: Path,
@@ -438,7 +649,7 @@ class TestPanopticSegmentationDataset:
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"])
     @pytest.mark.parametrize("stage", ["train", "predict"])
     @pytest.mark.parametrize("return_not_selected_points", [True, False])
-    def test_extra_columns(
+    def test_extra_columns(  # pylint: disable=too-many-positional-arguments
         self,
         point_cloud: PointCloud,
         cache_dir: Path,
@@ -446,7 +657,6 @@ class TestPanopticSegmentationDataset:
         stage: str,
         return_not_selected_points: bool,
     ):
-
         extra_columns = ["intensity"]
         dataset = PanopticSegmentationDataset(
             point_cloud,
@@ -460,11 +670,67 @@ class TestPanopticSegmentationDataset:
         )
 
         tile = dataset[np.array([0.0, 1.0])]
-        tile_sort_indices = np.argsort(tile["indices"])
+        tile_sorting_indices = np.argsort(tile["indices"])
 
         assert "intensity" in tile
         expected_intensity = np.array([1, 2, 2], dtype=np.float64)
-        np.testing.assert_array_equal(expected_intensity, tile["intensity"][tile_sort_indices])
+        np.testing.assert_array_equal(expected_intensity, tile["intensity"][tile_sorting_indices])
+
+    @pytest.mark.parametrize("min_instance_proportion_per_tile", [-1, 1.5])
+    def test_invalid_min_instance_proportion_per_tile(
+        self,
+        point_cloud: PointCloud,
+        cache_dir: Path,
+        min_instance_proportion_per_tile: Optional[float],
+    ):
+        with pytest.raises(ValueError):
+            PanopticSegmentationDataset(
+                point_cloud,
+                cache_dir=cache_dir,
+                task="panoptic_segmentation",
+                tile_width=2,
+                buffer_width=1,
+                stage="train",
+                min_instance_proportion_per_tile=min_instance_proportion_per_tile,
+            )
+
+    @pytest.mark.parametrize("stage", ["train", "predict"])
+    @pytest.mark.parametrize("use_instance_segmentation_target_column", [True, False])
+    def test_invalid_get_instance_by_id_access(
+        self,
+        point_cloud: PointCloud,
+        cache_dir: Path,
+        stage: str,
+        use_instance_segmentation_target_column: bool,
+    ):
+        if not use_instance_segmentation_target_column:
+            point_cloud.drop(columns=["instance_id"], inplace=True)
+            stage = "predict"  # in this case, train mode of panoptic segmentation requires presence of instance IDs
+
+        dataset = PanopticSegmentationDataset(
+            point_cloud,
+            cache_dir=cache_dir,
+            task="panoptic_segmentation",
+            tile_width=2,
+            buffer_width=1,
+            stage=stage,
+        )
+
+        if not use_instance_segmentation_target_column or stage == "predict":
+            # no instances present in the dataset
+            with pytest.raises(ValueError):
+                dataset.get_instances_by_id(np.array([0]))
+        else:
+            # invalid format of provided instance IDs
+            with pytest.raises(ValueError):
+                dataset.get_instances_by_id(np.array([[0], [1]]))
+            with pytest.raises(ValueError):
+                dataset.get_instances_by_id(np.array([]))
+            # instance ID out of range
+            with pytest.raises(IndexError):
+                dataset.get_instances_by_id(np.array([-1, 0]))
+            with pytest.raises(IndexError):
+                dataset.get_instances_by_id(np.array([1, 5]))
 
     @pytest.mark.parametrize(
         "task, column_to_drop",
@@ -486,6 +752,21 @@ class TestPanopticSegmentationDataset:
             point_cloud.drop(column_to_drop, axis=1, inplace=True)
             PanopticSegmentationDataset(
                 point_cloud, cache_dir=cache_dir, task=task, tile_width=2, buffer_width=1, stage="train"
+            )
+
+    @pytest.mark.parametrize("new_instance_id", [3, 1])
+    def test_non_consecutive_instance_ids(self, point_cloud: PointCloud, cache_dir: Path, new_instance_id: int):
+        # now have invalid ID, ID 1 and potentially ID 3 => non-consecutive or not starting at ID 0
+        point_cloud.loc[[0, 1], "instance_id"] = new_instance_id
+
+        with pytest.raises(ValueError):
+            _ = PanopticSegmentationDataset(
+                point_cloud,
+                cache_dir=cache_dir,
+                task="panoptic_segmentation",
+                tile_width=2,
+                buffer_width=1,
+                stage="train",
             )
 
     def test_invalid_mask_column(self, point_cloud: PointCloud, cache_dir: Path):
@@ -532,61 +813,46 @@ class TestPanopticSegmentationDataset:
         tile_sort_indices = np.argsort(tile["indices"])
 
         np.testing.assert_array_equal(
-            np.array([[1, 1, 1], [1, 2, 1], [1, 3.5, 1]], dtype=np.float64), tile["points"][tile_sort_indices]
+            np.array([[1, 1, 1], [1, 2, 3], [1, 3.5, 2]], dtype=np.float64), tile["points"][tile_sort_indices]
         )
         np.testing.assert_array_equal(np.array([0, 1, 2], dtype=np.int64), tile["indices"][tile_sort_indices])
 
-    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation"])
-    def test_custom_instance_center(
-        self,
-        task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
-        point_cloud: PointCloud,
-        cache_dir: Path,
-    ):
-        def get_instance_center(instance_points: PointCloud) -> npt.NDArray:
-            return instance_points.xyz().min(axis=0)
+    @pytest.mark.parametrize("stage", ["train", "predict"])
+    def test_tree_mixer(self, point_cloud: PointCloud, cache_dir: Path, stage: str):
+        # adjust coordinates and instance IDs for ease of computation, so new instance 1 has 3 points and xy mean [0, 5]
+        point_cloud.loc[3, ["x", "y"]] = [0, 4.5]
+        point_cloud.loc[4, ["x", "y"]] = [0, 8]
+        point_cloud.loc[[2, 3], "instance_id"] = 1
 
+        tree_mixer = (
+            TreeMixer(replace_probability_per_instance=1, rescale_to_replaced_instance=False)
+            if stage == "train"
+            else None
+        )
         dataset = PanopticSegmentationDataset(
             point_cloud,
             cache_dir=cache_dir,
-            task=task,
+            task="panoptic_segmentation",
             tile_width=2,
             buffer_width=0,
-            stage="train",
-            get_instance_center=get_instance_center,
+            stage=stage,
+            tree_mixer=tree_mixer,
         )
+        if tree_mixer is not None:
+            tree_mixer.set_datasets([dataset])
 
-        tile = dataset[np.array([0.0, 1.0])]
-        tile_sort_indices = np.argsort(tile["indices"])
+        num_calls = 10
+        tiles = [dataset[np.array([0.0, 1.0])] for _ in range(num_calls)]
 
-        np.testing.assert_array_equal(
-            np.array([[0, 0, 0], [0, -1, 0]], dtype=np.float64),
-            tile["instance_segmentation_offset_target"][tile_sort_indices],
+        # verify that the called tree mixing occasionally causes changes in the tile points (here just due to instance
+        # replacements, not tile rotation) AND clips the tile correctly afterwards, but only in train mode
+        # => specifically, instance 0 (indices 0-1, xy mean [0, 0.5]) might be switched out for instance 1 (indices 2-4,
+        # xy mean [0, 5]), but indices 2 and 4 exceed the tile bounds around the query point after translation
+        instance_replaced = any(
+            (1 not in tiles[i]["indices"] and 3 in tiles[i]["indices"] and 4 not in tiles[i]["indices"])
+            for i in range(num_calls)
         )
-
-    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation"])
-    @pytest.mark.parametrize("invalid_instance_id", [-1, -2])
-    def test_offset_for_points_without_instance_id(
-        self,
-        task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
-        invalid_instance_id: int,
-        point_cloud: PointCloud,
-        cache_dir: Path,
-    ):
-        point_cloud.replace({"instance_id": {-1: invalid_instance_id}}, inplace=True)
-        dataset = PanopticSegmentationDataset(
-            point_cloud,
-            cache_dir=cache_dir,
-            task=task,
-            tile_width=0.5,
-            buffer_width=0.5,
-            stage="train",
-            invalid_instance_id=invalid_instance_id,
-        )
-
-        tile = dataset[np.array([0.0, 2.5])]
-
-        assert tile["instance_segmentation_offset_target"][0, 0] == -1  # type: ignore[index]
+        assert instance_replaced == (stage == "train")
 
     def test_limited_tile_size(self, point_cloud: PointCloud, cache_dir: Path):
         dataset = PanopticSegmentationDataset(
@@ -609,6 +875,54 @@ class TestPanopticSegmentationDataset:
         assert tile["is_in_center_not_selected"].sum() == 1
         assert tile["indices_not_selected"][np.argmin(tile["is_in_center_not_selected"])] == 2
 
+    @pytest.mark.parametrize("stage", ["train", "predict"])
+    def test_random_rotation_in_train(self, point_cloud: PointCloud, cache_dir: Path, stage: str):
+        # move point with index 0 such that it lies at the tile's bottom left corner of the following query point
+        point_cloud.loc[0, ["x", "y"]] = [-2, -1]
+
+        dataset = PanopticSegmentationDataset(
+            point_cloud,
+            cache_dir=cache_dir,
+            task="panoptic_segmentation",
+            tile_width=2,
+            buffer_width=1,
+            stage=stage,
+        )
+
+        tile = dataset[np.array([0.0, 1.0])]
+
+        # verify that a random rotation angle has been used to determine the result tile, but only in train mode
+        # => without rotation, expect indices 0, 1 and 2 to lie in the tile, else index 0 is out
+        rotation_applied = len(tile["indices"]) < 3
+        assert rotation_applied == (stage == "train")
+
+    @pytest.mark.parametrize("stage", ["train", "predict"])
+    def test_point_shuffling_in_train(self, point_cloud: PointCloud, cache_dir: Path, stage: str):
+        transforms = [TranslateToOrigin(), RandomRotate(), RandomJitter()] if (stage == "train") else None
+        tree_mixer = TreeMixer(replace_probability_per_instance=1) if (stage == "train") else None
+
+        dataset = PanopticSegmentationDataset(
+            point_cloud,
+            cache_dir=cache_dir,
+            task="panoptic_segmentation",
+            tile_width=2,
+            buffer_width=1,
+            stage=stage,
+            transforms=transforms,
+            tree_mixer=tree_mixer,
+        )
+
+        num_calls = 5
+        tiles = [dataset[np.array([0.0, 1.0])] for _ in range(num_calls)]
+
+        # verify that the tile points have been shuffled even after all data augmentations, but only in train mode
+        # test for multiple calls to effectively guarantee that a shuffling can be observed like this
+        shuffling_applied = any(
+            not np.array_equal(np.arange(len(tiles[i]["indices"])), np.argsort(tiles[i]["indices"]))
+            for i in range(num_calls)
+        )
+        assert shuffling_applied == (stage == "train")
+
     def test_custom_random_generator(self, point_cloud: PointCloud, cache_dir: Path):
         dataset = PanopticSegmentationDataset(
             point_cloud,
@@ -623,6 +937,65 @@ class TestPanopticSegmentationDataset:
         tile = dataset[np.array([0.0, 1.0])]
 
         assert len(tile["indices"]) == 3
+
+    @pytest.mark.parametrize("stage", ["train", "predict"])
+    def test_seed(self, point_cloud: PointCloud, cache_dir: Path, stage: str):  # pylint: disable=too-many-locals
+        # move one point towards the top right corner of the resulting tile (incl. buffer) to test consistent rotation
+        # when also using the TreeMixer => after rotation, index 2 sometimes should be part of the tile, sometimes not
+        point_cloud.loc[2, ["x", "y"]] = [1.9, 2.9]
+
+        transforms = (
+            [TranslateToOrigin(), RandomRotate(), RandomJitter()] if stage == "train" else [TranslateToOrigin()]
+        )
+        tree_mixer = TreeMixer(replace_probability_per_instance=1) if stage == "train" else None
+
+        num_calls = 5
+
+        def get_tiles(seed: Optional[int], new_seed: Optional[int] = None) -> List[Dict[str, Union[str, npt.NDArray]]]:
+            generator = np.random.default_rng(seed)
+            dataset = PanopticSegmentationDataset(
+                point_cloud,
+                cache_dir=cache_dir,
+                task="panoptic_segmentation",
+                tile_width=2,
+                buffer_width=1,
+                stage=stage,
+                transforms=transforms,
+                tree_mixer=tree_mixer,
+                generator=generator,
+            )
+            if new_seed is not None:
+                new_generator = np.random.default_rng(new_seed)
+                dataset.set_generator(new_generator)
+            if tree_mixer is not None:
+                tree_mixer.set_datasets([dataset])
+            return [dataset[np.array([0.0, 1.0])] for _ in range(num_calls)]
+
+        def is_tile_equal(
+            tile_1: Dict[str, Union[str, npt.NDArray]], tile_2: Dict[str, Union[str, npt.NDArray]]
+        ) -> bool:
+            is_equal = True
+            is_equal &= tile_1.keys() == tile_2.keys()
+            values_equal = all(
+                np.array_equal(v1, v2) if (isinstance(v1, np.ndarray) and isinstance(v2, np.ndarray)) else v1 == v2
+                for v1, v2 in zip(tile_1.values(), tile_2.values())
+            )
+            is_equal &= values_equal
+            return is_equal
+
+        tiles_1 = get_tiles(seed=42)
+        tiles_2 = get_tiles(seed=42)
+        tiles_3 = get_tiles(seed=0, new_seed=42)
+        tiles_4 = get_tiles(seed=None)
+
+        # in train mode, verify identical result for same seed and different result for random seed
+        # in test mode, verify identical result for same seed as well as random seed
+        equal_same_seed = all(is_tile_equal(tiles_1[i], tiles_2[i]) for i in range(num_calls))
+        equal_same_set_seed = all(is_tile_equal(tiles_1[i], tiles_3[i]) for i in range(num_calls))
+        equal_random_seed = all(is_tile_equal(tiles_1[i], tiles_4[i]) for i in range(num_calls))
+        assert equal_same_seed
+        assert equal_same_set_seed
+        assert equal_random_seed == (stage != "train")
 
     def test_empty_tile_train(self, point_cloud: PointCloud, cache_dir: Path):
         dataset = PanopticSegmentationDataset(
@@ -640,3 +1013,22 @@ class TestPanopticSegmentationDataset:
 
         assert len(tile["points"]) == 0
         assert len(tile["indices"]) == 0
+
+    def test_missing_instance_origins_and_shapes(self, point_cloud: PointCloud, cache_dir: Path):
+        dataset = PanopticSegmentationDataset(
+            point_cloud,
+            cache_dir=cache_dir,
+            task="panoptic_segmentation",
+            tile_width=2,
+            buffer_width=1,
+            return_not_selected_points=True,
+            stage="predict",
+            max_points_per_tile=1,
+        )
+        relevant_instance_points_mask = np.zeros(len(point_cloud), dtype=bool)
+        all_instance_tiles = []
+
+        with pytest.raises(RuntimeError):
+            dataset._compute_instance_origins_and_shapes(  # pylint: disable=protected-access
+                point_cloud, relevant_instance_points_mask, all_instance_tiles
+            )

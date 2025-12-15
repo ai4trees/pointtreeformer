@@ -2,6 +2,7 @@
 
 __all__ = ["PanopticSegmentationLoader"]
 
+from dataclasses import asdict
 from functools import partial
 import multiprocessing
 from pathlib import Path
@@ -13,14 +14,16 @@ import torch
 from torch.utils.data import Dataset, Sampler, SequentialSampler, WeightedRandomSampler
 
 from pointtorch import PointCloud, read
+from pointtorch_dev.config import TreeMixingConfig
 from pointtorch_dev.operations.numpy import tile_point_cloud
 from pointtorch_dev.transforms import (
+    MultiViewGenerator,
     RandomJitter,
     RandomRotate,
     RandomScale,
     RandomShift,
     TranslateToOrigin,
-    MultiViewGenerator,
+    TreeMixer,
 )
 from ._panoptic_segmentation_dataset import PanopticSegmentationDataset
 from ._unsupervised_pretraining_dataset import UnsupervisedPretrainingDataset
@@ -111,6 +114,11 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             Defaults to :code:`None`, which means that random processes are not seeded.
         semantic_segmentation_target_column: Name of the point cloud column containing the ground truth class IDs for
             semantic segmentation. Defaults to `"classification"`.
+        tree_mixing_config: Configuration of a :code:`TreeMixer` object that is passed to each point cloud's
+            :code:`PanopticSegmentationDataset`. It is used for data augmentation by probabilistically switching tree
+            instances from across the instances of all point clouds. Only relevant, if :code:`train` is :code:`True` and
+            :code:`task` is :code:`"instance_segmentation"` or :code:`"panoptic_segmentation"`. Defaults to
+            :code:`None`, which means that this data augmentation is not applied.
         dataset_kwargs: Additional keyword arguments to be passed to the :code:`PanopticSegmentationDataset` of each
             point cloud.
 
@@ -153,6 +161,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         id_to_class: Optional[Dict[int, str]] = None,
         in_memory: bool = False,
         instance_segmentation_target_column: str = "instance_id",
+        invalid_instance_id: int = -1,
         mask_column: Optional[str] = None,
         max_points_per_tile: Optional[int] = None,
         max_shift: Optional[float] = None,
@@ -164,7 +173,8 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         sampling_tile_width: Optional[float] = None,
         seed: Optional[int] = None,
         semantic_segmentation_target_column: str = "classification",
-        **dataset_kwargs: Dict[str, Any],
+        tree_mixing_config: Optional[TreeMixingConfig] = None,
+        **dataset_kwargs,
     ):
         if batch_size <= 0:
             raise ValueError(f"Batch size must be positive: {batch_size}.")
@@ -216,6 +226,21 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         numpy_generator, _ = self._create_random_generators()
         self._generator = numpy_generator
 
+        if (
+            tree_mixing_config is not None
+            and self._stage == "train"
+            and task in ["instance_segmentation", "panoptic_segmentation"]
+        ):
+            tree_mixer = TreeMixer(
+                instance_id_column=instance_segmentation_target_column,
+                invalid_instance_id=invalid_instance_id,
+                inplace=True,
+                generator=numpy_generator,
+                **asdict(tree_mixing_config),
+            )
+        else:
+            tree_mixer = None
+
         with multiprocessing.Pool(processes=self._num_workers) as mp_pool:
             results = mp_pool.map(
                 partial(
@@ -241,12 +266,11 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             num_samples_per_dataset,
             query_points_per_dataset,
             sampling_tile_class_counts_per_dataset,
-            dataset_ids,
         ) = zip(*results)
 
         self._datasets: List[PanopticSegmentationDataset] = datasets
         self._dataset_end_indices = np.cumsum([len(x) for x in query_points_per_dataset])
-        self._dataset_sizes = {dataset_id: len(dataset) for dataset, dataset_id in zip(datasets, dataset_ids)}
+        self._dataset_sizes = {dataset.dataset_id: len(dataset) for dataset in datasets}
         self._num_samples = int(np.sum(num_samples_per_dataset))
 
         self._query_points: npt.NDArray = np.concatenate(query_points_per_dataset, axis=0)
@@ -262,6 +286,11 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         if stage != "predict" and task in ["semantic_segmentation", "panoptic_segmentation"]:
             semantic_class_counts_per_dataset = [dataset.semantic_class_distribution() for dataset in self._datasets]
             self._global_class_counts = np.sum(semantic_class_counts_per_dataset, axis=0)  # type: ignore[arg-type]
+
+        if tree_mixer is not None:
+            tree_mixer.set_datasets(self._datasets)
+            for dataset in self._datasets:  # set explicitly, since multiprocessing would create copies of the mixer
+                dataset.tree_mixer = tree_mixer
 
         self._view_generator = None
         if task == "unsupervised_pretraining":
@@ -296,7 +325,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         overwrite_cache: bool,
         semantic_segmentation_target_column: str,
         dataset_kwargs: Dict[str, Any],
-    ) -> Tuple[PanopticSegmentationDataset, int, npt.NDArray, Optional[npt.NDArray], str]:
+    ) -> Tuple[PanopticSegmentationDataset, int, npt.NDArray, Optional[npt.NDArray]]:
         r"""
         Creates a :code:`PanopticSegmentationDataset` object wrapping the point cloud that is represented by the given
         file. All arguments not explicitly stated in this description are explained individually in this class'
@@ -312,7 +341,6 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             - :code:`query_points`: An array of the potential query points for model input tiles.
             - :code:`sampling_tile_class_counts`: An array of the semantic class counts per sampling tile (length then
               equal to the number of query points) if :code:`stage` == :code:`"train"`, else :code:`None`.
-            - :code:`point_cloud_identifier`:  The dataset's string identifier.
 
             Note that the number of query points depends on whether the training stage is activated or any other stage.
 
@@ -351,10 +379,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         # because of missing columns from columns_to_load
         point_cloud = read(file_path, columns=columns_to_load)
 
-        if point_cloud.identifier is not None:
-            self._dataset_sizes[point_cloud.identifier] = len(point_cloud)
-
-        transforms: List[Callable[[PointCloud], PointCloud]] = [TranslateToOrigin()]
+        transforms: List[Callable[[PointCloud], PointCloud]] = [TranslateToOrigin(inplace=True)]
         if self._stage == "train":
             transform_classes = [RandomRotate, RandomShift, RandomJitter, RandomScale]
             for transform_class in transform_classes:
@@ -424,7 +449,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                     ]
                 )
 
-        return dataset, num_samples, query_points, sampling_tile_class_counts, point_cloud.identifier or ""
+        return dataset, num_samples, query_points, sampling_tile_class_counts
 
     def _compute_offset_query_points(self) -> npt.NDArray:
         r"""
