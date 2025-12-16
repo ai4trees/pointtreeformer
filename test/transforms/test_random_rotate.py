@@ -17,23 +17,47 @@ class TestRandomRotate:  # pylint: disable=too-few-public-methods
     @given(inplace=st.booleans())
     @settings(deadline=None)
     def test_random_rotate(self, generator: Optional[numpy.random.Generator], inplace: bool):
-        point_cloud = PointCloud([[-1, -1, 0, 1], [1, 1, 1, 2]], columns=["x", "y", "z", "intensity"])
-        original_point_cloud = point_cloud.copy()
-        transform = RandomRotate(generator=generator, inplace=inplace)
+        original_point_cloud = PointCloud([[-1, -1, -1, 1], [1, 1, 1, 2]], columns=["x", "y", "z", "intensity"])
+        first_point_cloud = original_point_cloud.copy()
+        second_point_cloud = original_point_cloud.copy()
+        third_point_cloud = original_point_cloud.copy()
+        rotate_x = RandomRotate(generator=generator, inplace=inplace, axis="x")
+        rotate_y = RandomRotate(generator=generator, inplace=inplace, axis="y")
+        rotate_z = RandomRotate(generator=generator, inplace=inplace, axis="z")
 
-        transformed_point_cloud = transform(point_cloud)
+        point_cloud_rotated_x = rotate_x(first_point_cloud)
+        point_cloud_rotated_y = rotate_y(second_point_cloud)
+        point_cloud_rotated_z = rotate_z(third_point_cloud)
 
         numpy.testing.assert_array_equal(
-            original_point_cloud[["z", "intensity"]].to_numpy(), transformed_point_cloud[["z", "intensity"]].to_numpy()
+            original_point_cloud[["x", "intensity"]].to_numpy(), point_cloud_rotated_x[["x", "intensity"]].to_numpy()
         )
         numpy.testing.assert_array_equal(
-            original_point_cloud[["x", "y"]].mean(), transformed_point_cloud[["x", "y"]].mean()
+            original_point_cloud[["y", "z"]].mean(), point_cloud_rotated_x[["y", "z"]].mean()
+        )
+
+        numpy.testing.assert_array_equal(
+            original_point_cloud[["y", "intensity"]].to_numpy(), point_cloud_rotated_y[["y", "intensity"]].to_numpy()
+        )
+        numpy.testing.assert_array_equal(
+            original_point_cloud[["x", "z"]].mean(), point_cloud_rotated_y[["x", "z"]].mean()
+        )
+
+        numpy.testing.assert_array_equal(
+            original_point_cloud[["z", "intensity"]].to_numpy(), point_cloud_rotated_z[["z", "intensity"]].to_numpy()
+        )
+        numpy.testing.assert_array_equal(
+            original_point_cloud[["x", "y"]].mean(), point_cloud_rotated_z[["x", "y"]].mean()
         )
 
         if inplace:
-            numpy.testing.assert_array_equal(transformed_point_cloud.to_numpy(), point_cloud.to_numpy())
+            numpy.testing.assert_array_equal(point_cloud_rotated_x.to_numpy(), first_point_cloud.to_numpy())
+            numpy.testing.assert_array_equal(point_cloud_rotated_y.to_numpy(), second_point_cloud.to_numpy())
+            numpy.testing.assert_array_equal(point_cloud_rotated_z.to_numpy(), third_point_cloud.to_numpy())
         else:
-            numpy.testing.assert_array_equal(original_point_cloud.to_numpy(), point_cloud.to_numpy())
+            numpy.testing.assert_array_equal(original_point_cloud.to_numpy(), first_point_cloud.to_numpy())
+            numpy.testing.assert_array_equal(original_point_cloud.to_numpy(), second_point_cloud.to_numpy())
+            numpy.testing.assert_array_equal(original_point_cloud.to_numpy(), third_point_cloud.to_numpy())
 
     def test_seed(self):
         point_cloud = PointCloud([[-1, -1, 0, 1], [1, 1, 1, 2]], columns=["x", "y", "z", "intensity"])

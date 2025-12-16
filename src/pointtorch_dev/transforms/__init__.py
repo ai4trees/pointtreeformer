@@ -1,7 +1,9 @@
 """Data transformations that may be applied during data loading."""
 
+from ._elastic_distortion import *
 from ._multi_view_generator import *
 from ._random_jitter import *
+from ._random_mirror import *
 from ._random_rotate import *
 from ._random_scale import *
 from ._random_shift import *
