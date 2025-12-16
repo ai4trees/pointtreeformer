@@ -13,6 +13,7 @@ import torch
 from pointtorch import PointCloud, read
 from pointtorch_dev.config import TreeMixingConfig
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
+from pointtorch_dev.transforms import MultiViewGenerator
 
 
 class TestPanopticSegmentationLoader:
@@ -816,3 +817,55 @@ class TestPanopticSegmentationLoader:
                 id_to_class={0: "test_0", 1: "test_1"},
             )
             _ = loader[10]
+
+    def test_unsupervised_pretraining(self, point_cloud_files: List[Path], cache_dir: Path):
+        num_global_views = 2
+        num_local_views = 4
+
+        view_generator = MultiViewGenerator(1.0)
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            task="unsupervised_pretraining",
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            stage="train",
+            cache_dir=cache_dir,
+            columns=["x", "y", "z"],
+            view_generator=view_generator,
+        )
+
+        for batch in loader:
+            for i in range(num_global_views):
+                assert f"points_global_view_{i}" in batch
+                assert f"points_original_global_view_{i}" in batch
+            for i in range(num_local_views):
+                assert f"points_local_view_{i}" in batch
+                assert f"points_original_local_view_{i}" in batch
+
+    def test_invalid_view_generator(self, point_cloud_files: List[Path], cache_dir: Path):
+
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                task="unsupervised_pretraining",
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                stage="train",
+                cache_dir=cache_dir,
+                columns=["x", "y", "z"],
+                view_generator=None,
+            )
+
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                task="unsupervised_pretraining",
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                stage="train",
+                cache_dir=cache_dir,
+                columns=["x", "y", "z"],
+            )

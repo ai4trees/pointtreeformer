@@ -241,6 +241,13 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         else:
             tree_mixer = None
 
+        self._view_generator = None
+        if task == "unsupervised_pretraining":
+            if "view_generator" in dataset_kwargs and dataset_kwargs["view_generator"] is not None:
+                self._view_generator = dataset_kwargs["view_generator"]
+            else:
+                raise ValueError("View generator must be specified for unsupervised pretraining task.")
+
         with multiprocessing.Pool(processes=self._num_workers) as mp_pool:
             results = mp_pool.map(
                 partial(
@@ -291,13 +298,6 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             tree_mixer.set_datasets(self._datasets)
             for dataset in self._datasets:  # set explicitly, since multiprocessing would create copies of the mixer
                 dataset.tree_mixer = tree_mixer
-
-        self._view_generator = None
-        if task == "unsupervised_pretraining":
-            if "view_generator" in dataset_kwargs:
-                self._view_generator = dataset_kwargs["view_generator"]
-            else:
-                raise ValueError("View generator must be specified for unsupervised pretraining task.")
 
     def _create_random_generators(self) -> Tuple[np.random.Generator, Optional[torch.Generator]]:
         """
