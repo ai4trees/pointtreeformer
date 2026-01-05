@@ -3,14 +3,14 @@
 __all__ = ["InstanceSegmentationMetric"]
 
 import abc
-from typing import Dict, Optional, cast
+from typing import Literal, Optional, cast
 
 import torch
 from torchmetrics import Metric
 from torchmetrics.utilities import dim_zero_cat
 
+from pointtorch.metrics.instance_segmentation import match_instances
 from pointtorch.operations.torch import make_labels_consecutive
-from ._match_instances import match_instances
 
 
 class InstanceSegmentationMetric(Metric, abc.ABC):
@@ -18,28 +18,38 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
     Base class for implementing instance segmentation metrics.
 
     Args:
+        include_unmatched_instances: Whether target instances that were not matched with a predicted instance
+            should be included in the computation of the of the instance segmentation metrics. Defaults to :code:`True`
         invalid_instance_id: Instance ID that is assigned to points not belonging to any instance. Defaults to -1.
+        matching_method: Instance matching method to be used: :code:`"for_ai_net"` | :code:`"for_ai_net_coverage"` |
+            :code:`"panoptic_segmentation"` | :code:`"tree_learn"`. For more details, see
+            `pointtorch.metrics.instance_segmentation.match_instances \
+            <https://ai4trees.github.io/pointtorch/main/pointtorch.metrics.instance_segmentation.html#pointtorch.\
+metrics.instance_segmentation.match_instances>`__
     """
 
     is_differentiable: Optional[bool] = None
     higher_is_better: Optional[bool] = True
     full_state_update: bool = False
 
-    def __init__(self, invalid_instance_id: int = -1):
+    def __init__(
+        self,
+        include_unmatched_instances: bool = True,
+        invalid_instance_id: int = -1,
+        matching_method: Literal[
+            "for_ai_net", "for_ai_net_coverage", "panoptic_segmentation", "tree_learn"
+        ] = "for_ai_net_coverage",
+    ):
         super().__init__()
+        self._include_unmatched_instances = include_unmatched_instances
         self._invalid_instance_id = invalid_instance_id
+        self._matching_method = matching_method
 
         self.add_state("prediction", default=[], dist_reduce_fx="cat")
         self.add_state("target", default=[], dist_reduce_fx="cat")
-        self.add_state("iou_tp_instances", default=[], dist_reduce_fx="cat")
-        self.add_state("precision_tp_instances", default=[], dist_reduce_fx="cat")
-        self.add_state("recall_tp_instances", default=[], dist_reduce_fx="cat")
-        self.true_positives = torch.tensor(0.0)
-        self.false_positives = torch.tensor(0.0)
-        self.false_negatives = torch.tensor(0.0)
-        self.add_state("true_positives", default=torch.tensor(0.0), dist_reduce_fx="sum")
-        self.add_state("false_positives", default=torch.tensor(0.0), dist_reduce_fx="sum")
-        self.add_state("false_negatives", default=torch.tensor(0.0), dist_reduce_fx="sum")
+        self.add_state("tp_per_target", default=[], dist_reduce_fx="cat")
+        self.add_state("fp_per_target", default=[], dist_reduce_fx="cat")
+        self.add_state("fn_per_target", default=[], dist_reduce_fx="cat")
 
     def update(
         self, prediction: torch.Tensor, target: torch.Tensor, reduce: bool = False
@@ -68,7 +78,7 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
 
             | where
             |
-            | :math:`N = \text{ number of points}`
+            | :math:`N` = number of points
         """
 
         if len(target) != len(prediction):
@@ -87,20 +97,9 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
 
         self._reduce_metrics()
 
-        metrics_tp_instances = {}
-        for key, vals in [
-            ("iou", self.iou_tp_instances),
-            ("precision", self.precision_tp_instances),
-            ("recall", self.recall_tp_instances),
-        ]:
-            if len(vals) > 0:
-                metrics_tp_instances[key] = torch.concatenate(vals)
-            else:
-                metrics_tp_instances[key] = torch.empty((0), device=self.true_positives.device, dtype=torch.float)
-
-        val = self._compute(self.true_positives, self.false_positives, self.false_negatives, metrics_tp_instances)
-
-        return val
+        return self._compute(
+            dim_zero_cat(self.tp_per_target), dim_zero_cat(self.fp_per_target), dim_zero_cat(self.fn_per_target)
+        )
 
     def _reduce_metrics(self):
         if len(self.prediction) == 0:
@@ -112,46 +111,58 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
         self.prediction.clear()
         self.target.clear()
 
-        prediction[prediction != self._invalid_instance_id] = cast(
-            torch.Tensor, make_labels_consecutive(prediction[prediction != self._invalid_instance_id])
+        prediction = cast(
+            torch.Tensor,
+            make_labels_consecutive(
+                prediction, ignore_id=self._invalid_instance_id, start_id=self._invalid_instance_id + 1
+            ),
         )
-        target[target != self._invalid_instance_id] = cast(
-            torch.Tensor, make_labels_consecutive(target[target != self._invalid_instance_id])
+        target = cast(
+            torch.Tensor,
+            make_labels_consecutive(
+                target, ignore_id=self._invalid_instance_id, start_id=self._invalid_instance_id + 1
+            ),
         )
 
-        matched_target_ids, matched_predicted_ids, metrics = match_instances(prediction, target)
+        _, matched_predicted_ids, metrics = match_instances(
+            target, prediction, invalid_instance_id=self._invalid_instance_id, method=self._matching_method
+        )
 
-        self.true_positives += (matched_target_ids != self._invalid_instance_id).sum()
-        self.false_positives += (matched_target_ids == self._invalid_instance_id).sum()
-        self.false_negatives += (matched_predicted_ids == self._invalid_instance_id).sum()
+        metrics_target_instances = {}
+        if not self._include_unmatched_instances:
+            for key, value in metrics.items():
+                metrics_target_instances[key] = value[matched_predicted_ids != self._invalid_instance_id]
+        else:
+            metrics_target_instances = metrics
 
-        metrics_tp_instances = {}
-        for key, value in metrics.items():
-            metrics_tp_instances[key] = value[matched_target_ids != self._invalid_instance_id]
-
-        self.iou_tp_instances.append(metrics_tp_instances["iou"])
-        self.precision_tp_instances.append(metrics_tp_instances["precision"])
-        self.recall_tp_instances.append(metrics_tp_instances["recall"])
+        self.tp_per_target.append(metrics_target_instances["tp"])
+        self.fp_per_target.append(metrics_target_instances["fp"])
+        self.fn_per_target.append(metrics_target_instances["fn"])
 
     @abc.abstractmethod
     def _compute(
         self,
-        true_positives: torch.Tensor,
-        false_positives: torch.Tensor,
-        false_negatives: torch.Tensor,
-        metrics_tp_instances: Dict[str, torch.Tensor],
+        tp_per_target: torch.Tensor,
+        fp_per_target: torch.Tensor,
+        fn_per_target: torch.Tensor,
     ) -> torch.Tensor:
         """
         Computes and returns the metric.
 
         Args:
-            true_positives: Number of true positive instances.
-            false_positives: Number of false positive instances.
-            false_negatives: Number of false negative instance.
-            matched_predicted_ids: ID of the matching predicted instance for each target instance. Target instances that
-                are not matched to a predicted instance are assigned :code:`invalid_tree_id`.
-            metrics_tp_instances: Dictionary of matching metrics for each predicted instance.  The keys are
-                `"iou"`, `"precision"`, `"recall"`. The values are tensors whose length is equal to the number of
-                correctly predicted instances and that contain the pointwise IoU, precision, and recall with regard to
-                the matched ground-truth instances.
+            tp_per_target: Number of true positive points for each target instance (targets not matched to any
+                prediction are excluded if :code:`include_unmatched_instances` is :code:`False`).
+            fp_per_target: Number of false positive points for each target instance (targets not matched to any
+                prediction are excluded if :code:`include_unmatched_instances` is :code:`False`).
+            fn_per_target: Number of false negatives points for each target instance (targets not matched to any
+                prediction are excluded if :code:`include_unmatched_instances` is :code:`False`).
+
+        Shape:
+            - :attr:`tp_per_target`: :math:`(T)`.
+            - :attr:`fp_per_target`: :math:`(T)`
+            - :attr:`fn_per_target`: :math:`(T)`
+
+            | where
+            |
+            | :math:`N` = number of target instances
         """

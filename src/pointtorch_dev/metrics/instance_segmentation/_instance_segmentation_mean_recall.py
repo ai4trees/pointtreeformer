@@ -1,8 +1,6 @@
-"""Pointwise mean Intersection over Union of correctly detected instances."""
+"""Pointwise mean recall of target instances."""
 
 __all__ = ["InstanceSegmentationMeanRecall"]
-
-from typing import Dict
 
 import torch
 
@@ -11,32 +9,39 @@ from ._instance_segmentation_metric import InstanceSegmentationMetric
 
 class InstanceSegmentationMeanRecall(InstanceSegmentationMetric):
     """
-    Computes the pointwise mean recall of correctly detected instances.
+    Computes the pointwise mean recall of target instances.
 
     Args:
+        include_unmatched_instances: Whether target instances that were not matched with a predicted instance
+            should be included in the computation of the of the instance segmentation metrics. Defaults to :code:`True`
         invalid_instance_id: Instance ID that is assigned to points not belonging to any instance. Defaults to -1.
     """
 
     def _compute(
         self,
-        true_positives: torch.Tensor,
-        false_positives: torch.Tensor,
-        false_negatives: torch.Tensor,
-        metrics_tp_instances: Dict[str, torch.Tensor],
+        tp_per_target: torch.Tensor,
+        fp_per_target: torch.Tensor,
+        fn_per_target: torch.Tensor,
     ) -> torch.Tensor:
         """
-        Computes and returns the mean recall.
+        Computes and returns the metric.
 
         Args:
-            true_positives: Number of true positive instances.
-            false_positives: Number of false positive instances.
-            false_negatives: Number of false negative instance.
-            matched_predicted_ids: ID of the matching predicted instance for each target instance. Target instances that
-                are not matched to a predicted instance are assigned :code:`invalid_tree_id`.
-            metrics_tp_instances: Dictionary of matching metrics for each predicted instance.  The keys are
-                `"iou"`, `"precision"`, `"recall"`. The values are tensors whose length is equal to the number of
-                correctly predicted instances and that contain the pointwise IoU, precision, and recall with regard to
-                the matched ground-truth instances.
+            tp_per_target: Number of true positive points for each target instance (targets not matched to any
+                prediction are excluded if :code:`include_unmatched_instances` is :code:`False`).
+            fp_per_target: Number of false positive points for each target instance (targets not matched to any
+                prediction are excluded if :code:`include_unmatched_instances` is :code:`False`).
+            fn_per_target: Number of false negatives points for each target instance (targets not matched to any
+                prediction are excluded if :code:`include_unmatched_instances` is :code:`False`).
+
+        Shape:
+            - :attr:`tp_per_target`: :math:`(T)`.
+            - :attr:`fp_per_target`: :math:`(T)`
+            - :attr:`fn_per_target`: :math:`(T)`
+
+            | where
+            |
+            | :math:`N` = number of target instances
         """
 
-        return metrics_tp_instances["recall"].mean()
+        return (tp_per_target / (tp_per_target + fn_per_target)).mean()

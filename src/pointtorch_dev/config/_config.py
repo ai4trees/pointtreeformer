@@ -213,8 +213,10 @@ class InstanceSegmentationConfig:
     invalid_instance_id: int = -1
     threshold_non_max_suppression: float = 0.3
     use_coarse_segmentation_for_instance_masking: bool = False
-    matching_criterion: str = "overlap_smaller"
-    matching_threshold: float = 0.1
+    merging_criterion: str = "overlap_smaller"
+    merging_threshold: float = 0.1
+    detection_metric_matching_method: str = "panoptic_segmentation"
+    segmentation_metric_matching_method: str = "for_ai_net_coverage"
 
 
 @dataclass

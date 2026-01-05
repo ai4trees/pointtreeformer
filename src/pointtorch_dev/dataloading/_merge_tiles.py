@@ -15,8 +15,8 @@ def merge_tiles(  # pylint: disable=too-many-locals
     is_in_center: npt.NDArray,
     *,
     invalid_instance_id: int = -1,
-    matching_criterion: Literal["iou", "overlap_smaller"] = "overlap_smaller",
-    matching_threshold: float = 0.1,
+    merging_criterion: Literal["iou", "overlap_smaller"] = "overlap_smaller",
+    merging_threshold: float = 0.1,
 ) -> npt.NDArray:
     r"""
     Merges the instance IDs of a point cloud tile with existing instance IDs for the point cloud. If the instances in
@@ -31,10 +31,10 @@ def merge_tiles(  # pylint: disable=too-many-locals
             region).
         invalid_instance_id: ID assigned to points not (yet) assigned to any instance. Must be either zero or a negative
             number. Defaults to `-1`.
-        matching_criterion: Criterion that should be used to decide whether to merge two instances: `"iou"`: the
+        merging_criterion: Criterion that should be used to decide whether to merge two instances: `"iou"`: the
             intersection over union of two instances is considered | `"overlap_smaller"`: the overlap with the
             smaller of the two instances is considered.
-        matching_threshold: Threshold value for the overlap of instances from which the instances are to be merged.
+        merging_threshold: Threshold value for the overlap of instances from which the instances are to be merged.
 
     Returns:
         Merged instance IDs.
@@ -88,7 +88,7 @@ def merge_tiles(  # pylint: disable=too-many-locals
         current_instance_size = len(instance)
         previous_instance_sizes = instance_sizes[overlapping_instance_ids].astype(np.float32)
 
-        if matching_criterion == "overlap_smaller":
+        if merging_criterion == "overlap_smaller":
             overlap = intersections / np.minimum(previous_instance_sizes, current_instance_size)
         else:
             overlap = intersections / (previous_instance_sizes + current_instance_size - intersections)
@@ -98,7 +98,7 @@ def merge_tiles(  # pylint: disable=too-many-locals
 
         unassigned_indices = instance[previous_instance_ids == invalid_instance_id]
 
-        if overlap > matching_threshold:
+        if overlap > merging_threshold:
             full_instance_ids[unassigned_indices] = overlapping_instance_ids[best_match]
         else:
             full_instance_ids[unassigned_indices] = next_instance_id

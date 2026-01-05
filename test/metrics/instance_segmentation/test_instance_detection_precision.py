@@ -2,6 +2,7 @@
 
 import pytest
 import torch
+from torchmetrics import MetricCollection
 
 from pointtorch_dev.metrics.instance_segmentation import InstanceDetectionPrecision
 
@@ -14,12 +15,17 @@ class TestInstanceDetectionPrecision:
     def metric(self, device: str) -> InstanceDetectionPrecision:
         return InstanceDetectionPrecision(invalid_instance_id=-1).to(device)
 
-    def test_mixed_results_no_reduce(self, device: str, metric: InstanceDetectionPrecision):
-        prediction_1 = torch.tensor([1, 1, -1, -1, 0], device=device)
-        target_1 = torch.tensor([0, 0, 0, 2, 3], device=device)
+    @pytest.mark.parametrize("invalid_instance_id", (-1, 0))
+    def test_mixed_results_no_reduce(self, invalid_instance_id: int, device: str):
+        metric = InstanceDetectionPrecision(invalid_instance_id=invalid_instance_id).to(device)
 
-        prediction_2 = torch.tensor([0, 2, 0, 0], device=device)
-        target_2 = torch.tensor([1, 1, 1, 1], device=device)
+        start_instance_id = invalid_instance_id + 1
+
+        prediction_1 = torch.tensor([1, 1, -1, -1, 0], device=device) + start_instance_id
+        target_1 = torch.tensor([0, 0, 0, 2, 3], device=device) + start_instance_id
+
+        prediction_2 = torch.tensor([0, 2, 0, 0], device=device) + start_instance_id
+        target_2 = torch.tensor([1, 1, 1, 1], device=device) + start_instance_id
 
         metric.update(prediction_1, target_1)
         metric.update(prediction_2, target_2)
@@ -31,12 +37,17 @@ class TestInstanceDetectionPrecision:
         precision = metric.compute()
         assert precision.item() == pytest.approx(expected_precision)
 
-    def test_mixed_results_reduce(self, device: str, metric: InstanceDetectionPrecision):
-        prediction_1 = torch.tensor([1, 1, -1, -1, 0], device=device)
-        target_1 = torch.tensor([0, 0, 0, 2, 3], device=device)
+    @pytest.mark.parametrize("invalid_instance_id", (-1, 0))
+    def test_mixed_results_reduce(self, invalid_instance_id: int, device: str):
+        metric = InstanceDetectionPrecision(invalid_instance_id=invalid_instance_id).to(device)
 
-        prediction_2 = torch.tensor([3, 2, 3, 3], device=device)
-        target_2 = torch.tensor([1, 1, 1, 1], device=device)
+        start_instance_id = invalid_instance_id + 1
+
+        prediction_1 = torch.tensor([1, 1, -1, -1, 0], device=device) + start_instance_id
+        target_1 = torch.tensor([0, 0, 0, 2, 3], device=device) + start_instance_id
+
+        prediction_2 = torch.tensor([3, 2, 3, 3], device=device) + start_instance_id
+        target_2 = torch.tensor([1, 1, 1, 1], device=device) + start_instance_id
 
         metric.update(prediction_1, target_1, reduce=True)
         metric.update(prediction_2, target_2, reduce=True)
@@ -48,12 +59,17 @@ class TestInstanceDetectionPrecision:
         precision = metric.compute()
         assert precision.item() == pytest.approx(expected_precision)
 
-    def test_all_correct_results(self, device: str, metric: InstanceDetectionPrecision):
-        prediction_1 = torch.tensor([0, 1, 1, 2], device=device)
-        target_1 = torch.tensor([1, 2, 2, 0], device=device)
+    @pytest.mark.parametrize("invalid_instance_id", (-1, 0))
+    def test_all_correct_results(self, invalid_instance_id: int, device: str):
+        metric = InstanceDetectionPrecision(invalid_instance_id=invalid_instance_id).to(device)
 
-        prediction_2 = torch.tensor([1, 2, 2, 0], device=device)
-        targe_2 = torch.tensor([2, 0, 0, 1], device=device)
+        start_instance_id = invalid_instance_id + 1
+
+        prediction_1 = torch.tensor([0, 1, 1, 2], device=device) + start_instance_id
+        target_1 = torch.tensor([1, 2, 2, 0], device=device) + start_instance_id
+
+        prediction_2 = torch.tensor([1, 2, 2, 0], device=device) + start_instance_id
+        targe_2 = torch.tensor([2, 0, 0, 1], device=device) + start_instance_id
 
         metric.update(prediction_1, target_1)
         metric.update(prediction_2, targe_2)
@@ -61,14 +77,83 @@ class TestInstanceDetectionPrecision:
         precision = metric.compute()
         assert precision.item() == 1.0
 
-    def test_all_incorrect_results(self, device: str, metric: InstanceDetectionPrecision):
-        prediction_1 = torch.tensor([0, 1, 2, 2], device=device)
-        target_1 = torch.tensor([1, 1, 0, 2], device=device)
+    @pytest.mark.parametrize("invalid_instance_id", (-1, 0))
+    def test_all_incorrect_results(self, invalid_instance_id: int, device: str):
+        metric = InstanceDetectionPrecision(invalid_instance_id=invalid_instance_id).to(device)
+
+        start_instance_id = invalid_instance_id + 1
+
+        prediction_1 = torch.tensor([0, 1, 2, 2], device=device) + start_instance_id
+        target_1 = torch.tensor([1, 1, 0, 2], device=device) + start_instance_id
 
         metric.update(prediction_1, target_1)
 
         precision = metric.compute()
         assert precision == 0
+
+    @pytest.mark.parametrize("invalid_instance_id", (-1, 0))
+    def test_matching_methods(self, invalid_instance_id: int, device: str):
+        metric_panoptic_seg = InstanceDetectionPrecision(
+            invalid_instance_id=invalid_instance_id, matching_method="panoptic_segmentation"
+        ).to(device)
+        metric_for_ai_net = InstanceDetectionPrecision(
+            invalid_instance_id=invalid_instance_id, matching_method="for_ai_net"
+        ).to(device)
+
+        start_instance_id = invalid_instance_id + 1
+
+        target = torch.tensor([1, 1, -1, -1, 0, 0], device=device) + start_instance_id
+        prediction = torch.tensor([0, 0, 0, 0, 1, 1], device=device) + start_instance_id
+
+        # "panoptic_segmentation" only matches instances if their IoU is strictly greater than 0.5
+        precision_panoptic_seg = metric_panoptic_seg(prediction, target)
+        assert precision_panoptic_seg.item() < 1.0
+
+        # "for_ai_net" matches instances if their IoU is at least 0.5
+        precision_for_ai_net = metric_for_ai_net(prediction, target)
+        assert precision_for_ai_net.item() == 1.0
+
+    @pytest.mark.parametrize("separate_compute_groups", (True, False))
+    def test_metric_collection(self, separate_compute_groups: bool, device: str, mocker):
+        metric_panoptic_seg = InstanceDetectionPrecision(matching_method="panoptic_segmentation")
+        metric_tree_learn = InstanceDetectionPrecision(matching_method="tree_learn")
+
+        if separate_compute_groups:
+            compute_groups = [["panoptic_segmentation"], ["tree_learn"]]
+        else:
+            compute_groups = [["panoptic_segmentation", "tree_learn"]]
+
+        metric_collection = MetricCollection(
+            {
+                "panoptic_segmentation": metric_panoptic_seg,
+                "tree_learn": metric_tree_learn,
+            },
+            compute_groups=compute_groups,
+        ).to(device)
+
+        spy_1 = mocker.spy(metric_panoptic_seg, "update")
+        spy_2 = mocker.spy(metric_tree_learn, "update")
+
+        prediction_1 = torch.tensor([0, 1, 1, 2], device=device)
+        target_1 = torch.tensor([1, 2, 2, 0], device=device)
+
+        prediction_2 = torch.tensor([1, 2, 2, 0], device=device)
+        targe_2 = torch.tensor([2, 0, 0, 1], device=device)
+
+        metric_collection.update(prediction_1, target_1)
+        metric_collection.update(prediction_2, targe_2, reduce=True)
+
+        metrics = metric_collection.compute()
+
+        # if the metrics are in the same compute group, the update method should only be called for one
+        # of the metrics
+        if separate_compute_groups:
+            assert spy_1.call_count + spy_2.call_count == 4
+        else:
+            assert spy_1.call_count + spy_2.call_count == 2
+
+        assert metrics["panoptic_segmentation"].item() == 1.0
+        assert metrics["tree_learn"].item() == 1.0
 
     def test_value_error_on_length_mismatch(self, device: str, metric: InstanceDetectionPrecision):
         prediction = torch.tensor([0, 1, 2], device=device)

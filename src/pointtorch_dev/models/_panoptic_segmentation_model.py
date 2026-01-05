@@ -20,6 +20,7 @@ from timm.scheduler import CosineLRScheduler
 from timm.scheduler.scheduler import Scheduler as TimmScheduler
 import torch
 from torchmetrics import Metric
+from torchmetrics import MetricCollection
 from torchmetrics.classification import JaccardIndex, Precision, Recall
 
 from pointtorch_dev.config import (
@@ -294,7 +295,7 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         self._log_metrics_per_file = log_metrics_per_file
         self.semantic_segmentation_metrics = torch.nn.ModuleDict()
         self.coarse_semantic_segmentation_metrics = torch.nn.ModuleDict()
-        self.instance_segmentation_metrics = torch.nn.ModuleDict()
+        self.instance_segmentation_metrics = MetricCollection([])
 
         self.has_prediction: Dict[str, Dict[str, numpy.ndarray]] = {}
         self.semantic_segmentation: Dict[str, Dict[str, numpy.ndarray]] = {}
@@ -712,11 +713,10 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                             metrics_to_log[f"{group_name}/coarse_{metric_name}_{class_name}"] = metric_value[class_id]
 
         if self.hparams.task in ["instance_segmentation", "panoptic_segmentation"]:
-            for group_name, metric_group in self.instance_segmentation_metrics.items():
+            for group_name, metric_collection in self.instance_segmentation_metrics.items():
                 if not self._log_metrics_per_file and "total" not in group_name:
                     continue
-                for metric_name, metric in metric_group.items():
-                    metrics_to_log[f"{group_name}/{metric_name}"] = metric.compute()
+                metrics_to_log.update(metric_collection.compute())
 
         self.log_dict(metrics_to_log)
 
@@ -811,29 +811,51 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             "recall": Recall(task="multiclass", num_classes=num_classes, average="none"),
         }
 
-    def _create_instance_segmentation_metrics(self) -> Dict[str, Metric]:
-        """Creates instance segmentation metrics."""
+    def _create_instance_segmentation_metrics(self, prefix: Optional[str] = None) -> MetricCollection:
+        """
+        Creates instance segmentation metrics.
 
-        return {
-            "instance_detection_f1_score": InstanceDetectionF1Score(
-                invalid_instance_id=self._instance_seg_config.invalid_instance_id
-            ),
-            "instance_detection_precision": InstanceDetectionPrecision(
-                invalid_instance_id=self._instance_seg_config.invalid_instance_id
-            ),
-            "instance_detection_recall": InstanceDetectionRecall(
-                invalid_instance_id=self._instance_seg_config.invalid_instance_id
-            ),
-            "instance_segmentation_m_iou": InstanceSegmentationMeanIoU(
-                invalid_instance_id=self._instance_seg_config.invalid_instance_id
-            ),
-            "instance_segmentation_m_precision": InstanceSegmentationMeanPrecision(
-                invalid_instance_id=self._instance_seg_config.invalid_instance_id
-            ),
-            "instance_segmentation_m_recall": InstanceSegmentationMeanRecall(
-                invalid_instance_id=self._instance_seg_config.invalid_instance_id
-            ),
-        }
+        Args:
+            prefix: A string to append in front of the keys of the output dict created by the metric collection.
+                Defaults to :code:`None`.
+        """
+
+        detection_matching_method = self._instance_seg_config.detection_metric_matching_method
+        segmentation_matching_method = self._instance_seg_config.segmentation_metric_matching_method
+
+        return MetricCollection(
+            {
+                "instance_detection_f1_score": InstanceDetectionF1Score(
+                    invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                    matching_method=detection_matching_method,  # type: ignore[arg-type]
+                ),
+                "instance_detection_precision": InstanceDetectionPrecision(
+                    invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                    matching_method=detection_matching_method,  # type: ignore[arg-type]
+                ),
+                "instance_detection_recall": InstanceDetectionRecall(
+                    invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                    matching_method=detection_matching_method,  # type: ignore[arg-type]
+                ),
+                "instance_segmentation_m_iou": InstanceSegmentationMeanIoU(
+                    invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                    matching_method=segmentation_matching_method,  # type: ignore[arg-type]
+                ),
+                "instance_segmentation_m_precision": InstanceSegmentationMeanPrecision(
+                    invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                    matching_method=segmentation_matching_method,  # type: ignore[arg-type]
+                ),
+                "instance_segmentation_m_recall": InstanceSegmentationMeanRecall(
+                    invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                    matching_method=segmentation_matching_method,  # type: ignore[arg-type]
+                ),
+            },
+            prefix=prefix,
+            compute_groups=[
+                ["instance_detection_f1_score", "instance_detection_precision", "instance_detection_recall"],
+                ["instance_segmentation_m_iou", "instance_segmentation_m_precision", "instance_segmentation_m_recall"],
+            ],
+        )
 
     def init_prediction_buffers_and_metrics(  # pylint: disable=too-many-branches
         self,
@@ -907,13 +929,13 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                     ).to(device)
         if evaluation and self.hparams["task"] in ["instance_segmentation", "panoptic_segmentation"]:
             if f"{group}/total" not in self.instance_segmentation_metrics:
-                self.instance_segmentation_metrics[f"{group}/total"] = torch.nn.ModuleDict(
-                    self._create_instance_segmentation_metrics()
+                self.instance_segmentation_metrics[f"{group}/total"] = self._create_instance_segmentation_metrics(
+                    prefix=f"{group}/total/"
                 ).to(device)
             if self._log_metrics_per_file and f"{group}/{dataset_id}" not in self.instance_segmentation_metrics:
-                self.instance_segmentation_metrics[f"{group}/{dataset_id}"] = torch.nn.ModuleDict(
-                    self._create_instance_segmentation_metrics()
-                ).to(device)
+                self.instance_segmentation_metrics[f"{group}/{dataset_id}"] = (
+                    self._create_instance_segmentation_metrics(prefix=f"{group}/{dataset_id}").to(device)
+                )
 
     def compute_loss(
         self,
@@ -1191,8 +1213,8 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                         point_indices_full,
                         is_in_center,
                         invalid_instance_id=self._instance_seg_config.invalid_instance_id,
-                        matching_criterion=self._instance_seg_config.matching_criterion,  # type: ignore[arg-type]
-                        matching_threshold=self._instance_seg_config.matching_threshold,
+                        merging_criterion=self._instance_seg_config.merging_criterion,  # type: ignore[arg-type]
+                        merging_threshold=self._instance_seg_config.merging_threshold,
                     )
                     buffer[group][dataset_id][point_indices] = merged_instance_ids[point_indices]
                 else:
@@ -1347,8 +1369,11 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
             *self.coarse_semantic_segmentation_metrics.values(),
             *self.instance_segmentation_metrics.values(),
         ]:
-            for metric in metric_group.values():
-                metric.reset()
+            if isinstance(metric_group, dict):
+                for metric in metric_group.values():
+                    metric.reset()
+            else:
+                metric_group.reset()
 
     def update_metrics(  # pylint: disable=too-many-branches
         self, group: Literal["train", "val", "test"], dataset_id: str
@@ -1393,16 +1418,14 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
                         )
 
         if self.hparams["task"] in ["instance_segmentation", "panoptic_segmentation"]:
-            for metric in self.instance_segmentation_metrics[f"{group}/total"].values():
-                metric(
+            self.instance_segmentation_metrics[f"{group}/total"].update(
+                torch.from_numpy(self.instance_segmentation[group][dataset_id]).to(metric.device),
+                torch.from_numpy(self.instance_segmentation_target[group][dataset_id]).to(metric.device),
+                reduce=True,
+            )
+            if self._log_metrics_per_file:
+                self.instance_segmentation_metrics[f"{group}/{dataset_id}"].update(
                     torch.from_numpy(self.instance_segmentation[group][dataset_id]).to(metric.device),
                     torch.from_numpy(self.instance_segmentation_target[group][dataset_id]).to(metric.device),
                     reduce=True,
                 )
-            if self._log_metrics_per_file:
-                for metric in self.instance_segmentation_metrics[f"{group}/{dataset_id}"].values():
-                    metric(
-                        torch.from_numpy(self.instance_segmentation[group][dataset_id]).to(metric.device),
-                        torch.from_numpy(self.instance_segmentation_target[group][dataset_id]).to(metric.device),
-                        reduce=True,
-                    )
