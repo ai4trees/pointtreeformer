@@ -28,7 +28,7 @@ dependencies = [
     "lightning",
     "ninja",
     "numba",
-    "numpy",
+    "numpy<2.4.0",
     "omegaconf",
     "pandas",
     "pointtorch",
