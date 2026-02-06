@@ -207,3 +207,8 @@ class TestInstanceSegmentationMeanIoU:
 
         mean_iou = metric.compute()
         assert mean_iou.item() == 1.0
+
+    def test_compute_without_update(self, metric: InstanceSegmentationMeanIoU):
+        mean_iou = metric.compute()
+
+        assert torch.isnan(mean_iou).all()

@@ -184,3 +184,8 @@ class TestInstanceDetectionF1Score:
 
         f1_score = metric.compute()
         assert f1_score.item() == 1.0
+
+    def test_compute_without_update(self, metric: InstanceDetectionF1Score):
+        f1_score = metric.compute()
+
+        assert torch.isnan(f1_score).all()

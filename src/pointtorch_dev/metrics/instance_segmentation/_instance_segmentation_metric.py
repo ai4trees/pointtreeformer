@@ -97,6 +97,9 @@ metrics.instance_segmentation.match_instances>`__
 
         self._reduce_metrics()
 
+        if len(cast(torch.Tensor, self.tp_per_target)) == 0:
+            return torch.tensor(torch.nan, device=self.device)
+
         return self._compute(
             dim_zero_cat(self.tp_per_target), dim_zero_cat(self.fp_per_target), dim_zero_cat(self.fn_per_target)
         )

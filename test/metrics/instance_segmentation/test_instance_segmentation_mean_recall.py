@@ -207,3 +207,8 @@ class TestInstanceSegmentationMeanRecall:
 
         mean_recall = metric.compute()
         assert mean_recall.item() == 1.0
+
+    def test_compute_without_update(self, metric: InstanceSegmentationMeanRecall):
+        mean_recall = metric.compute()
+
+        assert torch.isnan(mean_recall).all()

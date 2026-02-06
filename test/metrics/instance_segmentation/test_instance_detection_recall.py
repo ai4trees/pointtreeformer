@@ -176,3 +176,8 @@ class TestInstanceDetectionRecall:
 
         recall = metric.compute()
         assert recall.item() == 1.0
+
+    def test_compute_without_update(self, metric: InstanceDetectionRecall):
+        recall = metric.compute()
+
+        assert torch.isnan(recall).all()

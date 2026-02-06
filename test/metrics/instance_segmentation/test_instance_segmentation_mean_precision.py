@@ -202,3 +202,8 @@ class TestInstanceSegmentationMeanPrecision:
 
         mean_precision = metric.compute()
         assert mean_precision.item() == 1.0
+
+    def test_compute_without_update(self, metric: InstanceSegmentationMeanPrecision):
+        mean_precision = metric.compute()
+
+        assert torch.isnan(mean_precision).all()
