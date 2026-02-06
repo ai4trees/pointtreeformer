@@ -21,7 +21,6 @@ from timm.scheduler.scheduler import Scheduler as TimmScheduler
 import torch
 from torchmetrics import Metric
 from torchmetrics import MetricCollection
-from torchmetrics.classification import JaccardIndex, Precision, Recall
 
 from pointtorch_dev.config import (
     BackboneModelConfig,
@@ -42,6 +41,11 @@ from pointtorch_dev.metrics.instance_segmentation import (
     InstanceSegmentationMeanIoU,
     InstanceSegmentationMeanPrecision,
     InstanceSegmentationMeanRecall,
+)
+from pointtorch_dev.metrics.semantic_segmentation import (
+    MultiClassJaccardIndex,
+    MultiClassPrecision,
+    MultiClassRecall,
 )
 
 from .heads import (
@@ -806,9 +810,9 @@ class PanopticSegmentationModel(LightningModule):  # pylint: disable=too-many-in
         """
 
         return {
-            "iou": JaccardIndex(task="multiclass", num_classes=num_classes, average="none"),
-            "precision": Precision(task="multiclass", num_classes=num_classes, average="none"),
-            "recall": Recall(task="multiclass", num_classes=num_classes, average="none"),
+            "iou": MultiClassJaccardIndex(num_classes=num_classes, average="none"),
+            "precision": MultiClassPrecision(num_classes=num_classes, average="none"),
+            "recall": MultiClassRecall(num_classes=num_classes, average="none"),
         }
 
     def _create_instance_segmentation_metrics(self, prefix: Optional[str] = None) -> MetricCollection:
