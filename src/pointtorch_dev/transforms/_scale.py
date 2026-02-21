@@ -27,8 +27,8 @@ class Scale:  # pylint: disable=too-few-public-methods
 
         if isinstance(scale, numpy.ndarray) and len(scale) != 3:
             raise ValueError(
-                "The 'scale' parameter of the Scale transformation must be either a scalar value or an \
-                             array with three elements."
+                "The 'scale' parameter of the Scale transformation must be either a scalar value or an array with "
+                + "three elements."
             )
 
         self._scale = scale

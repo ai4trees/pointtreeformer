@@ -17,7 +17,7 @@ from ._generate_data import generate_test_point_cloud
 class MockDataloader:  # pylint: disable=too-many-instance-attributes
     """Mock dataloader."""
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-statements, too-many-locals
         self,
         device: str,
         intensity: bool,
@@ -26,7 +26,7 @@ class MockDataloader:  # pylint: disable=too-many-instance-attributes
         add_buffer: bool = True,
         output_folder: Optional[Path] = None,
         voxel_size: Optional[float] = 0.1,
-    ):  # pylint: disable=too-many-locals
+    ):
         self._device = device
         self._intensity = intensity
         self._classification_as_feature = classification_as_feature
@@ -65,6 +65,7 @@ class MockDataloader:  # pylint: disable=too-many-instance-attributes
         self._dataset_sizes = {}
         self._dataset_idx = {}
         self._class_distribution = np.zeros(3, dtype=np.int64)
+        self._file_paths = []
         tile_idx = 0
         for idx, (trees, split_dataset) in enumerate(self._trees):
             dataset = generate_test_point_cloud(trees, point_spacing=voxel_size)
@@ -72,16 +73,25 @@ class MockDataloader:  # pylint: disable=too-many-instance-attributes
 
             xyz, classification, instance_ids, instance_offsets, intensities, class_to_id, id_to_class = dataset
 
+            if self._voxel_size is not None:
+                is_in_downsampled = np.zeros(len(xyz), dtype=bool)
+                _, selected_indices, _ = voxel_downsampling(xyz, voxel_size=self._voxel_size)
+                is_in_downsampled[selected_indices] = True
+            else:
+                is_in_downsampled = np.ones(len(xyz), dtype=bool)
+
             for class_id in range(3):
                 self._class_distribution[class_id] += (classification == class_id).sum()
 
             if output_folder is not None:
                 output_folder.mkdir(exist_ok=True, parents=True)
                 point_cloud = PointCloud(
-                    np.column_stack([xyz, intensities, classification, instance_ids]),
-                    columns=["x", "y", "z", "intensity", "classification", "instance_id"],
+                    np.column_stack([xyz, intensities, classification, instance_ids, is_in_downsampled]),
+                    columns=["x", "y", "z", "intensity", "classification", "instance_id", "is_in_downsampled"],
                 )
-                point_cloud.to(output_folder / f"test_{idx}.laz")
+                output_file_path = output_folder / f"test_{idx}.h5"
+                point_cloud.to(output_file_path)
+                self._file_paths.append(output_file_path)
 
             if split_dataset:
                 indices = np.arange(len(xyz), dtype=np.int64)
@@ -102,6 +112,7 @@ class MockDataloader:  # pylint: disable=too-many-instance-attributes
                             intensities[mask],
                             class_to_id,
                             id_to_class,
+                            is_in_downsampled[mask],
                         )
                     )
                     self._is_in_center.append(is_in_center)
@@ -109,7 +120,7 @@ class MockDataloader:  # pylint: disable=too-many-instance-attributes
                     self._dataset_idx[tile_idx] = idx
                     tile_idx += 1
             else:
-                self._tiles.append(dataset)
+                self._tiles.append((*dataset, is_in_downsampled))
                 self._point_indices.append(np.arange(len(xyz), dtype=np.int64))
                 self._is_in_center.append(np.ones(len(xyz), dtype=bool))
                 self._dataset_idx[tile_idx] = idx
@@ -117,8 +128,11 @@ class MockDataloader:  # pylint: disable=too-many-instance-attributes
 
         self._batch_idx = 0
         self._num_batches = len(self._trees) - 1
-        self._id_to_class = self._tiles[0][-1]
+        self._id_to_class = self._tiles[0][-2]
         self.seed = 0
+
+    def file_paths(self) -> List[str]:
+        return self._file_paths
 
     def id_to_class(self) -> Dict[int, str]:
         return self._id_to_class
@@ -146,7 +160,9 @@ class MockDataloader:  # pylint: disable=too-many-instance-attributes
         tiles = []
 
         for batch_idx, tile_idx in enumerate(tile_indices):
-            xyz, classification, instance_ids, instance_offsets, intensities, _, _ = self._tiles[tile_idx]
+            xyz, classification, instance_ids, instance_offsets, intensities, _, _, is_in_downsampled = self._tiles[
+                tile_idx
+            ]
             indices = self._point_indices[tile_idx]
 
             points = np.column_stack([xyz, intensities]) if self._intensity else xyz
@@ -158,10 +174,7 @@ class MockDataloader:  # pylint: disable=too-many-instance-attributes
 
             is_in_center = self._is_in_center[tile_idx]
 
-            if self._voxel_size is not None:
-                _, selected_indices, _ = voxel_downsampling(xyz, voxel_size=self._voxel_size)
-            else:
-                selected_indices = np.arange(len(xyz), dtype=np.int64)
+            selected_indices = np.nonzero(is_in_downsampled)[0]
 
             not_selected_indices = np.setdiff1d(np.arange(len(xyz), dtype=np.int64), selected_indices)
             not_selected_indices = not_selected_indices[is_in_center[not_selected_indices]]

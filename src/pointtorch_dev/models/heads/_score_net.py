@@ -7,8 +7,8 @@ from typing import List, Optional, Union
 from pointtorch.operations.torch import max_pooling
 import torch
 
-from ._point_mlp import PointMLP
-from ._u_net import UNet
+from pointtorch_dev.models.backbones._u_net import UNet
+from pointtorch_dev.models.blocks._point_mlp import PointMLP
 
 
 class ScoreNet(torch.nn.Module):

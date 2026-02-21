@@ -1,0 +1,643 @@
+"""PointGroup model for panoptic segmentation."""
+
+__all__ = ["PointGroup"]
+
+from dataclasses import asdict
+from typing import Any, cast, Dict, List, Literal, Optional, Tuple, Union
+
+import numpy as np
+import numpy.typing as npt
+from pointtorch.operations.numpy import (
+    compute_pairwise_ious,
+    non_max_suppression,
+    resolve_instance_overlaps,
+)
+import torch
+
+from pointtorch_dev.config import (
+    CoarseSemanticSegmentationHeadConfig,
+    InstanceEmbeddingHeadConfig,
+    InstanceOffsetHeadConfig,
+    InstanceSegmentationConfig,
+    ScoreNetConfig,
+    SemanticSegmentationHeadConfig,
+)
+from pointtorch_dev.config.backbone_models import BackboneModelConfig
+from pointtorch_dev.dataloading import overlap_based_tile_merging
+from pointtorch_dev.losses.instance_segmentation import ScoreNetLoss
+
+from .heads import (
+    ClassificationHead,
+    CoarseClassificationHead,
+    InstanceEmbeddingHead,
+    InstanceOffsetHead,
+    ScoreNet,
+)
+from ._base_model import BaseModel
+from ._instance_segmentation_mixin import InstanceSegmentationMixin
+from ._semantic_segmentation_mixin import SemanticSegmentationMixin
+
+
+class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin):
+    """
+    PointGroup model for instance segmentation.
+
+    Args:
+        backbone_model: Configuration of the backbone model.
+        epochs: Number of training epochs.
+        task: Task for which to train the model. This model supports :code:`"instance_segmentation"` and
+            :code:`"panoptic_segmentation"`.
+        semantic_segmentation_head: Configuration of the semantic segmentation model head.
+        coarse_semantic_seg_head: Configuration of the coarse semantic segmentation model head. If set to
+            :code:`None`, no such model head is used.
+        instance_embedding_head: Configuration of an instance segmentation model head that predicts instance embeddings.
+            If set to :code:`None`, no such model head is used.
+        instance_offset_head: Configuration of an instance segmentation model head that predicts offset vectors towards
+            the instance centers. If set to :code:`None`, no such model head is used.
+        score_net: Configuration of the ScoreNet module for predicting quality scores of the predicted instances.
+            If set to :code:`None`, no such module is created.
+        class_distribution: Array containing the number of points for each class. Must be specified if :code:`task` is
+            :code:`"panoptic_segmentation"`.
+        id_to_class: Mapping from numeric semantic class IDs to class names. Must be specified if :code:`task` is
+            :code:`"panoptic_segmentation"`.
+        include_buffer_in_loss: Whether points in the buffer area of a tile should be included in the loss computation.
+            Defaults to :code:`True`.
+        instance_segmentation_config: Configuration object containing settings specific to the instance segmentation
+            task.
+        sampling_class_weight: Weighting scheme used for sampling of model inputs: :code:`"unweighted"` |
+            :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
+
+    For additional keyword arguments, see the documentation of :code:`pointtorch_dev.models.BaseModel`.
+
+    Raises:
+        ValueError: If :code:`task` is :code:`"semantic_segmentation"` and :code:`class_distribution` or
+            :code:`id_to_class` is :code:`None`.
+        ValueError: If both :code:`instance_embedding_head` and :code:`instance_offset_head` are :code:`None`.
+    """
+
+    supported_tasks = ["instance_segmentation", "panoptic_segmentation"]
+
+    def __init__(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
+        self,
+        backbone_model: BackboneModelConfig,
+        epochs: int,
+        task: Literal["semantic_segmentation", "instance_segmentation", "panoptic_segmentation"],
+        *,
+        semantic_segmentation_head: Optional[SemanticSegmentationHeadConfig] = None,
+        coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None,
+        instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None,
+        instance_offset_head: Optional[InstanceOffsetHeadConfig] = None,
+        score_net: Optional[ScoreNetConfig] = None,
+        class_distribution: Optional[npt.NDArray] = None,
+        id_to_class: Optional[Dict[int, str]] = None,
+        include_buffer_in_loss: bool = True,
+        instance_segmentation_config: Optional[InstanceSegmentationConfig] = None,
+        sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
+        **kwargs,
+    ):
+        super().__init__(backbone_model, epochs, task, **kwargs)
+
+        self.save_hyperparameters()
+
+        self._include_buffer_in_loss = include_buffer_in_loss
+
+        self._id_to_class = id_to_class
+        self._class_to_id: Optional[Dict[str, int]] = self.class_to_id(id_to_class) if id_to_class is not None else None
+        self._num_classes: Optional[int] = len(id_to_class) if id_to_class is not None else None
+        self._class_distribution = class_distribution
+
+        self._instance_seg_config = instance_segmentation_config or InstanceSegmentationConfig()
+
+        self.semantic_seg_head: Optional[ClassificationHead] = None
+        self.coarse_semantic_seg_head: Optional[CoarseClassificationHead] = None
+        self.instance_offset_head: Optional[InstanceOffsetHead] = None
+        self.instance_embedding_head: Optional[InstanceEmbeddingHead] = None
+
+        # ScoreNet for instance segmentation tasks
+        self.score_net: Optional[torch.nn.Module] = None
+        self.score_net_loss: Optional[torch.nn.Module] = None
+        self._score_net_loss_weight = asdict(score_net).pop("loss_weight", 1.0) if score_net is not None else 1.0
+
+        if task == "panoptic_segmentation":
+            if class_distribution is None:
+                raise ValueError("Class distribution must be specified for semantic segmentation tasks.")
+            if id_to_class is None:
+                raise ValueError("Class ID to name mapping must be specified for semantic segmentation tasks.")
+
+            if semantic_segmentation_head is None:
+                semantic_segmentation_head = SemanticSegmentationHeadConfig()
+
+            self.semantic_seg_head = ClassificationHead(
+                input_channels=self.backbone_model.output_channels(),
+                num_classes=len(self._class_to_id),  # type: ignore[arg-type]
+                class_distribution=class_distribution,
+                sampling_class_weight=sampling_class_weight,
+                **asdict(semantic_segmentation_head),
+            )
+            if coarse_semantic_segmentation_head is not None:
+                head_config = coarse_semantic_segmentation_head
+
+                self.coarse_semantic_seg_head = CoarseClassificationHead(
+                    cast(int, self._num_classes),
+                    class_to_id=cast(Dict[str, int], self._class_to_id),
+                    class_distribution=class_distribution,
+                    sampling_class_weight=sampling_class_weight,
+                    **asdict(head_config),
+                )
+
+        if instance_offset_head is None and instance_embedding_head is None:
+            raise ValueError("At least one instance segmentation head must be specified.")
+
+        if task == "panoptic_segmentation":
+            if self._instance_seg_config.use_coarse_segmentation_for_instance_masking:
+                if self.coarse_semantic_seg_head is None:
+                    raise ValueError(
+                        "The instance segmentation heads were configured to use the coarse semantic segmentation "
+                        + "results but no coarse semantic segmentation head exists."
+                    )
+                masking_class_to_id: Optional[Dict[str, int]] = {
+                    class_name: class_id for class_id, class_name in self.coarse_semantic_seg_head.id_to_class().items()
+                }
+            else:
+                masking_class_to_id = self._class_to_id
+        else:
+            masking_class_to_id = None
+
+        if instance_embedding_head is not None:
+            self.instance_embedding_head = InstanceEmbeddingHead(
+                input_channels=self.backbone_model.output_channels(),
+                class_to_id=masking_class_to_id,
+                invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                **asdict(instance_embedding_head),
+            )
+
+        if instance_offset_head is not None:
+            self.instance_offset_head = InstanceOffsetHead(
+                input_channels=self.backbone_model.output_channels(),
+                class_to_id=masking_class_to_id,
+                invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                **asdict(instance_offset_head),
+            )
+
+        if score_net is not None:
+            self.score_net = ScoreNet(
+                self.backbone_model.output_channels() + 3,
+                blocks=score_net.blocks,
+                encoder_channels=score_net.encoder_channels,
+            )
+            self.score_net_loss = ScoreNetLoss(
+                invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                lower_threshold=score_net.lower_threshold,
+                upper_threshold=score_net.upper_threshold,
+            )
+
+        if task == "panoptic_segmentation":
+            with_coarse_semantic_segmentation = False
+            coarse_id_to_class = None
+            if self.coarse_semantic_seg_head is not None:
+                with_coarse_semantic_segmentation = True
+                coarse_id_to_class = self.coarse_semantic_seg_head.id_to_class()
+
+            for state_config in self.semantic_segmentation_state(with_coarse_semantic_segmentation):
+                self.add_state_array(**state_config)
+
+            for metric_config in self.semantic_segmentation_metrics(
+                cast(Dict[int, str], id_to_class), coarse_id_to_class
+            ):
+                self.add_metric(**metric_config)
+
+            for output_column_config in self.semantic_segmentation_output_columns(with_coarse_semantic_segmentation):
+                self.add_output_column(**output_column_config)
+
+        for state_config in self.instance_segmentation_state(self._instance_seg_config.invalid_instance_id):
+            self.add_state_array(**state_config)
+
+        detection_matching_method = self._instance_seg_config.detection_metric_matching_method
+        segmentation_matching_method = self._instance_seg_config.segmentation_metric_matching_method
+
+        for metric_config in self.instance_segmentation_metrics(
+            detection_matching_method,  # type: ignore[arg-type]
+            segmentation_matching_method,  # type: ignore[arg-type]
+            self._instance_seg_config.invalid_instance_id,
+        ):
+            self.add_metric(**metric_config)
+
+        for output_column_config in self.instance_segmentation_output_columns():
+            self.add_output_column(**output_column_config)
+
+    def forward(  # pylint: disable=too-many-positional-arguments, too-many-locals, too-many-branches
+        self,
+        points: torch.Tensor,
+        batch_indices: torch.Tensor,
+        point_cloud_sizes: torch.Tensor,
+        batch: Dict[str, Union[List[str], torch.Tensor]],
+        center_mask: torch.Tensor,
+    ) -> Dict[str, Any]:
+        r"""
+        Forward pass of the model. Must be overwritten in subclasses to implement model-specific behaviour.
+
+        Args:
+            points: Model input points (xyz-coordinates and, optionally, additional per-point features)
+            batch_indices: Indices indicating to which input point cloud each point in the batch belongs.
+            point_cloud_sizes: Number of points contained in each input point cloud.
+            batch: Dictionary containing the model inputs and during training and evaluation also targets.
+                May be used to retrieve additional model inputs or add additional model targets to the output.
+            center_mask: Boolean mask indicating which points are located in the center part of the input point clouds.
+
+        Returns:
+            A dictionary containing the model predictions. The keys depend on the task and the model architecture.
+
+        Shape:
+            - :attr:`points`: :math:`(N, D)`
+            - :attr:`batch_indices`: :math:`(N)`
+            - :attr:`point_cloud_sizes`: :math:`(B)`
+            - :attr:`center_mask`: :math:`(N)`
+
+            | where
+            |
+            | :math:`N` = number of points
+            | :math:`D` = number of input feature channels
+            | :math:`B` = batch size
+
+
+        Returns:
+            A dictionary containing the model predictions. Depending on the task and the chosen model heads, it may
+            contain the keys `"semantic_segmentation"`, `"coarse_semantic_segmentation"`, `"instance_embeddings"`,
+            `"instance_offsets"`, and `"instance_segmentation"`
+
+        Shape:
+            - :attr:`x`: :math:`(N, D)`
+            - :attr:`batch_indices`: :math:`(N)`
+            - :attr:`point_cloud_sizes`: :math:`(B)`
+            - :attr:`center_mask`: :math:`(N)`
+            - Output: :math:`(N, C)` for semantic segmentation logits, :math:`(N, C')` for coarse semantic segmentation
+              logits, :math:`(N, E)` for instance segmentation embeddings, :math:`(N, O)` for instance segmentation
+              offsets, and :math:`(N)` for instance IDs.
+
+            | where
+            |
+            | :math:`N = \text{ number of points }`
+            | :math:`D = \text{ number of input feature channels }`
+            | :math:`B = \text{ batch size}`
+            | :math:`C = \text{ number of semantic classes }`
+            | :math:`C' = \text{ number of coarse semantic classes }`
+            | :math:`O = \text{ number of offset dimensions }`
+            | :math:`E = \text{ number of embedding dimensions }`
+        """
+
+        device = points.device
+
+        backbone_features = self.backbone_model(points, batch_indices, point_cloud_sizes)
+
+        output = {}
+        for head_name, head in [
+            ("semantic_segmentation", self.semantic_seg_head),
+            ("instance_embeddings", self.instance_embedding_head),
+            ("instance_offsets", self.instance_offset_head),
+        ]:
+            if head is not None:
+                output[head_name] = head(backbone_features)
+
+        if self.coarse_semantic_seg_head is not None:
+            output["coarse_semantic_segmentation"] = self.coarse_semantic_seg_head(output["semantic_segmentation"])
+
+            if "semantic_segmentation_target" in batch:
+                output["coarse_semantic_segmentation_target"] = self.coarse_semantic_seg_head.class_remapping[
+                    cast(torch.Tensor, batch["semantic_segmentation_target"])
+                ]
+
+        if not self.training or self.score_net is not None:
+            instance_proposals = []
+            instance_proposal_sizes = []
+
+            semantic_segmentation_labels = None
+            if self.hparams["task"] == "panoptic_segmentation":
+                if self._instance_seg_config.use_coarse_segmentation_for_instance_masking:
+                    semantic_segmentation_labels = output["coarse_semantic_segmentation"]
+                else:
+                    semantic_segmentation_labels = output["semantic_segmentation"]
+                semantic_segmentation_labels = torch.argmax(semantic_segmentation_labels, dim=-1)
+
+            for head_name, head in [
+                ("instance_embeddings", self.instance_embedding_head),
+                ("instance_offsets", self.instance_offset_head),
+            ]:
+                if head is None:
+                    continue
+
+                if head_name == "instance_embeddings":
+                    args = [output[head_name], batch_indices]
+                else:
+                    args = [points[:, :3], output[head_name], batch_indices]
+
+                current_instance_proposals = head.get_instance_proposals(  # type: ignore[misc]
+                    *args, semantic_segmentation_labels=semantic_segmentation_labels
+                )
+                for instance_proposal in current_instance_proposals:
+                    if center_mask[instance_proposal].any():
+                        instance_proposals.append(instance_proposal)
+                        instance_proposal_sizes.append(len(instance_proposal))
+
+            if len(instance_proposals) > 0:
+                output["instances"] = torch.concatenate(instance_proposals)
+            else:
+                output["instances"] = torch.empty((0,), device=device, dtype=torch.long)
+            output["instance_sizes"] = torch.tensor(instance_proposal_sizes, device=device, dtype=torch.long)
+            output["instance_batch_indices"] = torch.repeat_interleave(
+                torch.arange(len(output["instance_sizes"]), device=device, dtype=torch.long), output["instance_sizes"]
+            )
+
+        if self.score_net is not None:
+            if len(output["instance_sizes"]) > 0:
+                instance_coords = points[output["instances"], :3]
+                instance_features_backbone = backbone_features[output["instances"]]
+
+                output["instance_score_logits"] = self.score_net(
+                    torch.column_stack([instance_coords, instance_features_backbone]),
+                    output["instance_batch_indices"],
+                    output["instance_sizes"],
+                )
+            else:
+                output["instance_score_logits"] = torch.empty((0,), device=device, dtype=torch.long)
+            output["instance_scores"] = torch.nn.functional.sigmoid(output["instance_score_logits"])
+
+        return output
+
+    def compute_loss(
+        self,
+        batch: Dict[str, Union[torch.Tensor, List[str]]],
+    ) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+        """
+        Computes the loss.
+
+        Args:
+            batch: A dictionary containing the ground-truth information and the outputs of the forward method for the
+                current batch.
+
+        Returns: Tuple with the following elements:
+            - :code:`loss`: Scalar loss value.
+            - :code:`loss_dict`: A dictionary containing the losses of the individual model heads. Depending on the
+              model configuration, the dictionary may contain the following keys: :code:`"semantic_segmentation"`,
+              :code:`"coarse_semantic_segmentation"`, :code:`"instance_embeddings"`, :code:`"instance_offsets"`, and
+              :code:`"score_net"`.
+        """
+
+        batch = batch.copy()
+
+        device = cast(torch.Tensor, batch["points"]).device
+        loss = torch.tensor(0.0, device=device, dtype=torch.float)
+        loss_dict: Dict[str, torch.Tensor] = {}
+
+        if self.score_net is not None and len(batch["instances"]) > 0:
+            local_loss = self._score_net_loss_weight * self.score_net_loss(  # type: ignore[misc]
+                batch["instance_score_logits"],
+                batch["instances"],
+                batch["instance_sizes"],
+                batch["instance_segmentation_target"],
+            )
+            loss = loss + local_loss
+            loss_dict["score_net"] = local_loss
+
+        if not self._include_buffer_in_loss:
+            center_indices = torch.nonzero(cast(torch.Tensor, batch["is_in_center"])).view(-1)
+
+            for key in [
+                "batch_indices",
+                "semantic_segmentation",
+                "semantic_segmentation_target",
+                "coarse_semantic_segmentation",
+                "coarse_semantic_segmentation_target",
+                "instance_embeddings",
+                "instance_offsets",
+                "instance_segmentation_target",
+                "instance_segmentation_offset_target",
+            ]:
+                if key in batch:
+                    batch[key] = cast(torch.Tensor, batch[key])[center_indices]
+
+        if self.semantic_seg_head is not None:
+            local_loss = self.semantic_seg_head.compute_loss(
+                cast(torch.Tensor, batch["semantic_segmentation"]),
+                cast(torch.Tensor, batch["semantic_segmentation_target"]),
+            )
+            loss = loss + local_loss
+            loss_dict["semantic_segmentation"] = local_loss
+
+        if self.coarse_semantic_seg_head is not None:
+            local_loss = self.coarse_semantic_seg_head.compute_loss(
+                cast(torch.Tensor, batch["coarse_semantic_segmentation"]),
+                cast(torch.Tensor, batch["coarse_semantic_segmentation_target"]),
+            )
+            loss = loss + local_loss
+            loss_dict["coarse_semantic_segmentation"] = local_loss
+
+        if self.instance_embedding_head is not None:
+            local_loss = self.instance_embedding_head.compute_loss(
+                cast(torch.Tensor, batch["instance_embeddings"]),
+                cast(torch.Tensor, batch["instance_segmentation_target"]),
+                cast(torch.Tensor, batch["batch_indices"]),
+            )
+            loss += local_loss
+            loss_dict["instance_embeddings"] = local_loss
+
+        if self.instance_offset_head is not None:
+            local_loss = self.instance_offset_head.compute_loss(
+                cast(torch.Tensor, batch["instance_offsets"]),
+                cast(torch.Tensor, batch["instance_segmentation_offset_target"]),
+                cast(torch.Tensor, batch["instance_segmentation_target"]),
+            )
+            loss = loss + local_loss
+            loss_dict["instance_offsets"] = local_loss
+
+        return loss, loss_dict
+
+    def postprocess_predictions(
+        self, batch: Dict[str, List[str] | torch.Tensor]
+    ) -> Dict[str, List[str] | torch.Tensor]:
+        """
+        A hook that is called during validation, testing, and prediction steps after calling the :code:`forward` and
+        :code:`compute_loss`.
+
+        Implements the following post-processing steps:
+            - Applies argmax to the segmentation logits
+            - Computes the coarse semantic segmentation ground-truth labels for points not selected as model input from
+              the semantic segmentation labels if :code:`coarse_semantic_seg_head` is not :code:`None` and labels are
+              present.
+            - Applies argmax to the coarse semantic segmentation logits if :code:`coarse_semantic_seg_head` is not
+              :code:`None`.
+            - Computes the predicted instance IDs and scores from the outputs of the OneFormer3D head.
+
+        Args:
+            batch: A dictionary containing the ground-truth information and the outputs of the forward method for the
+                current batch (modified in place).
+
+        Returns: Updated batch dictionary with the following keys added:
+            - :code:`"instance_segmentation"`: Predicted instance IDs
+            - :code:`"instance_scores"`: Quality scores of the predicted instances
+            - :code:`"coarse_semantic_segmentation_target_not_selected"`: Coarse semantic segmentation labels for points
+              not selected as model input, if semantic segmentation labels are provided in :code:`batch`
+
+        Shape:
+            - Output:
+                - :code:`instance_segmentation`: :math:`(N)`
+                - :code:`instance_scores`: :math:`(I)`
+                - :code:`coarse_semantic_segmentation_target_not_selected`: :math:`(N')`
+
+            | where
+            |
+            | :math:`N` = number of points
+            | :math:`N'` = number of points not selected as model input
+            | :math:`I` = number of instances
+        """
+
+        if self.hparams["task"] == "panoptic_segmentation":
+            batch["semantic_segmentation"] = torch.argmax(
+                cast(torch.Tensor, batch["semantic_segmentation"]), dim=-1
+            ).to(torch.long)
+
+        if self.coarse_semantic_seg_head is not None:
+            batch["coarse_semantic_segmentation"] = torch.argmax(
+                cast(torch.Tensor, batch["coarse_semantic_segmentation"]), dim=-1
+            ).to(torch.long)
+
+            if "semantic_segmentation_target_not_selected" in batch:
+                batch["coarse_semantic_segmentation_target_not_selected"] = (
+                    self.coarse_semantic_seg_head.class_remapping[
+                        cast(torch.Tensor, batch["semantic_segmentation_target_not_selected"])
+                    ]
+                )
+
+        batch["instance_segmentation"] = self._postprocess_instance_proposals(
+            cast(torch.Tensor, batch["points"]),
+            cast(torch.Tensor, batch["instances"]),
+            cast(torch.Tensor, batch["instance_batch_indices"]),
+            cast(torch.Tensor, batch["instance_sizes"]),
+            instance_score_logits=cast(Optional[torch.Tensor], batch.get("instance_score_logits", None)),
+        )
+
+        for key in ["instances", "instance_batch_indices", "instance_sizes", "instance_score_logits"]:
+            batch.pop(key, None)
+
+        return batch
+
+    def _postprocess_instance_proposals(  # pylint: disable=too-many-positional-arguments
+        self,
+        points: torch.Tensor,
+        instances: torch.Tensor,
+        instance_batch_indices: torch.Tensor,
+        instance_sizes: torch.Tensor,
+        instance_score_logits: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        r"""
+        Merges the instance proposals using non-maximum suppression, resolves overlaps between the remaining instances
+        and maps the instance IDs to a consecutive range.
+
+        Args:
+            points: Input points.
+            instances: Tensor of instance proposals where each proposal is represented by the indices of the points
+                belonging to the respective instance.
+            instance_batch_indices: Indices indicating which element in :code:`instances` belongs to which instance
+                proposal.
+            instance_sizes: Size of each instance proposal.
+            instance_score_logits: Predicted quality score logits for each instance proposal, if available. If set to
+                :code:`None`, equal quality scores for all instance proposals are assumed.
+
+        Returns:
+            Instance IDs for each point.
+
+        Shape:
+            - :code:`points` :math:`(N, D)`
+            - :code:`instances` :math:`(N')`
+            - :code:`instance_batch_indices` :math:`(N')`
+            - :code:`instance_sizes` :math:`(I)`
+            - :code:`instance_score_logits` :math:`(I)`
+            - Output: :math:`(N)`
+
+            | where
+            |
+            | :math:`N` = number of points
+            | :math:`N'` = number of points included in the instance proposals
+            | :math:`D` = number of input feature channels
+            | :math:`I` = number of instance proposals
+        """
+
+        if instance_score_logits is None:
+            instance_scores = np.ones(len(instance_sizes), dtype=np.float32)
+        else:
+            instance_scores = torch.nn.functional.sigmoid(instance_score_logits).detach().cpu().numpy()
+
+        instances_np = instances.cpu().numpy()
+        instance_sizes_np = instance_sizes.cpu().numpy()
+        instance_batch_indices_np = instance_batch_indices.cpu().numpy()
+
+        # non-maximum suppression of predicted instances
+        ious = compute_pairwise_ious(instances_np, instance_sizes_np)
+        selected_indices = non_max_suppression(
+            ious, instance_scores, iou_threshold=self._instance_seg_config.threshold_non_max_suppression
+        )
+
+        selected_indices = np.sort(selected_indices)
+        instance_sizes_np = instance_sizes_np[selected_indices]
+        instances_np = instances_np[np.isin(instance_batch_indices_np, selected_indices)]
+        instance_scores = instance_scores[selected_indices]  # type: ignore[assignment]
+
+        # when using multiple instance segmentation heads, the instances detected by the different heads can still
+        # overlap, after non-maximum suppression, i.e., points can be assigned to multiple instances
+        # such overlaps are resolved here, prefering the instances with higher scores
+        if self.instance_embedding_head is not None and self.instance_offset_head is not None:
+            instances_np, instance_batch_indices_np, _, _ = resolve_instance_overlaps(
+                instances_np, instance_sizes_np, instance_scores
+            )
+
+        invalid_instance_id = self._instance_seg_config.invalid_instance_id
+
+        full_instance_ids_np = np.full((len(points),), fill_value=invalid_instance_id, dtype=np.int64)
+        full_instance_ids_np[instances_np] = (instance_batch_indices_np + invalid_instance_id + 1,)
+
+        return torch.from_numpy(full_instance_ids_np).to(points.device)
+
+    def _merge_tiles(  # pylint: disable=too-many-positional-arguments
+        self,
+        state_array_key: str,
+        tile_labels: npt.NDArray,
+        is_in_center: npt.NDArray,
+        point_indices: npt.NDArray,
+        state_array: npt.NDArray,
+        tile_dict: Dict[str, Union[str, torch.Tensor]],
+        dataset_partition: Literal["train", "val", "test", "predict"],
+    ) -> npt.NDArray:
+        """
+        Merges the labels for a new tile with those of the already predicted tiles. This method implements the merging
+        of predicted instances and delegates the merging of other outputs to the super class. Instances are merged
+        using overlap-based merging.
+
+        Args:
+            state_array_key: Unique identifier of the state array in which to insert the predictions.
+            tile_labels: Labels for the new tile.
+            is_in_center: Boolean mask indicating which points of the new tile are in the tile center (i.e., non-buffer
+                points).
+            point_indices: Indices of the points in the new tile within the state array.
+            state_array: State array in which to insert the predictions (can be modified in place).
+            tile_dict: Dictionary containing all model inputs and outputs for the new tile, which can be used to
+                implement more advanced merging approaches. The keys of the dictionary depend on the model architecture.
+            dataset_partition: Subset the point cloud to be processed belongs to: :code:`"train"` | :code:`"val"` |
+                :code:`"test"` | :code:`"predict"`.
+
+        Returns:
+            Updated state array with merged state (the state array may also be modified in place).
+        """
+
+        if state_array_key != "instance_segmentation":
+            return super()._merge_tiles(
+                state_array_key, tile_labels, is_in_center, point_indices, state_array, tile_dict, dataset_partition
+            )
+
+        return overlap_based_tile_merging(
+            state_array,
+            tile_labels,
+            point_indices,
+            is_in_center,
+            invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+            merging_criterion=self._instance_seg_config.merging_criterion,  # type: ignore[arg-type]
+            merging_threshold=self._instance_seg_config.merging_threshold,
+        )

@@ -142,8 +142,8 @@ class UNet(torch.nn.Module):
         else:
             if self.input_dim != encoder_channels[0]:
                 raise ValueError(
-                    "The input dimensionality must be equal to the number of channels of the first \
-                                 encoder layer if 'use_input_conv' is set to False."
+                    "The input dimensionality must be equal to the number of channels of the first encoder layer if"
+                    + " 'use_input_conv' is set to False."
                 )
 
         encoder_blocks: OrderedDict[str, nn.Module] = OrderedDict()
@@ -343,18 +343,17 @@ class UNet(torch.nn.Module):
             # voxel feature value at the according position.
             nan_voxels = torch.where(torch.isnan(torch.sum(voxel_feat, dim=1)))[0]
             if len(nan_voxels) > 0:
-                assert (
-                    len(nan_voxels) == 1
-                ), "only one voxel with features as nan (the voxel containing the point with \
-                    the position (0, 0, 0)) should be able to exist"
+                assert len(nan_voxels) == 1, (
+                    "only one voxel with features as nan (the voxel containing the point with the position (0, 0, 0))"
+                    + " should be able to exist"
+                )
 
                 nan_voxel = nan_voxels[0]
                 nan_voxel_point = feats_one_element[torch.where(v2p_map == nan_voxel)[0]]
                 zero_point = torch.tensor([0] * feats.shape[1], device=feats_one_element.device)
                 assert (
                     torch.sum(nan_voxel_point == zero_point) == feats.shape[1]
-                ), "the voxel containing a nan value \
-                    may only contain point with the position (0, 0, 0)"
+                ), "the voxel containing a nan value may only contain point with the position (0, 0, 0)"
 
                 voxel_feat[nan_voxel] = zero_point
 

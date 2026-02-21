@@ -1,10 +1,11 @@
 """Model architectures."""
 
-from ._panoptic_segmentation_model import *
-from ._point_mlp import *
-from ._point_transformer_v3 import *
+from ._base_model import *
+from ._instance_segmentation_mixin import *
+from ._one_former_3d import *
+from ._point_group import *
 from ._prediction_writer import *
-from ._score_net import *
-from ._u_net import *
+from ._semantic_segmentation_mixin import *
+from ._semantic_segmentation_model import *
 
 __all__ = [name for name in globals().keys() if not name.startswith("_")]

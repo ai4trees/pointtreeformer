@@ -73,3 +73,5 @@ class TestMultiClassJaccardIndex:
 
         if average == "none":
             assert len(result) == num_classes
+
+        torch.use_deterministic_algorithms(False)

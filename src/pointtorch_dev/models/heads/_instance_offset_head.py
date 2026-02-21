@@ -9,7 +9,7 @@ import torch
 
 from pointtorch_dev.losses.instance_segmentation import OffsetRegressionLoss, OffsetDirectionLoss
 from pointtorch_dev.operations.torch import region_growing
-from .._point_mlp import PointMLP
+from pointtorch_dev.models.blocks import PointMLP
 
 
 class InstanceOffsetHead(PointMLP):

@@ -4,7 +4,6 @@ __all__ = [
     "DataloaderConfig",
     "TreeMixingConfig",
     "InstanceSegmentationConfig",
-    "ModelConfig",
     "TrainingConfig",
     "EvaluationConfig",
     "PredictConfig",
@@ -14,19 +13,12 @@ __all__ = [
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, List, Optional, Union
+from typing import List, Optional, Union
 
 from omegaconf import MISSING
 
-from ._simple_heads import (
-    SemanticSegmentationHeadConfig,
-    CoarseSemanticSegmentationHeadConfig,
-    InstanceEmbeddingHeadConfig,
-    InstanceOffsetHeadConfig,
-    ScoreNetConfig,
-)
-from ._one_former_3d import OneFormer3DHeadConfig
-from ._data_module import DataModuleConfig
+from .datasets import DataModuleConfig
+from .models import ModelConfig
 
 
 @dataclass
@@ -79,27 +71,6 @@ class InstanceSegmentationConfig:
 
 
 @dataclass
-class ModelConfig:
-    """
-    Model configuration.
-    """
-
-    backbone_model: Any = MISSING
-    learning_rate: float = MISSING
-    learning_rate_scheduler: Optional[str] = None
-    learning_rate_scheduler_min_lr: float = 0.0
-    learning_rate_scheduler_warmup: int = 0
-    semantic_segmentation_head: Optional[SemanticSegmentationHeadConfig] = None
-    coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None
-    instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None
-    instance_offset_head: Optional[InstanceOffsetHeadConfig] = None
-    score_net: Optional[ScoreNetConfig] = None
-    oneformer_3d_head: Optional[OneFormer3DHeadConfig] = None
-    save_input_dir: Optional[str] = None
-    metrics_device: str = "cpu"
-
-
-@dataclass
 class TrainingConfig:
     """
     Training configuration.
@@ -108,7 +79,7 @@ class TrainingConfig:
     project_name: str = MISSING
     run_name: str = MISSING
     task: str = MISSING
-    dataset: Any = MISSING
+    dataset: DataModuleConfig = MISSING
     dataloading: DataloaderConfig = MISSING
     model: ModelConfig = MISSING
     checkpoint_dir: str = MISSING
@@ -154,7 +125,7 @@ class PredictConfig:
     Prediction configuration.
     """
 
-    dataset: Any = MISSING
+    dataset: DataModuleConfig = MISSING
     dataloading: DataloaderConfig = MISSING
     task: str = MISSING
     ckpt_path: Union[str, Path] = MISSING

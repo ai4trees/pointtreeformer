@@ -2,28 +2,17 @@
 
 __all__ = ["predict"]
 
+from dataclasses import asdict
 import functools
 from pathlib import Path
-from typing import Any, Dict, List, cast
+from typing import Any, Dict, List, Type
 
 from lightning.pytorch import Trainer
 import torch
 
-from pointtorch_dev.config import (
-    PredictConfig,
-    BenchmarkingDataModuleConfig,
-    Boreal3dDataModuleConfig,
-    DataModuleConfig,
-    EvoDataModuleConfig,
-    ForestSemanticDataModuleConfig,
-    ForInstanceV1DataModuleConfig,
-    LautXDataModuleConfig,
-    LocalDataModuleConfig,
-    NibioMlsDataModuleConfig,
-    TreeLearnDataModuleConfig,
-)
+from pointtorch_dev.config import PredictConfig
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
-from pointtorch_dev.models import PanopticSegmentationModel, PredictionWriter
+from pointtorch_dev.models import BaseModel, Oneformer3D, PointGroup, SemanticSegmentationModel, PredictionWriter
 
 from pointtorch_dev.applications.tree_segmentation import get_tree_center
 from ._common import create_data_module
@@ -37,26 +26,19 @@ def predict(config: PredictConfig):
         config: Prediction configuration.
     """
 
-    data_module_config_types = {
-        "Benchmarking": BenchmarkingDataModuleConfig,
-        "Boreal3d": Boreal3dDataModuleConfig,
-        "Evo": EvoDataModuleConfig,
-        "ForestSemantic": ForestSemanticDataModuleConfig,
-        "ForInstanceV1": ForInstanceV1DataModuleConfig,
-        "LAUTx": LautXDataModuleConfig,
-        "Local": LocalDataModuleConfig,
-        "NibioMls": NibioMlsDataModuleConfig,
-        "TreeLearn": TreeLearnDataModuleConfig,
+    data_module = create_data_module(config.dataset)
+
+    model_types: Dict[str, Type[BaseModel]] = {
+        "SemanticSegmentationModel": SemanticSegmentationModel,
+        "Oneformer3D": Oneformer3D,
+        "PointGroup": PointGroup,
     }
 
-    if isinstance(config.dataset, DataModuleConfig):
-        data_module_config = config.dataset
-    else:
-        data_module_config = data_module_config_types[config.dataset.name](**config.dataset)
+    ckpt = torch.load(config.ckpt_path, map_location="cpu")
 
-    data_module = create_data_module(data_module_config)
-
-    model = PanopticSegmentationModel.load_from_checkpoint(config.ckpt_path)  # pylint: disable=no-value-for-parameter
+    model = model_types[ckpt["model_type"]].load_from_checkpoint(
+        config.ckpt_path
+    )  # pylint: disable=no-value-for-parameter
     model.eval()
 
     dataloader_kwargs: Dict[str, Any] = {
@@ -72,7 +54,7 @@ def predict(config: PredictConfig):
             class_to_id=dict((v, k) for k, v in data_module.class_map().items()),
             dataset=data_module.__class__.__name__.removesuffix("DataModule"),  # type: ignore[arg-type]
         ),
-        **cast(Dict[str, Any], config.dataloading),
+        **asdict(config.dataloading),
     }
 
     file_paths: List[Path]

@@ -17,7 +17,7 @@ from pointtorch_dev.losses.semantic_segmentation import (
     loss_class_weights,
     SemanticSegmentationLoss,
 )
-from .._point_mlp import PointMLP
+from pointtorch_dev.models.blocks import PointMLP
 
 
 class CoarseClassificationHead(PointMLP):
@@ -87,6 +87,7 @@ class CoarseClassificationHead(PointMLP):
             last_layer_bias=True,
         )
 
+        self.class_remapping: torch.Tensor
         self.register_buffer("class_remapping", torch.full((len(class_to_id),), dtype=torch.long, fill_value=-1))
         self._class_map: Dict[int, str] = {}
         for class_idx, (aggregated_class_name, original_class_names) in enumerate(classes_to_aggregate.items()):

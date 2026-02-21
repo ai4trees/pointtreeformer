@@ -1,24 +1,26 @@
-""" Predict script. """
+"""Predict script."""
+
+from typing import Any
 
 import hydra
 from hydra.core.config_store import ConfigStore
+from omegaconf import OmegaConf
 
 from pointtorch_dev.config import PredictConfig
-from pointtorch_dev.pipelines import predict
+from pointtorch_dev.pipelines import predict, register_config_types
 
 cs = ConfigStore.instance()
-cs.store(name="default_predict_config", node=PredictConfig)
+cs.store(name="prediction", node=PredictConfig)
+register_config_types(cs)
 
 
-@hydra.main(version_base=None, config_path="..", config_name="predict_config")
-def main(config: PredictConfig):
+@hydra.main(version_base=None, config_path="../configs", config_name="predict_config")
+def main(config: Any):
     """Prediction script."""
 
-    datamodule_config = hydra.utils.instantiate(config.dataset)
+    predict_config: PredictConfig = OmegaConf.to_object(config)  # type: ignore[assignment]
 
-    config.dataset = datamodule_config
-
-    predict(config)
+    predict(predict_config)
 
 
 if __name__ == "__main__":

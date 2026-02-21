@@ -11,14 +11,22 @@ from torch.nn.functional import one_hot
 class MockBackboneModel(torch.nn.Module):
     """
     Mocked backbone model that just passes trough the input features.
+
+    Args:
+        input_channels: Number of input feature channels.
+        output_channels: Number of output feature channels.
+        pass_through: Whether the model should return the inputs as outputs without any modification.
     """
 
-    def __init__(self):
+    def __init__(self, input_channels: int, output_channels: int, pass_through: bool = False):
         super().__init__()
-        self.mock_layer = torch.nn.Linear(3, 4)
+        self._pass_through = pass_through
+        self.mock_layer = torch.nn.Linear(input_channels, output_channels)
 
     def forward(self, x: torch.Tensor, *args):  # pylint: disable=unused-argument
-        return x
+        if self._pass_through:
+            return x
+        return self.mock_layer(x)
 
 
 class MockClassificationHead(torch.nn.Module):
@@ -54,8 +62,8 @@ class MockClassificationHead(torch.nn.Module):
         if self._classes_to_aggregate is not None:
             class_probabilities = torch.zeros((len(x), self._num_coarse_classes), device=x.device, dtype=x.dtype)
 
-            for fine_class_idx in range(self._num_coarse_classes):
-                class_probabilities[:, self.class_remapping[fine_class_idx]] += x[:, fine_class_idx]
+            for fine_class_idx, coarse_class_idx in enumerate(self.class_remapping):
+                class_probabilities[:, self.class_remapping[coarse_class_idx]] += x[:, fine_class_idx]
             return class_probabilities
         class_labels = x[:, self._classification_channel].to(torch.long)
 

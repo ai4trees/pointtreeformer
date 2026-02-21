@@ -62,8 +62,6 @@ class TestMaskMatrixNMS:
             masks,
             scores,
             filter_threshold=filter_threshold,
-            max_instances_before_nms=None,
-            max_instances_after_nms=None,
             mask_areas=mask_areas,
             kernel=kernel,
             sigma=sigma,

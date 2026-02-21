@@ -16,7 +16,7 @@ __all__ = [
 # pylint: disable=too-many-instance-attributes
 
 from dataclasses import dataclass, field
-from typing import Any, Literal, Optional
+from typing import Any, Optional
 
 from omegaconf import MISSING
 
@@ -91,7 +91,7 @@ class OneFormer3DVoxelSamplingQueryInitializerConfig(OneFormer3DQueryInitializer
     """
 
     type: str = "voxel_sampling"
-    method: Literal["random", "stratified"] = "stratified"
+    method: str = "stratified"
     query_threshold: float = 0.5  # Required when method="random"
     voxel_stride: int = 10  # Required when method="stratified"
 

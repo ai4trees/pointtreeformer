@@ -1,6 +1,6 @@
 """Merging of instance IDs from a point cloud tile with a the instance IDs from other tiles."""
 
-__all__ = ["merge_tiles"]
+__all__ = ["overlap_based_tile_merging"]
 
 from typing import Literal
 
@@ -8,7 +8,7 @@ import numpy as np
 import numpy.typing as npt
 
 
-def merge_tiles(  # pylint: disable=too-many-locals
+def overlap_based_tile_merging(  # pylint: disable=too-many-locals
     full_instance_ids: npt.NDArray,
     tile_instance_ids: npt.NDArray,
     point_indices: npt.NDArray,
@@ -47,8 +47,8 @@ def merge_tiles(  # pylint: disable=too-many-locals
 
         | where
         |
-        | :math:`N = \text{ number of points in the full point cloud}`
-        | :math:`N_i = \text{ number of points in the point cloud tile }`
+        | :math:`N` = number of points in the full point cloud
+        | :math:`N_i` = number of points in the point cloud tile
     """
 
     max_id = full_instance_ids.max()

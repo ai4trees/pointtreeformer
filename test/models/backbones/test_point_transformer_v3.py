@@ -6,9 +6,9 @@ from pointtorch.config import flash_attention_is_available
 import pytest
 import torch
 
-from pointtorch_dev.models import PointMLP
+from pointtorch_dev.models.backbones import PointTransformerV3
+from pointtorch_dev.models.blocks import PointMLP
 from pointtorch_dev.losses.semantic_segmentation import CrossEntropyLoss
-from pointtorch_dev.models import PointTransformerV3
 
 
 class TestPointTransformerV3:

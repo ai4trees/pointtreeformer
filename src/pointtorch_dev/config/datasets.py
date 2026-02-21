@@ -7,16 +7,17 @@ __all__ = [
     "EvoDataModuleConfig",
     "ForestSemanticDataModuleConfig",
     "ForInstanceV1DataModuleConfig",
-    "TreeLearnDataModuleConfig",
+    "ForInstanceV2DataModuleConfig",
     "LautXDataModuleConfig",
     "LocalDataModuleConfig",
     "NibioMlsDataModuleConfig",
+    "TreeLearnDataModuleConfig",
 ]
 
 # pylint: disable=too-many-instance-attributes
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Optional
 
 from omegaconf import MISSING
 
@@ -27,7 +28,6 @@ class DataModuleConfig:
     Data module configuration.
     """
 
-    name: str = MISSING
     directory: str = MISSING
     classes_to_drop: Optional[List[str]] = None
     semantic_segmentation_target_column: str = "classification"
@@ -48,7 +48,6 @@ class BenchmarkingDataModuleConfig(DataModuleConfig):
     Benchmarking data module configuration.
     """
 
-    name: str = "Benchmarking"
     subset: Optional[str] = None
 
 
@@ -58,7 +57,6 @@ class Boreal3dDataModuleConfig(DataModuleConfig):
     Boreal3D data module configuration.
     """
 
-    name: str = "Boreal3d"
     seed: Optional[int] = 42
     val_size: float = 0.2
     test_size: float = 0.2
@@ -71,7 +69,6 @@ class EvoDataModuleConfig(DataModuleConfig):
     Evo data module configuration.
     """
 
-    name: str = "Evo"
     buffer_width: float = 2.5
     val_size: float = 0.25
     split: str = "plotwise"
@@ -83,7 +80,7 @@ class ForestSemanticDataModuleConfig(DataModuleConfig):
     ForestSemantic data module configuration.
     """
 
-    name: str = "ForestSemantic"
+    type: str = "ForestSemantic"
     split: Optional[Dict[str, List[str]]] = None
 
 
@@ -93,22 +90,16 @@ class ForInstanceV1DataModuleConfig(DataModuleConfig):
     ForInstanceV1 data module configuration.
     """
 
-    name: str = "ForInstanceV1"
     buffer_width: float = 2.5
     train_val_split: str = "random"
     val_size: float = 0.25
 
 
 @dataclass
-class TreeLearnDataModuleConfig(DataModuleConfig):
+class ForInstanceV2DataModuleConfig(DataModuleConfig):
     """
-    TreeLearn data module configuration.
+    ForInstanceV2 data module configuration.
     """
-
-    name: str = "TreeLearn"
-    buffer_width: float = 2.5
-    train_val_split: str = "random"
-    val_size: float = 0.25
 
 
 @dataclass
@@ -117,8 +108,8 @@ class LautXDataModuleConfig(DataModuleConfig):
     LAUTx data module configuration.
     """
 
-    name: str = "LAUTx"
-    split: Union[str, Dict[str, List[str]]] = "all_test"
+    split_type: str = "all_test"
+    split: Optional[Dict[str, List[str]]] = None
 
 
 @dataclass
@@ -127,7 +118,6 @@ class LocalDataModuleConfig(DataModuleConfig):
     Local data module configuration.
     """
 
-    name: str = "Local"
     id_to_class: Optional[Dict[int, str]] = None
     classes_with_instance_labels: Optional[Dict[str, List[str]]] = None
     unprocessed_semantic_segmentation_target_column: Optional[str] = None
@@ -141,4 +131,13 @@ class NibioMlsDataModuleConfig(DataModuleConfig):
     NIBIO MLS data module configuration.
     """
 
-    name: str = "NibioMls"
+
+@dataclass
+class TreeLearnDataModuleConfig(DataModuleConfig):
+    """
+    TreeLearn data module configuration.
+    """
+
+    buffer_width: float = 2.5
+    train_val_split: str = "random"
+    val_size: float = 0.25

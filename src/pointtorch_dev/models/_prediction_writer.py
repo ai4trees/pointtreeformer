@@ -1,4 +1,4 @@
-"""Callback that stores the predictions of a deep learning model in a file."""
+"""Callback that stores the predictions of a model in a file."""
 
 __all__ = ["PredictionWriter"]
 
@@ -6,32 +6,42 @@ from pathlib import Path
 import re
 from typing import Dict, List, Sequence, Union, Optional
 
-from lightning.pytorch import Trainer, LightningModule
+from lightning.pytorch import Trainer
 from lightning.pytorch.callbacks import Callback
 import numpy
 import torch
 
 from pointtorch import read
 
+from ._base_model import BaseModel
+
 
 class PredictionWriter(Callback):
-    """Callback that stores the predictions of a deep learning model in a file."""
+    """Callback that stores the predictions of a model in a file."""
 
     def __init__(
-        self, input_files: Sequence[Union[str, Path]], output_dir: Union[str, Path], output_format: Optional[str] = None
+        self,
+        input_files: Sequence[Union[str, Path]],
+        output_dir: Union[str, Path],
+        output_format: Optional[str] = None,
     ):
         self._current_dataset_ids: List[str] = []
         self._input_files = [Path(file) if isinstance(file, str) else file for file in input_files]
         self._output_dir = Path(output_dir) if isinstance(output_dir, str) else output_dir
         self._output_format = output_format
 
-    def write_prediction(self, pl_module: LightningModule, datset_id: str, group: str = "predict") -> None:
+    def write_prediction(self, pl_module: BaseModel, dataset_partition: str, datset_id: str) -> None:
         """
         Writes predictions for a point cloud to a file.
 
         Args:
             pl_module: Model for which to save the predictions.
+            dataset_partition: Data subset for which to save the predictions: :code:`"train"` | :code:`"val"` |
+                :code:`"test"` | :code:`"predict"`.
             datset_id: ID of the dataset for which to save the predictions.
+
+        Raises:
+            ValueError: If the prediction for the specified dataset is incomplete.
         """
 
         current_file_path = None
@@ -44,19 +54,12 @@ class PredictionWriter(Callback):
         point_cloud = read(current_file_path)
         point_cloud.drop("is_in_downsampled", axis=1, inplace=True)
 
-        if not pl_module.has_prediction[group][datset_id].all():
+        if not pl_module.prediction_finished[dataset_partition][datset_id]:
             raise ValueError("PredictionWriter was called before all points were predicted.")
 
-        for column_name, key in [
-            ("classification_prediction", "semantic_segmentation"),
-            ("coarse_classification_prediction", "coarse_semantic_segmentation"),
-            ("instance_id_prediction", "instance_segmentation"),
-        ]:
-            prediction_dict = getattr(pl_module, key)[group]
-            prediction = prediction_dict.pop(datset_id, None)
-            if isinstance(prediction, numpy.ndarray):
-                point_cloud[column_name] = prediction
-            del prediction
+        for column_name, state_key in pl_module.output_columns().items():
+            prediction = getattr(pl_module, f"state_array_{state_key}")[dataset_partition][datset_id]
+            point_cloud[column_name] = prediction
 
         file_extension = (
             f".{self._output_format}" if self._output_format is not None else Path(current_file_path).suffix
@@ -65,23 +68,16 @@ class PredictionWriter(Callback):
         file_path.parent.mkdir(parents=True, exist_ok=True)
         point_cloud.to(file_path)
 
-    def on_predict_batch_start(  # pylint: disable=too-many-positional-arguments
+    def on_predict_batch_end(  # pylint: disable=too-many-positional-arguments
         self,
         trainer: Trainer,
-        pl_module: LightningModule,
+        pl_module: BaseModel,  # type: ignore[override]
+        outputs: Dict[str, torch.Tensor],
         batch: Dict[str, torch.Tensor],
         batch_idx: int,
         dataloader_idx: int = 0,
     ):
-        next_dataset_ids = numpy.unique(batch["dataset_id"])
-        new_dataset_ids = numpy.setdiff1d(next_dataset_ids, self._current_dataset_ids)
-        for current_dataset_id in self._current_dataset_ids:
-            if current_dataset_id not in next_dataset_ids:
-                self.write_prediction(pl_module, current_dataset_id)
-                self._current_dataset_ids.remove(current_dataset_id)
-
-        self._current_dataset_ids.extend(new_dataset_ids)
-
-    def on_predict_end(self, trainer: Trainer, pl_module):
-        for current_dataset_id in self._current_dataset_ids:
-            self.write_prediction(pl_module, current_dataset_id)
+        dataset_partition = pl_module.dataset_partition(dataloader_idx)
+        for dataset_id in numpy.unique(batch["dataset_id"]):
+            if pl_module.prediction_finished[dataset_partition][dataset_id]:
+                self.write_prediction(pl_module, dataset_partition, dataset_id)

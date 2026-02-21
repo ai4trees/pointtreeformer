@@ -600,7 +600,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
         return total_loss
 
-    def get_instance_proposals(
+    def get_instance_proposals(  # pylint: disable=too-many-locals
         self,
         oneformer_3d_output: Dict[
             str,
@@ -612,7 +612,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         ],
         batch_indices: torch.Tensor,
         **kwargs,  # pylint: disable=unused-argument
-    ) -> List[torch.Tensor]:
+    ) -> Tuple[List[torch.Tensor], torch.Tensor]:
         r"""
         Returns instance proposals as list of point indices for each instance.
 
@@ -621,13 +621,17 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 method for more details.
             batch_indices: Indices indicating to which input point cloud each point in the batch belongs.
 
-        Returns:
-            List of instance proposals where each proposal is represented by the indices of the points belonging to the
-            respective instance.
+        Returns: A tuple with the following elements:
+            - :code:`instance_proposals`: List of instance proposals where each proposal is represented by the indices
+              of the points belonging to the respective instance.
+            - :code:`instance_scores`: Predicted quality score for each instance proposal.
 
         Shape:
-            - | :attr:`batch_indices`: :math:`(N)`
-            - | Output: The list of tensors has shape `(N_1, ..., N_I)`.
+            - :attr:`batch_indices`: :math:`(N)`
+            - Output:
+                - :code:`instance_proposals`: :math:`(N_1, ..., N_I)`.
+                - :code:`instance_scores`: :math:`(I)`.
+
               |
               | where
               |
@@ -636,6 +640,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
               | :math:`I` = number of instances
         """
         instance_proposals = []
+        instance_scores = []
 
         point_indices = torch.arange(len(batch_indices), dtype=torch.long, device=batch_indices.device)
 
@@ -653,9 +658,10 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 batch_idx
             ]
 
-            instance_masks, _ = self._predict_instances(
+            instance_masks, current_instance_scores = self._predict_instances(
                 batch_mask_logits, batch_scores[: -self.num_classes], batch_voxel_to_point
             )
+            instance_scores.append(current_instance_scores)
 
             for instance_mask in instance_masks:
                 # Get the point indices for this instance
@@ -664,7 +670,12 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 if len(instance_indices) > 0:
                     instance_proposals.append(instance_indices)
 
-        return instance_proposals
+        if len(instance_scores) > 0:
+            instance_scores_torch = torch.concatenate(instance_scores)
+        else:
+            instance_scores_torch = torch.empty(0, dtype=torch.float, device=batch_indices.device)
+
+        return instance_proposals, instance_scores_torch
 
     def get_instance_masks(self, instance_ids: torch.Tensor) -> torch.Tensor:
         r"""

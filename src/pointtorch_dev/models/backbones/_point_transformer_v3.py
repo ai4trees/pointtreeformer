@@ -9,7 +9,13 @@ from functools import partial
 import torch
 from torch import nn
 
-from .blocks.point_transformers import PDNorm, SerializedEmbedding, TransformerV3Decoder, TransformerV3Encoder, utils
+from pointtorch_dev.models.blocks.point_transformers import (
+    PDNorm,
+    SerializedEmbedding,
+    TransformerV3Decoder,
+    TransformerV3Encoder,
+    utils,
+)
 
 
 class PointTransformerV3(nn.Module):

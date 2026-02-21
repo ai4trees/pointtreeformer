@@ -15,7 +15,7 @@ from pointtorch_dev.losses.semantic_segmentation import (
     loss_class_weights,
     SemanticSegmentationLoss,
 )
-from .._point_mlp import PointMLP
+from pointtorch_dev.models.blocks._point_mlp import PointMLP
 
 
 class ClassificationHead(PointMLP):

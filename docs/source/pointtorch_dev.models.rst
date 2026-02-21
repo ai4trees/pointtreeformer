@@ -5,6 +5,7 @@ pointtorch\_dev.models
    :maxdepth: 4
    :titlesonly:
 
+   pointtorch_dev.models.backbones
    pointtorch_dev.models.blocks
    pointtorch_dev.models.heads
 

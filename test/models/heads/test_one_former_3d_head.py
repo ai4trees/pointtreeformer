@@ -228,8 +228,12 @@ class TestOneFormer3DHead:
             # the two highest scoring instances are selected in the first place
             # for the first batch item, instance 1 removes instance 3 by NMS
             expected_instance_proposals = [[1, 2], [8, 9], [7, 10]]
+            # the score of instance 3 is reduced through matrix-based NMS
+            expected_instance_scores = [0.95, 0.6, 0.85]
         else:
             expected_instance_proposals = [[1, 2], [3, 4], [8, 9], [7, 10]]
+            expected_instance_scores = [0.95, 0.59, 0.6, 0.85]
+
         # create two points for each voxel
         expected_instance_proposals = [
             list(np.array(proposal) * 2) + list(np.array(proposal) * 2 + 1) for proposal in expected_instance_proposals
@@ -238,15 +242,17 @@ class TestOneFormer3DHead:
             np.array(proposal, dtype=np.int64) for proposal in expected_instance_proposals
         ]
 
-        instance_proposals = head.get_instance_proposals(oneformer_3d_output, batch_indices)
+        instance_proposals, instance_scores = head.get_instance_proposals(oneformer_3d_output, batch_indices)
 
-        for instance_proposal in instance_proposals:
+        for instance_proposal, instance_score in zip(instance_proposals, instance_scores):
             matched = False
-            for expected_instance_proposal in expected_instance_proposals_torch:
+            expected_idx = -1
+            for expected_idx, expected_instance_proposal in enumerate(expected_instance_proposals_torch):
                 if sorted(instance_proposal.cpu().numpy()) == sorted(expected_instance_proposal):
                     matched = True
                     break
             assert matched
+            assert instance_score.item() == pytest.approx(expected_instance_scores[expected_idx], abs=0.001)
 
     def test_get_instance_proposals_score_normalization(self, device: str, model_config):
         model_config["max_instances"] = 20
@@ -292,6 +298,8 @@ class TestOneFormer3DHead:
         ]
 
         expected_instance_proposal = np.array([0, 6], dtype=np.int64)
+        expected_quality_score = 0.9
+        expected_instance_score = np.array([0.9 * expected_quality_score], dtype=np.float64)
 
         num_voxels = mask_logits[0].shape[1] + mask_logits[1].shape[1]
         batch_indices = torch.tensor(
@@ -306,10 +314,12 @@ class TestOneFormer3DHead:
             "voxel_to_point": torch.arange(num_voxels, dtype=torch.long, device=device),
         }
 
-        instance_proposals = head.get_instance_proposals(oneformer_3d_output, batch_indices)
+        instance_proposals, instance_scores = head.get_instance_proposals(oneformer_3d_output, batch_indices)
 
         assert len(instance_proposals) == 1
+        assert len(instance_scores) == 1
         np.testing.assert_array_equal(expected_instance_proposal, instance_proposals[0].cpu().numpy())
+        np.testing.assert_almost_equal(expected_instance_score, instance_scores.cpu().numpy(), decimal=5)
 
     def test_get_instance_proposals_invalid_inputs(self, device: str, model_config):
         head = OneFormer3DHead(

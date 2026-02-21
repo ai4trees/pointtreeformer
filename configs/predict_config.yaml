@@ -1,5 +1,6 @@
 defaults:
-  - default_predict_config
+  - /prediction
+  - /dataset: ForInstanceV1
   - _self_
 
 task: semantic_segmentation
@@ -16,7 +17,6 @@ seed: 42
 deterministic: True
 
 dataset:
-  name: ForInstance
   directory: ./data/for_instance
   classes_to_drop:
     - Unclassified
@@ -31,7 +31,6 @@ dataset:
 
 dataloading:
   batch_size: 4
-  tile_width: 10
-  buffer_width: 1
+  input_tile_width: 10
+  input_buffer_width: 1
   max_points_per_tile: 524288
-  load_files_async: False

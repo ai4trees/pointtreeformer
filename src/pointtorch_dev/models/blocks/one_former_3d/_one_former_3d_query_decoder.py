@@ -9,7 +9,7 @@ import torch
 from torch import nn
 
 from .._cross_attention_layer import CrossAttentionLayer
-from ..._point_mlp import PointMLP
+from .._point_mlp import PointMLP
 from .._self_attention_layer import SelfAttentionLayer
 
 

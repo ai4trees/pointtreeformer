@@ -10,7 +10,6 @@ import numpy.typing as npt
 import spconv.pytorch as spconv
 import torch
 
-
 TreeInfo = TypedDict(
     "TreeInfo", {"x": float, "y": float, "trunk_height": float, "trunk_radius": float, "crown_width": float}
 )

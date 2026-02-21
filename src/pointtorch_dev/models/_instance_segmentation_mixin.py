@@ -1,0 +1,137 @@
+"""Mixin that provides utility functions for instance segmentation."""
+
+__all__ = ["InstanceSegmentationMixin"]
+
+from typing import Dict, List, Literal
+
+import numpy as np
+from torchmetrics import MetricCollection
+
+from pointtorch_dev.metrics.instance_segmentation import (
+    InstanceDetectionF1Score,
+    InstanceDetectionPrecision,
+    InstanceDetectionRecall,
+    InstanceSegmentationMeanIoU,
+    InstanceSegmentationMeanPrecision,
+    InstanceSegmentationMeanRecall,
+)
+
+from ._base_model import MetricConfig, StateArrayConfig
+
+
+class InstanceSegmentationMixin:
+    """Mixin that provides utility functions for instance segmentation."""
+
+    def instance_segmentation_state(self, invalid_instance_id: int) -> List[StateArrayConfig]:
+        """
+        Creates configuration objects for instance segmentation state to be created in a model using :code:`add_state`
+        (see documentation of :code:`BaseModel` for furthern details).
+
+        Args:
+            invalid_instance_id: Instance ID that is assigned to points not belonging to any instance and used as the
+            default value for initializing the state arrays.
+
+        Returns:
+            List of state configuration objects.
+        """
+
+        state_configs: List[StateArrayConfig] = [
+            {
+                "key": "instance_segmentation",
+                "default": invalid_instance_id,
+                "dtype": np.int64,
+                "is_target": False,
+            },
+            {
+                "key": "instance_segmentation_target",
+                "default": invalid_instance_id,
+                "dtype": np.int64,
+                "is_target": True,
+            },
+        ]
+
+        return state_configs
+
+    def instance_segmentation_metrics(
+        self,
+        detection_metric_matching_method: Literal[
+            "for_ai_net",
+            "panoptic_segmentation",
+            "tree_learn",
+        ],
+        segmentation_metric_matching_method: Literal[
+            "for_ai_net", "for_ai_net_coverage", "panoptic_segmentation", "tree_learn"
+        ],
+        invalid_instance_id: int,
+    ) -> List[MetricConfig]:
+        """
+        Creates configuration objects for instance segmentation metrics to be added to a model using :code:`add_model`
+        (see documentation of :code:`BaseModel` for furthern details).
+
+        Args:
+            detection_metric_matching_method: Instance matching method to be used for computing instance detection
+                metrics: :code:`"for_ai_net"` | :code:`"panoptic_segmentation"` | :code:`"tree_learn"`.
+            segmentation_metric_matching_method: Instance matching method to be used for computing instance detection
+                metrics: :code:`"for_ai_net"` | :code:`"for_ai_net_coverage"` | :code:`"panoptic_segmentation"` |
+                :code:`"tree_learn"`.
+            invalid_instance_id: Instance ID that is assigned to points not belonging to any instance.
+
+        Returns:
+            List of metric configuration objects.
+        """
+
+        metric_collection = MetricCollection(
+            {
+                "instance_detection_f1_score": InstanceDetectionF1Score(
+                    invalid_instance_id=invalid_instance_id,
+                    matching_method=detection_metric_matching_method,
+                ),
+                "instance_detection_precision": InstanceDetectionPrecision(
+                    invalid_instance_id=invalid_instance_id,
+                    matching_method=detection_metric_matching_method,
+                ),
+                "instance_detection_recall": InstanceDetectionRecall(
+                    invalid_instance_id=invalid_instance_id,
+                    matching_method=detection_metric_matching_method,
+                ),
+                "instance_segmentation_m_iou": InstanceSegmentationMeanIoU(
+                    invalid_instance_id=invalid_instance_id,
+                    matching_method=segmentation_metric_matching_method,
+                ),
+                "instance_segmentation_m_precision": InstanceSegmentationMeanPrecision(
+                    invalid_instance_id=invalid_instance_id,
+                    matching_method=segmentation_metric_matching_method,
+                ),
+                "instance_segmentation_m_recall": InstanceSegmentationMeanRecall(
+                    invalid_instance_id=invalid_instance_id,
+                    matching_method=segmentation_metric_matching_method,
+                ),
+            },
+            compute_groups=[
+                ["instance_detection_f1_score", "instance_detection_precision", "instance_detection_recall"],
+                ["instance_segmentation_m_iou", "instance_segmentation_m_precision", "instance_segmentation_m_recall"],
+            ],
+        )
+
+        metric_configs: List[MetricConfig] = [
+            {
+                "key": "instance_segmentation",
+                "metric": metric_collection,
+                "input_keys": ["instance_segmentation", "instance_segmentation_target"],
+            }
+        ]
+
+        return metric_configs
+
+    def instance_segmentation_output_columns(self) -> List[Dict[str, str]]:
+        """
+        Creates configuration for instance segmentation output columns to be added to a model using
+        :code:`add_output_column` (see documentation of :code:`BaseModel` for furthern details).
+
+        Returns:
+            List of output column configuration objects.
+        """
+
+        output_columns = [{"key": "instance_id_prediction", "column_name": "instance_segmentation"}]
+
+        return output_columns

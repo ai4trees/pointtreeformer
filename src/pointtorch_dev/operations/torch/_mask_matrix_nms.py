@@ -13,7 +13,7 @@ def mask_matrix_nms(  # pylint: disable=too-many-locals
     *,
     filter_threshold: Optional[float] = None,
     max_instances_before_nms: Optional[int] = None,
-    max_instances_after_nms: int = -1,
+    max_instances_after_nms: Optional[int] = None,
     kernel: Literal["linear", "gaussian"] = "gaussian",
     sigma: float = 2.0,
     mask_areas: Optional[torch.Tensor] = None,

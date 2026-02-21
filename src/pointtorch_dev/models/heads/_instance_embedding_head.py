@@ -9,7 +9,7 @@ from sklearn.cluster import MeanShift
 import torch
 
 from pointtorch_dev.losses.instance_segmentation import DiscriminativeLoss
-from .._point_mlp import PointMLP
+from pointtorch_dev.models.blocks import PointMLP
 
 
 class InstanceEmbeddingHead(PointMLP):

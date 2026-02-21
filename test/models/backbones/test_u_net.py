@@ -6,7 +6,8 @@ import pytest
 import torch
 
 from pointtorch_dev.losses.semantic_segmentation import CrossEntropyLoss
-from pointtorch_dev.models import PointMLP, UNet
+from pointtorch_dev.models.blocks import PointMLP
+from pointtorch_dev.models.backbones import UNet
 
 
 class TestUNet:

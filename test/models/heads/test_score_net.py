@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from pointtorch_dev.models import ScoreNet
+from pointtorch_dev.models.heads import ScoreNet
 
 
 class TestScoreNet:

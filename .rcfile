@@ -9,6 +9,7 @@ max-args=15
 max-attributes=15
 min-public-methods=1
 max-public-methods=25
+max-parents=10
 
 [REPORTS]
 reports=yes

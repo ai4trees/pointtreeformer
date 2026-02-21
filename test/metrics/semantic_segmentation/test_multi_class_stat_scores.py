@@ -97,3 +97,5 @@ class TestMultiClassStatScores:
 
         for result_val, original_val in zip(result, result_original):
             np.testing.assert_array_equal(original_val.cpu().numpy(), result_val.cpu().numpy())
+
+        torch.use_deterministic_algorithms(False)
