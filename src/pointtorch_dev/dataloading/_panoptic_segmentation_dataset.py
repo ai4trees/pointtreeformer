@@ -776,7 +776,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         is_in_tile = cast(npt.NDArray, (np.abs(xy) <= self._query_radius + self._buffer_width).all(axis=-1))
         is_in_center = cast(npt.NDArray, (np.abs(xy) <= self._query_radius).all(axis=-1))
 
-        point_cloud = cast(PointCloud, point_cloud[is_in_tile])
+        point_cloud = cast(PointCloud, point_cloud[is_in_tile].copy())
         is_in_center = is_in_center[is_in_tile]
 
         return point_cloud, is_in_center
