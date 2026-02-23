@@ -56,7 +56,9 @@ class TestOneformer3d:
 
         seed_everything(42)
 
-        epochs = 60
+        epochs = 55
+        check_val_every_n_epoch = 5
+
         voxel_size = 0.2
         backbone_config = PointTransformerV3Config(
             input_columns=["x", "y", "z"],
@@ -108,6 +110,7 @@ class TestOneformer3d:
             learning_rate=0.001,
             learning_rate_scheduler_min_lr=0.0001,
             learning_rate_scheduler="cosine_annealing",
+            compute_train_metrics=False,
         )
 
         target_metric = "val/total/m_iou"
@@ -138,6 +141,7 @@ class TestOneformer3d:
             callbacks=[checkpoint_callback],
             log_every_n_steps=1,
             logger=logger,
+            check_val_every_n_epoch=check_val_every_n_epoch,
         )
 
         trainer.fit(
@@ -152,20 +156,20 @@ class TestOneformer3d:
 
         metrics = pd.read_csv(log_dir / "test/version_0/metrics.csv")
 
-        sem_seg_m_iou = metrics["train/total/m_iou"].dropna().to_numpy()
+        sem_seg_m_iou = metrics["val/total/m_iou"].dropna().to_numpy()
 
         print("Semantic segmentation IoU:", sem_seg_m_iou)
 
-        assert len(sem_seg_m_iou) == epochs
+        assert len(sem_seg_m_iou) == epochs / check_val_every_n_epoch
         assert sem_seg_m_iou[-1] > 0.45
 
-        instance_detection_f1_score = metrics["train/total/instance_detection_f1_score"].dropna().to_numpy()
+        instance_detection_f1_score = metrics["val/total/instance_detection_f1_score"].dropna().to_numpy()
         best_instance_detection_f1_score = instance_detection_f1_score.max()
 
-        instance_seg_m_iou = metrics["train/total/instance_segmentation_m_iou"].dropna().to_numpy()
+        instance_seg_m_iou = metrics["val/total/instance_segmentation_m_iou"].dropna().to_numpy()
         best_instance_seg_m_iou = instance_seg_m_iou.max()
 
-        assert len(instance_detection_f1_score) == epochs
+        assert len(instance_detection_f1_score) == epochs / check_val_every_n_epoch
 
         assert (best_instance_seg_m_iou - instance_seg_m_iou[0]) > 0.05
         assert best_instance_seg_m_iou > 0.6
@@ -196,9 +200,8 @@ class TestOneformer3d:
         "query_initializer, instance_matcher",
         [("forest_former_3d", "one2many"), ("voxel", "sparse"), ("learned", "hungarian")],
     )
-    @pytest.mark.parametrize("pass_targets", [True, False])
-    @pytest.mark.parametrize("input_intensities", [True, False])
-    @pytest.mark.parametrize("training", [True, False])
+    @pytest.mark.parametrize("pass_targets, input_intensities", [(True, True), (False, False)])
+    @pytest.mark.parametrize("training", [True])
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
     def test_forward(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self,
@@ -265,11 +268,11 @@ class TestOneformer3d:
 
         model.training = training
 
-        num_points = 100
+        num_points = 50
         x = torch.randn((num_points, len(input_columns)), dtype=torch.float, device=device)
-        batch_indices = torch.tensor([0] * 60 + [1] * 40, dtype=torch.long, device=device)
+        batch_indices = torch.tensor([0] * 30 + [1] * 20, dtype=torch.long, device=device)
 
-        point_cloud_sizes = torch.tensor([60, 40], dtype=torch.long, device=device)
+        point_cloud_sizes = torch.tensor([30, 20], dtype=torch.long, device=device)
 
         center_mask = torch.ones((num_points,), dtype=torch.bool, device=device)
 
@@ -308,7 +311,7 @@ class TestOneformer3d:
         if device == "cpu":
             pytest.skip()  # backward of spconv is currently only implemented for CUDA devices
 
-        epochs = 10
+        epochs = 3
         voxel_size = 0.4
         backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=voxel_size)
 

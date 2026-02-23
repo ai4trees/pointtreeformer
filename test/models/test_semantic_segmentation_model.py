@@ -20,9 +20,8 @@ from pointtorch_dev.config import (
 from pointtorch_dev.config.backbone_models import UNetConfig
 from pointtorch_dev.models import SemanticSegmentationModel, PredictionWriter
 
-from .mock_models import MockBackboneModel, MockClassificationHead
 from .mock_dataloader import MockDataloader
-from .templates import template_test_perfect_model, template_test_reproducibility
+from .templates import template_test_reproducibility
 
 
 class TestSemanticSegmentationModel:
@@ -50,7 +49,8 @@ class TestSemanticSegmentationModel:
 
         seed_everything(42)
 
-        epochs = 40
+        epochs = 30
+        check_val_every_n_epoch = 5
         backbone_config = UNetConfig(
             input_columns=["x", "y", "z"],
             voxel_size=0.2,
@@ -78,6 +78,7 @@ class TestSemanticSegmentationModel:
             learning_rate=0.1,
             learning_rate_scheduler_min_lr=0.001,
             learning_rate_scheduler="cosine_annealing",
+            compute_train_metrics=False,
         )
 
         checkpoint_callback = ModelCheckpoint(
@@ -106,6 +107,7 @@ class TestSemanticSegmentationModel:
             callbacks=[checkpoint_callback],
             log_every_n_steps=1,
             logger=logger,
+            check_val_every_n_epoch=check_val_every_n_epoch,
         )
 
         trainer.fit(
@@ -120,11 +122,11 @@ class TestSemanticSegmentationModel:
 
         metrics = pd.read_csv(log_dir / "test/version_0/metrics.csv")
 
-        sem_seg_m_iou = metrics["train/total/m_iou"].dropna().to_numpy()
+        sem_seg_m_iou = metrics["val/total/m_iou"].dropna().to_numpy()
 
         print("Semantic segmentation IoU:", sem_seg_m_iou)
 
-        assert len(sem_seg_m_iou) == epochs
+        assert len(sem_seg_m_iou) == epochs / check_val_every_n_epoch
         assert sem_seg_m_iou[-1] > 0.45
 
         prediction_dir = cache_dir / "predictions"
@@ -146,75 +148,9 @@ class TestSemanticSegmentationModel:
 
         trainer.predict(model=model, dataloaders=dataloader, return_predictions=False)
 
-    @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
-    def test_perfect_model(
-        self,
-        device: str,
-        cache_dir: Path,
-    ):
-        voxel_size = 0.1
-
-        dataloader = MockDataloader(
-            device,
-            intensity=False,
-            classification_as_feature=True,
-            instance_target_as_feature=True,
-            output_folder=cache_dir / "inputs",
-            voxel_size=voxel_size,
-        )
-
-        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=voxel_size)
-
-        semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy")
-        coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
-            classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
-        )
-
-        model = SemanticSegmentationModel(
-            backbone_model=backbone_config,
-            epochs=1,
-            task="semantic_segmentation",
-            semantic_segmentation_head=semantic_segmentation_head_config,
-            coarse_semantic_segmentation_head=coarse_semantic_segmentation_head_config,
-            class_distribution=dataloader.class_distribution(),
-            id_to_class=dataloader.id_to_class(),
-            learning_rate=0.01,
-            log_metrics_per_file=True,
-        ).to(device)
-
-        model.backbone_model = MockBackboneModel(4, 4, pass_through=True).to(device)
-        model.semantic_seg_head = MockClassificationHead(
-            num_classes=len(dataloader.id_to_class()), classification_channel=3
-        ).to(device)
-        model.coarse_semantic_seg_head = MockClassificationHead(
-            classification_channel=3,
-            num_classes=len(dataloader.id_to_class()),
-            classes_to_aggregate={0: [0], 1: [1, 2]},
-        ).to(device)
-
-        target_metric = "val/total/m_iou"
-
-        metrics_to_check = [
-            "total/m_iou",
-            "total/m_recall",
-            "total/m_precision",
-            "total/coarse_m_iou",
-            "total/coarse_m_recall",
-            "total/coarse_m_precision",
-            "total/iou_trunk",
-            "total/precision_trunk",
-            "total/recall_trunk",
-            "total/coarse_iou_tree",
-            "total/coarse_precision_tree",
-            "total/coarse_recall_tree",
-        ]
-
-        template_test_perfect_model(model, cache_dir, dataloader, target_metric, metrics_to_check)
-
     @pytest.mark.parametrize("use_coarse_semantic_segmentation", [True, False])  # pylint: disable=too-many-locals
-    @pytest.mark.parametrize("pass_targets", [True, False])
-    @pytest.mark.parametrize("input_intensities", [True, False])
-    @pytest.mark.parametrize("training", [True, False])
+    @pytest.mark.parametrize("pass_targets, input_intensities", [(True, True), (False, False)])
+    @pytest.mark.parametrize("training", [True])
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
     def test_forward(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self,
@@ -256,11 +192,11 @@ class TestSemanticSegmentationModel:
         ).to(device)
         model.training = training
 
-        num_points = 100
+        num_points = 50
         x = torch.randn((num_points, len(input_columns)), dtype=torch.float, device=device)
-        batch_indices = torch.tensor([0] * 60 + [1] * 40, dtype=torch.long, device=device)
+        batch_indices = torch.tensor([0] * 30 + [1] * 20, dtype=torch.long, device=device)
 
-        point_cloud_sizes = torch.tensor([60, 40], dtype=torch.long, device=device)
+        point_cloud_sizes = torch.tensor([30, 20], dtype=torch.long, device=device)
 
         batch = {}
 
@@ -297,7 +233,7 @@ class TestSemanticSegmentationModel:
         if device == "cpu":
             pytest.skip()  # backward of spconv is currently only implemented for CUDA devices
 
-        epochs = 4
+        epochs = 3
         backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.4)
         semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy")
         coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(

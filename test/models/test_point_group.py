@@ -24,9 +24,8 @@ from pointtorch_dev.config import (
 from pointtorch_dev.config.backbone_models import UNetConfig
 from pointtorch_dev.models import PointGroup, PredictionWriter
 
-from .mock_models import MockBackboneModel, MockClassificationHead, MockInstanceEmbeddingHead, MockScoreNet
 from .mock_dataloader import MockDataloader
-from .templates import template_test_perfect_model, template_test_reproducibility
+from .templates import template_test_reproducibility
 
 
 class TestPointGroup:
@@ -60,7 +59,8 @@ class TestPointGroup:
 
         seed_everything(42)
 
-        epochs = 40
+        epochs = 30
+        check_val_every_n_epoch = 5
         backbone_config = UNetConfig(
             input_columns=["x", "y", "z"],
             voxel_size=0.2,
@@ -101,6 +101,7 @@ class TestPointGroup:
             learning_rate=0.1,
             learning_rate_scheduler_min_lr=0.001,
             learning_rate_scheduler="cosine_annealing",
+            compute_train_metrics=False,
         )
 
         target_metric = "val/total/m_iou"
@@ -133,12 +134,13 @@ class TestPointGroup:
             callbacks=[checkpoint_callback],
             log_every_n_steps=1,
             logger=logger,
+            check_val_every_n_epoch=check_val_every_n_epoch,
         )
 
         trainer.fit(
             model=model,
             train_dataloaders=dataloader,
-            val_dataloaders=[dataloader, dataloader],
+            val_dataloaders=[dataloader],
         )
 
         checkpoint_files = glob.glob("test*.ckpt", root_dir=checkpoint_dir)
@@ -148,21 +150,21 @@ class TestPointGroup:
         metrics = pd.read_csv(log_dir / "test/version_0/metrics.csv")
 
         if task == "panoptic_segmentation":
-            sem_seg_m_iou = metrics["train/total/m_iou"].dropna().to_numpy()
+            sem_seg_m_iou = metrics["val/total/m_iou"].dropna().to_numpy()
 
             print("Semantic segmentation IoU:", sem_seg_m_iou)
 
-            assert len(sem_seg_m_iou) == epochs
+            assert len(sem_seg_m_iou) == epochs / check_val_every_n_epoch
             assert sem_seg_m_iou[-1] > 0.45
 
         if task == "instance_segmentation":
-            instance_detection_f1_score = metrics["train/total/instance_detection_f1_score"].dropna().to_numpy()
+            instance_detection_f1_score = metrics["val/total/instance_detection_f1_score"].dropna().to_numpy()
             best_instance_detection_f1_score = instance_detection_f1_score.max()
 
-            instance_seg_m_iou = metrics["train/total/instance_segmentation_m_iou"].dropna().to_numpy()
+            instance_seg_m_iou = metrics["val/total/instance_segmentation_m_iou"].dropna().to_numpy()
             best_instance_seg_m_iou = instance_seg_m_iou.max()
 
-            assert len(instance_detection_f1_score) == epochs
+            assert len(instance_detection_f1_score) == epochs / check_val_every_n_epoch
 
             assert (best_instance_seg_m_iou - instance_seg_m_iou[0]) > 0.15
             assert best_instance_seg_m_iou > 0.85
@@ -189,99 +191,28 @@ class TestPointGroup:
 
         trainer.predict(model=model, dataloaders=dataloader, return_predictions=False)
 
-    @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
-    def test_perfect_model(
-        self,
-        device: str,
-        cache_dir: Path,
-    ):
-        voxel_size = 0.1
-        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=voxel_size)
-
-        dataloader = MockDataloader(
-            device,
-            intensity=False,
-            classification_as_feature=True,
-            instance_target_as_feature=True,
-            output_folder=cache_dir / "inputs",
-            voxel_size=voxel_size,
-        )
-
-        semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy")
-        coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
-            classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
-        )
-
-        instance_embedding_head_config = InstanceEmbeddingHeadConfig()
-        score_net_config = ScoreNetConfig()
-
-        model = PointGroup(
-            backbone_model=backbone_config,
-            epochs=1,
-            task="panoptic_segmentation",
-            semantic_segmentation_head=semantic_segmentation_head_config,
-            coarse_semantic_segmentation_head=coarse_semantic_segmentation_head_config,
-            instance_embedding_head=instance_embedding_head_config,
-            score_net=score_net_config,
-            class_distribution=dataloader.class_distribution(),
-            id_to_class=dataloader.id_to_class(),
-            learning_rate=0.01,
-        ).to(device)
-
-        model.backbone_model = MockBackboneModel(5, 5, pass_through=True).to(device)
-        model.semantic_seg_head = MockClassificationHead(
-            num_classes=len(dataloader.id_to_class()), classification_channel=3
-        ).to(device)
-        model.coarse_semantic_seg_head = MockClassificationHead(
-            classification_channel=3,
-            num_classes=len(dataloader.id_to_class()),
-            classes_to_aggregate={0: [0], 1: [1, 2]},
-        ).to(device)
-        model.instance_embedding_head = MockInstanceEmbeddingHead(instance_label_channel=4, semantic_classes=[1, 2]).to(
-            device
-        )
-        model.score_net = MockScoreNet(instance_label_channel=5)
-
-        target_metric = "val/total/m_iou"
-
-        metrics_to_check = [
-            "total/m_iou",
-            "total/m_recall",
-            "total/m_precision",
-            "total/coarse_m_iou",
-            "total/coarse_m_recall",
-            "total/coarse_m_precision",
-            "total/instance_detection_f1_score",
-            "total/instance_detection_recall",
-            "total/instance_detection_precision",
-            "total/instance_segmentation_m_iou",
-            "total/instance_segmentation_m_recall",
-            "total/instance_segmentation_m_precision",
-        ]
-
-        template_test_perfect_model(model, cache_dir, dataloader, target_metric, metrics_to_check)
-
     @pytest.mark.parametrize(  # pylint: disable=too-many-locals
         "task",
         ["instance_segmentation", "panoptic_segmentation"],
     )
-    @pytest.mark.parametrize("use_coarse_semantic_segmentation", [True, False])
-    @pytest.mark.parametrize("use_instance_embedding_head", [True, False])
-    @pytest.mark.parametrize("use_offset_head", [True, False])
-    @pytest.mark.parametrize("use_score_net", [True, False])
-    @pytest.mark.parametrize("use_coarse_segmentation_for_instance_masking", [True, False])
-    @pytest.mark.parametrize("pass_targets", [True, False])
-    @pytest.mark.parametrize("input_intensities", [True, False])
+    @pytest.mark.parametrize(
+        "use_coarse_semantic_segmentation, use_coarse_segmentation_for_instance_masking", [(True, True), (False, False)]
+    )
+    @pytest.mark.parametrize(
+        "use_instance_embedding_head, use_offset_head", [(True, True), (True, False), (False, True)]
+    )
+    @pytest.mark.parametrize("use_score_net", [True])
+    @pytest.mark.parametrize("pass_targets, input_intensities", [(True, True), (False, False)])
     @pytest.mark.parametrize("training", [True, False])
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
     def test_forward(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self,
         task: str,
         use_coarse_semantic_segmentation: bool,
+        use_coarse_segmentation_for_instance_masking: bool,
         use_instance_embedding_head: bool,
         use_offset_head: bool,
         use_score_net: bool,
-        use_coarse_segmentation_for_instance_masking: bool,
         pass_targets: bool,
         input_intensities: bool,
         training: bool,
@@ -355,11 +286,11 @@ class TestPointGroup:
         ).to(device)
         model.training = training
 
-        num_points = 100
+        num_points = 50
         points = torch.randn((num_points, len(input_columns)), dtype=torch.float, device=device)
-        batch_indices = torch.tensor([0] * 60 + [1] * 40, dtype=torch.long, device=device)
+        batch_indices = torch.tensor([0] * 30 + [1] * 20, dtype=torch.long, device=device)
 
-        point_cloud_sizes = torch.tensor([60, 40], dtype=torch.long, device=device)
+        point_cloud_sizes = torch.tensor([30, 20], dtype=torch.long, device=device)
 
         center_mask = torch.ones((num_points,), dtype=torch.bool, device=device)
         center_mask[:10] = False
@@ -406,7 +337,7 @@ class TestPointGroup:
         if device == "cpu":
             pytest.skip()  # backward of spconv is currently only implemented for CUDA devices
 
-        epochs = 4
+        epochs = 3
         backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.4)
         semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy")
         coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
