@@ -84,6 +84,19 @@ class TestLossWeighting:
         ).item()
         assert sum_of_weights == pytest.approx(len(class_samples_linear))
 
+    @pytest.mark.parametrize("weight", ("unweighted", "linear", "square_root"))
+    def test_class_without_samples(self, weight: str):
+        class_counts = np.array([10, 0])
+        class_weight = loss_class_weights(weight, class_counts)
+
+        if weight == "unweighted":
+            assert class_weight is None
+        else:
+            # assert False
+            expected_class_weight = np.array([1, 0], dtype=np.float64)
+
+            np.testing.assert_array_equal(expected_class_weight, class_weight)
+
     def test_invalid_weight(self, class_counts: npt.NDArray):
         with pytest.raises(ValueError):
             loss_class_weights("invalid", class_counts)

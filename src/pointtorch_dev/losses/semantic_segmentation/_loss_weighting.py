@@ -28,8 +28,9 @@ def loss_class_weights(
             is weighted four times higher than the loss of the second class. `"square_root"`: The loss is rescaled
             proportionally to the square roots of the inverse class frequencies. E.g., if the proportion between two
             classes is 1:4 in the sampled model inputs, the loss of the first class is weighted two times higher than
-            the loss of the second class.
-        class_counts: Array containing the number of points for each class. Note that this dictionary must contain the
+            the loss of the second class. For :code:`"linear"` and :code:`"square_root"` the weight of classes without
+            any sample is set to zero.
+        class_counts: Array containing the number of points for each class. Note that this array must contain the
             raw class counts as they are before model inputs are sampled from the training set.
         sampling_weight: Weighting scheme used for sampling of model inputs. Defaults to :code:`square_root`.
 
@@ -62,11 +63,16 @@ def loss_class_weights(
     else:
         raise ValueError(f"Invalid sampling weight: {sampling_weight}.")
 
+    if sampling_weight != "unweighted":
+        sampling_weights[class_counts_tensor == 0] = 0
+
     sampling_weights = sampling_weights * samples_total / (sampling_weights * class_counts_tensor).sum()
     adjusted_class_counts = class_counts_tensor * sampling_weights
 
     # compute loss weights based on the expected class ratios
-    class_weights = 1 / adjusted_class_counts
+    class_weights = torch.where(
+        adjusted_class_counts > 0, 1 / adjusted_class_counts, torch.zeros((1,), dtype=torch.float)
+    )
     samples_total = adjusted_class_counts.sum()
     if weight == "linear":
         loss_class_weight = class_weights

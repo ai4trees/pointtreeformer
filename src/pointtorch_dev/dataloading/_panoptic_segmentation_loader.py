@@ -27,6 +27,7 @@ from pointtorch_dev.transforms import (
 )
 from ._panoptic_segmentation_dataset import PanopticSegmentationDataset
 from ._unsupervised_pretraining_dataset import UnsupervisedPretrainingDataset
+from ._sample_weighting import sampling_class_weights
 from ._regular_sampler import RegularSampler
 from ._variable_point_cloud_loader import VariablePointCloudLoader
 
@@ -516,17 +517,10 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 self._sampling_mode in ["random_class_weighted", "regular_class_weighted"]
             ):
                 assert self._global_class_counts is not None and self._sampling_tile_class_counts is not None
-                global_class_dist = self._global_class_counts / self._global_class_counts.sum()
-                if self._sampling_class_weight == "unweighted":
-                    class_weights = np.ones(self._num_classes, dtype=np.float64)
-                elif self._sampling_class_weight == "linear":
-                    class_weights = 1.0 / (global_class_dist + 1e-6)
-                else:  # self._sampling_class_weight == "square_root"
-                    class_weights = 1.0 / np.sqrt(global_class_dist + 1e-6)
 
-                per_point_class_weights = np.expand_dims(class_weights, axis=0).repeat(  # type: ignore[arg-type]
-                    len(self._query_points), axis=0
-                )
+                class_weights = sampling_class_weights(self._sampling_class_weight, self._global_class_counts)
+
+                per_point_class_weights = np.expand_dims(class_weights, axis=0).repeat(len(self._query_points), axis=0)
                 class_labels = ((self._sampling_tile_class_counts > 0) * per_point_class_weights).argmax(axis=-1)
 
             if self._sampling_mode == "random_class_weighted":
