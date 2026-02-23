@@ -79,6 +79,8 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         tree_mixer: If specified, a :code:`TreeMixer` object used for data augmentation by probabilistically switching
             tree instances from across the instances of other :code:`PanopticSegmentationDataset` objects. Defaults to
             :code:`None`, which means that this data augmentation is not applied.
+        use_instance_offsets: Whether to compute offset vectors towards the instance center for each point. Defaults to
+            :code:`False`.
 
     Raises:
         ValueError:
@@ -131,6 +133,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         semantic_segmentation_target_column: str = "classification",
         transforms: Optional[List[Callable]] = None,
         tree_mixer: Optional[TreeMixer] = None,
+        use_instance_offsets: bool = True,
     ):
 
         self._task = task
@@ -138,6 +141,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         self._buffer_width = buffer_width
         self._stage = stage
         self._max_points_per_tile = max_points_per_tile
+        self._use_instance_offsets = use_instance_offsets
 
         self._mask_column = mask_column
         self._instance_segmentation_target_column = instance_segmentation_target_column
@@ -835,7 +839,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                 instance_ids = _point_cloud[self._instance_segmentation_target_column].to_numpy(dtype=np.int64)
                 tile[f"instance_segmentation_target{suffix}"] = instance_ids
 
-                if suffix == "":
+                if suffix == "" and self._use_instance_offsets:
                     offsets = self._compute_instance_offsets(cast(PointCloud, _point_cloud), instance_ids)
                     tile["instance_segmentation_offset_target"] = offsets
 

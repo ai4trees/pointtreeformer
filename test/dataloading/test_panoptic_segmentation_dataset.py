@@ -322,6 +322,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation"])
     @pytest.mark.parametrize("stage", ["train", "val", "test", "predict"])
     @pytest.mark.parametrize("return_not_selected_points", [True, False])
+    @pytest.mark.parametrize("use_instance_offsets", [True, False])
     def test_instance_segmentation_target(  # pylint: disable=too-many-locals, too-many-positional-arguments
         self,
         point_cloud: PointCloud,
@@ -330,6 +331,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
         stage: str,
         return_not_selected_points: bool,
+        use_instance_offsets: bool,
     ):
 
         if instance_segmentation_target_column is not None:
@@ -351,10 +353,12 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             transforms=transforms,
             instance_segmentation_target_column=instance_segmentation_target_column,
             return_not_selected_points=return_not_selected_points,
+            use_instance_offsets=use_instance_offsets,
         )
 
         tile = dataset[np.array([0.0, 1.0])]
         tile_sort_indices = np.argsort(tile["indices"])
+        instance_segmentation_offset_target = "instance_segmentation_offset_target"
 
         if stage != "predict":
             expected_instance_segmentation_target = np.array([0, 0, -1], dtype=np.float64)
@@ -365,24 +369,26 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             if return_not_selected_points:
                 assert len(tile["instance_segmentation_target_not_selected"]) == 0
 
-            if len(transforms) == 0:
+            if not use_instance_offsets:
+                assert instance_segmentation_offset_target not in tile
+            elif len(transforms) == 0:
                 expected_instance_segmentation_offset_target = np.array(
                     [[0, 0.5, 1], [0, -0.5, -1], [-1, -1, -1]], dtype=np.float64
                 )
 
                 np.testing.assert_array_equal(
                     expected_instance_segmentation_offset_target,
-                    tile["instance_segmentation_offset_target"][tile_sort_indices],
+                    tile[instance_segmentation_offset_target][tile_sort_indices],
                 )
             else:
                 instance_ids = tile["instance_segmentation_target"]
                 for instance_id in np.unique(instance_ids):
                     if instance_id == -1:
-                        assert (tile["instance_segmentation_offset_target"][instance_ids == instance_id] == -1).all()
+                        assert (tile[instance_segmentation_offset_target][instance_ids == instance_id] == -1).all()
                     else:
                         instance_centers = (
                             tile["points"][:, :3][instance_ids == instance_id]
-                            + tile["instance_segmentation_offset_target"][instance_ids == instance_id]
+                            + tile[instance_segmentation_offset_target][instance_ids == instance_id]
                         )
                         # offsets for all points of an instance should point to the same center
                         assert (instance_centers - instance_centers[0] < 1e-4).all()
@@ -391,7 +397,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             assert "semantic_segmentation_target_not_selected" not in tile
             assert "instance_segmentation_target" not in tile
             assert "instance_segmentation_target_not_selected" not in tile
-            assert "instance_segmentation_offset_target" not in tile
+            assert instance_segmentation_offset_target not in tile
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation"])
     def test_custom_instance_center(

@@ -49,6 +49,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
             class_to_id=dict((v, k) for k, v in data_module.class_map().items()),
             dataset=data_module.__class__.__name__.removesuffix("DataModule"),  # type: ignore[arg-type]
         ),
+        "use_instance_offsets": getattr(config.model, "instance_offset_head", None) is not None,
         **asdict(config.dataloading),
     }
 
