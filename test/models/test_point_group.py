@@ -24,7 +24,7 @@ from pointtorch_dev.config import (
 from pointtorch_dev.config.backbone_models import UNetConfig
 from pointtorch_dev.models import PointGroup, PredictionWriter
 
-from .mock_dataloader import MockDataloader
+from .mock_dataloader import DummyTreesDataloader
 from .templates import template_test_reproducibility
 
 
@@ -84,7 +84,7 @@ class TestPointGroup:
         log_dir = cache_dir / "logs"
         checkpoint_dir = cache_dir / "checkpoints"
 
-        dataloader = MockDataloader(device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=0.2)
+        dataloader = DummyTreesDataloader(device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=0.2)
 
         model = PointGroup(
             backbone_model=backbone_config,
@@ -347,7 +347,7 @@ class TestPointGroup:
         instance_offset_head_config = InstanceOffsetHeadConfig()
         score_net_config = ScoreNetConfig()
 
-        dataloader = MockDataloader(device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=0.4)
+        dataloader = DummyTreesDataloader(device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=0.4)
 
         model_constructor = partial(
             PointGroup,

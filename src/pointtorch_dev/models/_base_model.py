@@ -10,6 +10,7 @@ from lightning.pytorch import LightningModule
 import numpy as np
 import numpy.typing as npt
 from pointtorch import PointCloud
+from pointtorch.operations.numpy import voxel_downsampling
 from pointtorch.operations.torch import knn_search
 from timm.scheduler import CosineLRScheduler
 from timm.scheduler.scheduler import Scheduler as TimmScheduler
@@ -43,7 +44,7 @@ StateDictConfig = TypedDict(
 # pylint: disable=unused-argument
 
 
-class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
+class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, too-many-instance-attributes
     """
     Base class for segmentation models. The class implements the generic parts of the training and evaluation loops.
     Subclasses must at least overwrite the :code:`forward` and :code:`compute_loss` methods to implement model-specific
@@ -69,6 +70,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
             to :code:`False`, only the evaluation metrics aggregated over the entire training, validation, or test set
             are logged. Defaults to :code:`False`.
         metrics_device: Device on which to compute the metrics. Defaults to :code:`"cpu"`.
+        metrics_voxel_size: Voxel size for voxel-based downsampling of the point clouds before computing the metrics.
+            If set to :code:`None`, no downsampling is applied and the metrics are computed using the full point cloud
+            resolution. Defaults to :code:`None`.
         save_input_dir: Path of a directory in which the model inputs should be saved as files. This option is provided
             for debugging purposes and disabled by default.
         seed: Integer seed to be used for seeding random processes. Defaults to :code:`None`, which means that random
@@ -91,7 +95,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
 
     supported_tasks: List[Literal["semantic_segmentation", "instance_segmentation", "panoptic_segmentation"]] = []
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-locals
         self,
         backbone_model: BackboneModelConfig,
         epochs: int,
@@ -104,6 +108,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
         learning_rate_scheduler_warmup: int = 0,
         log_metrics_per_file: bool = False,
         metrics_device: str = "cpu",
+        metrics_voxel_size: Optional[float] = None,
         save_input_dir: Optional[Union[str, Path]] = None,
         seed: Optional[int] = None,
     ):
@@ -116,6 +121,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
 
         self._base_seed = seed
         self._metrics_device = metrics_device
+        self._metrics_voxel_size = metrics_voxel_size
 
         backbone_architectures = {
             "u_net": UNet,
@@ -132,6 +138,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
 
         self.prediction_finished: Dict[str, Dict[str, bool]] = {}
         self._has_prediction: Dict[str, Dict[str, np.ndarray]] = {}
+        self._xyz: Dict[str, Dict[str, npt.NDArray]] = {}
 
         self._state_array_config: Dict[str, Dict[str, Any]] = {}
         self._state_dict_config: Dict[str, Dict[str, Any]] = {}
@@ -588,8 +595,13 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
             dataset_size: Number of points in the point cloud to be processed.
         """
 
+        stage = getattr(self.trainer.state.stage, "value")
+
         self.prediction_finished[dataset_partition][dataset_id] = False
         self._has_prediction[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
+
+        if stage in ["validate", "test"] and self._metrics_voxel_size is not None:
+            self._xyz[dataset_partition][dataset_id] = np.full((dataset_size, 3), fill_value=-1, dtype=np.float64)
 
         for key, config in self._state_array_config.items():
             if dataset_partition == "predict" and config["is_target"]:
@@ -621,6 +633,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
 
         self.prediction_finished = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self._has_prediction = {"train": {}, "val": {}, "test": {}, "predict": {}}
+        self._xyz = {"train": {}, "val": {}, "test": {}}
 
         for prefix, keys in [
             ("state_array", self._state_array_config.keys()),
@@ -672,9 +685,11 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
                     if self.prediction_finished[dataset_partition][dataset_id]:
                         self.prediction_finished[dataset_partition].pop(dataset_id)
                         self._has_prediction[dataset_partition].pop(dataset_id)
+                        self._xyz[dataset_partition].pop(dataset_id, None)
             else:
                 self.prediction_finished[dataset_partition] = {}
                 self._has_prediction[dataset_partition] = {}
+                self._xyz[dataset_partition] = {}
 
     def _initialize_metrics(  # pylint: disable=too-many-branches
         self,
@@ -728,11 +743,19 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
         if not self.prediction_finished[dataset_partition][dataset_id]:
             return
 
+        downsampling_indices: Union[slice, npt.NDArray[np.int64]] = slice(None)
+        if self._metrics_voxel_size is not None:
+            xyz = self._xyz[dataset_partition][dataset_id]
+
+            _, downsampling_indices, _ = voxel_downsampling(
+                xyz, self._metrics_voxel_size, point_aggregation="nearest_neighbor"
+            )
+
         for metric_key, metric_config in self._metric_config.items():
             metric_inputs = [
-                torch.from_numpy(getattr(self, f"state_array_{key}")[dataset_partition][dataset_id]).to(
-                    self._metrics_device
-                )
+                torch.from_numpy(
+                    getattr(self, f"state_array_{key}")[dataset_partition][dataset_id][downsampling_indices]
+                ).to(self._metrics_device)
                 for key in metric_config["input"]
             ]
 
@@ -858,10 +881,15 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
             non-selected points. Furthermore, the :code:`dataset_id` list and they keys corresponding to the state
             dictionaries are copied from the input batch to the output.
         """
+        stage = getattr(self.trainer.state.stage, "value")
+
         output_batch = {"dataset_id": batch["dataset_id"]}
 
         interpolate_keys = []
         concatenate_keys = ["is_in_center", "indices"]
+
+        if stage in ["validate", "test"] and self._metrics_voxel_size is not None:
+            concatenate_keys.append("points")
 
         for key, config in self._state_array_config.items():
             if config["is_target"]:
@@ -1024,16 +1052,27 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
             dataset_partition: Subset the current point cloud belongs to: :code:`"train"` | :code:`"val"` |
                 :code:`"test"` | :code:`"predict"`.
         """
+        stage = getattr(self.trainer.state.stage, "value")
 
-        for key, config in self._state_array_config.items():
-            if dataset_partition == "predict" and config["is_target"]:
-                continue
+        for i, dataset_id in enumerate(cast(List[str], batch_interpolated["dataset_id"])):
+            point_indices = cast(torch.Tensor, batch_interpolated["indices"][i]).detach().cpu().numpy()
+            is_in_center = cast(torch.Tensor, batch_interpolated["is_in_center"][i]).detach().cpu().numpy()
+            self._has_prediction[dataset_partition][dataset_id][point_indices[is_in_center]] = True
+            self.prediction_finished[dataset_partition][dataset_id] = cast(
+                bool, self._has_prediction[dataset_partition][dataset_id].all()
+            )
 
-            state_array = getattr(self, f"state_array_{key}")
+            if stage in ["validate", "test"] and self._metrics_voxel_size is not None:
+                self._xyz[dataset_partition][dataset_id][point_indices[is_in_center]] = (
+                    cast(torch.Tensor, batch_interpolated["points"][i])[:, :3].detach().cpu().numpy()
+                )
 
-            for i, dataset_id in enumerate(cast(List[str], batch_interpolated["dataset_id"])):
-                point_indices = cast(torch.Tensor, batch_interpolated["indices"][i]).detach().cpu().numpy()
-                is_in_center = cast(torch.Tensor, batch_interpolated["is_in_center"][i]).detach().cpu().numpy()
+            for key, config in self._state_array_config.items():
+                if dataset_partition == "predict" and config["is_target"]:
+                    continue
+
+                state_array = getattr(self, f"state_array_{key}")
+
                 state_array[dataset_partition][dataset_id] = self._merge_tiles(
                     key,
                     cast(torch.Tensor, batch_interpolated[key][i]).detach().cpu().numpy(),
@@ -1042,10 +1081,6 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods
                     state_array[dataset_partition][dataset_id],
                     {key: val[i] for key, val in batch_interpolated.items()},
                     dataset_partition,
-                )
-                self._has_prediction[dataset_partition][dataset_id][point_indices[is_in_center]] = True
-                self.prediction_finished[dataset_partition][dataset_id] = cast(
-                    bool, self._has_prediction[dataset_partition][dataset_id].all()
                 )
 
     def _merge_tiles(  # pylint: disable=too-many-positional-arguments

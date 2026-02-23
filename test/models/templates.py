@@ -16,14 +16,14 @@ import torch
 
 from pointtorch_dev.models import BaseModel
 
-from .mock_dataloader import MockDataloader
+from .mock_dataloader import DummyTreesDataloader
 from .mock_models import MockBackboneModel
 
 
 def template_test_perfect_model(  # pylint: disable=too-many-locals,too-many-statements
     mocked_model: BaseModel,
     cache_dir: Path,
-    dataloader: MockDataloader,
+    dataloader: DummyTreesDataloader,
     target_metric: str,
     metrics_to_check: List[str],
 ) -> None:
@@ -88,7 +88,7 @@ def template_test_perfect_model(  # pylint: disable=too-many-locals,too-many-sta
 def template_test_reproducibility(  # pylint: disable=too-many-locals
     model_constructor: Callable[[], BaseModel],
     cache_dir: Path,
-    dataloader: MockDataloader,
+    dataloader: DummyTreesDataloader,
     device: str,
     epochs: int,
     metrics_to_check: List[str],

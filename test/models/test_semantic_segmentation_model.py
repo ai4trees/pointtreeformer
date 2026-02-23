@@ -20,7 +20,7 @@ from pointtorch_dev.config import (
 from pointtorch_dev.config.backbone_models import UNetConfig
 from pointtorch_dev.models import SemanticSegmentationModel, PredictionWriter
 
-from .mock_dataloader import MockDataloader
+from .mock_dataloader import DummyTreesDataloader
 from .templates import template_test_reproducibility
 
 
@@ -64,7 +64,7 @@ class TestSemanticSegmentationModel:
         log_dir = cache_dir / "logs"
         checkpoint_dir = cache_dir / "checkpoints"
 
-        dataloader = MockDataloader(device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=0.2)
+        dataloader = DummyTreesDataloader(device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=0.2)
 
         model = SemanticSegmentationModel(
             backbone_model=backbone_config,
@@ -240,7 +240,7 @@ class TestSemanticSegmentationModel:
             classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
         )
 
-        dataloader = MockDataloader(device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=0.4)
+        dataloader = DummyTreesDataloader(device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=0.4)
 
         model_constructor = partial(
             SemanticSegmentationModel,

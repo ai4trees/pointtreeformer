@@ -28,7 +28,7 @@ from pointtorch_dev.config.backbone_models import UNetConfig, PointTransformerV3
 
 from pointtorch_dev.models import Oneformer3D, PredictionWriter
 
-from .mock_dataloader import MockDataloader
+from .mock_dataloader import DummyTreesDataloader
 from .templates import template_test_reproducibility
 
 
@@ -97,7 +97,9 @@ class TestOneformer3d:
         log_dir = cache_dir / "logs"
         checkpoint_dir = cache_dir / "checkpoints"
 
-        dataloader = MockDataloader(device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=voxel_size)
+        dataloader = DummyTreesDataloader(
+            device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=voxel_size
+        )
 
         model = Oneformer3D(
             backbone_model=backbone_config,
@@ -315,7 +317,9 @@ class TestOneformer3d:
         voxel_size = 0.4
         backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=voxel_size)
 
-        dataloader = MockDataloader(device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=voxel_size)
+        dataloader = DummyTreesDataloader(
+            device, intensity=False, output_folder=cache_dir / "inputs", voxel_size=voxel_size
+        )
 
         seed_everything(42)
 

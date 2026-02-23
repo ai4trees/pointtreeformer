@@ -32,6 +32,7 @@ class ModelConfig:
     learning_rate_scheduler_warmup: int = 0
     save_input_dir: Optional[str] = None
     metrics_device: str = "cpu"
+    metrics_voxel_size: Optional[float] = None
 
 
 @dataclass

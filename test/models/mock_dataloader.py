@@ -1,9 +1,9 @@
 """Mock dataloader."""
 
-__all__ = ["MockDataloader"]
+__all__ = ["DummyTreesDataloader", "PassthroughDataloader"]
 
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import numpy.typing as npt
@@ -14,8 +14,8 @@ import torch
 from ._generate_data import generate_test_point_cloud
 
 
-class MockDataloader:  # pylint: disable=too-many-instance-attributes
-    """Mock dataloader."""
+class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
+    """Mock dataloader that provides a dummy tree dataset."""
 
     def __init__(  # pylint: disable=too-many-statements, too-many-locals
         self,
@@ -211,5 +211,74 @@ class MockDataloader:  # pylint: disable=too-many-instance-attributes
                 batch[key] = torch.tensor(np.concatenate([tile[key] for tile in tiles]), device=self._device)
 
         self._batch_idx += 1
+
+        return batch
+
+
+class PassthroughDataloader:
+    """Mock dataloader that passes through the provided list of batches."""
+
+    def __init__(self, batch_data: List[Dict[str, Any]], id_to_class: Dict[int, str], device: str):
+        self._data = batch_data
+        self._id_to_class = id_to_class
+        self._device = device
+        self._counter = 0
+        self._class_distribution = np.zeros(len(id_to_class), dtype=np.int64)
+        self._dataset_sizes = {}
+        self._compute_dataset_statistics()
+
+    def _compute_dataset_statistics(self):
+
+        for batch in self._data:
+            for batch_idx, dataset_id in enumerate(batch["dataset_id"]):
+                if dataset_id not in self._dataset_sizes:
+                    self._dataset_sizes[dataset_id] = 0
+
+                self._dataset_sizes[dataset_id] += batch["point_cloud_sizes"][batch_idx]
+                self._dataset_sizes[dataset_id] += batch["point_cloud_sizes_not_selected"][batch_idx]
+
+        for batch in self._data:
+            if isinstance(batch["semantic_segmentation_target"], torch.Tensor):
+                semantic_segmentation_target = batch["semantic_segmentation_target"].cpu().numpy()
+            else:
+                semantic_segmentation_target = batch["semantic_segmentation_target"]
+
+            if isinstance(batch["semantic_segmentation_target_not_selected"], torch.Tensor):
+                semantic_segmentation_target_not_selected = (
+                    batch["semantic_segmentation_target_not_selected"].cpu().numpy()
+                )
+            else:
+                semantic_segmentation_target_not_selected = batch["semantic_segmentation_target_not_selected"]
+
+            self._class_distribution += np.bincount(
+                semantic_segmentation_target, minlength=len(self._class_distribution)
+            )
+            self._class_distribution += np.bincount(
+                semantic_segmentation_target_not_selected, minlength=len(self._class_distribution)
+            )
+
+    def id_to_class(self) -> Dict[int, str]:
+        return self._id_to_class
+
+    def class_distribution(self) -> npt.NDArray:
+        return self._class_distribution
+
+    def dataset_size(self, dataset_id: str) -> Optional[int]:
+        return self._dataset_sizes.get(dataset_id, None)
+
+    def __iter__(self):
+        self._counter = 0
+        return self
+
+    def __next__(self) -> Dict[str, npt.NDArray]:
+        if self._counter >= len(self._data):
+            raise StopIteration
+
+        batch = self._data[self._counter]
+        self._counter += 1
+
+        for key, value in batch.items():
+            if isinstance(value, np.ndarray):
+                batch[key] = torch.from_numpy(value).to(self._device)
 
         return batch
