@@ -1,0 +1,61 @@
+"""Testing pipeline."""
+
+import os
+from typing import Union
+
+from lightning.pytorch import Trainer, seed_everything
+from lightning.pytorch.loggers import CSVLogger, WandbLogger
+import torch
+
+from pointtorch_dev.config import EvaluationConfig
+
+from ._common import create_data_module, create_prediction_data_loader, load_model_from_checkpoint
+
+
+def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-locals
+    """
+    Tests a model.
+
+    Args:
+        config: Testing configuration.
+    """
+
+    if config.seed is not None:
+        seed_everything(config.seed)
+
+    data_module = create_data_module(
+        config.dataset,
+        instance_segmentation_config=config.instance_segmentation,
+        seed=config.seed,
+    )
+
+    model = load_model_from_checkpoint(config.ckpt_path, instance_segmentation_config=config.instance_segmentation)
+    model.eval()
+
+    data_loader, _ = create_prediction_data_loader(config, model, data_module, "test")
+
+    logger: Union[WandbLogger, CSVLogger]
+    if config.logger_type == "wandb":
+        logger = WandbLogger(
+            project=config.project_name,
+            name=config.run_name,
+            log_model=True,
+            save_dir=os.path.join(config.log_dir, "wandb"),
+        )
+    else:
+        logger = CSVLogger(
+            save_dir=config.log_dir,
+            name=config.run_name,
+        )
+
+    torch.set_float32_matmul_precision("medium")
+
+    trainer = Trainer(
+        precision=config.precision,  # type: ignore[arg-type]
+        deterministic=config.deterministic == "full",
+        benchmark=config.deterministic == "none",
+        inference_mode=True,
+        logger=logger,
+    )
+
+    trainer.test(model=model, dataloaders=data_loader)

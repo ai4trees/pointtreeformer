@@ -112,7 +112,7 @@ jobs:
           # install CPU version of spconv (pointtorch depends on the cuda version but the CI runner has no GPU)
           python -m pip uninstall -y spconv-cu102 spconv-cu113 spconv-cu114 spconv-cu117 spconv-cu120 spconv-cu124
           python -m pip install --force-reinstall spconv numpy==2.3.5
-          coverage run -m pytest
+          coverage run -m pytest test
           coverage-badge -f -o coverage.svg
       - name: Commit coverage badge
         if: ${{ inputs.update-coverage-badge == true }}

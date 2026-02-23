@@ -2,20 +2,13 @@
 
 __all__ = ["predict"]
 
-from dataclasses import asdict
-import functools
-from pathlib import Path
-from typing import Any, Dict, List, Type
-
-from lightning.pytorch import Trainer
+from lightning.pytorch import Trainer, seed_everything
 import torch
 
 from pointtorch_dev.config import PredictConfig
-from pointtorch_dev.dataloading import PanopticSegmentationLoader
-from pointtorch_dev.models import BaseModel, Oneformer3D, PointGroup, SemanticSegmentationModel, PredictionWriter
+from pointtorch_dev.models import PredictionWriter
 
-from pointtorch_dev.applications.tree_segmentation import get_tree_center
-from ._common import create_data_module
+from ._common import create_data_module, create_prediction_data_loader, load_model_from_checkpoint
 
 
 def predict(config: PredictConfig):
@@ -26,52 +19,19 @@ def predict(config: PredictConfig):
         config: Prediction configuration.
     """
 
-    data_module = create_data_module(config.dataset)
+    if config.seed is not None:
+        seed_everything(config.seed)
 
-    model_types: Dict[str, Type[BaseModel]] = {
-        "SemanticSegmentationModel": SemanticSegmentationModel,
-        "Oneformer3D": Oneformer3D,
-        "PointGroup": PointGroup,
-    }
+    data_module = create_data_module(
+        config.dataset,
+        instance_segmentation_config=config.instance_segmentation,
+        seed=config.seed,
+    )
 
-    ckpt = torch.load(config.ckpt_path, map_location="cpu")
-
-    model = model_types[ckpt["model_type"]].load_from_checkpoint(
-        config.ckpt_path
-    )  # pylint: disable=no-value-for-parameter
+    model = load_model_from_checkpoint(config.ckpt_path, instance_segmentation_config=config.instance_segmentation)
     model.eval()
 
-    dataloader_kwargs: Dict[str, Any] = {
-        "task": config.task,
-        "cache_dir": config.cache_dir,
-        "columns": model.input_columns,
-        "instance_segmentation_target_column": data_module.instance_segmentation_target_column(),
-        "invalid_instance_id": data_module.invalid_instance_id(),
-        "seed": config.seed,
-        "semantic_segmentation_target_column": data_module.semantic_segmentation_target_column(),
-        "get_instance_center": functools.partial(
-            get_tree_center,
-            class_to_id=dict((v, k) for k, v in data_module.class_map().items()),
-            dataset=data_module.__class__.__name__.removesuffix("DataModule"),  # type: ignore[arg-type]
-        ),
-        **asdict(config.dataloading),
-    }
-
-    file_paths: List[Path]
-    if config.subsets is None:
-        file_paths = data_module.file_paths(downsampled=False)
-    else:
-        file_paths = []
-        for subset in config.subsets:
-            file_paths.extend(data_module.file_paths(subset=subset, downsampled=False))  # type: ignore[arg-type]
-
-    data_loader = PanopticSegmentationLoader(
-        input_paths=file_paths,
-        stage="predict",
-        mask_column="is_in_downsampled",
-        id_to_class=data_module.class_map(),
-        **dataloader_kwargs,
-    )
+    data_loader, file_paths = create_prediction_data_loader(config, model, data_module, "predict")
 
     prediction_writer = PredictionWriter(
         input_files=file_paths, output_dir=config.output_dir, output_format=config.output_format

@@ -1,20 +1,24 @@
 """Functionalites used by several pipelines."""
 
-__all__ = ["create_data_module", "register_config_types"]
+__all__ = ["create_data_module", "create_prediction_data_loader", "load_model_from_checkpoint", "register_config_types"]
 
 from dataclasses import asdict
+import functools
 import importlib
 import inspect
-from typing import Optional
+from pathlib import Path
+from typing import Any, Dict, Optional, List, Literal, Tuple, Type, Union
 
 from hydra.core.config_store import ConfigStore
+import torch
 
-from pointtorch_dev.config import InstanceSegmentationConfig
+from pointtorch_dev.applications.tree_segmentation import get_tree_center
+from pointtorch_dev.config import EvaluationConfig, InstanceSegmentationConfig, PredictConfig
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
 from pointtorch_dev.config.datasets import DataModuleConfig
 from pointtorch_dev.config.models import ModelConfig
 from pointtorch_dev.config import OneFormer3DQueryInitializerConfig, OneFormer3DMatcherConfig
-
+from pointtorch_dev.dataloading import PanopticSegmentationLoader
 from pointtorch_dev.datasets import (
     PointCloudDataModule,
     BenchmarkingDataModule,
@@ -28,6 +32,7 @@ from pointtorch_dev.datasets import (
     LocalDataModule,
     NibioMlsDataModule,
 )
+from pointtorch_dev.models import BaseModel, Oneformer3D, PointGroup, SemanticSegmentationModel
 
 
 def create_data_module(
@@ -82,6 +87,87 @@ def create_data_module(
         preprocessed_dir=f"{config.directory}/preprocessed",
         **data_module_kwargs,
     )
+
+
+def create_prediction_data_loader(
+    config: Union[EvaluationConfig, PredictConfig],
+    model: BaseModel,
+    data_module: PointCloudDataModule,
+    stage: Literal["predict", "test"],
+) -> Tuple[PanopticSegmentationLoader, List[Path]]:
+    """
+    Creates a dataloader for prediction or testing.
+
+    Args:
+        config: Prediction or testing pipeline configuration.
+        model: Model to process the data to load.
+        data_module: Data module representing the data to load.
+        stage: Pipeline stage: :code:`"predict"` | :code:`"test"`.
+
+    Returns:
+        Dataloader.
+    """
+
+    dataloader_kwargs: Dict[str, Any] = {
+        "task": config.task,
+        "cache_dir": config.cache_dir,
+        "columns": model.input_columns,
+        "instance_segmentation_target_column": data_module.instance_segmentation_target_column(),
+        "invalid_instance_id": data_module.invalid_instance_id(),
+        "seed": config.seed,
+        "semantic_segmentation_target_column": data_module.semantic_segmentation_target_column(),
+        "get_instance_center": functools.partial(
+            get_tree_center,
+            class_to_id=dict((v, k) for k, v in data_module.class_map().items()),
+            dataset=data_module.__class__.__name__.removesuffix("DataModule"),  # type: ignore[arg-type]
+        ),
+        **asdict(config.dataloading),
+    }
+
+    file_paths: List[Path]
+
+    if hasattr(config, "subset"):
+        file_paths = data_module.file_paths(subset=config.subset, downsampled=False)  # type: ignore[arg-type]
+    elif config.subsets is None:
+        file_paths = data_module.file_paths(downsampled=False)
+    else:
+        file_paths = []
+        for subset in config.subsets:
+            file_paths.extend(data_module.file_paths(subset=subset, downsampled=False))  # type: ignore[arg-type]
+
+    dataloader = PanopticSegmentationLoader(
+        file_paths=file_paths,
+        stage=stage,
+        mask_column="is_in_downsampled",
+        id_to_class=data_module.class_map(),
+        **dataloader_kwargs,
+    )
+
+    return dataloader, file_paths
+
+
+def load_model_from_checkpoint(ckpt_path: Union[str, Path], **kwargs) -> BaseModel:
+    """
+    Loads model from checkpoint file.
+
+    Args:
+        ckpt_path: Path of the checkpoint file to load.
+        kwargs: Keyword arguments to be passed to the model constructor.
+    """
+
+    model_types: Dict[str, Type[BaseModel]] = {
+        "SemanticSegmentationModel": SemanticSegmentationModel,
+        "Oneformer3D": Oneformer3D,
+        "PointGroup": PointGroup,
+    }
+
+    ckpt = torch.load(ckpt_path, map_location="cpu")
+
+    model = model_types[ckpt["model_type"]].load_from_checkpoint(  # pylint: disable=no-value-for-parameter
+        ckpt_path, **kwargs
+    )
+
+    return model
 
 
 def register_config_types(config_store: ConfigStore) -> None:

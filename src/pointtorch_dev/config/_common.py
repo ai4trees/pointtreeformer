@@ -110,13 +110,16 @@ class EvaluationConfig:
     run_name: str = MISSING
     dataset: DataModuleConfig = MISSING
     dataloading: DataloaderConfig = MISSING
+    task: str = MISSING
     ckpt_path: Union[str, Path] = MISSING
     log_dir: str = MISSING
     cache_dir: str = MISSING
     subset: str = "test"
     precision: str = "16-mixed"
     seed: Optional[int] = 42
+    instance_segmentation: Optional[InstanceSegmentationConfig] = None
     deterministic: str = "none"
+    logger_type: str = "wandb"
 
 
 @dataclass
@@ -137,4 +140,5 @@ class PredictConfig:
     subsets: Optional[List[str]] = None
     precision: str = "16-mixed"
     seed: Optional[int] = 42
+    instance_segmentation: Optional[InstanceSegmentationConfig] = None
     deterministic: str = "none"
