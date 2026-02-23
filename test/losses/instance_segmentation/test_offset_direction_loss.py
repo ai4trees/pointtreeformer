@@ -62,3 +62,30 @@ class TestOffsetDirectionLossLoss:
         expected_loss = torch.tensor(-0.5)
 
         np.testing.assert_almost_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
+
+    @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_no_instances(self, device: str):
+        loss_fn = OffsetDirectionLoss(reduction="mean")
+
+        prediction = torch.tensor([[-1, 0, 0], [1, 2, 3], [1, 1, 1], [1, 0, 0]], device=device, dtype=torch.float)
+        target = torch.tensor(
+            [[-1, -1, -1], [-1, -1, -1], [-1, -1, -1], [-1, -1, -1]], device=device, dtype=torch.float
+        )
+
+        loss = loss_fn(prediction, target, mask=torch.zeros(len(target), dtype=torch.bool, device=device))
+
+        expected_loss = torch.tensor(-1)
+
+        np.testing.assert_almost_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
+
+    @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_empty_input(self, device: str):
+        loss_fn = OffsetDirectionLoss(reduction="mean")
+        prediction = torch.tensor([], device=device)
+        target = torch.tensor([], device=device)
+        batch_indices = torch.tensor([], device=device, dtype=torch.long)
+
+        loss = loss_fn(prediction, target, batch_indices)
+        expected_loss = torch.tensor(-1)
+
+        np.testing.assert_almost_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())

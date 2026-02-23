@@ -108,9 +108,6 @@ class InstanceEmbeddingHead(PointMLP):
 
         mask = target != self._invalid_instance_id
 
-        if mask.sum() == 0:
-            return torch.tensor(-1.0, device=prediction.device, requires_grad=True)
-
         return self._loss_weight * self._loss(prediction, target, batch_indices, mask=mask)
 
     def get_instance_proposals(  # pylint: disable=too-many-locals

@@ -58,6 +58,18 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                 ],
                 False,
             ),
+            (
+                [
+                    {"x": 1, "y": 1, "trunk_height": 3, "trunk_radius": 0.1, "crown_width": 1},
+                ],
+                True,
+            ),
+            (
+                [
+                    {"x": 1.1, "y": 1.2, "trunk_height": 4, "trunk_radius": 0.08, "crown_width": 1.2},
+                ],
+                True,
+            ),
         ]
         self._tiles = []
         self._point_indices: List[np.NDArray] = []
@@ -147,7 +159,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
         self._batch_idx = 0
         return self
 
-    def __next__(self) -> Dict[str, npt.NDArray]:  # pylint: disable=too-many-locals
+    def __next__(self) -> Dict[str, npt.NDArray]:  # pylint: disable=too-many-locals, too-many-branches
         if self._batch_idx >= self._num_batches:
             raise StopIteration
 
@@ -156,7 +168,10 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
             tile_indices = [0, 1]
         elif self._batch_idx == 1:
             tile_indices = [2, 3]
-
+        elif self._batch_idx == 2:
+            tile_indices = [4, 6]
+        elif self._batch_idx == 3:
+            tile_indices = [5, 7]
         tiles = []
 
         for batch_idx, tile_idx in enumerate(tile_indices):

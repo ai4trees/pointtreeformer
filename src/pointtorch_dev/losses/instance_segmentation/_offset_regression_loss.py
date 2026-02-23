@@ -51,9 +51,15 @@ class OffsetRegressionLoss(InstanceSegmentationLoss):
 
               | where
               |
-              | :math:`N = \text{ number of points}`
-              | :math:`N = \text{ number of offset dimensions}`
+              | :math:`N` = number of points
+              | :math:`N` = number of offset dimensions
         """
+
+        if mask is not None and mask.sum() == 0 or len(prediction) == 0:
+            return torch.tensor(
+                0.0, device=prediction.device, dtype=prediction.dtype, requires_grad=prediction.requires_grad
+            )
+
         if mask is not None:
             prediction = prediction[mask]
             target = target[mask]

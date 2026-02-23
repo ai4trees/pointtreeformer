@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-import numpy
+import numpy as np
 import pytest
 import torch
 
@@ -25,7 +25,7 @@ class TestOffsetRegressionLoss:
             expected_loss = torch.tensor([0.0, 0.0])
         else:
             expected_loss = torch.tensor([0.0])
-        numpy.testing.assert_array_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
+        np.testing.assert_array_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
 
     @pytest.mark.parametrize("p", [1, 2])
     @pytest.mark.parametrize("reduction", ["none", "mean", "sum"])
@@ -47,7 +47,7 @@ class TestOffsetRegressionLoss:
         elif reduction == "sum":
             expected_loss = expected_loss.sum()
 
-        numpy.testing.assert_array_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
+        np.testing.assert_array_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
 
     def test_value_error_on_invalid_reduction(self):
         with pytest.raises(ValueError):
@@ -66,4 +66,31 @@ class TestOffsetRegressionLoss:
             expected_loss = torch.tensor(3.0)
         else:
             expected_loss = torch.sqrt(torch.tensor(3.0))
-        numpy.testing.assert_array_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
+        np.testing.assert_array_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
+
+    @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_no_instances(self, device: str):
+        loss_fn = OffsetRegressionLoss(p=2, reduction="mean")
+
+        prediction = torch.tensor([[-1, 0, 0], [1, 2, 3], [1, 1, 1], [1, 0, 0]], device=device, dtype=torch.float)
+        target = torch.tensor(
+            [[-1, -1, -1], [-1, -1, -1], [-1, -1, -1], [-1, -1, -1]], device=device, dtype=torch.float
+        )
+
+        loss = loss_fn(prediction, target, mask=torch.zeros(len(target), dtype=torch.bool, device=device))
+
+        expected_loss = torch.tensor(0)
+
+        np.testing.assert_almost_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
+
+    @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_empty_input(self, device: str):
+        loss_fn = OffsetRegressionLoss(p=2, reduction="mean")
+        prediction = torch.tensor([], device=device)
+        target = torch.tensor([], device=device)
+        batch_indices = torch.tensor([], device=device, dtype=torch.long)
+
+        loss = loss_fn(prediction, target, batch_indices)
+        expected_loss = torch.tensor(0)
+
+        np.testing.assert_almost_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
