@@ -93,6 +93,7 @@ class ForInstanceV1DataModuleConfig(DataModuleConfig):
     buffer_width: float = 2.5
     train_val_split: str = "random"
     val_size: float = 0.25
+    drop_unlabeled_instances: bool = True
 
 
 @dataclass

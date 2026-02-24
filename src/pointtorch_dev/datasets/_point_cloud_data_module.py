@@ -337,7 +337,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         ID assigned to points not belonging to any instance. If the dataset does not contain labels for instance
             segmentation, :code:`None` is returned.
         """
-        if self._unprocessed_invalid_instance_id is not None:
+        if self._unprocessed_invalid_instance_id() is not None:
             return self._invalid_instance_id
 
         return None
@@ -870,12 +870,15 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             - :code:`Instances`: Number of distinct instances in the point cloud.
         """
 
+        invalid_instance_id: Optional[int]
         if preprocessed:
             semantic_segmentation_target_column: Optional[str] = self._semantic_segmentation_target_column
             instance_segmentation_target_column: Optional[str] = self._instance_segmentation_target_column
+            invalid_instance_id = self._invalid_instance_id
         else:
             semantic_segmentation_target_column = self._unprocessed_semantic_segmentation_target_column()
             instance_segmentation_target_column = self._unprocessed_instance_segmentation_target_column()
+            invalid_instance_id = self._unprocessed_invalid_instance_id()
 
         stats: Dict[str, Union[str, int]] = {"File": identifier, "Subset": subset, "Total": len(point_cloud)}
         if semantic_segmentation_target_column in point_cloud.columns:
@@ -892,11 +895,11 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
                     instance_ids = point_cloud.loc[
                         semantic_segmentation_mask, instance_segmentation_target_column
                     ].unique()
-                    instance_ids = instance_ids[instance_ids != self._invalid_instance_id]
+                    instance_ids = instance_ids[instance_ids != invalid_instance_id]
                     stats[f"{class_name}Instances"] = len(instance_ids)
             else:
                 instance_ids = point_cloud[instance_segmentation_target_column].unique()
-                instance_ids = instance_ids[instance_ids != self._invalid_instance_id]
+                instance_ids = instance_ids[instance_ids != invalid_instance_id]
                 stats["Instances"] = len(instance_ids)
 
         return stats

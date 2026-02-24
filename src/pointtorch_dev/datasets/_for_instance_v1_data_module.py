@@ -6,11 +6,11 @@ import os
 from pathlib import Path
 from typing import Dict, List, Literal, Optional, Tuple
 
-import numpy
+import numpy as np
 import pandas
 from sklearn.model_selection import train_test_split
 
-from pointtorch import read
+from pointtorch.core import read, PointCloud
 from pointtorch.io import download_file, unzip
 from pointtorch.operations.numpy import fit_oriented_bounding_box
 from ._point_cloud_data_module import PointCloudDataModule
@@ -54,6 +54,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
         seed: Random seed to be used for data shuffling. Defaults to :code:`None`, which means that random processes are
             not seeded. Defaults to 42.
         val_size: Percentage of the files provided for method development that should be used for validation.
+        drop_unlabeled_instances: Whether trees points without instance labels should be removed from the dataset.
         url: Url from which the dataset can be downloaded.
     """
 
@@ -77,6 +78,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
         seed: Optional[int] = 42,
         train_val_split: Literal["random", "original", "original_modified"] = "random",
         val_size: float = 0.25,
+        drop_unlabeled_instances: bool = True,
         url: str = "https://zenodo.org/records/8287792/files/FORinstance_dataset.zip",
     ) -> None:
         super().__init__(
@@ -102,6 +104,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
         self._train_files: List[str] = []
         self._val_files: List[str] = []
         self._test_files: List[str] = []
+        self._drop_unlabeled_instances = drop_unlabeled_instances
 
         self.preprocess()
 
@@ -156,7 +159,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
             not contain labels for instance segmentation, :code:`None` is returned.
         """
 
-        return -1
+        return 0
 
     def _file_sizes(self) -> Dict[str, int]:
         """
@@ -288,7 +291,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
                 dev_files = subset_files.loc[subset_files["split"] == "dev"]
 
                 # some files listed in data_split_metadata.csv are not included in the public dataset
-                file_exists = numpy.zeros(len(dev_files), dtype=bool)
+                file_exists = np.zeros(len(dev_files), dtype=bool)
                 for idx, file in enumerate(list(dev_files["path"])):
                     file_exists[idx] = (self._unprocessed_dir / file).exists()
                 dev_files = dev_files[file_exists]
@@ -320,7 +323,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
                     new_split.append(val_files)
 
         test_files = split.loc[split["split"] == "test"]
-        file_exists = numpy.zeros(len(test_files), dtype=bool)
+        file_exists = np.zeros(len(test_files), dtype=bool)
         for idx, file in enumerate(list(test_files["path"])):
             file_exists[idx] = (self._unprocessed_dir / file).exists()
         test_files = test_files[file_exists]
@@ -376,6 +379,40 @@ class ForInstanceV1DataModule(PointCloudDataModule):
         val_point_cloud.to(out_file_path)
 
         return train_file_name, val_file_name
+
+    def _drop_classes(self, point_cloud: PointCloud) -> PointCloud:
+        """
+        Drops points whose class ID is listed in :code:`self._drop_classes`. If :code:`drop_unlabeled_instances`
+        (constructor argument) is :code:`True`, tree points without instance labels are also removed.
+
+        Args:
+            point_cloud: Point cloud to be filtered.
+
+        Returns:
+            The filtered point cloud.
+
+        Raises:
+            ValueError: If the point cloud is empty after filtering.
+        """
+
+        point_cloud = super()._drop_classes(point_cloud)
+
+        if not self._drop_unlabeled_instances:
+            return point_cloud
+
+        tree_class_ids = [4, 5, 6]
+
+        trees_without_instance_labels_mask = np.logical_and(
+            point_cloud[self.instance_segmentation_target_column()] == self._unprocessed_invalid_instance_id(),
+            point_cloud[self.semantic_segmentation_target_column()].isin(tree_class_ids),
+        )
+
+        point_cloud = point_cloud.loc[~trees_without_instance_labels_mask]  # type: ignore[assignment]
+
+        if len(point_cloud) == 0:
+            raise ValueError("The point cloud is empty after dropping instances without instance labels.")
+
+        return point_cloud
 
     def _unprocessed_train_file_paths(self) -> List[Path]:
         """

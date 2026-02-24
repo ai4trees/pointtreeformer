@@ -5,7 +5,7 @@ import shutil
 from urllib.request import urlopen
 
 import mock
-import numpy
+import numpy as np
 import pytest
 from pytest_httpserver import HTTPServer
 
@@ -48,11 +48,11 @@ class TestForInstanceV1DataModule:
 
         # check which part of the point cloud became the training set (this is random)
         if point_cloud_1_train.xyz()[0, 1] > 5:
-            numpy.testing.assert_array_equal(point_cloud.xyz()[4:], point_cloud_1_train.xyz())
-            numpy.testing.assert_array_equal(point_cloud.xyz()[:4], point_cloud_1_val.xyz())
+            np.testing.assert_array_equal(point_cloud.xyz()[4:], point_cloud_1_train.xyz())
+            np.testing.assert_array_equal(point_cloud.xyz()[:4], point_cloud_1_val.xyz())
         else:
-            numpy.testing.assert_array_equal(point_cloud.xyz()[:4], point_cloud_1_train.xyz())
-            numpy.testing.assert_array_equal(point_cloud.xyz()[4:], point_cloud_1_val.xyz())
+            np.testing.assert_array_equal(point_cloud.xyz()[:4], point_cloud_1_train.xyz())
+            np.testing.assert_array_equal(point_cloud.xyz()[4:], point_cloud_1_val.xyz())
 
     def test_caching(  # pylint: disable=too-many-locals
         self, unprocessed_dir: str, preprocessed_dir: str, file_server: HTTPServer
@@ -115,3 +115,41 @@ class TestForInstanceV1DataModule:
                     ForInstanceV1DataModule(*args, **kwargs)  # type: ignore[arg-type]
 
                     assert patched_download_file.call_count > 0
+
+    @pytest.mark.parametrize(
+        "drop_unlabeled_instances, for_instance_data_module",
+        [
+            (True, {"drop_unlabeled_instances": True, "invalid_instance_id": -1}),
+            (False, {"drop_unlabeled_instances": False, "invalid_instance_id": -1}),
+        ],
+        indirect=["for_instance_data_module"],
+    )
+    def test_drop_unlabeled_instances(
+        self,
+        drop_unlabeled_instances: bool,
+        for_instance_data_module: ForInstanceV1DataModule,
+    ):
+        file_paths = for_instance_data_module.file_paths(downsampled=False)
+
+        file_path = None
+        for path in file_paths:
+            if "subset2/file_1" in str(path):
+                file_path = path
+                break
+        assert file_path is not None
+
+        point_cloud = read(file_path)
+
+        tree_class_ids = [
+            for_instance_data_module.class_to_id(class_name)
+            for class_name in ["Stem", "Live branches", "Woody branches"]
+        ]
+
+        unlabeled_instances_mask = np.logical_and(
+            point_cloud["instance_id"] == -1, point_cloud["classification"].isin(tree_class_ids)
+        )
+
+        if drop_unlabeled_instances:
+            assert unlabeled_instances_mask.sum() == 0
+        else:
+            assert unlabeled_instances_mask.sum() > 0

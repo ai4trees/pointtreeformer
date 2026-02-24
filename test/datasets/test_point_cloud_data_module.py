@@ -259,6 +259,12 @@ class TestPointCloudDataModule:
         expected_points_downsampled: np.ndarray,
         point_cloud: PointCloud,
     ):
+        # drop unlabeled tree instances
+        tree_ids = [4, 5, 6]
+        point_cloud = point_cloud.loc[
+            ~np.logical_and(point_cloud["classification"].isin(tree_ids), point_cloud["treeID"] == 0)
+        ]
+
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
         assert len(point_cloud) == len(preprocessed_point_cloud)
 
@@ -285,11 +291,11 @@ class TestPointCloudDataModule:
         assert expected_columns == list(preprocessed_point_cloud.columns)
 
     @pytest.mark.parametrize(
-        "point_cloud", [{"add_columns": {"semantic_seg": np.zeros(9, dtype=np.int64)}}], indirect=["point_cloud"]
+        "point_cloud", [{"add_columns": {"semantic_seg": np.zeros(12, dtype=np.int64)}}], indirect=["point_cloud"]
     )
     @pytest.mark.parametrize(
         "for_instance_data_module",
-        [{"semantic_segmentation_target_column": "semantic_seg"}],
+        [{"semantic_segmentation_target_column": "semantic_seg", "drop_unlabeled_instances": False}],
         indirect=["for_instance_data_module"],
     )
     def test_column_renaming_overwrite_semantic_seg_column(
@@ -304,11 +310,11 @@ class TestPointCloudDataModule:
         )
 
     @pytest.mark.parametrize(
-        "point_cloud", [{"add_columns": {"tree_instance": np.zeros(9, dtype=np.int64)}}], indirect=["point_cloud"]
+        "point_cloud", [{"add_columns": {"tree_instance": np.zeros(12, dtype=np.int64)}}], indirect=["point_cloud"]
     )
     @pytest.mark.parametrize(
         "for_instance_data_module",
-        [{"instance_segmentation_target_column": "tree_instance"}],
+        [{"instance_segmentation_target_column": "tree_instance", "drop_unlabeled_instances": False}],
         indirect=["for_instance_data_module"],
     )
     def test_column_renaming_overwrite_instance_seg_column(self, for_instance_data_module: ForInstanceV1DataModule):
@@ -419,19 +425,28 @@ class TestPointCloudDataModule:
 
         stats_subset_2_file_1 = stats[(stats["File"] == "subset2/file_1.laz")].iloc[0]
 
-        assert stats_subset_2_file_1["Total"] == 9
+        if processing == "unprocessed":
+            assert stats_subset_2_file_1["Total"] == 12
+            assert stats_subset_2_file_1["Live branches"] == 2
+            assert stats_subset_2_file_1["Woody branches"] == 2
+            assert stats_subset_2_file_1["Stem"] == 5
+        else:
+            assert stats_subset_2_file_1["Total"] == 9
+            assert stats_subset_2_file_1["Live branches"] == 1
+            assert stats_subset_2_file_1["Woody branches"] == 1
+            assert stats_subset_2_file_1["Stem"] == 4
         assert stats_subset_2_file_1["Unclassified"] == 2
         assert stats_subset_2_file_1["Low vegetation"] == 1
-        assert stats_subset_2_file_1["Live branches"] == 1
-        assert stats_subset_2_file_1["Woody branches"] == 1
-        assert stats_subset_2_file_1["Stem"] == 4
         assert stats_subset_2_file_1["TreeInstances"] == 3
 
         # test that the statistics are recalculated when the cached statistics file is deleted
         os.remove(Path(unprocessed_dir) / "summary_statistics.csv")
         stats = for_instance_data_module.statistics(processing=processing)
 
-        assert stats_subset_2_file_1["Total"] == 9
+        if processing == "unprocessed":
+            assert stats_subset_2_file_1["Total"] == 12
+        else:
+            assert stats_subset_2_file_1["Total"] == 9
 
     @pytest.mark.parametrize(
         "for_instance_data_module",
@@ -446,7 +461,11 @@ class TestPointCloudDataModule:
     ):
         class_distribution = for_instance_data_module.class_distribution(processing=processing)
 
-        expected_class_distribution_per_point_cloud = np.array([2, 1, 0, 0, 4, 1, 1])
+        if processing == "unprocessed":
+            expected_class_distribution_per_point_cloud = np.array([2, 1, 0, 0, 5, 2, 2])
+        else:
+            expected_class_distribution_per_point_cloud = np.array([2, 1, 0, 0, 4, 1, 1])
+
         num_point_clouds = 5
         np.testing.assert_array_equal(
             class_distribution, expected_class_distribution_per_point_cloud * num_point_clouds
