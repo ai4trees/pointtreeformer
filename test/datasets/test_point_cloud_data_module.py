@@ -86,6 +86,7 @@ class TestPointCloudDataModule:
             unprocessed_dir,
             preprocessed_dir,
             url=file_server.url_for("/dataset.zip"),
+            num_processes=1,
         )
         assert spy.call_count == len(data_module.file_paths())
 

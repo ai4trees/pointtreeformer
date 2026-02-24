@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import multiprocessing as mp
 
 import numpy
 import pandas
@@ -21,6 +22,16 @@ __all__ = [
     "fixture_file_server",
     "fixture_for_instance_data_module",
 ]
+
+
+# Spawn start method (multiprocessing) is required for pytest to prevent deadlocks
+@pytest.fixture(scope="session", autouse=True)
+def set_spawn_start_method():
+    try:
+        if mp.get_start_method(allow_none=True) != "spawn":
+            mp.set_start_method("spawn", force=True)
+    except RuntimeError:
+        pass
 
 
 @pytest.fixture(name="unprocessed_dir")

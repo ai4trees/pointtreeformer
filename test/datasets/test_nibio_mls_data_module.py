@@ -122,6 +122,7 @@ class TestNibioMlsDataModule:
             unprocessed_dir,
             preprocessed_dir,
             url=file_server.url_for("/dataset.zip"),
+            num_processes=1,
         )
 
         assert len(data_module.file_paths(subset="train")) == 1
@@ -153,6 +154,7 @@ class TestNibioMlsDataModule:
             url=file_server.url_for("/dataset.zip"),
             exclude_partial_instances_subsets=["train"],
             exclude_partial_instances_threshold=exclude_partial_instances_threshold,
+            num_processes=1,
         )
 
         train_point_cloud = read(data_module.file_paths(subset="train")[0])

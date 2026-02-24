@@ -9,8 +9,9 @@ import logging
 import os
 from pathlib import Path
 from typing import Any, cast, Dict, List, Literal, Optional, Tuple, Union
-from tqdm import tqdm
+from multiprocessing import Pool
 
+from tqdm import tqdm
 from jakteristics import compute_features
 import numpy as np
 import numpy.typing as npt
@@ -762,54 +763,106 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         """
 
     def _preprocess_dataset(self):  # pylint: disable=too-many-branches, too-many-locals
+        """
+        Method that preprocesses all point cloud files in the dataset. Can be parallelized with
+        :code:`self._num_processes`.
+        """
+
         min_max_values = self._get_min_max_column_values()
 
         settings_hash = self._hash_preprocess_settings()
 
-        progress_bar = tqdm(self._unprocessed_file_paths())
+        if self._num_processes > 1:
+            pool_args = [(x, settings_hash, min_max_values) for x in self._unprocessed_file_paths()]
 
-        for unprocessed_file_path in progress_bar:
-            relative_path = unprocessed_file_path.relative_to(self._unprocessed_dir)
+            with Pool(processes=self._num_processes) as pool:
+                progress_bar = tqdm(total=len(pool_args))
 
-            description = f"Preprocess {self.__class__.__name__.removesuffix('DataModule')} dataset ({relative_path})."
-            progress_bar.set_description(description)
+                def update_progress_bar(file_path):
+                    progress_bar.set_description(
+                        f"Preprocessed {self.__class__.__name__.removesuffix('DataModule')} dataset ({file_path})."
+                    )
+                    progress_bar.update()
 
-            file_path_downsampled = (
-                self._preprocessed_dir / settings_hash / "downsampled" / relative_path
-            ).with_suffix(".h5")
-            file_path_full = (self._preprocessed_dir / settings_hash / "full_resolution" / relative_path).with_suffix(
-                ".h5"
-            )
+                results = []
 
-            if file_path_full.exists() and file_path_downsampled.exists() and not self._overwrite_cache:
-                continue
-            point_cloud = read(unprocessed_file_path)
-            point_cloud.identifier = relative_path.with_suffix("").as_posix()
+                for args in pool_args:
+                    results.append(
+                        pool.apply_async(self._preprocess_single_point_cloud, args=args, callback=update_progress_bar)
+                    )
 
-            point_cloud = self._custom_preprocessing(
-                point_cloud, str(unprocessed_file_path.relative_to(self._unprocessed_dir)).replace("\\", "/")
-            )
-            point_cloud = self._rename_columns(point_cloud)
-            point_cloud = self._filter_columns(point_cloud)
-            point_cloud = self._drop_classes(point_cloud)
+                pool.close()
+                pool.join()
 
-            point_cloud = self._remap_class_ids(point_cloud)
-            point_cloud = self._remap_instance_ids(point_cloud)
-            point_cloud = self._add_features(point_cloud)
-            point_cloud = self._normalize_columns(point_cloud, min_max_values)
+                for r in results:
+                    r.get()
 
-            downsampled_point_cloud, indices = self._downsample(point_cloud)
+        else:
+            progress_bar = tqdm(self._unprocessed_file_paths())
+            for unprocessed_file_path in progress_bar:
+                relative_path = unprocessed_file_path.relative_to(self._unprocessed_dir)
 
-            is_in_downsampled = np.zeros(len(point_cloud), dtype=bool)
-            is_in_downsampled[indices] = True
+                description = (
+                    f"Preprocess {self.__class__.__name__.removesuffix('DataModule')} dataset ({relative_path})."
+                )
+                progress_bar.set_description(description)
 
-            point_cloud["is_in_downsampled"] = is_in_downsampled
+                self._preprocess_single_point_cloud(unprocessed_file_path, settings_hash, min_max_values)
 
-            os.makedirs(str(file_path_full.parent), exist_ok=True)
-            point_cloud.to(file_path_full)
+    def _preprocess_single_point_cloud(
+        self, unprocessed_file_path: Path, settings_hash: str, min_max_values: Dict[str, Dict[str, float]]
+    ) -> Path:
+        """
+        Method that preprocesses a single point cloud file.
 
-            os.makedirs(os.path.dirname(file_path_downsampled), exist_ok=True)
-            downsampled_point_cloud.to(file_path_downsampled)
+        Args:
+            unprocessed_file_path: File path of the unprocessed point cloud file.
+            settings_hash: Hash of the preprocessing settings.
+            min_max_values: Dictionary containing the minimum and maximum values of each feature to normalize
+                across all point clouds in the dataset.
+
+        Returns:
+            Relative path of the preprocessed point cloud file with respect to :code:`self._unprocessed_dir`.
+        """
+
+        relative_path = unprocessed_file_path.relative_to(self._unprocessed_dir)
+
+        file_path_downsampled = (self._preprocessed_dir / settings_hash / "downsampled" / relative_path).with_suffix(
+            ".h5"
+        )
+        file_path_full = (self._preprocessed_dir / settings_hash / "full_resolution" / relative_path).with_suffix(".h5")
+
+        if file_path_full.exists() and file_path_downsampled.exists() and not self._overwrite_cache:
+            return relative_path
+        point_cloud = read(unprocessed_file_path)
+        point_cloud.identifier = relative_path.with_suffix("").as_posix()
+
+        point_cloud = self._custom_preprocessing(
+            point_cloud, str(unprocessed_file_path.relative_to(self._unprocessed_dir)).replace("\\", "/")
+        )
+        point_cloud = self._rename_columns(point_cloud)
+        point_cloud = self._filter_columns(point_cloud)
+        point_cloud = self._drop_classes(point_cloud)
+
+        point_cloud = self._remap_class_ids(point_cloud)
+        point_cloud = self._remap_instance_ids(point_cloud)
+        point_cloud = self._add_features(point_cloud)
+        point_cloud = self._normalize_columns(point_cloud, min_max_values)
+
+        downsampled_point_cloud, indices = self._downsample(point_cloud)
+
+        is_in_downsampled = np.zeros(len(point_cloud), dtype=bool)
+        is_in_downsampled[indices] = True
+
+        point_cloud["is_in_downsampled"] = is_in_downsampled
+
+        file_path_full.parent.mkdir(parents=True, exist_ok=True)
+        point_cloud.to(file_path_full)
+
+        file_path_downsampled.parent.mkdir(parents=True, exist_ok=True)
+        downsampled_point_cloud.to(file_path_downsampled)
+
+        return relative_path
 
     def preprocess(self):
         """
