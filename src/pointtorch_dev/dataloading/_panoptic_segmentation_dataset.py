@@ -23,9 +23,13 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
     r"""
     PyTorch dataset for panoptic segmentation tasks. The dataset divides a given point cloud into tiles whose width is
     :code:`tile_width` in x- and y-direction and whose extent in z-direction is not limited. An additional buffer region
-    of width :code:`buffer_width` is added in x- and y-direction. Depending on the specified segmentation task, ground
-    truth labels for semantic segmentation, instance segmentation, or both can be returned by the dataset. If instance
-    IDs are present in the point cloud, they are expected to form a consecutive range starting from `0`.
+    of width :code:`buffer_width` is added in x- and y-direction. A central region within each tile can be defined using
+    :code:`center_width` (≤ :code:`tile_width`). This central region can be used when stitching of overlapping tiles
+    in order to avoid duplications or boundary artifacts.
+
+    Depending on the specified segmentation task, ground truth labels for semantic segmentation, instance segmentation,
+    or both can be returned by the dataset. If instance IDs are present in the point cloud, they are expected to form a
+    consecutive range starting from `0`.
 
     Args:
         point_cloud: The point cloud which the dataset should represent.
@@ -38,6 +42,8 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             contain ground truth labels depending on :code:`task`. Data shuffling and data augmentation is applied if
             :code:`stage` == :code:`"train"`.
         cache_dir: Path of a directory to be used for caching internal files.
+        center_width: Width of the center region within each tile. Must be a positive number in range
+            :code:`(0, tile_width]`. If not specified, no dedicated center region is created. Defaults to :code:`None`.
         columns: Names of the point cloud columns to be provided in the `"points"` entries of the tiles. Defaults to
             :code:`None`, which means that only the xyz-coordinates are provided.
         extra_columns: Names of point cloud columns to be provided as separate entries in the tiles. This should be used
@@ -88,6 +94,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
     Raises:
         ValueError:
+            | If :code:`center_width` is not in the range :code:`(0, tile_width]`
             | If :code:`mask_column` is specified, but not present in :code:`point_cloud`.
             | If :code:`min_instance_proportion_per_tile` is specified, but not in the range (0, 1].
             | If :code:`train` is :code:`True`, but the necessary labels are not present in :code:`point_cloud`
@@ -121,6 +128,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         stage: Literal["train", "val", "test", "predict"],
         cache_dir: Union[str, Path],
         *,
+        center_width: Optional[float] = None,
         columns: Optional[List[str]] = None,
         extra_columns: Optional[List[str]] = None,
         generator: Optional[np.random.Generator] = None,
@@ -140,10 +148,13 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         transforms: Optional[List[Callable]] = None,
         tree_mixer: Optional[TreeMixer] = None,
     ):
+        if center_width is not None and (center_width <= 0 or center_width > tile_width):
+            raise ValueError(f"center_width must be in range (0, tile_width], but was set to {center_width}.")
 
         self._task = task
         self._query_radius = tile_width / 2
         self._buffer_width = buffer_width
+        self._center_radius = center_width / 2 if center_width is not None else None
         self._stage = stage
         self._max_points_per_tile = max_points_per_tile
         self._return_instance_offsets = return_instance_offsets
@@ -453,7 +464,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             tiles_are_complete = False
 
         if not tiles_are_complete or overwrite_cache:
-            unique_tile_indices, point_indices_per_tile, _ = tile_point_cloud(
+            unique_tile_indices, _, point_indices_per_tile = tile_point_cloud(
                 points=point_cloud.xyz(),
                 tile_width=self._tile_width_files,
                 buffer_width=self._buffer_width_files,
@@ -623,11 +634,20 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             - :code:`"points"`: Coordinates and features of the points in the tile, :code:`max_points_per_tile` points
               are kept at maximum.
             - :code:`"indices"`: Indices of the points in the tile with respect to the entire point cloud.
+            - :code:`"is_in_center"`: A boolean array indicating which elements of :code:`points` are in the center
+              region of the tile. Only provided if :code:`center_width` (constructor argument) is not :code:`None`.
+            - :code:`"is_in_buffer"`: A boolean array indicating which elements of :code:`points` are in the buffer
+              region of the tile.
             - :code:`"points_not_selected"`: Coordinates and features of points in the tile that were discarded because
               the number of points in the tile is greater than :code:`max_points_per_tile` or they were masked by
               :code:`mask_column`.
             - :code:`"indices_not_selected"`: Indices of points in the tile that were discarded because the number of
-              points in the tile is greater than :code:`max_points_per_tile`
+              points in the tile is greater than :code:`max_points_per_tile`.
+            - :code:`"is_in_center_not_selected"`: A boolean array indicating which elements of
+              :code:`points_not_selected` are in the center region of the tile. Only provided if :code:`center_width`
+              (constructor argument) is not :code:`None`.
+            - :code:`"is_in_buffer"`: A boolean array indicating which elements of :code:`points_not_selected` are in
+              the buffer region of the tile.
             - :code:`"semantic_segmentation_target"`: Ground-truth semantic class ID of each point in the tile. The key
               is only provided if :code:`task` is :code:`"semantic_segmentation"` or :code:`"panoptic_segmentation"` and
               :code:`stage` != :code:`"predict"`.
@@ -684,9 +704,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         reachable_tiles = self._fetch_tiles(query_point)
 
-        point_cloud, is_in_center = self._crop_input_tile(reachable_tiles, query_point, rotation_seed)
+        point_cloud, is_in_buffer, is_in_center = self._crop_input_tile(reachable_tiles, query_point, rotation_seed)
 
-        instance_sizes = None
+        instance_sizes: Optional[Dict[int, int]] = None
 
         if (
             self._return_instance_size_ratios
@@ -707,7 +727,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             if instance_sizes is not None:
                 instance_sizes.update(dict(zip(switched_ids, inserted_instance_sizes)))
 
-            point_cloud, is_in_center = self._crop_input_tile(point_cloud, query_point, rotation_seed)
+            point_cloud, is_in_buffer, is_in_center = self._crop_input_tile(point_cloud, query_point, rotation_seed)
 
         if len(point_cloud) > 0 and self._transforms is not None:
             for transform in self._transforms:
@@ -716,7 +736,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         if self._stage == "train":
             permutation = self._generator.permutation(len(point_cloud))  # type: ignore[union-attr]
             point_cloud = cast(PointCloud, point_cloud.iloc[permutation])
-            is_in_center = is_in_center[permutation]
+            is_in_buffer = is_in_buffer[permutation]
+            if is_in_center is not None:
+                is_in_center = is_in_center[permutation]
 
         if self._mask_column is not None:
             mask = point_cloud[self._mask_column].to_numpy(dtype=bool)
@@ -724,23 +746,25 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             mask = np.ones(len(point_cloud), dtype=bool)
 
         if self._max_points_per_tile is not None and mask.sum() > self._max_points_per_tile:
-            is_in_center_masked = is_in_center[mask]
-            center_points_to_draw = math.ceil(
-                self._max_points_per_tile * is_in_center_masked.sum() / len(is_in_center_masked)
+            non_buffer_points_masked = ~is_in_buffer[mask]
+            non_buffer_points_to_draw = math.ceil(
+                self._max_points_per_tile * non_buffer_points_masked.sum() / len(non_buffer_points_masked)
             )
-            buffer_points_to_draw = max(self._max_points_per_tile - center_points_to_draw, 0)
+            buffer_points_to_draw = max(self._max_points_per_tile - non_buffer_points_to_draw, 0)
 
-            center_mask = np.logical_and(is_in_center, mask)
-            center_draw_mask = np.ones(center_mask.sum(), dtype=bool)
-            center_draw_mask[center_points_to_draw:] = False
-            mask[center_mask] = center_draw_mask
+            non_buffer_mask = np.logical_and(~is_in_buffer, mask)
+            non_buffer_draw_mask = np.ones(non_buffer_mask.sum(), dtype=bool)
+            non_buffer_draw_mask[non_buffer_points_to_draw:] = False
+            mask[non_buffer_mask] = non_buffer_draw_mask
 
-            buffer_mask = np.logical_and(~is_in_center, mask)
+            buffer_mask = np.logical_and(is_in_buffer, mask)
             buffer_draw_mask = np.ones(buffer_mask.sum(), dtype=bool)
             buffer_draw_mask[buffer_points_to_draw:] = False
             mask[buffer_mask] = buffer_draw_mask
 
-        return self._create_model_input_dict(point_cloud, is_in_center, mask, instance_sizes=instance_sizes)
+        return self._create_model_input_dict(
+            point_cloud, is_in_buffer, is_in_center, mask, instance_sizes=instance_sizes
+        )
 
     def _compute_instance_offsets(self, points: PointCloud, instance_ids: npt.NDArray) -> npt.NDArray:
         r"""
@@ -787,7 +811,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
     def _crop_input_tile(
         self, point_cloud: PointCloud, center_point: npt.NDArray, rotation_seed: int
-    ) -> Tuple[PointCloud, npt.NDArray]:
+    ) -> Tuple[PointCloud, npt.NDArray, Optional[npt.NDArray]]:
         r"""
         Selects and extracts a tile from the given point cloud using this dataset's :code:`tile_width` and
         :code:`buffer_width` (constructor arguments) around the given center point. If :code:`self._stage` is
@@ -801,7 +825,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         Returns: A tuple with two elements:
             :code:`tile`: Extracted point cloud tile
-            :code:`is_in_center`: A boolean array indicating which tile points lie in its center region.
+            :code:`is_in_buffer`: A boolean array indicating which tile points lie in the buffer region of the tile.
+            :code:`is_in_center`: A boolean array indicating which tile points lie in the center region of the tile. If
+                :code:`center_width` (constructor argument) is :code:`None`, :code:`None` is returned instead.
 
         Shape:
             - :code:`query_point`: :math:`(2)`
@@ -827,18 +853,26 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             xy = point_cloud_copy.xyz()[:, :2]
 
         is_in_tile = cast(npt.NDArray, (np.abs(xy) <= self._query_radius + self._buffer_width).all(axis=-1))
-        is_in_center = cast(npt.NDArray, (np.abs(xy) <= self._query_radius).all(axis=-1))
 
         point_cloud = cast(PointCloud, point_cloud[is_in_tile].copy())
-        is_in_center = is_in_center[is_in_tile]
+        xy = xy[is_in_tile]
 
-        return point_cloud, is_in_center
+        is_in_buffer = cast(npt.NDArray, (np.abs(xy) > self._query_radius).any(axis=-1))
 
-    def _create_model_input_dict(  # pylint: disable=too-many-locals
+        is_in_center = None
+
+        if self._center_radius is not None:
+            is_in_center = cast(npt.NDArray, (np.abs(xy) <= self._center_radius).all(axis=-1))
+
+        return point_cloud, is_in_buffer, is_in_center
+
+    def _create_model_input_dict(  # pylint: disable=too-many-locals, too-many-branches
         self,
         point_cloud: PointCloud,
-        is_in_center: npt.NDArray,
+        is_in_buffer: npt.NDArray,
+        is_in_center: Optional[npt.NDArray],
         mask: npt.NDArray,
+        *,
         instance_sizes: Optional[Dict[int, int]] = None,
     ) -> Dict[str, Union[str, npt.NDArray, Dict[int, float]]]:
         r"""
@@ -847,7 +881,8 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         Args:
             point_cloud: Point cloud from which to create the model input tile.
-            is_in_center: Boolean mask to indicate which points lie in the center region, i.e., not in the tile buffer.
+            is_in_buffer: Boolean mask to indicate which points lie in the buffer region of the tile.
+            is_in_center: Boolean mask to indicate which points lie in the center region of the tile.
             mask: Boolean mask to indicate the points and their data to be included in the model input tile. If
                 :code:`self._return_not_selected_points` is :code:`True`, the inverse of this mask is included
                 separately in the model input tile.
@@ -865,7 +900,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             | :math:`N` = number of points
         """
 
-        if mask[is_in_center].sum() == 0:
+        if mask[~is_in_buffer].sum() == 0:
             empty_tile: Dict[str, Union[str, npt.NDArray, Dict[int, float]]] = {
                 "points": np.empty((0, 3), dtype=np.float32),
                 "indices": np.empty((0,), dtype=np.int64),
@@ -882,16 +917,23 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                 instance_size_ratios[int(instance_id)] = float(tile_instance_size / total_instance_size)
             tile["instance_size_ratios"] = instance_size_ratios
 
-        data_to_return = [("", point_cloud[mask], is_in_center[mask])]
+        data_to_return = [["", point_cloud[mask], is_in_buffer[mask], None]]
 
         if self._return_not_selected_points:
-            data_to_return.append(("_not_selected", point_cloud[~mask], is_in_center[~mask]))
+            data_to_return.append(["_not_selected", point_cloud[~mask], is_in_buffer[~mask], None])
 
-        for suffix, _point_cloud, _is_in_center in data_to_return:
+        if is_in_center is not None:
+            data_to_return[0][-1] = is_in_center[mask]
+            if self._return_not_selected_points:
+                data_to_return[1][-1] = is_in_center[~mask]
+
+        for suffix, _point_cloud, _is_in_buffer, _is_in_center in data_to_return:
 
             tile[f"points{suffix}"] = _point_cloud[self._columns].to_numpy(dtype=np.float32)
             tile[f"indices{suffix}"] = _point_cloud["point_indices"].to_numpy(dtype=np.int64)
-            tile[f"is_in_center{suffix}"] = _is_in_center
+            tile[f"is_in_buffer{suffix}"] = _is_in_buffer
+            if _is_in_center is not None:
+                tile[f"is_in_center{suffix}"] = _is_in_center
 
             for column in self._extra_columns:
                 tile[f"{column}{suffix}"] = _point_cloud[column].to_numpy()

@@ -32,6 +32,7 @@ class DataloaderConfig:
     input_buffer_width: float = MISSING
     apply_random_shift: bool = True
     in_memory: bool = False
+    input_tile_stride: Optional[float] = None
     max_points_per_tile: Optional[int] = None
     max_shift: Optional[float] = None
     min_instance_proportion_per_tile: Optional[float] = None

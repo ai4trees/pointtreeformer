@@ -30,7 +30,9 @@ class TestScoreBasedTileMerging:
         )
         tile_instance_ids = np.array([1, 1, 0, 0, 2, 2, 2, 3, 3, 3, 3], dtype=np.int64) + start_instance_id
         point_indices = np.array([1, 2, 4, 9, 6, 7, 8, 13, 14, 15, 16], dtype=np.int64)
-        is_in_center = np.array([True, False, True, True, True, True, True, True, True, True, True], dtype=bool)
+        is_in_buffer = np.array(
+            [False, True, False, False, False, False, False, False, False, False, False], dtype=bool
+        )
 
         existing_instance_scores = {0: 0.5, 1: 0.9, 2: 0.8}
         tile_instance_scores = {0: 0.6, 1: 0.7, 2: 0.65, 3: 0.7}
@@ -57,7 +59,7 @@ class TestScoreBasedTileMerging:
             full_instance_ids,
             tile_instance_ids,
             point_indices,
-            is_in_center,
+            is_in_buffer,
             existing_instance_scores,
             tile_instance_scores,
             min_instance_score,
@@ -98,7 +100,7 @@ class TestScoreBasedTileMerging:
         full_instance_ids = np.array([-1, -1, -1, -1, -1, -1, -1, -1], dtype=np.int64) + start_instance_id
         tile_instance_ids = np.array([1, 0, 0, 2, 2, 3], dtype=np.int64) + start_instance_id
         point_indices = np.arange(len(tile_instance_ids), dtype=np.int64)
-        is_in_center = np.array([True, True, False, True, True, True], dtype=bool)
+        is_in_buffer = np.array([False, False, True, False, False, False], dtype=bool)
 
         existing_instance_scores = {}
         tile_instance_scores = {0: 0.9, 1: 0.8, 2: 0.9, 3: 0.2}
@@ -112,7 +114,7 @@ class TestScoreBasedTileMerging:
             full_instance_ids,
             tile_instance_ids,
             point_indices,
-            is_in_center,
+            is_in_buffer,
             existing_instance_scores,
             tile_instance_scores,
             min_instance_score,
@@ -145,7 +147,7 @@ class TestScoreBasedTileMerging:
         full_instance_ids = np.array([-1, 0, 0, 1, 1, 1, -1], dtype=np.int64) + start_instance_id
         tile_instance_ids = np.array([-1, -1], dtype=np.int64) + start_instance_id
         point_indices = np.array([0, len(full_instance_ids) - 1], dtype=np.int64)
-        is_in_center = np.array([True, False], dtype=bool)
+        is_in_buffer = np.array([False, True], dtype=bool)
 
         existing_instance_scores = {0: 0.9, 1: 0.8}
         existing_instance_scores = {
@@ -159,7 +161,7 @@ class TestScoreBasedTileMerging:
             full_instance_ids.copy(),
             tile_instance_ids,
             point_indices,
-            is_in_center,
+            is_in_buffer,
             existing_instance_scores.copy(),
             tile_instance_scores,
             min_instance_score,
@@ -186,7 +188,7 @@ class TestScoreBasedTileMerging:
         full_instance_ids = np.array([-1, 0, 1, 1, 1, 1, -1], dtype=np.int64) + start_instance_id
         tile_instance_ids = np.array([-1, 0, 1, 1], dtype=np.int64) + start_instance_id
         point_indices = np.arange(len(tile_instance_ids), dtype=np.int64)
-        is_in_center = np.ones(len(tile_instance_ids), dtype=bool)
+        is_in_buffer = np.zeros(len(tile_instance_ids), dtype=bool)
 
         existing_instance_scores = {0: 0.9, 1: 0.8}
         existing_instance_scores = {
@@ -204,7 +206,7 @@ class TestScoreBasedTileMerging:
             full_instance_ids.copy(),
             tile_instance_ids,
             point_indices,
-            is_in_center,
+            is_in_buffer,
             existing_instance_scores.copy(),
             tile_instance_scores,
             min_instance_score,
@@ -231,7 +233,7 @@ class TestScoreBasedTileMerging:
         full_instance_ids = np.array([-1, 0, 1, 1, 1, 1, -1], dtype=np.int64) + start_instance_id
         tile_instance_ids = np.array([-1, 0, 1, 1], dtype=np.int64) + start_instance_id
         point_indices = np.arange(len(tile_instance_ids), dtype=np.int64)
-        is_in_center = np.ones(len(tile_instance_ids), dtype=bool)
+        is_in_buffer = np.zeros(len(tile_instance_ids), dtype=bool)
 
         existing_instance_scores = {0: 0.6, 1: 0.5}
         existing_instance_scores = {
@@ -249,7 +251,7 @@ class TestScoreBasedTileMerging:
             full_instance_ids.copy(),
             tile_instance_ids,
             point_indices,
-            is_in_center,
+            is_in_buffer,
             existing_instance_scores.copy(),
             tile_instance_scores,
             min_instance_score,

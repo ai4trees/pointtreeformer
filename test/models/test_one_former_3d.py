@@ -276,7 +276,7 @@ class TestOneformer3d:
 
         point_cloud_sizes = torch.tensor([30, 20], dtype=torch.long, device=device)
 
-        center_mask = torch.ones((num_points,), dtype=torch.bool, device=device)
+        buffer_mask = torch.zeros((num_points,), dtype=torch.bool, device=device)
 
         batch = {}
 
@@ -287,7 +287,7 @@ class TestOneformer3d:
             batch["instance_segmentation_target"] = torch.randint(0, 10, (num_points,), device=device)
 
         output = model(  # pylint: disable=not-callable
-            x, batch_indices, point_cloud_sizes=point_cloud_sizes, center_mask=center_mask, batch=batch
+            x, batch_indices, point_cloud_sizes=point_cloud_sizes, buffer_mask=buffer_mask, batch=batch
         )
 
         assert "semantic_segmentation" in output

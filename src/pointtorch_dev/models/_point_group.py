@@ -231,7 +231,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         batch_indices: torch.Tensor,
         point_cloud_sizes: torch.Tensor,
         batch: Dict[str, Union[List[str], torch.Tensor]],
-        center_mask: torch.Tensor,
+        buffer_mask: torch.Tensor,
     ) -> Dict[str, Any]:
         r"""
         Forward pass of the model. Must be overwritten in subclasses to implement model-specific behaviour.
@@ -242,7 +242,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             point_cloud_sizes: Number of points contained in each input point cloud.
             batch: Dictionary containing the model inputs and during training and evaluation also targets.
                 May be used to retrieve additional model inputs or add additional model targets to the output.
-            center_mask: Boolean mask indicating which points are located in the center part of the input point clouds.
+            buffer_mask: Boolean mask indicating which points are located in the buffer area of the input point clouds.
 
         Returns:
             A dictionary containing the model predictions. The keys depend on the task and the model architecture.
@@ -334,9 +334,10 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
                     *args, semantic_segmentation_labels=semantic_segmentation_labels
                 )
                 for instance_proposal in current_instance_proposals:
-                    if center_mask[instance_proposal].any():
-                        instance_proposals.append(instance_proposal)
-                        instance_proposal_sizes.append(len(instance_proposal))
+                    if buffer_mask[instance_proposal].all():
+                        continue
+                    instance_proposals.append(instance_proposal)
+                    instance_proposal_sizes.append(len(instance_proposal))
 
             if len(instance_proposals) > 0:
                 output["instances"] = torch.concatenate(instance_proposals)
@@ -399,7 +400,9 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             loss_dict["score_net"] = local_loss
 
         if not self._include_buffer_in_loss:
-            center_indices = torch.nonzero(cast(torch.Tensor, batch["is_in_center"])).view(-1)
+            center_indices = torch.nonzero(
+                cast(torch.Tensor, torch.logical_not(cast(torch.Tensor, batch["is_in_buffer"])))
+            ).view(-1)
 
             for key in [
                 "batch_indices",
@@ -601,6 +604,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         state_array_key: str,
         tile_labels: npt.NDArray,
         is_in_center: npt.NDArray,
+        is_in_buffer: npt.NDArray,
         point_indices: npt.NDArray,
         state_array: npt.NDArray,
         tile_dict: Dict[str, Union[str, torch.Tensor]],
@@ -614,8 +618,9 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         Args:
             state_array_key: Unique identifier of the state array in which to insert the predictions.
             tile_labels: Labels for the new tile.
-            is_in_center: Boolean mask indicating which points of the new tile are in the tile center (i.e., non-buffer
-                points).
+            is_in_center: Boolean mask indicating which points of the new tile are in the center area (i.e., the area to
+                keep when stitching tiles).
+            is_in_buffer: Boolean mask indicating which points of the new tile are in the buffer area.
             point_indices: Indices of the points in the new tile within the state array.
             state_array: State array in which to insert the predictions (can be modified in place).
             tile_dict: Dictionary containing all model inputs and outputs for the new tile, which can be used to
@@ -629,14 +634,21 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
 
         if state_array_key != "instance_segmentation":
             return super()._merge_tiles(
-                state_array_key, tile_labels, is_in_center, point_indices, state_array, tile_dict, dataset_partition
+                state_array_key,
+                tile_labels,
+                is_in_center,
+                is_in_buffer,
+                point_indices,
+                state_array,
+                tile_dict,
+                dataset_partition,
             )
 
         return overlap_based_tile_merging(
             state_array,
             tile_labels,
             point_indices,
-            is_in_center,
+            is_in_buffer,
             invalid_instance_id=self._instance_seg_config.invalid_instance_id,
             merging_criterion=self._instance_seg_config.merging_criterion,  # type: ignore[arg-type]
             merging_threshold=self._instance_seg_config.merging_threshold,

@@ -147,8 +147,8 @@ class TestBaseModel:
                 "batch_indices_not_selected": torch.zeros(2, dtype=torch.long, device=device),
                 "point_cloud_sizes": torch.tensor([5], dtype=torch.long, device=device),
                 "point_cloud_sizes_not_selected": torch.tensor([2], dtype=torch.long, device=device),
-                "is_in_center": torch.ones(5, dtype=torch.bool, device=device),
-                "is_in_center_not_selected": torch.ones(2, dtype=torch.bool, device=device),
+                "is_in_buffer": torch.zeros(5, dtype=torch.bool, device=device),
+                "is_in_buffer_not_selected": torch.zeros(2, dtype=torch.bool, device=device),
             }
         ]
         dataloader = PassthroughDataloader(data, {0: "terrain", 1: "trunk", 2: "crown"}, device)

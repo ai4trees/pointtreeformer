@@ -324,7 +324,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         batch_indices: torch.Tensor,
         point_cloud_sizes: torch.Tensor,
         batch: Dict[str, Union[List[str], torch.Tensor]],
-        center_mask: torch.Tensor,
+        buffer_mask: torch.Tensor,
     ) -> Dict[str, Any]:
         r"""
         Forward pass of the model. Must be overwritten in subclasses to implement model-specific behaviour.
@@ -335,7 +335,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             point_cloud_sizes: Number of points contained in each input point cloud.
             batch: Dictionary containing the model inputs and during training and evaluation also targets.
                 May be used to retrieve additional model inputs or add additional model targets to the output.
-            center_mask: Boolean mask indicating which points are located in the center part of the input point clouds.
+            buffer_mask: Boolean mask indicating which points are located in the buffer area of the input point clouds.
 
         Returns:
             A dictionary containing the model predictions. The keys depend on the task and the model architecture.
@@ -394,7 +394,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         return batch
 
-    def _shared_step(  # pylint: disable=arguments-differ, too-many-locals
+    def _shared_step(  # pylint: disable=arguments-differ, too-many-locals, too-many-branches
         self, batch: Dict[str, Union[torch.Tensor, List[str]]], batch_idx: int, dataloader_idx: int = 0
     ) -> Optional[torch.Tensor]:
         """
@@ -425,7 +425,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         # thus, we have to manually empty the cache to prevent out-of-memory errors
         torch.cuda.empty_cache()
 
-        batch.update(self(points, batch["batch_indices"], batch["point_cloud_sizes"], batch, batch["is_in_center"]))
+        batch.update(self(points, batch["batch_indices"], batch["point_cloud_sizes"], batch, batch["is_in_buffer"]))
 
         if self._save_input_dir is not None:
             self.save_inputs(batch, batch_idx, dataloader_idx=dataloader_idx)
@@ -442,6 +442,12 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             self.log(f"{stage}/loss", loss.detach(), on_step=True, batch_size=len(batch["point_cloud_sizes"]))
 
         if stage != "train":
+            if "is_in_center" not in batch:
+                batch["is_in_center"] = torch.logical_not(cast(torch.Tensor, batch["is_in_buffer"]))
+                batch["is_in_center_not_selected"] = torch.logical_not(
+                    cast(torch.Tensor, batch["is_in_buffer_not_selected"])
+                )
+
             batch = self.postprocess_predictions(batch)
 
             batch_interpolated = self.interpolate_predictions(batch, dataset_partition)
@@ -876,17 +882,17 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             the nearest selected point. When the model is in the predict stage state array keys for which
             :code:`is_target` is :code:`True` are not included in the output.
 
-            In addition to the state array keys, the dictionary also includes the keys :code:`is_in_center` and
-            :code:`point_indices`, whose values are retrieved from the input batch and concatenated for selected and
-            non-selected points. Furthermore, the :code:`dataset_id` list and they keys corresponding to the state
-            dictionaries are copied from the input batch to the output.
+            In addition to the state array keys, the dictionary also includes the keys :code:`is_in_center`,
+            :code:`is_in_buffer` and :code:`point_indices`, whose values are retrieved from the input batch and
+            concatenated for selected and non-selected points. Furthermore, the :code:`dataset_id` list and they keys
+            corresponding to the state dictionaries are copied from the input batch to the output.
         """
         stage = getattr(self.trainer.state.stage, "value")
 
         output_batch = {"dataset_id": batch["dataset_id"]}
 
         interpolate_keys = []
-        concatenate_keys = ["is_in_center", "indices"]
+        concatenate_keys = ["is_in_center", "is_in_buffer", "indices"]
 
         if stage in ["validate", "test"] and self._metrics_voxel_size is not None:
             concatenate_keys.append("points")
@@ -1056,6 +1062,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         for i, dataset_id in enumerate(cast(List[str], batch_interpolated["dataset_id"])):
             point_indices = cast(torch.Tensor, batch_interpolated["indices"][i]).detach().cpu().numpy()
+            is_in_buffer = cast(torch.Tensor, batch_interpolated["is_in_buffer"][i]).detach().cpu().numpy()
             is_in_center = cast(torch.Tensor, batch_interpolated["is_in_center"][i]).detach().cpu().numpy()
             self._has_prediction[dataset_partition][dataset_id][point_indices[is_in_center]] = True
             self.prediction_finished[dataset_partition][dataset_id] = cast(
@@ -1077,6 +1084,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                     key,
                     cast(torch.Tensor, batch_interpolated[key][i]).detach().cpu().numpy(),
                     is_in_center,
+                    is_in_buffer,
                     point_indices,
                     state_array[dataset_partition][dataset_id],
                     {key: val[i] for key, val in batch_interpolated.items()},
@@ -1088,6 +1096,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         state_array_key: str,
         tile_labels: npt.NDArray,
         is_in_center: npt.NDArray,
+        is_in_buffer: npt.NDArray,
         point_indices: npt.NDArray,
         state_array: npt.NDArray,
         tile_dict: Dict[str, Any],
@@ -1102,8 +1111,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         Args:
             state_array_key: Unique identifier of the state array in which to insert the predictions.
             tile_labels: Labels for the new tile.
-            is_in_center: Boolean mask indicating which points of the new tile are in the tile center (i.e., non-buffer
-                points).
+            is_in_center: Boolean mask indicating which points of the new tile are in the center area (i.e., the area to
+                keep when stitching tiles).
+            is_in_buffer: Boolean mask indicating which points of the new tile are in the buffer area.
             point_indices: Indices of the points in the new tile within the state array.
             state_array: State array in which to insert the predictions (can be modified in place).
             tile_dict: Dictionary containing all model inputs and outputs for the new tile, which can be used to

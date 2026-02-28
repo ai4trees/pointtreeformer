@@ -16,7 +16,7 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
     full_instance_ids: npt.NDArray,
     tile_instance_ids: npt.NDArray,
     point_indices: npt.NDArray,
-    is_in_center: npt.NDArray,
+    is_in_buffer: npt.NDArray,
     existing_instance_scores: Dict[int, float],
     tile_instance_scores: Dict[int, float],
     min_instance_score: float,
@@ -33,7 +33,7 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
     <https://doi.org/10.48550/arXiv.2506.16991>`__
 
     This merging approach works as follows: (1) Instances in the new tile that overlap with the buffer area of the tile,
-    according to :code:`is_in_center`, are discarded. (2) Matrix-based non-maximum suppression is applied to the
+    according to :code:`is_in_buffer`, are discarded. (2) Matrix-based non-maximum suppression is applied to the
     remaining instances from the new tile and the existing instances that potentially overlap with them. (3) If after
     the non-maximum suppression points remain assigned to multiple instances, they are assigned to the instance with the
     highest quality score if :code:`resolve_overlaps` is :code:`True`.
@@ -42,8 +42,7 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
         full_instance_ids: Existing instance IDs of the full point cloud. Must be consecutive (modified in place).
         tile_instance_ids: Instance IDs of the new tile, including its buffer region.
         point_indices: Indices of the points in the new tile with respect to the full point cloud.
-        is_in_center: Boolean mask indicating which points are in the center region of the tile (i.e., not the buffer
-            region).
+        is_in_buffer: Boolean mask indicating which points are in the buffer region of the tile.
         existing_instance_scores: Quality scores of the existing instances in :code:`full_instance_ids`.
         tile_instance_scores: Quality scores of the new instances in :code:`tile_instance_ids`.
         min_instance_score: Minimum confidence score of the instances to keep after non-maximum suppression.
@@ -61,10 +60,10 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
         - Dictionary containing the quality scores of the instances after merging.
     """
 
-    instance_ids_in_buffer = np.unique(tile_instance_ids[np.logical_not(is_in_center)])
+    instance_ids_in_buffer = np.unique(tile_instance_ids[is_in_buffer])
 
     # consider only new instances that do not overlap with the tile buffer
-    instance_ids_in_tile = np.unique(tile_instance_ids[is_in_center])
+    instance_ids_in_tile = np.unique(tile_instance_ids[np.logical_not(is_in_buffer)])
     instance_ids_in_tile = instance_ids_in_tile[instance_ids_in_tile != invalid_instance_id]
     instance_ids_in_tile = instance_ids_in_tile[np.logical_not(np.isin(instance_ids_in_tile, instance_ids_in_buffer))]
 

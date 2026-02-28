@@ -17,7 +17,7 @@ class TestOverlapBasedTileMerging:
         full_instance_ids = np.array([-1, -1, 0, 0, -1, -1, -1, -1, -1, 1, -1, 2, 2, 2], dtype=np.int64)
         tile_instance_ids = np.array([1, 1, 1, 0, 0, 2, 2, 2, 2, -1], dtype=np.int64)
         point_indices = np.array([1, 2, 3, 5, 6, 7, 8, 9, 10, 11], dtype=np.int64)
-        is_in_center = np.array([True, False, False, True, True, True, True, True, True, False], dtype=bool)
+        is_in_buffer = np.array([False, True, True, False, False, False, False, False, False, True], dtype=bool)
 
         if merging_criterion == "iou":
             expected_merged_instance_ids = np.array([-1, 0, 0, 0, -1, 3, 3, 4, 4, 1, 4, 2, 2, 2], dtype=np.int64)
@@ -28,7 +28,7 @@ class TestOverlapBasedTileMerging:
             full_instance_ids,
             tile_instance_ids,
             point_indices,
-            is_in_center,
+            is_in_buffer,
             merging_criterion=merging_criterion,
             merging_threshold=0.3,
         )
@@ -40,10 +40,10 @@ class TestOverlapBasedTileMerging:
         full_instance_ids = np.array([-1, -1, -1, -1, -1], dtype=np.int64)
         tile_instance_ids = np.array([1, 0, 0], dtype=np.int64)
         point_indices = np.arange(len(tile_instance_ids), dtype=np.int64)
-        is_in_center = np.array([True, True, False], dtype=bool)
+        is_in_buffer = np.array([False, False, True], dtype=bool)
 
         merged_instance_ids = overlap_based_tile_merging(
-            full_instance_ids, tile_instance_ids, point_indices, is_in_center, merging_criterion=merging_criterion
+            full_instance_ids, tile_instance_ids, point_indices, is_in_buffer, merging_criterion=merging_criterion
         )
 
         expected_merged_instance_ids = np.array([1, 0, 0, -1, -1], dtype=np.int64)
@@ -55,10 +55,10 @@ class TestOverlapBasedTileMerging:
         full_instance_ids = np.array([0, 0, 1, 1, 1, 1, 2, 2], dtype=np.int64)
         tile_instance_ids = np.array([1, 1, 1, 0, 0], dtype=np.int64)
         point_indices = np.arange(len(tile_instance_ids), dtype=np.int64)
-        is_in_center = np.array([True, True, True, False, False], dtype=bool)
+        is_in_buffer = np.array([False, False, False, True, True], dtype=bool)
 
         merged_instance_ids = overlap_based_tile_merging(
-            full_instance_ids, tile_instance_ids, point_indices, is_in_center, merging_criterion=merging_criterion
+            full_instance_ids, tile_instance_ids, point_indices, is_in_buffer, merging_criterion=merging_criterion
         )
 
         np.testing.assert_array_equal(full_instance_ids, merged_instance_ids)
@@ -68,10 +68,10 @@ class TestOverlapBasedTileMerging:
         full_instance_ids = np.array([-1, -1, 0, -1, -1, -1], dtype=np.int64)
         tile_instance_ids = np.array([0, 0, 1, 1], dtype=np.int64)
         point_indices = np.arange(len(tile_instance_ids), dtype=np.int64)
-        is_in_center = np.array([False, False, True, True], dtype=bool)
+        is_in_buffer = np.array([True, True, False, False], dtype=bool)
 
         merged_instance_ids = overlap_based_tile_merging(
-            full_instance_ids, tile_instance_ids, point_indices, is_in_center, merging_criterion=merging_criterion
+            full_instance_ids, tile_instance_ids, point_indices, is_in_buffer, merging_criterion=merging_criterion
         )
 
         expected_merged_instance_ids = np.array([-1, -1, 0, 0, -1, -1], dtype=np.int64)
@@ -83,10 +83,10 @@ class TestOverlapBasedTileMerging:
         full_instance_ids = np.array([0, 0, 0, 0, 1, 1, 2, 2, 2], dtype=np.int64)
         tile_instance_ids = np.array([0, 0, 0, 0, 0, 0], dtype=np.int64)
         point_indices = np.arange(len(tile_instance_ids), dtype=np.int64)
-        is_in_center = np.ones(len(tile_instance_ids), dtype=bool)
+        is_in_buffer = np.zeros(len(tile_instance_ids), dtype=bool)
 
         merged_instance_ids = overlap_based_tile_merging(
-            full_instance_ids, tile_instance_ids, point_indices, is_in_center, merging_criterion=merging_criterion
+            full_instance_ids, tile_instance_ids, point_indices, is_in_buffer, merging_criterion=merging_criterion
         )
 
         expected_merged_instance_ids = np.array([0, 0, 0, 0, 1, 1, 2, 2, 2], dtype=np.int64)

@@ -26,27 +26,37 @@ class TestPanopticSegmentationLoader:
         yield cache_dir
         shutil.rmtree(cache_dir)
 
-    @pytest.fixture
-    def point_cloud_files(self, cache_dir: Path) -> List[Path]:
+    @pytest.fixture(name="point_cloud_files")
+    def point_cloud_files(self, request, cache_dir: Path) -> List[Path]:
+        kwargs = getattr(request, "param", {}).copy()
+
         files = []
         columns = ["x", "y", "z", "intensity", "classification", "instance_id", "mask"]
         points = np.array(
             [
                 [
-                    [0, 0.9, 0, 1, 0, 0, 1],  # cluster 1 of point cloud 1
+                    [0, 0, 0, 1, 0, 0, 1],  # cluster 1 of point cloud 1
                     [0, 1.1, 0, 2, 0, 0, 1],
                     [10, 10.9, 0, 1, 1, -1, 1],  # cluster 2 of point cloud 1
                     [10, 11.1, 0, 2, 1, 1, 1],
+                    [0, 2.8, 0, 2, 0, 0, 1],  # cluster 3 of point cloud 1
+                    [0, 3.1, 0, 2, 0, 0, 1],
                 ],
                 [
-                    [0.1, 0.9, 0, 1, 1, 0, 1],  # cluster 1 of point cloud 2
+                    [0, 0, 0, 1, 1, 0, 1],  # cluster 1 of point cloud 2
                     [0.1, 1.1, 0, 2, 1, 0, 1],
                     [10.1, 10.9, 0, 1, 1, -1, 1],  # cluster 2 of point cloud 2
                     [10.1, 11.1, 0, 2, 1, 1, 1],
+                    [0.1, 2.9, 0, 2, 1, 0, 1],  # cluster 3 of point cloud 2
+                    [0.1, 3.2, 0, 2, 1, 0, 1],
                 ],
             ],
             dtype=np.float64,
         )
+
+        if not kwargs.get("include_neighboring_tiles", False):
+            points = points[:, :4]
+
         for idx, data in enumerate(points):
             file_path = Path(cache_dir) / f"point_cloud_{idx}.h5"
             point_cloud = PointCloud(data, columns=columns, identifier=f"point_cloud_{idx}")
@@ -57,13 +67,18 @@ class TestPanopticSegmentationLoader:
             files.append(file_path)
         return files
 
+    @pytest.mark.parametrize(
+        "stage, point_cloud_files",
+        [("train", {"include_neighboring_tiles": False}), ("predict", {"include_neighboring_tiles": True})],
+        indirect=["point_cloud_files"],
+    )
     @pytest.mark.parametrize("batch_size, max_points_per_tile", [(2, 10), (2, None)])
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
     @pytest.mark.parametrize(
         "columns, extra_columns, mask_column", [(None, None, None), (["intensity"], ["intensity"], "mask")]
     )
     @pytest.mark.parametrize("num_workers", [0, 2, -1])
-    @pytest.mark.parametrize("stage", ["train", "predict"])
+    @pytest.mark.parametrize("input_tile_stride", [None, 1.0])
     def test_loader(  # pylint: disable=too-many-positional-arguments, too-many-locals
         self,
         batch_size: int,
@@ -74,6 +89,7 @@ class TestPanopticSegmentationLoader:
         extra_columns: Optional[List[str]],
         mask_column: Optional[str],
         num_workers: int,
+        input_tile_stride: Optional[float],
         stage: str,
         cache_dir: Path,
     ):
@@ -81,7 +97,7 @@ class TestPanopticSegmentationLoader:
             point_cloud_files,
             task=task,
             input_tile_width=2.0,
-            input_buffer_width=1.0,
+            input_buffer_width=0.7,
             batch_size=batch_size,
             stage=stage,
             cache_dir=cache_dir,
@@ -89,6 +105,7 @@ class TestPanopticSegmentationLoader:
             columns=columns,
             extra_columns=extra_columns,
             id_to_class={0: "test_0", 1: "test_1"},
+            input_tile_stride=input_tile_stride,
             instance_segmentation_target_column="instance_id",
             mask_column=mask_column,
             max_points_per_tile=max_points_per_tile,
@@ -99,22 +116,43 @@ class TestPanopticSegmentationLoader:
             semantic_segmentation_target_column="classification",
         )
 
-        tile = loader[0]
+        tile_0 = loader[0]
+        tile_1 = loader[2] if stage == "train" else loader[1]
 
-        assert "dataset_id" in tile
-        assert tile["dataset_id"] == "point_cloud_0"
+        for tile in [tile_0, tile_1]:
+            assert "dataset_id" in tile
+            assert tile["dataset_id"] == "point_cloud_0"
 
-        assert "indices" in tile and len(tile["indices"]) == 2
-        assert 0 in tile["indices"] and 1 in tile["indices"]
+        assert "indices" in tile_0 and len(tile_0["indices"]) == 2
+        assert 0 in tile_0["indices"] and 1 in tile_0["indices"]
 
-        assert loader.dataset_size("point_cloud_0") == 4
-        assert loader.dataset_size("point_cloud_1") == 4
+        if stage == "train":
+            assert "indices" in tile_1 and len(tile_1["indices"]) == 2
+            assert 2 in tile_1["indices"] and 3 in tile_1["indices"]
+        elif input_tile_stride is not None:
+            assert "indices" in tile_1 and len(tile_1["indices"]) == 3
+            assert 1 in tile_1["indices"] and 4 in tile_1["indices"] and 5 in tile_1["indices"]
+        else:
+            assert "indices" in tile_1 and len(tile_1["indices"]) == 2
+            assert 4 in tile_1["indices"] and 5 in tile_1["indices"]
+
+        num_points = 4 if stage == "train" else 6
+        if stage == "train":
+            num_tiles = 4
+        else:
+            if input_tile_stride is not None:
+                num_tiles = 8
+            else:
+                num_tiles = 6
+
+        assert loader.dataset_size("point_cloud_0") == num_points
+        assert loader.dataset_size("point_cloud_1") == num_points
         assert loader.dataset_size("dummy") is None
 
         expected_dims = 4 if columns is not None else 3
         # in the first case, all points of the mock dataset fit into one batch
-        expected_num_batch_items = 4 if max_points_per_tile is not None else 2
-        expected_num_batches = 4 // expected_num_batch_items
+        expected_num_batch_items = num_tiles if max_points_per_tile is not None else 2
+        expected_num_batches = num_tiles // expected_num_batch_items
 
         num_batches = 0
         for batch in loader:
@@ -134,24 +172,28 @@ class TestPanopticSegmentationLoader:
 
         assert num_batches == expected_num_batches
 
+    @pytest.mark.parametrize("point_cloud_files", [{"include_neighboring_tiles": True}], indirect=["point_cloud_files"])
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
     @pytest.mark.parametrize("stage", ["val", "test", "predict"])
+    @pytest.mark.parametrize("input_tile_stride", [None, 1.0])
     def test_non_train_mode(
         self,
         point_cloud_files: List[Path],
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage: Literal["val", "test", "predict"],
+        input_tile_stride: Optional[float],
         cache_dir: Path,
     ):
         loader = PanopticSegmentationLoader(
             point_cloud_files,
             task=task,
             input_tile_width=2.0,
-            input_buffer_width=1.0,
-            batch_size=2,
+            input_buffer_width=0.7 if input_tile_stride else 1.0,
+            batch_size=4 if input_tile_stride else 3,
             stage=stage,
             cache_dir=cache_dir,
             id_to_class={0: "test_0", 1: "test_1"},
+            input_tile_stride=input_tile_stride,
             instance_segmentation_target_column="instance_id",
             sampling_tile_width=1.0,
             seed=None,  # is fully deterministic
@@ -161,8 +203,30 @@ class TestPanopticSegmentationLoader:
         # both batches cover the two different point clouds completely and sequentially
         for idx, batch in enumerate(loader):
             assert all(dataset_id == f"point_cloud_{idx}" for dataset_id in batch["dataset_id"])
-            assert len(batch["indices"]) == 4
-            np.testing.assert_array_equal(np.array([0, 1, 2, 3], dtype=np.int64), batch["indices"])
+            assert len(np.unique(batch["indices"])) == 6
+            expected_batch_items = [
+                np.array([0, 1, 4], dtype=np.int64),
+                np.array([1, 4, 5], dtype=np.int64),
+                np.array([2, 3], dtype=np.int64),
+            ]
+            if input_tile_stride is None:
+                # some points are included several times due to the larger buffer that is used when no stride is set
+                expected_batch_items = [
+                    np.array([0, 1, 4], dtype=np.int64),
+                    np.array([1, 4, 5], dtype=np.int64),
+                    np.array([2, 3], dtype=np.int64),
+                ]
+            else:
+                # some points are included several times due to smaller stride
+                expected_batch_items = [
+                    np.array([0, 1], dtype=np.int64),
+                    np.array([1, 4, 5], dtype=np.int64),
+                    np.array([4, 5], dtype=np.int64),
+                    np.array([2, 3], dtype=np.int64),
+                ]
+            for batch_idx in range(len(batch["point_cloud_sizes"])):
+                batch_mask = batch["batch_indices"] == batch_idx
+                np.testing.assert_array_equal(sorted(batch["indices"][batch_mask]), expected_batch_items[batch_idx])
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
     @pytest.mark.parametrize("stage", ["train", "predict"])

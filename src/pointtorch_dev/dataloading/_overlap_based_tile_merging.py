@@ -12,7 +12,7 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals
     full_instance_ids: npt.NDArray,
     tile_instance_ids: npt.NDArray,
     point_indices: npt.NDArray,
-    is_in_center: npt.NDArray,
+    is_in_buffer: npt.NDArray,
     *,
     invalid_instance_id: int = -1,
     merging_criterion: Literal["iou", "overlap_smaller"] = "overlap_smaller",
@@ -27,8 +27,7 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals
         full_instance_ids: Instance IDs of the full point cloud. Must be consecutive and start with 0.
         tile_instance_ids: Instance IDs of the new tile, including its buffer region.
         point_indices: Indices of the points in the new tile with respect to the full point cloud.
-        is_in_center: Boolean masking indicating which points are in the center region of the tile (i.e., not the buffer
-            region).
+        is_in_buffer: Boolean masking indicating which points are in the buffer region of the tile.
         invalid_instance_id: ID assigned to points not (yet) assigned to any instance. Must be either zero or a negative
             number. Defaults to `-1`.
         merging_criterion: Criterion that should be used to decide whether to merge two instances: `"iou"`: the
@@ -43,7 +42,7 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals
         - :attr:`full_instance_ids`: :math:`(N)`
         - :attr:`tile_instance_ids`: :math:`(N_i)`
         - :attr:`point_indices`: :math:`(N_i)`
-        - :attr:`is_in_center`: :math:`(N_i)`
+        - :attr:`is_in_buffer`: :math:`(N_i)`
 
         | where
         |
@@ -68,7 +67,7 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals
 
         previous_instance_ids = full_instance_ids[instance]
 
-        if not is_in_center[instance_mask].any():
+        if is_in_buffer[instance_mask].all():
             continue
 
         # all points of the instance are already assingned

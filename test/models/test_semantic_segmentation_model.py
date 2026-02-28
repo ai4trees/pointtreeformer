@@ -209,12 +209,12 @@ class TestSemanticSegmentationModel:
                     0, len(classes_to_aggregate), (num_points,), device=device
                 )
 
-        center_mask = torch.ones((num_points,), dtype=torch.bool, device=device)
-        center_mask[:10] = False
-        center_mask[95:] = False
+        buffer_mask = torch.zeros((num_points,), dtype=torch.bool, device=device)
+        buffer_mask[:10] = True
+        buffer_mask[95:] = True
 
         output = model(  # pylint: disable=not-callable
-            x, batch_indices, point_cloud_sizes=point_cloud_sizes, batch=batch, center_mask=center_mask
+            x, batch_indices, point_cloud_sizes=point_cloud_sizes, batch=batch, buffer_mask=buffer_mask
         )
 
         assert "semantic_segmentation" in output

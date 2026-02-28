@@ -292,9 +292,9 @@ class TestPointGroup:
 
         point_cloud_sizes = torch.tensor([30, 20], dtype=torch.long, device=device)
 
-        center_mask = torch.ones((num_points,), dtype=torch.bool, device=device)
-        center_mask[:10] = False
-        center_mask[95:] = False
+        buffer_mask = torch.zeros((num_points,), dtype=torch.bool, device=device)
+        buffer_mask[:10] = True
+        buffer_mask[95:] = True
 
         batch = {}
 
@@ -306,7 +306,7 @@ class TestPointGroup:
             batch["instance_segmentation_target"] = torch.randint(0, 10, (num_points,), device=device)
 
         output = model(  # pylint: disable=not-callable
-            points, batch_indices, point_cloud_sizes=point_cloud_sizes, batch={}, center_mask=center_mask
+            points, batch_indices, point_cloud_sizes=point_cloud_sizes, batch={}, buffer_mask=buffer_mask
         )
 
         if task == "panoptic_segmentation":

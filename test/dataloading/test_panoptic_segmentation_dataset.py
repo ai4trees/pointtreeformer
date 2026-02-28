@@ -215,6 +215,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
     @pytest.mark.parametrize("query_point", [np.array([0.0, 1.0]), np.array([0.0, 1.0, 0.0])])
     @pytest.mark.parametrize("full_resolution", [True, False])
     @pytest.mark.parametrize("stage", ["train", "predict"])
+    @pytest.mark.parametrize("center_width", [None, 1.0])
     @pytest.mark.parametrize("return_not_selected_points", [True, False])
     def test_panoptic_segmentation_dataset(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements, too-many-positional-arguments
         self,
@@ -224,6 +225,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         query_point: npt.NDArray,
         full_resolution: bool,
         stage: str,
+        center_width: Optional[float],
         return_not_selected_points: Optional[bool],
         point_cloud: PointCloud,
         point_cloud_full_resolution: PointCloud,
@@ -249,6 +251,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             task=task,
             tile_width=2,
             buffer_width=1,
+            center_width=center_width,
             columns=columns,
             return_not_selected_points=return_not_selected_points,
             stage=stage,
@@ -269,7 +272,8 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             np.array([0, 2, 4], dtype=np.int64) if full_resolution else np.array([0, 1, 2], dtype=np.int64)
         )
         expected_points = point_cloud.iloc[expected_indices][selected_features].to_numpy()
-        expected_is_in_center = np.array([True, True, False])
+        expected_is_in_buffer = np.array([False, False, True])
+        expected_is_in_center = np.array([False, True, False])
         expected_semantic_segmentation_target = point_cloud.iloc[expected_indices][
             semantic_segmentation_target_column
         ].to_numpy()
@@ -277,7 +281,13 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         assert expected_dataset_id == tile["dataset_id"]
         np.testing.assert_almost_equal(expected_points, cast(npt.NDArray, tile["points"][tile_sort_indices]))
         np.testing.assert_array_equal(expected_indices, tile["indices"][tile_sort_indices])
-        np.testing.assert_array_equal(expected_is_in_center, tile["is_in_center"][tile_sort_indices])
+        np.testing.assert_array_equal(expected_is_in_buffer, tile["is_in_buffer"][tile_sort_indices])
+
+        if center_width is not None:
+            np.testing.assert_array_equal(expected_is_in_center, tile["is_in_center"][tile_sort_indices])
+        else:
+            assert "is_in_center" not in tile
+
         if task in ["semantic_segmentation", "panoptic_segmentation"] and stage != "predict":
             np.testing.assert_array_equal(
                 expected_semantic_segmentation_target, tile["semantic_segmentation_target"][tile_sort_indices]
@@ -311,7 +321,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         else:
             assert "points_not_selected" not in tile
             assert "indices_not_selected" not in tile
-            assert "is_in_center_not_selected" not in tile
+            assert "is_in_buffer_not_selected" not in tile
             assert "semantic_segmentation_target_not_selected" not in tile
 
         if stage == "predict":
@@ -477,7 +487,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         ],
     )
     @pytest.mark.parametrize("downsampled", [True, False])
-    @pytest.mark.parametrize("invalid_instance_id", [-0, -1])
+    @pytest.mark.parametrize("invalid_instance_id", [0, -1])
     def test_instance_size_ratios(
         self,
         stage: Literal["train", "predict"],
@@ -519,7 +529,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
     @pytest.mark.parametrize("min_instance_proportion_per_tile", [None, 0.5, 0.8])
     @pytest.mark.parametrize("use_large_instance", [True, False])
     @pytest.mark.parametrize("instance_ids_mode", ["default", "invalid"])
-    @pytest.mark.parametrize("invalid_instance_id", [-0, -1])
+    @pytest.mark.parametrize("invalid_instance_id", [0, -1])
     def test_instance_data(  # pylint: disable=too-many-positional-arguments
         self,
         point_cloud: PointCloud,
@@ -576,7 +586,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
     @pytest.mark.parametrize("min_instance_proportion_per_tile", [None, 0.5, 0.8])
     @pytest.mark.parametrize("use_large_instance", [True, False])
-    @pytest.mark.parametrize("invalid_instance_id", [-0, -1])
+    @pytest.mark.parametrize("invalid_instance_id", [0, -1])
     def test_get_instances_by_id(  # pylint: disable=too-many-positional-arguments
         self,
         point_cloud: PointCloud,
@@ -705,9 +715,12 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         else:
             assert dataset.semantic_class_distribution() is None
 
+    @pytest.mark.parametrize("center_width", [None, 1.0])
     @pytest.mark.parametrize("stage", ["train", "predict"])
     @pytest.mark.parametrize("move_to_to_tile_corner", [True, False])
-    def test_is_in_center(self, point_cloud: PointCloud, cache_dir: Path, stage: str, move_to_to_tile_corner: bool):
+    def test_is_buffer_and_center(
+        self, point_cloud: PointCloud, cache_dir: Path, center_width: float, stage: str, move_to_to_tile_corner: bool
+    ):
         if move_to_to_tile_corner:
             point_cloud.loc[0, ["x", "y"]] = [-1, 0]
 
@@ -717,6 +730,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             task="panoptic_segmentation",
             tile_width=2,
             buffer_width=1,
+            center_width=center_width,
             stage=stage,
         )
 
@@ -725,12 +739,18 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         # in train mode, a random rotation is applied to the tile that would move corner points from within (excludes
         # buffer region) out of the center region
-        expected_is_in_center = (
-            np.array([False, True, False])
+        expected_is_in_buffer = (
+            np.array([True, False, True])
             if (stage == "train" and move_to_to_tile_corner)
-            else np.array([True, True, False])
+            else np.array([False, False, True])
         )
-        np.testing.assert_array_equal(expected_is_in_center, tile["is_in_center"][tile_sort_indices])
+        np.testing.assert_array_equal(expected_is_in_buffer, tile["is_in_buffer"][tile_sort_indices])
+
+        if center_width is None:
+            assert "is_in_center" not in tile
+        else:
+            expected_is_in_center = np.array([False, True, False])
+            np.testing.assert_array_equal(expected_is_in_center, tile["is_in_center"][tile_sort_indices])
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"])
     @pytest.mark.parametrize("stage", ["train", "predict"])
@@ -985,6 +1005,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             task="panoptic_segmentation",
             tile_width=2,
             buffer_width=1,
+            center_width=1,
             return_not_selected_points=True,
             stage="train",
             max_points_per_tile=1,
@@ -996,8 +1017,11 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         assert len(tile["indices_not_selected"]) == 2
         assert np.isin(tile["indices_not_selected"], [0, 1, 2]).all()
         assert tile["indices"][0] not in tile["indices_not_selected"]
-        assert tile["is_in_center_not_selected"].sum() == 1
-        assert tile["indices_not_selected"][np.argmin(tile["is_in_center_not_selected"])] == 2
+        assert tile["is_in_buffer_not_selected"].sum() == 1
+        assert tile["indices_not_selected"][np.argmax(tile["is_in_buffer_not_selected"])] == 2
+        assert tile["is_in_center_not_selected"].sum() <= 1
+        if tile["is_in_center_not_selected"].sum() == 1:
+            assert tile["indices_not_selected"][np.argmax(tile["is_in_center_not_selected"])] == 1
 
     @pytest.mark.parametrize("stage", ["train", "predict"])
     def test_random_rotation_in_train(self, point_cloud: PointCloud, cache_dir: Path, stage: str):
@@ -1155,4 +1179,31 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         with pytest.raises(RuntimeError):
             dataset._compute_instance_origins_and_shapes(  # pylint: disable=protected-access
                 point_cloud, relevant_instance_points_mask, all_instance_tiles
+            )
+
+    def test_invalid_center_width(self, point_cloud: PointCloud, cache_dir: Path):
+        with pytest.raises(ValueError):
+            PanopticSegmentationDataset(
+                point_cloud,
+                cache_dir=cache_dir,
+                center_width=-1,
+                task="panoptic_segmentation",
+                tile_width=2,
+                buffer_width=1,
+                return_not_selected_points=True,
+                stage="predict",
+                max_points_per_tile=1,
+            )
+
+        with pytest.raises(ValueError):
+            PanopticSegmentationDataset(
+                point_cloud,
+                cache_dir=cache_dir,
+                center_width=3,
+                task="panoptic_segmentation",
+                tile_width=2,
+                buffer_width=1,
+                return_not_selected_points=True,
+                stage="predict",
+                max_points_per_tile=1,
             )

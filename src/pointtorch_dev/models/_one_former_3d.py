@@ -145,7 +145,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         batch_indices: torch.Tensor,
         point_cloud_sizes: torch.Tensor,
         batch: Dict[str, Any],
-        center_mask: torch.Tensor,
+        buffer_mask: torch.Tensor,
     ) -> Dict[str, Union[torch.Tensor, Dict[str, Any]]]:
         r"""
         Forward pass of the model.
@@ -156,7 +156,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             point_cloud_sizes: Number of points contained in each input point cloud.
             batch: Dictionary containing the model inputs and during training and evaluation also targets.
                 May be used to retrieve additional model inputs or add additional model targets to the output.
-            center_mask: Boolean mask indicating which points are located in the center part of the input point clouds.
+            buffer_mask: Boolean mask indicating which points are located in the buffer area of the input point clouds.
 
         Returns: A dictionary containing the model predictions with the following keys:
             - :code:`"oneformer_3d"`: Dictionary containing the outputs of the OneFormer3D head
@@ -346,6 +346,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         state_array_key: str,
         tile_labels: npt.NDArray,
         is_in_center: npt.NDArray,
+        is_in_buffer: npt.NDArray,
         point_indices: npt.NDArray,
         state_array: npt.NDArray,
         tile_dict: Dict[str, Any],
@@ -359,8 +360,9 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         Args:
             state_array_key: Unique identifier of the state array in which to insert the predictions.
             tile_labels: Labels for the new tile.
-            is_in_center: Boolean mask indicating which points of the new tile are in the tile center (i.e., non-buffer
-                points).
+            is_in_center: Boolean mask indicating which points of the new tile are in the center area (i.e., the area to
+                keep when stitching tiles).
+            is_in_buffer: Boolean mask indicating which points of the new tile are in the buffer area.
             point_indices: Indices of the points in the new tile within the state array.
             state_array: State array in which to insert the predictions (can be modified in place).
             tile_dict: Dictionary containing all model inputs and outputs for the new tile, which can be used to
@@ -374,7 +376,14 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         if state_array_key != "instance_segmentation":
             return super()._merge_tiles(
-                state_array_key, tile_labels, is_in_center, point_indices, state_array, tile_dict, dataset_partition
+                state_array_key,
+                tile_labels,
+                is_in_center,
+                is_in_buffer,
+                point_indices,
+                state_array,
+                tile_dict,
+                dataset_partition,
             )
 
         dataset_id = tile_dict["dataset_id"]
@@ -388,7 +397,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             state_array,
             tile_labels,
             point_indices,
-            is_in_center,
+            is_in_buffer,
             instance_scores_state_dict,
             cast(Dict[int, float], tile_dict["instance_scores"]),
             min_instance_score=self.oneformer_3d_head.min_instance_score,

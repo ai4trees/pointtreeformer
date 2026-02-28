@@ -75,6 +75,9 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         in_memory: Whether the individual datasets should all be kept in memory. If :code:`True` and :code:`stage` !=
             :code:`"train"`, the datasets are not loaded into memory immediately, but one after another during
             sequential sampling in order to limit resource usage. Defaults to :code:`False`.
+        input_tile_stride: Stride of the tiles that serve as model input. The stride is only applied when
+            :code:`stage != "train"`. The stride must be a positive number that is <= :code:`tile_width`. If not
+            specified, the stride is set to :code:`tile_width`.
         instance_segmentation_target_column: Name of the point cloud column containing the ground truth instance IDs for
             instance segmentation. Defaults to `"instance_id"`.
         mask_column: Name of a point cloud column to be used as a mask for selecting the model input points. If
@@ -161,6 +164,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         extra_columns: Optional[List[str]] = None,
         id_to_class: Optional[Dict[int, str]] = None,
         in_memory: bool = False,
+        input_tile_stride: Optional[float] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
         mask_column: Optional[str] = None,
@@ -260,6 +264,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                     columns=columns,
                     extra_columns=extra_columns,
                     id_to_class=id_to_class,
+                    input_tile_stride=input_tile_stride,
                     instance_segmentation_target_column=instance_segmentation_target_column,
                     mask_column=mask_column,
                     overwrite_cache=overwrite_cache,
@@ -316,6 +321,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         file_path: Union[str, Path],
         numpy_generator: np.random.Generator,
         input_tile_width: float,
+        input_tile_stride: Optional[float],
         input_buffer_width: float,
         cache_dir: Union[str, Path],
         columns: Optional[List[str]],
@@ -412,6 +418,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 input_buffer_width,
                 self._stage,
                 cache_dir,
+                center_width=input_tile_stride,
                 columns=columns,
                 extra_columns=extra_columns,
                 generator=numpy_generator,
@@ -427,15 +434,19 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 **dataset_kwargs,
             )
 
-        tile_indices, _, query_points = tile_point_cloud(
-            point_cloud.xyz(), input_tile_width, dim=2, point_origin=dataset.tile_origin
+        tile_indices, query_points, _ = tile_point_cloud(
+            point_cloud.xyz(),
+            input_tile_width,
+            dim=2,
+            point_origin=dataset.tile_origin,
+            stride=input_tile_stride if self._stage != "train" else None,
         )
 
         num_samples = len(tile_indices)  # in all stages make number of samples based on input tile width
 
         sampling_tile_class_counts: Optional[npt.NDArray] = None
         if self._stage == "train":
-            tile_indices, point_indices_per_tile, query_points = tile_point_cloud(
+            tile_indices, query_points, point_indices_per_tile = tile_point_cloud(
                 point_cloud.xyz(), self._sampling_tile_width, dim=2, point_origin=dataset.tile_origin
             )
 
