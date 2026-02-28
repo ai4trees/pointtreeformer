@@ -25,11 +25,13 @@ class TestCollateFunctions:
                     "points": np.array([0, 1, 2], dtype=np.float64),
                     "points_not_selected": np.array([11], dtype=np.int64),
                     "dataset_id": "test1",
+                    "instance_size_ratios": {0: 0.5, 1: 1.0},
                 },
                 {
                     "points": np.array([3, 4, 5, 6], dtype=np.float64),
                     "points_not_selected": np.array([7, 9], dtype=np.int64),
                     "dataset_id": "test2",
+                    "instance_size_ratios": {0: 0.75, 1: 0.5, 2: 1.0},
                 },
             ]
         else:
@@ -38,11 +40,13 @@ class TestCollateFunctions:
                     "points": torch.tensor([0, 1, 2], dtype=torch.double),
                     "points_not_selected": torch.tensor([11], dtype=torch.long),
                     "dataset_id": "test1",
+                    "instance_size_ratios": {0: 0.5, 1: 1.0},
                 },
                 {
                     "points": torch.tensor([3, 4, 5, 6], dtype=torch.double),
                     "points_not_selected": torch.tensor([7, 9], dtype=torch.long),
                     "dataset_id": "test2",
+                    "instance_size_ratios": {0: 0.75, 1: 0.5, 2: 1.0},
                 },
             ]
         batch = collate_variable_size_batch(batch_items)
@@ -53,6 +57,7 @@ class TestCollateFunctions:
         np.testing.assert_array_equal(np.array([3, 4], dtype=np.int64), batch["point_cloud_sizes"])
         np.testing.assert_array_equal(np.array([11, 7, 9], dtype=np.int64), batch["points_not_selected"])
         assert batch["dataset_id"] == ["test1", "test2"]
+        assert batch["instance_size_ratios"] == [{0: 0.5, 1: 1.0}, {0: 0.75, 1: 0.5, 2: 1.0}]
 
     def test_identity_collate(self):
         batch_items = [

@@ -10,37 +10,47 @@ import torch
 
 def collate_variable_size_batch(
     batch_items: List[Dict[str, Union[str, torch.Tensor, numpy.ndarray]]],
-) -> Dict[str, Union[List[str], torch.Tensor]]:
+) -> Dict[str, Union[List[Any], torch.Tensor]]:
     r"""
     Collate function for batches where the batch items contain a varying number of points.
 
-    The input of the collate function is a list of batch items, where each batch item is represented by a dictionary.
-    The values of the dictionaries must be either numpy arrays or PyTorch tensors. The list of dictionaries is merged
-    into to a single dictionary by concatenating the numpy arrays or PyTorch tensors of all batch items without creating
-    a new batch dimension. The resulting tensors have shape :math:`(N_1 + ... + N_B, ...)` where
-    :math:`N_i = \text{ number of points in the i-th input point cloud}`. Since there is no additional batch dimension,
-    the information which point belongs to which point cloud is encoded by adding two entries to the dictionary:
-    `batch_indices` and `point_cloud_sizes`. `batch_indices` has shape :math:`(N_1 + ... + N_n)` where
-    :math:`N_i = \text{ number of points in the i-th neighborhood}` and contains indices that indicate to which point
-    cloud in the batch a point belongs. `point_cloud_sizes` has shape :math:`(B)`, where `B = batch size` and contains
-    the size of each point cloud in the batch. More details on batching point clouds of variable size, are given in
-    `Thomas, Hugues. Learning new representations for 3D point cloud semantic segmentation. Doctoral dissertation.
-    Université Paris sciences et lettres, 2019. (sections IV.2.7.a and IV.2.7.c) \
-    <https://pastel.hal.science/tel-02458455/file/2019PSLEM048_archivage.pdf>`__.
+    Each element in :code:`batch_items` must be a dictionary with identical keys. Array-like entries (NumPy arrays or
+    PyTorch tensors) are concatenated across the batch without introducing a new batch dimension and converted into
+    PyTorch tensors. Non-array entries (e.g., strings, dictionaries) are collected into Python lists of length `B`.
+
+    All dictionary keys starting with :code:`"points"` are treated as variable-size point sets. For every such key
+    (e.g., :code:`"points"`, :code:`"points_0"`), the corresponding arrays or tensors are concatenated along the first
+    dimension, resulting in a tensor of shape :math:`(N_1 + \dots + N_B, ...)`, where :math:`N_i` denotes the number
+    of points for that key in the i-th batch item.
+
+    Since there is no additional batch dimension, the information which point belongs to which point cloud is encoded by
+    adding two entries to the dictionary::
+
+    - :code:`"batch_indices{suffix}"`: A tensor of shape :math:`(N_1 + \dots + N_B,)` containing the batch index for
+      each element.
+    - `"point_cloud_sizes{suffix}"`: A tensor of shape :math:`(B,)` containing the number of points for each batch item.
+
+    Here, :code:`{suffix}` corresponds to the substring following :code:`"points"` in the original key.
+
+    More details on batching point clouds of variable size, are given in `Thomas, Hugues. Learning new representations \
+    for 3D point cloud semantic segmentation. Doctoral dissertation. Université Paris sciences et lettres, 2019. \
+    (sections IV.2.7.a and IV.2.7.c) <https://pastel.hal.science/tel-02458455/file/2019PSLEM048_archivage.pdf>`__.
 
     Args:
         batch_items: List of dictionaries, where each dictionary represents one batch item. All dictionaries are
-            expected to contain the same keys. All dictionaries must at least contain the key `"points", representing
-            the points of the respective point cloud.  Keys representing additional points that should not be used as
-            model input, but are still included in the batch (i.e., for interpolation during prediction), should have
-            the prefix `not_selected`.
+            expected to contain the same keys. Values must be either NumPy arrays, PyTorch tensors, or non-array
+            objects (e.g., strings). All dictionaries must contain at least one key starting with :code:`"points",
+            representing the points of the respective variable-sized point set.
 
     Returns:
-        A single dictionary representing the collated batch. The concatenated tensors contained in the dictionary
-        have shape :math:`(N_1 + ... + N_n, ...)` where :math:`N_i = \text{ number of points in the i-th neighborhood}`.
+        A single dictionary containing:
+            - Concatenated tensors for all array-like inputs.
+            - Lists for non-tensor inputs.
+            - For each key :code:`"points{suffix}"`, additional tensors :code:`"batch_indices{suffix}"` and 
+              :code:`"point_cloud_sizes{suffix}"`.
 
     Raises:
-        ValueError: If the list of batch items is empty.
+        ValueError: If :code:`batch_items` is empty.
     """
 
     if len(batch_items) == 0:
@@ -56,21 +66,21 @@ def collate_variable_size_batch(
 
     for key in batch_components:
         batch_component: List[Union[str, torch.Tensor]] = []
-        is_string_component = False
+        is_list_component = False
         for idx, batch_item in enumerate(batch_items):
-            if isinstance(batch_item[key], str):
-                is_string_component = True
-                batch_component.append(cast(str, batch_item[key]))
-            elif isinstance(batch_item[key], numpy.ndarray):
+            if isinstance(batch_item[key], numpy.ndarray):
                 batch_component.append(torch.from_numpy(batch_item[key]))
-            else:
+            elif isinstance(batch_item[key], torch.Tensor):
                 batch_component.append(cast(torch.Tensor, batch_item[key]))
+            else:
+                is_list_component = True
+                batch_component.append(cast(str, batch_item[key]))
 
             if key in point_keys:
                 batch_indices[key].extend([idx] * len(batch_item[key]))
                 point_cloud_sizes[key].append(len(batch_item[key]))
 
-        if is_string_component:
+        if is_list_component:
             collated_batch[key] = cast(List[str], batch_component)
         else:
             collated_batch[key] = torch.cat(cast(List[torch.Tensor], batch_component))

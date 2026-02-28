@@ -28,17 +28,29 @@ class MockDataset(Dataset):
 
     def __getitem__(self, index: int) -> Dict[str, numpy.ndarray]:
         if self._create_empty_batches:
+            tile_dict = {"dataset_id": "test", "instance_size_ratios": {}}
             if not self._multiple_point_count_keys:
-                return {
-                    "points": numpy.empty((0, 3), dtype=numpy.float64),
-                    "point_indices": numpy.empty((0,), dtype=numpy.int64),
+                tile_dict.update(
+                    {
+                        "points": numpy.empty((0, 3), dtype=numpy.float64),
+                        "point_indices": numpy.empty((0,), dtype=numpy.int64),
+                    }
+                )
+                return tile_dict
+
+            tile_dict.update(
+                {
+                    "dataset_id": "test",
+                    "points_0": numpy.empty((0, 3), dtype=numpy.float64),
+                    "point_indices_0": numpy.empty((0,), dtype=numpy.int64),
+                    "points_1": numpy.empty((0, 3), dtype=numpy.float64),
+                    "point_indices_1": numpy.empty((0,), dtype=numpy.int64),
+                    "instance_size_ratios": {},
                 }
-            return {
-                "points_0": numpy.empty((0, 3), dtype=numpy.float64),
-                "point_indices_0": numpy.empty((0,), dtype=numpy.int64),
-                "points_1": numpy.empty((0, 3), dtype=numpy.float64),
-                "point_indices_1": numpy.empty((0,), dtype=numpy.int64),
-            }
+            )
+            return tile_dict
+
+        tile_dict = {"dataset_id": "test", "instance_size_ratios": {0: 0.75, 1: 1.0}}
 
         if index >= self._num_points:
             raise KeyError()
@@ -47,18 +59,23 @@ class MockDataset(Dataset):
         point_indices = numpy.arange(index, index + num_points, dtype=numpy.int64)
 
         if not self._multiple_point_count_keys:
-            return {"points": points, "point_indices": point_indices}
+            tile_dict.update({"points": points, "point_indices": point_indices})
+            return tile_dict
 
         num_points = self.generator.integers(1, 10, 1)[0]
         points_1 = self.generator.random((num_points, 3)) + float(index)
         point_indices_1 = numpy.arange(index, index + num_points, dtype=numpy.int64)
 
-        return {
-            "points_0": points,
-            "point_indices_0": point_indices,
-            "points_1": points_1,
-            "point_indices_1": point_indices_1,
-        }
+        tile_dict.update(
+            {
+                "points_0": points,
+                "point_indices_0": point_indices,
+                "points_1": points_1,
+                "point_indices_1": point_indices_1,
+            }
+        )
+
+        return tile_dict
 
 
 class TestVariablePointCloudLoader:
@@ -85,7 +102,14 @@ class TestVariablePointCloudLoader:
         for batch in dataloader:
             numpy.testing.assert_array_equal([0, 1], batch["batch_indices"].unique(sorted=True))
             assert batch_size == len(batch["point_cloud_sizes"])
+            assert isinstance(batch["points"], torch.Tensor)
             assert len(batch["batch_indices"]) == len(batch["points"])
+
+            assert isinstance(batch["dataset_id"], list)
+            assert isinstance(batch["instance_size_ratios"], list)
+
+            for key in ["dataset_id", "instance_size_ratios"]:
+                assert len(batch["point_cloud_sizes"]) == len(batch[key])
             num_batches += 1
 
         if num_samples is None:
@@ -117,10 +141,11 @@ class TestVariablePointCloudLoader:
         for batch in dataloader:
             if multiple_point_count_keys:
                 suffixes = ["_0", "_1"]
-                loaded_num_samples += len(batch["point_cloud_sizes_0"])
+                batch_size = len(batch["point_cloud_sizes_0"])
             else:
                 suffixes = [""]
-                loaded_num_samples += len(batch["point_cloud_sizes"])
+                batch_size = len(batch["point_cloud_sizes"])
+            loaded_num_samples += batch_size
 
             for suffix in suffixes:
                 numpy.testing.assert_array_equal(
@@ -131,6 +156,8 @@ class TestVariablePointCloudLoader:
                     or len(batch[f"points{suffix}"]) <= max_points_per_batch
                 )
                 assert len(batch[f"batch_indices{suffix}"]) == len(batch[f"points{suffix}"])
+                assert len(batch["dataset_id"]) == batch_size
+                assert len(batch["instance_size_ratios"]) == batch_size
 
         if num_samples is None:
             assert dataset_size == loaded_num_samples

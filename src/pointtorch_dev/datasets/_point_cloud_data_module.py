@@ -42,7 +42,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
     5. If :code:`classes_to_drop` is not :code:`None`, all points with class labels listed in :code:`classes_to_drop`
        are discarded.
     4. If the dataset contains ground truth instance IDs, the instance IDs of points not belonging to any instance are
-        set to :code:`invalid_instance_id` and the valid instance IDs are mapped to a consecutive range.
+       set to :code:`invalid_instance_id` and the valid instance IDs are mapped to a consecutive range.
     6. If :code:`features_to_add` is not :code:`None`, the features named in :code:`add_features` are computed and added
         to the point cloud.
     7. If :code:`columns_to_normalize` is not :code:`None`, the point cloud columns listed in
@@ -605,7 +605,9 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         point_cloud.loc[valid_instance_mask, self.instance_segmentation_target_column()] = cast(
             np.ndarray,
             make_labels_consecutive(
-                point_cloud.loc[valid_instance_mask, self.instance_segmentation_target_column()].to_numpy()
+                point_cloud.loc[valid_instance_mask, self.instance_segmentation_target_column()].to_numpy(),
+                start_id=self._invalid_instance_id + 1,
+                inplace=True,
             ),
         )
 

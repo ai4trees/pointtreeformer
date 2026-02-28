@@ -2,7 +2,7 @@
 
 __all__ = ["TreeMixer"]
 
-from typing import cast, List, Optional, TYPE_CHECKING
+from typing import cast, List, Optional, Tuple, TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
@@ -30,7 +30,9 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         inplace: Whether the transformation should be applied inplace or the point cloud should be copied before.
             Defaults to :code:`False`.
         instance_id_column: Name of the column containing instance IDs. Defaults to :code:`"instance_id"`.
-        invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        invalid_instance_id: ID assigned to points not belonging to any instance. Must be smaller than all valid
+            instance IDs and the valid instance IDs must be consecutive starting with :code:`invalid_instance_id + 1`.
+            Defaults to `-1`. This must hold true for all datasets provided to the mixer object via :code:set_datasets:.
         max_num_replacements_per_input: Maximum number of instance replacements per call. Defaults to :code:`None`,
             which means that every input instance is allowed to be replaced. If more instances have been sampled to be
             replaced than allowed by this parameter, a random selection of these instances is selected for replacement.
@@ -90,6 +92,7 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
 
         self._instance_id_column = instance_id_column
         self._invalid_instance_id = invalid_instance_id
+        self._start_instance_id = invalid_instance_id + 1
 
         self._max_num_replacements_per_input = max_num_replacements_per_input
         self._max_shape_deviation_to_replaced_instance = max_shape_deviation_to_replaced_instance
@@ -104,6 +107,7 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         self._dataset_ids: List[str] = []
         self._dataset_start_indices: npt.NDArray = np.empty(0, dtype=np.int64)
         self._dataset_end_indices: npt.NDArray = np.empty(0, dtype=np.int64)
+        self._instance_sizes: npt.NDArray = np.empty((0,))
         self._instance_origins: npt.NDArray = np.empty((0, 3))
         self._instance_shapes: npt.NDArray = np.empty((0, 2))
 
@@ -119,27 +123,28 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
             datasets: List of :code:`PanopticSegmentationDataset` objects that will provide instances for mixing.
         """
 
-        instance_origins_and_shapes = [dataset.instance_origins_and_shapes() for dataset in datasets]
-        has_instances_mask = [origins is not None for (origins, _) in instance_origins_and_shapes]
+        instance_data = [dataset.instance_data() for dataset in datasets]
+        has_instances_mask = [origins is not None for (origins, _, _) in instance_data]
 
         self._return_immediately = len(datasets) == 0 or sum(has_instances_mask) == 0
         if self._return_immediately:
             return
 
-        instance_origins_and_shapes = [
-            (origins, shapes) for (origins, shapes), use in zip(instance_origins_and_shapes, has_instances_mask) if use
+        instance_data = [
+            (origins, shapes, sizes) for (origins, shapes, sizes), use in zip(instance_data, has_instances_mask) if use
         ]
         self._datasets = [dataset for dataset, use in zip(datasets, has_instances_mask) if use]
         self._dataset_ids = [dataset.dataset_id for dataset in self._datasets]
         num_instances_per_dataset = np.array(
-            [len(origins) for (origins, _) in instance_origins_and_shapes], dtype=np.int64  # type: ignore[arg-type]
+            [len(origins) for (origins, _, _) in instance_data], dtype=np.int64  # type: ignore[arg-type]
         )
         self._dataset_end_indices = np.cumsum(num_instances_per_dataset)
         self._dataset_start_indices = np.concatenate((np.array([0], dtype=np.int64), self._dataset_end_indices[:-1]))
-        self._instance_origins = np.concatenate([origins for (origins, _) in instance_origins_and_shapes], axis=0)
-        self._instance_shapes = np.concatenate([shapes for (_, shapes) in instance_origins_and_shapes], axis=0)
+        self._instance_sizes = np.concatenate([sizes for (_, _, sizes) in instance_data], axis=0)
+        self._instance_origins = np.concatenate([origins for (origins, _, _) in instance_data], axis=0)
+        self._instance_shapes = np.concatenate([shapes for (_, shapes, _) in instance_data], axis=0)
 
-    def _sample_switch_out_ids(self, point_cloud: PointCloud) -> npt.NDArray:
+    def _sample_switch_out_indices(self, point_cloud: PointCloud) -> npt.NDArray:
         r"""
         Randomly samples instances from the input point cloud to be replaced.
 
@@ -147,7 +152,7 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
             point_cloud: The input point cloud containing instances to potentially replace.
 
         Returns:
-            Array of local instance IDs selected for replacement, which can be empty.
+            Array of local instance indices selected for replacement, which can be empty.
 
         Shape:
             - Output: :math:`(I)`
@@ -162,28 +167,25 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         num_instances = len(unique_instance_ids)
 
         switch_out: npt.NDArray = self.generator.random(num_instances) < self._replace_probability_per_instance
-        switch_out_indices = switch_out.nonzero()[0]
+        switch_out_indices = np.flatnonzero(switch_out)
 
         if self._max_num_replacements_per_input is not None and switch_out.sum() > self._max_num_replacements_per_input:
-            keep_idx = self.generator.permutation(switch_out_indices)[: self._max_num_replacements_per_input]
-            switch_out_indices = switch_out_indices[keep_idx]
+            switch_out_indices = self.generator.permutation(switch_out_indices)[: self._max_num_replacements_per_input]
 
-        switch_out_ids: npt.NDArray = unique_instance_ids[switch_out_indices]
+        return switch_out_indices
 
-        return switch_out_ids
-
-    def _sample_switch_in_global_ids(self, switch_out_global_ids: npt.NDArray) -> npt.NDArray:
+    def _sample_switch_in_global_indices(self, switch_out_global_indices: npt.NDArray) -> npt.NDArray:
         r"""
         Samples replacement instances from candidates of the global instance pool.
 
         Args:
-            switch_out_global_ids: Global IDs of instances to be replaced.
+            switch_out_global_indices: Global indices of instances to be replaced.
 
         Returns:
-            Global IDs of replacement instances.
+            Global indices of replacement instances.
 
         Shape:
-            - switch_out_global_ids: :math:`(I)`
+            - switch_out_global_indices: :math:`(I)`
             - Output: :math:`(I)`
 
             | where
@@ -192,42 +194,48 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         """
 
         if self._max_shape_deviation_to_replaced_instance is None:
-            switch_in_global_ids = self.generator.integers(len(self._instance_origins), size=len(switch_out_global_ids))
+            switch_in_global_indices = self.generator.integers(
+                len(self._instance_origins), size=len(switch_out_global_indices)
+            )
         else:
             shape_bounds = [
-                (1 - self._max_shape_deviation_to_replaced_instance) * self._instance_shapes[switch_out_global_ids],
-                (1 + self._max_shape_deviation_to_replaced_instance) * self._instance_shapes[switch_out_global_ids],
+                (1 - self._max_shape_deviation_to_replaced_instance) * self._instance_shapes[switch_out_global_indices],
+                (1 + self._max_shape_deviation_to_replaced_instance) * self._instance_shapes[switch_out_global_indices],
             ]
-            switch_in_global_ids = np.array(
+            switch_in_global_indices = np.array(
                 [
                     self.generator.choice(
-                        ((lower <= self._instance_shapes) & (self._instance_shapes <= upper)).all(axis=-1).nonzero()[0]
+                        np.flatnonzero(
+                            ((lower <= self._instance_shapes) & (self._instance_shapes <= upper)).all(axis=-1)
+                        )
                     )
                     for (lower, upper) in zip(shape_bounds[0], shape_bounds[1])
                 ]
             )
 
-        return switch_in_global_ids
+        return switch_in_global_indices
 
-    def _load_switch_in_instances(self, switch_in_global_ids: npt.NDArray) -> PointCloud:
+    def _load_switch_in_instances(self, switch_in_global_indices: npt.NDArray) -> PointCloud:
         r"""
         Loads the replacement instances from their respective datasets.
 
         Args:
-            switch_in_global_ids: Global IDs of the replacement instances.
+            switch_in_global_indices: Global indices of the replacement instances.
 
         Returns:
             Point cloud containing all replacement instances concatenated together.
 
         Shape:
-            - switch_in_global_ids: :math:`(I)`
+            - switch_in_global_indices: :math:`(I)`
 
             | where
             |
             | :math:`I` = number of replacement instances
         """
 
-        dataset_contains_switch_in_instances = self._dataset_end_indices > np.expand_dims(switch_in_global_ids, axis=1)
+        dataset_contains_switch_in_instances = self._dataset_end_indices > np.expand_dims(
+            switch_in_global_indices, axis=1
+        )
         switch_in_dataset_indices: npt.NDArray = np.argmax(dataset_contains_switch_in_instances, axis=1)  # (I)
 
         sorted_switch_in_instances_list: List[PointCloud] = []
@@ -236,11 +244,11 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         for unique_dataset_idx in np.unique(switch_in_dataset_indices):
             switch_in_mask = cast(npt.NDArray[np.bool_], switch_in_dataset_indices == unique_dataset_idx)
             masked_switch_in_ids = (
-                switch_in_global_ids[switch_in_mask] - self._dataset_start_indices[unique_dataset_idx]
-            )
+                switch_in_global_indices[switch_in_mask] - self._dataset_start_indices[unique_dataset_idx]
+            ) + self._start_instance_id
             dataset_switch_in_instances = self._datasets[unique_dataset_idx].get_instances_by_id(masked_switch_in_ids)
             sorted_switch_in_instances_list.extend(dataset_switch_in_instances)
-            orig_switch_in_order.extend(switch_in_mask.nonzero()[0].tolist())
+            orig_switch_in_order.extend(np.flatnonzero(switch_in_mask).tolist())
 
         switch_in_instances_list: List[PointCloud] = []
         for i, idx in enumerate(np.argsort(orig_switch_in_order)):
@@ -254,8 +262,8 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
     def _transform_switch_in_instances(
         self,
         switch_in_instances: PointCloud,
-        switch_in_global_ids: npt.NDArray,
-        switch_out_global_ids: npt.NDArray,
+        switch_in_global_indices: npt.NDArray,
+        switch_out_global_indices: npt.NDArray,
     ) -> PointCloud:
         r"""
         Transforms replacement instances to match the context of replaced instances, which includes optional scaling to
@@ -264,15 +272,15 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
 
         Args:
             switch_in_instances: Point cloud containing all replacement instances concatenated together.
-            switch_in_global_ids: Global IDs of replacement instances.
-            switch_out_global_ids: Global IDs of instances being replaced.
+            switch_in_global_indices: Global indices of replacement instances.
+            switch_out_global_indices: Global indices of instances being replaced.
 
         Returns:
             Transformed replacement instances ready for insertion into the input point cloud.
 
         Shape:
-            - switch_in_global_ids: :math:`(I)`
-            - switch_out_global_ids: :math:`(I)`
+            - switch_in_global_indices: :math:`(I)`
+            - switch_out_global_indices: :math:`(I)`
 
             | where
             |
@@ -282,13 +290,13 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         switch_in_point_indices = switch_in_instances["tmp_instance_id"]
 
         switch_in_instances[["x", "y", "z"]] = switch_in_instances.xyz() - (
-            self._instance_origins[switch_in_global_ids][switch_in_point_indices]
+            self._instance_origins[switch_in_global_indices][switch_in_point_indices]
         )
 
         if self._rescale_to_replaced_instance:
             # due to the instance origin now being the coordinate origin, reshaping does not change the instance origin
-            shape_ratio = self._instance_shapes[switch_out_global_ids] / (
-                np.maximum(self._instance_shapes[switch_in_global_ids], 1e-6)
+            shape_ratio = self._instance_shapes[switch_out_global_indices] / (
+                np.maximum(self._instance_shapes[switch_in_global_indices], 1e-6)
             )
             shape_ratio = np.repeat(shape_ratio, (2, 1), axis=1)  # use width for xy- and height for z-coords
             switch_in_instances[["x", "y", "z"]] = switch_in_instances.xyz() * shape_ratio[switch_in_point_indices]
@@ -299,7 +307,7 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
             switch_in_instances = rotation(switch_in_instances)
 
         switch_in_instances[["x", "y", "z"]] = switch_in_instances.xyz() + (
-            self._instance_origins[switch_out_global_ids][switch_in_point_indices]
+            self._instance_origins[switch_out_global_indices][switch_in_point_indices]
         )
 
         return switch_in_instances
@@ -334,7 +342,7 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
 
         return point_cloud
 
-    def __call__(self, point_cloud: PointCloud) -> PointCloud:
+    def __call__(self, point_cloud: PointCloud) -> Tuple[PointCloud, npt.NDArray, npt.NDArray]:
         """
         Applies the tree mixing transformation to the input point cloud, performing the following steps:
             1. Randomly selects input instances to replace.
@@ -349,8 +357,19 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         Args:
             point_cloud: Point cloud to be transformed.
 
-        Returns:
-            Transformed point cloud.
+        Returns: Tuple with the following elements:
+            - :code:`point_cloud`: Transformed point cloud.
+            - :code:`switched_ids`: IDs of the instances that were replaced by new instances.
+            - :code:`inserted_instance_sizes`: Size of the inserted instances including points outside the relevant
+              point cloud tiles.
+
+        Shape:
+            - switched_ids: :math:`(I)`
+            - inserted_instance_sizes: :math:`(I)`
+
+            | where
+            |
+            | :math:`I` = number of replaced instances
 
         Raises:
             ValueError:
@@ -360,7 +379,7 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
 
         # no datasets at all or no dataset with valid instances provided (yet), so no mixing possible
         if self._return_immediately:
-            return point_cloud
+            return point_cloud, np.array([], dtype=np.int64), np.array([], dtype=np.int64)
 
         if self._instance_id_column not in point_cloud.columns:
             raise ValueError("Point cloud needs to contain column for instance IDs.")
@@ -374,22 +393,26 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         if not self._inplace:
             point_cloud = point_cloud.copy()  # type: ignore[assignment]
 
-        switch_out_ids = self._sample_switch_out_ids(point_cloud)
+        switch_out_indices = self._sample_switch_out_indices(point_cloud)
 
         # quit early, if no valid instance present in the first place, or if no instance was drawn to be replaced
-        if len(switch_out_ids) == 0:
-            return point_cloud
+        if len(switch_out_indices) == 0:
+            return point_cloud, np.array([], dtype=np.int64), np.array([], dtype=np.int64)
 
-        switch_out_global_ids = self._dataset_start_indices[dataset_idx] + switch_out_ids
+        switch_out_global_indices = self._dataset_start_indices[dataset_idx] + switch_out_indices
 
-        switch_in_global_ids = self._sample_switch_in_global_ids(switch_out_global_ids)
+        switch_in_global_indices = self._sample_switch_in_global_indices(switch_out_global_indices)
 
-        switch_in_instances = self._load_switch_in_instances(switch_in_global_ids)
+        switch_in_instances = self._load_switch_in_instances(switch_in_global_indices)
 
         switch_in_instances = self._transform_switch_in_instances(
-            switch_in_instances, switch_in_global_ids, switch_out_global_ids
+            switch_in_instances, switch_in_global_indices, switch_out_global_indices
         )
+
+        switch_out_ids = switch_out_indices + self._start_instance_id
 
         point_cloud = self._update_point_cloud(point_cloud, switch_in_instances, switch_out_ids)
 
-        return point_cloud
+        inserted_instance_sizes = self._instance_sizes[switch_in_global_indices]
+
+        return point_cloud, switch_out_ids, inserted_instance_sizes

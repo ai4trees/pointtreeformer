@@ -29,12 +29,14 @@ class MockPanopticSegmentationDataset:
 
         self._instance_origins: Optional[npt.NDArray] = None
         self._instance_shapes: Optional[npt.NDArray] = None
+        self._instance_sizes: Optional[npt.NDArray] = None
         if instance_id_column in point_cloud.columns:
             unique_instance_ids = np.unique(point_cloud[instance_id_column])
             unique_instance_ids = unique_instance_ids[unique_instance_ids != invalid_instance_id]
 
             self._instance_origins = np.empty((len(unique_instance_ids), 3))
             self._instance_shapes = np.empty((len(unique_instance_ids), 2))
+            self._instance_sizes = np.empty((len(unique_instance_ids),))
 
             for i, instance_id in enumerate(unique_instance_ids):
                 instance_xyz = point_cloud.loc[
@@ -47,15 +49,16 @@ class MockPanopticSegmentationDataset:
                 width = np.max(np.linalg.norm(instance_xyz[:, :2] - instance_center_xy, axis=1))
                 height = instance_xyz[:, 2].max(axis=0) - instance_min_z
                 self._instance_shapes[i] = np.array([width, height])
+                self._instance_sizes[i] = len(instance_center_xy)
 
-    def instance_origins_and_shapes(self) -> Tuple[Optional[npt.NDArray], Optional[npt.NDArray]]:
+    def instance_data(self) -> Tuple[Optional[npt.NDArray], Optional[npt.NDArray], Optional[npt.NDArray]]:
         has_valid_instances = (
             self._instance_id_column in self._point_cloud.columns
             and len(np.unique(self._point_cloud[self._instance_id_column])) > 1
         )
         if has_valid_instances:
-            return self._instance_origins, self._instance_shapes
-        return None, None
+            return self._instance_origins, self._instance_shapes, self._instance_sizes
+        return None, None, None
 
     def get_instances_by_id(self, instance_ids: npt.NDArray) -> List[PointCloud]:
         return [
@@ -89,9 +92,11 @@ class TestTreeMixer:
             :code:`replacement_instance_ids`: IDs of the replacement instances that were inserted by the tree mixer.
         """
 
-        before_instance_ids = before.loc[before[instance_id_column] != invalid_instance_id, instance_id_column]
+        before_instance_ids = before.loc[
+            before[instance_id_column] != invalid_instance_id, instance_id_column
+        ].to_numpy()
         before_unique_ids, before_id_counts = np.unique(before_instance_ids, return_counts=True)
-        after_instance_ids = after.loc[after[instance_id_column] != invalid_instance_id, instance_id_column]
+        after_instance_ids = after.loc[after[instance_id_column] != invalid_instance_id, instance_id_column].to_numpy()
         after_unique_ids, after_id_counts = np.unique(after_instance_ids, return_counts=True)
 
         if not np.array_equal(before_unique_ids, after_unique_ids):
@@ -150,41 +155,87 @@ class TestTreeMixer:
 
     @pytest.mark.parametrize("inplace", [True, False])
     @pytest.mark.parametrize("instance_id_column", ["instance_id", "dummy_column"])
-    def test_tree_mixer(
+    @pytest.mark.parametrize("invalid_instance_id", [-1, 0])
+    def test_tree_mixer(  # pylint: disable=too-many-locals
         self,
         datasets: List[MockPanopticSegmentationDataset],
         input_point_cloud: PointCloud,
         inplace: bool,
         instance_id_column: str,
+        invalid_instance_id: int,
     ):
+        start_instance_id = invalid_instance_id + 1
         for dataset in datasets:
             dataset._point_cloud.rename(  # pylint: disable=protected-access
                 columns={"instance_id": instance_id_column}, inplace=True
             )
             dataset._instance_id_column = instance_id_column  # pylint: disable=protected-access
+            dataset._point_cloud[instance_id_column] += start_instance_id  # pylint: disable=protected-access
         input_point_cloud.rename(columns={"instance_id": instance_id_column}, inplace=True)
+        input_point_cloud[instance_id_column] += start_instance_id
 
         original_input_point_cloud = input_point_cloud.copy()
 
         num_calls = 50
-        mixer = TreeMixer(inplace=inplace, instance_id_column=instance_id_column)
+        mixer = TreeMixer(
+            inplace=inplace, instance_id_column=instance_id_column, invalid_instance_id=invalid_instance_id
+        )
         mixer.set_datasets(datasets)  # type: ignore[arg-type]
-        transformed_point_clouds = [mixer(input_point_cloud) for _ in range(num_calls)]
+        results = [mixer(input_point_cloud) for _ in range(num_calls)]
+        transformed_point_clouds = [result[0] for result in results]
+        switched_ids = [result[1] for result in results]
+        inserted_instance_sizes = [result[2] for result in results]
 
         assert transformed_point_clouds[0].columns.tolist() == original_input_point_cloud.columns.tolist()
+        assert len(switched_ids) == len(inserted_instance_sizes)
 
         # even with default mixing parameters, there should be some instance replacement applied over multiple calls
-        num_replacements = np.array(
-            [
-                len(
-                    self._replaced_instance_ids(
-                        original_input_point_cloud, transformed_point_cloud, instance_id_column=instance_id_column
-                    )[0]
-                )
-                for transformed_point_cloud in transformed_point_clouds
-            ]
-        )
+        replacement_data = [
+            self._replaced_instance_ids(
+                original_input_point_cloud,
+                transformed_point_cloud,
+                instance_id_column=instance_id_column,
+                invalid_instance_id=invalid_instance_id,
+            )
+            for transformed_point_cloud in transformed_point_clouds
+        ]
+        num_replacements = np.array([len(replaced_ids) for (replaced_ids, _, _) in replacement_data])
+        np.testing.assert_array_equal(num_replacements, [len(x) for x in switched_ids])
         assert (num_replacements > 0).any()
+
+        first_idx_with_replacements = np.argmax(num_replacements > 0)
+        transformed_point_cloud = transformed_point_clouds[first_idx_with_replacements]
+
+        for instance_id in transformed_point_cloud[instance_id_column].unique():
+            if instance_id == invalid_instance_id:
+                continue
+            original_instance_mask = original_input_point_cloud[instance_id_column].to_numpy() == instance_id
+            transformed_instance_mask = transformed_point_cloud[instance_id_column].to_numpy() == instance_id
+            if instance_id in switched_ids[first_idx_with_replacements]:
+                assert (
+                    original_instance_mask.sum() != transformed_instance_mask.sum()
+                    or (
+                        original_input_point_cloud[original_instance_mask].xyz()
+                        != transformed_point_cloud[transformed_instance_mask].xyz()
+                    ).any()
+                )
+
+                replacement_dataset_indices = replacement_data[first_idx_with_replacements][1]
+                replacement_instance_ids = replacement_data[first_idx_with_replacements][2]
+                expected_inserted_instance_sizes = np.array(
+                    [
+                        datasets[dataset_idx].instance_data()[2][instance_id - start_instance_id]
+                        for dataset_idx, instance_id in zip(replacement_dataset_indices, replacement_instance_ids)
+                    ]
+                )
+                np.testing.assert_array_equal(
+                    inserted_instance_sizes[first_idx_with_replacements], expected_inserted_instance_sizes
+                )
+            else:
+                np.testing.assert_array_equal(
+                    original_input_point_cloud[original_instance_mask].xyz(),
+                    transformed_point_cloud[transformed_instance_mask].xyz(),
+                )
 
         if inplace:
             transformed_point_clouds[0].equals(input_point_cloud)
@@ -202,14 +253,19 @@ class TestTreeMixer:
             replace_probability_per_instance=1, max_num_replacements_per_input=max_num_replacements_per_input
         )
         mixer.set_datasets(datasets)  # type: ignore[arg-type]
-        transformed_point_cloud = mixer(input_point_cloud)
+        transformed_point_cloud, switched_ids, inserted_instance_sizes = mixer(input_point_cloud)
 
         # with replace probability of 1, verify number of replacements equals specified max. amount (unbounded for None)
         replaced_instance_ids, _, _ = self._replaced_instance_ids(input_point_cloud, transformed_point_cloud)
         if max_num_replacements_per_input is None:
             assert len(replaced_instance_ids) == 2
+            unique_instance_ids = input_point_cloud["instance_id"].unique()
+            unique_instance_ids = unique_instance_ids[unique_instance_ids != -1]
+            np.testing.assert_array_equal(np.arange(len(unique_instance_ids), dtype=np.int64), sorted(switched_ids))
         else:
             assert len(replaced_instance_ids) == max_num_replacements_per_input
+            assert len(switched_ids) == max_num_replacements_per_input
+            assert len(inserted_instance_sizes) == max_num_replacements_per_input
 
     @pytest.mark.parametrize("max_shape_deviation_to_replaced_instance", [None, 0.1])
     def test_max_shape_deviation_to_replaced_instance(
@@ -224,7 +280,7 @@ class TestTreeMixer:
             max_shape_deviation_to_replaced_instance=max_shape_deviation_to_replaced_instance,
         )
         mixer.set_datasets(datasets)  # type: ignore[arg-type]
-        transformed_point_clouds = [mixer(input_point_cloud) for _ in range(num_calls)]
+        transformed_point_clouds = [mixer(input_point_cloud)[0] for _ in range(num_calls)]
 
         all_replacement_data = [
             self._replaced_instance_ids(input_point_cloud, transformed_point_cloud)
@@ -267,19 +323,20 @@ class TestTreeMixer:
             rescale_to_replaced_instance=False,
         )
         mixer.set_datasets(datasets)  # type: ignore[arg-type]
-        transformed_point_cloud = mixer(input_point_cloud)
+        transformed_point_cloud, switched_ids, inserted_instance_ids = mixer(input_point_cloud)
 
         replaced_instance_ids, replacement_dataset_indices, replacement_instance_ids = self._replaced_instance_ids(
             input_point_cloud, transformed_point_cloud
         )
 
+        np.testing.assert_array_equal(sorted(replaced_instance_ids), sorted(switched_ids))
+        assert len(switched_ids) == len(inserted_instance_ids)
+
         transformed_dataset = MockPanopticSegmentationDataset(transformed_point_cloud)
 
-        transformed_origins = transformed_dataset.instance_origins_and_shapes()[0][  # type: ignore[index]
-            replaced_instance_ids
-        ]
+        transformed_origins = transformed_dataset.instance_data()[0][replaced_instance_ids]  # type: ignore[index]
         orig_origins = [
-            datasets[dataset_idx].instance_origins_and_shapes()[0][np.array([instance_id])]
+            datasets[dataset_idx].instance_data()[0][np.array([instance_id])]
             for dataset_idx, instance_id in zip(replacement_dataset_indices, replacement_instance_ids)
         ]
 
@@ -313,7 +370,7 @@ class TestTreeMixer:
         num_calls = 500
         mixer = TreeMixer(replace_probability_per_instance=replace_probability_per_instance)
         mixer.set_datasets(datasets)  # type: ignore[arg-type]
-        transformed_point_clouds = [mixer(input_point_cloud) for _ in range(num_calls)]
+        transformed_point_clouds = [mixer(input_point_cloud)[0] for _ in range(num_calls)]
 
         num_replacements = [
             len(self._replaced_instance_ids(input_point_cloud, transformed_point_cloud)[0])
@@ -336,15 +393,18 @@ class TestTreeMixer:
         rescale_to_replaced_instance: bool,
     ):
         def get_instance_shapes(dataset: MockPanopticSegmentationDataset, instance_ids: npt.NDArray) -> npt.NDArray:
-            return dataset.instance_origins_and_shapes()[1][instance_ids]  # type: ignore[index]
+            return dataset.instance_data()[1][instance_ids]  # type: ignore[index]
 
         mixer = TreeMixer(replace_probability_per_instance=1, rescale_to_replaced_instance=rescale_to_replaced_instance)
         mixer.set_datasets(datasets)  # type: ignore[arg-type]
-        transformed_point_cloud = mixer(input_point_cloud)
+        transformed_point_cloud, switched_ids, inserted_instance_sizes = mixer(input_point_cloud)
 
         replaced_instance_ids, replacement_dataset_indices, replacement_instance_ids = self._replaced_instance_ids(
             input_point_cloud, transformed_point_cloud
         )
+
+        np.testing.assert_array_equal(sorted(replaced_instance_ids), sorted(switched_ids))
+        assert len(switched_ids) == len(inserted_instance_sizes)
 
         replaced_shapes = get_instance_shapes(datasets[0], replaced_instance_ids)
         transformed_replacement_shapes = get_instance_shapes(
@@ -379,18 +439,19 @@ class TestTreeMixer:
             rescale_to_replaced_instance=rescale,
         )
         mixer.set_datasets(datasets)  # type: ignore[arg-type]
-        transformed_point_cloud = mixer(input_point_cloud)
+        transformed_point_cloud, switched_ids, inserted_instance_sizes = mixer(input_point_cloud)
 
         replaced_instance_ids, replacement_dataset_indices, replacement_instance_ids = self._replaced_instance_ids(
             input_point_cloud, transformed_point_cloud
         )
 
+        np.testing.assert_array_equal(sorted(replaced_instance_ids), sorted(switched_ids))
+        assert len(switched_ids) == len(inserted_instance_sizes)
+
         transformed_dataset = MockPanopticSegmentationDataset(transformed_point_cloud)
 
-        replaced_origins = datasets[0].instance_origins_and_shapes()[0][replaced_instance_ids]  # type: ignore[index]
-        transformed_origins = transformed_dataset.instance_origins_and_shapes()[0][  # type: ignore[index]
-            replaced_instance_ids
-        ]
+        replaced_origins = datasets[0].instance_data()[0][replaced_instance_ids]  # type: ignore[index]
+        transformed_origins = transformed_dataset.instance_data()[0][replaced_instance_ids]  # type: ignore[index]
 
         transformed_replacement_instances = [
             instance.xyz() for instance in transformed_dataset.get_instances_by_id(replaced_instance_ids)
@@ -426,7 +487,7 @@ class TestTreeMixer:
             if new_seed is not None:
                 new_generator = np.random.default_rng(new_seed)
                 mixer.generator = new_generator
-            return [mixer(input_point_cloud) for _ in range(num_calls)]
+            return [mixer(input_point_cloud)[0] for _ in range(num_calls)]
 
         transformed_point_clouds_1 = get_transformed_point_clouds(seed=42)
         transformed_point_clouds_2 = get_transformed_point_clouds(seed=42)
@@ -454,11 +515,13 @@ class TestTreeMixer:
 
         mixer = TreeMixer(replace_probability_per_instance=1)
         mixer.set_datasets(datasets)  # type: ignore[arg-type]
-        transformed_point_cloud = mixer(input_point_cloud)
+        transformed_point_cloud, switched_ids, inserted_instance_sizes = mixer(input_point_cloud)
 
         # no datasets are set or contain any instance, so no instances can be replaced (even with probability 1 set)
         replaced_instance_ids, _, _ = self._replaced_instance_ids(input_point_cloud, transformed_point_cloud)
         assert len(replaced_instance_ids) == 0
+        assert len(switched_ids) == 0
+        assert len(inserted_instance_sizes) == 0
 
     @pytest.mark.parametrize("invalid_instance_id", [-1, 42])
     def test_no_replacement_on_only_invalid_instance_ids_in_input(
@@ -471,13 +534,15 @@ class TestTreeMixer:
 
         mixer = TreeMixer(replace_probability_per_instance=1, invalid_instance_id=invalid_instance_id)
         mixer.set_datasets(datasets)  # type: ignore[arg-type]
-        transformed_point_cloud = mixer(input_point_cloud)
+        transformed_point_cloud, switched_ids, inserted_instance_sizes = mixer(input_point_cloud)
 
         # no valid instance is present in the input and could, thus, be replaced (even with probability 1 set)
         replaced_instance_ids, _, _ = self._replaced_instance_ids(
             input_point_cloud, transformed_point_cloud, invalid_instance_id=invalid_instance_id
         )
         assert len(replaced_instance_ids) == 0
+        assert len(switched_ids) == 0
+        assert len(inserted_instance_sizes) == 0
 
     def test_replacement_from_only_dataset_with_valid_instance_ids(
         self,
@@ -497,7 +562,7 @@ class TestTreeMixer:
 
         input_point_cloud.identifier = "point_cloud_1"
 
-        transformed_point_clouds = [mixer(input_point_cloud) for _ in range(num_calls)]
+        transformed_point_clouds = [mixer(input_point_cloud)[0] for _ in range(num_calls)]
 
         # instance replacements solely stem from dataset with index 1, as index 0 does not contain any instances here
         replacement_dataset_indices = np.concatenate(
@@ -515,7 +580,7 @@ class TestTreeMixer:
 
         mixer.set_datasets([])  # effectively unsets the first list of datasets
 
-        transformed_point_clouds = [mixer(input_point_cloud) for _ in range(num_calls)]
+        transformed_point_clouds = [mixer(input_point_cloud)[0] for _ in range(num_calls)]
 
         # now, no datasets are set for the mixer object, so no instances can be replaced (even with probability 1 set)
         num_replacements = [

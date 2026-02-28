@@ -357,7 +357,8 @@ class TestOneFormer3DHead:
             False,
         ),
     )
-    def test_compute_loss(  # pylint: disable=too-many-locals, too-many-statements
+    @pytest.mark.parametrize("score_loss_iou_threshold", [0.5, 0.6])
+    def test_compute_loss(  # pylint: disable=too-many-locals, too-many-statements, too-many-branches
         self,
         matcher_type: str,
         semantic_loss: str,
@@ -366,6 +367,7 @@ class TestOneFormer3DHead:
         sampling_class_weight: str,
         use_auxilliary_outputs: bool,
         compute_loss_on_point_level: bool,
+        score_loss_iou_threshold: float,
         device: str,
         model_config,
     ):
@@ -386,6 +388,7 @@ class TestOneFormer3DHead:
         model_config["semantic_loss_class_weight"] = semantic_loss_class_weight
         model_config["sampling_class_weight"] = sampling_class_weight
         model_config["class_distribution"] = class_distribution
+        model_config["score_loss_iou_threshold"] = score_loss_iou_threshold
 
         if matcher_type == "hungarian":
             model_config["matcher_config"] = HungarianMatcherConfig()
@@ -465,6 +468,7 @@ class TestOneFormer3DHead:
         target_semantic_classes = torch.repeat_interleave(target_semantic_classes, repeats=2)
         target_instance_ids = torch.tensor([0, 0, 1, 1, -1, -1] + [-1, 2, 2, -1], dtype=torch.long, device=device)
         target_instance_ids = torch.repeat_interleave(target_instance_ids, repeats=2)
+        target_instance_size_ratios = [{0: 0.8, 1: 1.0}, {2: 1.0}]
 
         scores_1_list = [[0.9, 0.8, 0.7, 0.1, 0.9, 0.9], [0.85, 0.05, 0.9, 0.9]]
         scores_2_list = [[0.8, 0.7, 0.7, 0.1, 0.9, 0.9], [0.85, 0.05, 0.9, 0.9]]
@@ -513,7 +517,13 @@ class TestOneFormer3DHead:
         if use_auxilliary_outputs:
             oneformer_3d_output["decoder_output"]["auxiliary_outputs"] = auxiliary_outputs
 
-        loss = head.compute_loss(oneformer_3d_output, target_semantic_classes, target_instance_ids, batch_indices)
+        loss = head.compute_loss(
+            oneformer_3d_output,
+            target_semantic_classes,
+            target_instance_ids,
+            target_instance_size_ratios,
+            batch_indices,
+        )
 
         if semantic_loss_class_weight != "unweighted":
             expected_class_weights = loss_class_weights(
@@ -627,12 +637,26 @@ class TestOneFormer3DHead:
         ]
 
         ious = [
-            np.array([2 / 3, 2 / 3, 1]),
-            np.array([1]),
+            np.array(
+                [
+                    4 / (2 + 4 / target_instance_size_ratios[0][0]),
+                    4 / (2 + 4 / target_instance_size_ratios[0][0]),
+                    4 / 4 / target_instance_size_ratios[0][1],
+                ],
+                dtype=np.float32,
+            ),
+            np.array([4 / (4 / target_instance_size_ratios[1][2])], dtype=np.float32),
         ]
         expected_score_losses_1 = [(np.array([0.9, 0.8, 0.7]) - ious[0]) ** 2, (np.array([0.85]) - ious[1]) ** 2]
         expected_score_losses_2 = [(np.array([0.8, 0.7, 0.7]) - ious[0]) ** 2, (np.array([0.85]) - ious[1]) ** 2]
         expected_score_losses_3 = [(np.array([0.7, 0.6, 0.7]) - ious[0]) ** 2, (np.array([0.85]) - ious[1]) ** 2]
+
+        if score_loss_iou_threshold == 0.6:
+            # the first two instances of the first batch item have IoUs below 0.6 and are not included in the score loss
+            # if the IoU threshold is raised to 0.6
+            expected_score_losses_1[0] = expected_score_losses_1[0][2:]
+            expected_score_losses_2[0] = expected_score_losses_2[0][2:]
+            expected_score_losses_3[0] = expected_score_losses_3[0][2:]
 
         expected_losses = [
             {
@@ -671,7 +695,8 @@ class TestOneFormer3DHead:
                 # remove second match for first instance since Hungarian matcher matches only one query to each target
                 item["bce"][0] = np.concatenate((item["bce"][0][:6], item["bce"][0][12:]))
                 item["dice"][0] = item["dice"][0][[0, 2]]
-                item["score"][0] = item["score"][0][[0, 2]]
+                if score_loss_iou_threshold != 0.6:
+                    item["score"][0] = item["score"][0][[0, 2]]
 
             expected_loss["semantic"] += item["semantic"]
             expected_loss["bce"] += np.mean([loss.mean() for loss in item["bce"]])
@@ -695,7 +720,7 @@ class TestOneFormer3DHead:
 
         instance_ids = torch.tensor([0, 1, 0, -1, 2, 2, -1], dtype=torch.long, device=device)
 
-        instance_masks = head.get_instance_masks(instance_ids)
+        instance_masks, unique_instance_ids = head.get_instance_masks(instance_ids)
 
         expected_instance_masks = np.array(
             [
@@ -705,8 +730,10 @@ class TestOneFormer3DHead:
             ],
             dtype=bool,
         )
+        expected_unique_instance_ids = np.array([0, 1, 2])
 
         np.testing.assert_array_equal(expected_instance_masks, instance_masks.cpu().numpy())
+        np.testing.assert_array_equal(expected_unique_instance_ids, unique_instance_ids.cpu().numpy())
 
     @pytest.mark.parametrize("valid_target_instances", (True, False))
     def test_compute_loss_without_instance_predictions(  # pylint: disable=too-many-locals
@@ -752,12 +779,20 @@ class TestOneFormer3DHead:
         target_semantic_classes = torch.tensor([1, 0, 0, 1, 1, 0], dtype=torch.long, device=device)
         if valid_target_instances:
             target_instance_ids = torch.tensor([-1, 0, 0, 0, -1, -1], dtype=torch.long, device=device)
+            target_instance_size_ratios = [{0: 0.75}, {}]
         else:
             target_instance_ids = torch.tensor([-1, -1, -1, -1, -1, -1], dtype=torch.long, device=device)
+            target_instance_size_ratios = [{}, {}]
 
         batch_indices = torch.tensor([0] * 4 + [1] * 2, dtype=torch.long, device=device)
 
-        loss = head.compute_loss(oneformer_3d_output, target_semantic_classes, target_instance_ids, batch_indices)
+        loss = head.compute_loss(
+            oneformer_3d_output,
+            target_semantic_classes,
+            target_instance_ids,
+            target_instance_size_ratios,
+            batch_indices,
+        )
 
         expected_semantic_loss = -np.log(0.9)
 
@@ -808,10 +843,17 @@ class TestOneFormer3DHead:
 
         target_semantic_classes = torch.tensor([1, 0, 0, 1], dtype=torch.long, device=device)
         target_instance_ids = torch.tensor([0, -1, -1, 0], dtype=torch.long, device=device)
+        target_instance_size_ratios = [{0: 0.5}]
 
         batch_indices = torch.tensor([0] * num_voxels, dtype=torch.long, device=device)
 
-        loss = head.compute_loss(oneformer_3d_output, target_semantic_classes, target_instance_ids, batch_indices)
+        loss = head.compute_loss(
+            oneformer_3d_output,
+            target_semantic_classes,
+            target_instance_ids,
+            target_instance_size_ratios,
+            batch_indices,
+        )
 
         expected_score_loss = 0
 
@@ -825,9 +867,10 @@ class TestOneFormer3DHead:
 
         instance_ids = torch.tensor([-1, -1, -1], dtype=torch.long, device=device)
 
-        instance_masks = head.get_instance_masks(instance_ids)
+        instance_masks, unique_instance_ids = head.get_instance_masks(instance_ids)
 
         assert instance_masks.shape == torch.Size([0, 3])
+        assert len(unique_instance_ids) == 0
 
     @pytest.mark.parametrize("pass_instance_embeddings, pass_semantic_labels", ((True, False), (False, True)))
     def test_missing_inputs_for_forest_former_3d_query_initialization(

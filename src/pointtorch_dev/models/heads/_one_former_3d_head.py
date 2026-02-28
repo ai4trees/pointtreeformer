@@ -88,6 +88,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         sampling_class_weight: Weighting scheme used for sampling of model inputs: :code:`"unweighted"` |
             :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
         semantic_label_smoothing: Amount of label smoothing to apply in the semantic loss computation. Defaults to 0.
+        score_loss_iou_threshold: Minimum IoU score predicted instance must have with its matched target instance to be
+            included in the computation of the score loss. Defaults to 0.5.
         compute_loss_on_point_level: Whether the loss should be computed on point level instead of voxel level. Defaults
             to :code:`False`.
 
@@ -124,6 +126,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         semantic_loss_class_weight: Literal["unweighted", "square_root", "linear"] = "linear",
         sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
         semantic_label_smoothing: float = 0.0,
+        score_loss_iou_threshold: float = 0.5,
         compute_loss_on_point_level: bool = False,
     ):
         super().__init__()
@@ -137,6 +140,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         self.non_maximum_supression = non_maximum_supression
         self.matrix_nms_kernel = matrix_nms_kernel
         self.num_classes = num_classes
+        self.score_loss_iou_threshold = score_loss_iou_threshold
         self.compute_loss_on_point_level = compute_loss_on_point_level
 
         if isinstance(decoder_config, OneFormer3DQueryDecoderConfig):
@@ -497,7 +501,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             "voxel_query_indices": voxel_query_indices,
         }
 
-    def compute_loss(  # pylint: disable=too-many-locals
+    def compute_loss(  # pylint: disable=too-many-locals, too-many-positional-arguments
         self,
         oneformer_3d_output: Dict[
             str,
@@ -509,6 +513,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         ],
         target_semantic_classes: torch.Tensor,
         target_instance_ids: torch.Tensor,
+        target_instance_size_ratios: List[Dict[int, float]],
         batch_indices: torch.Tensor,
     ) -> torch.Tensor:
         r"""
@@ -519,6 +524,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 method for more details.
             target_semantic_classes: Ground truth semantic classes for each point.
             target_instance_ids: Ground truth instance IDs for each point.
+            target_instance_size_ratios: List of dictionaries (one for each batch item) mapping each target instance ID
+                to the ratio of its points inside the current point cloud tile to its total number of points.
             batch_indices: Indices indicating to which input point cloud each point in the batch belongs.
 
         Returns:
@@ -527,6 +534,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         Shape:
             - :code:`target_semantic_classes`: :math:`(N)`
             - :code:`target_instance_ids`: :math:`(N)`
+            - :code:`target_instance_size_ratios`: List of length :math:`(B)`
             - :code:`batch_indices`: :math:`(N)`
 
             | where
@@ -558,6 +566,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             target_instance_ids_voxels,
             target_semantic_classes,
             target_semantic_classes_voxels,
+            target_instance_size_ratios,
             batch_indices,
             batch_indices[oneformer_3d_output["point_to_voxel"]],  # type: ignore[index]
             unique_batch_indices,
@@ -578,6 +587,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     target_instance_ids_voxels,
                     target_semantic_classes,
                     target_semantic_classes_voxels,
+                    target_instance_size_ratios,
                     batch_indices,
                     batch_indices[oneformer_3d_output["point_to_voxel"]],  # type: ignore[index]
                     unique_batch_indices,
@@ -677,19 +687,22 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
         return instance_proposals, instance_scores_torch
 
-    def get_instance_masks(self, instance_ids: torch.Tensor) -> torch.Tensor:
+    def get_instance_masks(self, instance_ids: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         r"""
         Converts a tensor of per-point/per-voxel instance IDs into binary masks for each valid instance.
 
         Args:
             instance_ids: Per-point instance IDs.
 
-        Returns:
-            Binary masks for each valid instance.
+        Returns: Tuple with the following elements:
+            - :code:`instance_masks`: Binary masks for each valid instance.
+            - :code:`instance_ids`: Instance ID for each valid instance.
 
         Shape:
             - :code:`instance_ids`: :math:`(N)`
-            - Output: :math:`(I, N)`
+            - Output:
+                - :code:`instance_masks` :math:`(I, N)`
+                - :code:`instance_ids` :math:`(I)`
 
             | where
             |
@@ -700,27 +713,35 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         unique_instance_ids = torch.unique(instance_ids, sorted=True)
         valid_instance_ids = unique_instance_ids[unique_instance_ids != self._invalid_instance_id]
 
-        valid_instance_ids = unique_instance_ids[unique_instance_ids != self._invalid_instance_id]
-
         if len(valid_instance_ids) == 0:
-            return torch.empty((0, len(instance_ids)), dtype=torch.bool, device=instance_ids.device)
+            return torch.empty((0, len(instance_ids)), dtype=torch.bool, device=instance_ids.device), valid_instance_ids
 
-        return torch.stack([instance_ids == instance_id for instance_id in valid_instance_ids])
+        return torch.stack([instance_ids == instance_id for instance_id in valid_instance_ids]), valid_instance_ids
 
-    def _compute_iou(self, predicted_mask: torch.Tensor, target_mask: torch.Tensor) -> torch.Tensor:
+    def _compute_iou(
+        self,
+        predicted_masks: torch.Tensor,
+        target_masks: torch.Tensor,
+        target_size_ratios: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
         r"""
         Computes the Intersection over Union (IoU) for pairs of predicted and target masks.
 
         Args:
-            predicted_mask: Predicted binary mask.
-            target_mask: Target binary mask.
+            predicted_masks: Predicted binary masks.
+            target_masks: Target binary masks.
+            target_size_ratios: Ratio between the points inside the current point cloud tile and the total points for
+                each target instance. If provided, is used to compute the total number of points belonging to a target
+                instance, including points outside the current point cloud tile. If not provided, the target sizes are
+                computed from :code:`target_masks`, considering only points inside the current point cloud tile.
 
         Returns:
             IoU score for each mask pair
 
         Shape:
-            - :code:`predicted_mask`: :math:`(I, N)`
-            - :code:`target_mask`: :math:`(I, N)`
+            - :code:`predicted_masks`: :math:`(I, N)`
+            - :code:`target_masks`: :math:`(I, N)`
+            - :code:`target_size_ratios`: :math:`(I)`
             - Output: (I)
 
             | where
@@ -728,12 +749,23 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             | :math:`N` = number of points
             | :math:`I` = number of instance pairs
         """
-        intersection = (predicted_mask * target_mask).sum(dim=1)
-        union = predicted_mask.sum(dim=1) + target_mask.sum(dim=1) - intersection
+        intersection = (predicted_masks * target_masks).sum(dim=1)
+
+        target_sizes = target_masks.sum(dim=1).to(intersection.dtype)
+
+        if target_size_ratios is not None:
+            target_sizes = target_sizes / target_size_ratios
+
+        union = predicted_masks.sum(dim=1) + target_sizes - intersection
+
         return intersection / (union + 1e-6)
 
     def _compute_matched_losses(
-        self, predicted_masks: torch.Tensor, target_masks: torch.Tensor, scores: torch.Tensor
+        self,
+        predicted_masks: torch.Tensor,
+        target_masks: torch.Tensor,
+        scores: torch.Tensor,
+        target_size_ratios: torch.Tensor,
     ) -> Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
         r"""
         Compute mask and score losses for matched pairs of instance queries and ground-truth instances.
@@ -742,6 +774,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             predicted_masks: Predicted mask logits for matched instance queries.
             target_masks: Ground-truth masks for matched instances.
             scores: Predicted confidence scores for matched instance queries.
+            target_size_ratios: Ratio between the points inside the current point cloud tile and the total points for
+                each target instance.
 
         Returns:
             Tuple of three tensors:
@@ -755,6 +789,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             - :code:`predicted_masks`: :math:`(M, N)`
             - :code:`target_masks`: :math:`(M, N)`
             - :code:`scores`: :math:`(M, 1)`
+            - :code:`target_size_ratios`: :math:`(M)`
             - Output:
                 - :code:`instance_bce_loss`: Scalar
                 - :code:`instance_dice_loss`: Scalar
@@ -771,9 +806,9 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
         with torch.no_grad():
             predicted_masks_binary = (predicted_masks.sigmoid() >= 0.5).float()
-            ious = self._compute_iou(predicted_masks_binary, target_masks_float)
+            ious = self._compute_iou(predicted_masks_binary, target_masks_float, target_size_ratios)
 
-        keep = ious > 0.5
+        keep = ious > self.score_loss_iou_threshold
         scores = scores.flatten()
         if keep.any():
             score_loss = F.mse_loss(scores[keep], ious[keep])
@@ -841,6 +876,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         target_instance_ids_voxels: torch.Tensor,
         predicted_mask_logits_voxels: torch.Tensor,
         instance_scores: torch.Tensor,
+        target_size_ratios: Dict[int, float],
         voxel_query_indices: Optional[torch.Tensor],
         voxel_to_point: torch.Tensor,
         *,
@@ -859,6 +895,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             target_instance_ids_voxels: Ground truth instance IDs for each voxel.
             predicted_mask_logits_voxels: Predicted instance mask logits on the voxel level.
             instance_scores: Confidence scores for all predicted instances.
+            target_size_ratios: Dictionary mapping target instance IDs to the ratio of its points inside the current
+                point cloud tile to its total number of points.
             voxel_query_indices: Indices of the voxels from which the queries were initialized. Must be provided
                 if :code:`matcher_type` is :code:`"sparse"` or :code:`"one2many"`.
             voxel_to_point: Indices indicating to which voxel each point belongs.
@@ -880,6 +918,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             - :code:`target_instance_ids_voxels`: :math:`(V)`
             - :code:`predicted_mask_logits_voxels`: :math:`(Q, V)`
             - :code:`instance_scores`: :math:`(Q)`
+            - :code:`target_size_ratios`: Dictionary of size :math:`(T)`
             - :code:`voxel_query_indices`: :math:`(Q)`
             - :code:`voxel_to_point`: :math:`(N)`
             - :code:`instance_matches`: Tuple of two tensors of shape :math:`(M,)` (optional)
@@ -895,9 +934,10 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             | :math:`M` = number of matched pairs of instance queries and ground-truth instances
             | :math:`N` = number of points
             | :math:`V` = number of voxels
+            | :math:`V` = number of target instances
         """
 
-        target_instance_masks_voxels = self.get_instance_masks(target_instance_ids_voxels)
+        target_instance_masks_voxels, target_instance_ids = self.get_instance_masks(target_instance_ids_voxels)
 
         if len(target_instance_masks_voxels) == 0:
             return None, None, None, None
@@ -912,21 +952,29 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 voxel_query_indices,
             )
 
+        target_size_ratios_tensor = torch.tensor(
+            [target_size_ratios[instance_id.item()] for instance_id in target_instance_ids],
+            dtype=torch.float,
+            device=target_instance_ids.device,
+        )
+
         if len(query_indices) > 0 and len(target_indices) > 0:
             if self.compute_loss_on_point_level:
-                target_instance_masks_points = self.get_instance_masks(target_instance_ids_points)
                 predicted_mask_logits_points = predicted_mask_logits_voxels[:, voxel_to_point]
+                target_instance_masks_points, _ = self.get_instance_masks(target_instance_ids_points)
 
                 instance_bce_loss, instance_dice_loss, score_loss = self._compute_matched_losses(
                     predicted_mask_logits_points[query_indices],
                     target_instance_masks_points[target_indices],
                     instance_scores[query_indices],
+                    target_size_ratios_tensor[target_indices],
                 )
             else:
                 instance_bce_loss, instance_dice_loss, score_loss = self._compute_matched_losses(
                     predicted_mask_logits_voxels[query_indices],
                     target_instance_masks_voxels[target_indices],
                     instance_scores[query_indices],
+                    target_size_ratios_tensor[target_indices],
                 )
             return instance_bce_loss, instance_dice_loss, score_loss, (query_indices, target_indices)
 
@@ -940,6 +988,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         target_instance_ids_voxels: torch.Tensor,
         target_semantic_classes_points: torch.Tensor,
         target_semantic_classes_voxels: torch.Tensor,
+        target_instance_size_ratios: List[Dict[int, float]],
         batch_indices_points: torch.Tensor,
         batch_indices_voxels: torch.Tensor,
         unique_batch_indices: torch.Tensor,
@@ -964,6 +1013,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             target_instance_ids_voxels: Ground truth instance IDs for each voxel.
             target_semantic_classes_points: Ground truth semantic classes for each point.
             target_semantic_classes_voxels: Ground truth semantic classes for each voxel.
+            target_instance_size_ratios: List of dictionaries (one for each batch item) mapping each target instance ID
+                to the ratio of its points inside the current point cloud tile to its total number of points.
             batch_indices_points: Indices indicating to which input point cloud each point in the batch belongs.
             batch_indices_voxels: Indices indicating to which input point cloud each voxel in the batch belongs.
             unique_batch_indices: Unique batch indices in the input.
@@ -991,6 +1042,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             - :code:`target_instance_ids_voxels`: :math:`(V)`
             - :code:`target_semantic_classes_points`: :math:`(N)`
             - :code:`target_semantic_classes_voxels`: :math:`(V)`
+            - :code:`target_instance_size_ratios`: List of length :math:`(B)`
             - :code:`batch_indices_points`: :math:`(N)`
             - :code:`batch_indices_voxels`: :math:`(V)`
             - :code:`unique_batch_indices`: :math:`(B)`
@@ -1048,6 +1100,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     target_instance_ids_voxels[batch_mask_voxels],
                     mask_logits[batch_idx][: -self.num_classes, :],
                     scores[batch_idx],
+                    target_instance_size_ratios[batch_idx.item()],
                     batch_voxel_query_indices,
                     batch_voxel_to_point,
                     instance_matches=batch_instance_matches,

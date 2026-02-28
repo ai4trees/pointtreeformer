@@ -633,7 +633,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         self.prediction_finished = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self._has_prediction = {"train": {}, "val": {}, "test": {}, "predict": {}}
-        self._xyz = {"train": {}, "val": {}, "test": {}}
+        self._xyz = {"train": {}, "val": {}, "test": {}, "predict": {}}
 
         for prefix, keys in [
             ("state_array", self._state_array_config.keys()),

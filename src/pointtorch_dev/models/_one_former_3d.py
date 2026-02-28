@@ -144,7 +144,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         points: torch.Tensor,
         batch_indices: torch.Tensor,
         point_cloud_sizes: torch.Tensor,
-        batch: Dict[str, Union[List[str], torch.Tensor]],
+        batch: Dict[str, Any],
         center_mask: torch.Tensor,
     ) -> Dict[str, Union[torch.Tensor, Dict[str, Any]]]:
         r"""
@@ -241,6 +241,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             batch["oneformer_3d"],
             cast(torch.Tensor, batch["semantic_segmentation_target"]),
             cast(torch.Tensor, batch["instance_segmentation_target"]),
+            cast(List[Dict[int, float]], batch["instance_size_ratios"]),
             cast(torch.Tensor, batch["batch_indices"]),
         )
         loss += local_loss

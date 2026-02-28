@@ -344,7 +344,10 @@ class TestPointCloudDataModule:
 
     @pytest.mark.parametrize(
         "for_instance_data_module, expected_instance_ids",
-        [({"invalid_instance_id": -2}, np.array([-2, -2, 0, 0, 1, -2, 1, 2, 2]))],
+        [
+            ({"invalid_instance_id": -2}, np.array([-2, -2, -1, -1, 0, -2, 0, 1, 1])),
+            ({"invalid_instance_id": 0}, np.array([0, 0, 1, 1, 2, 0, 2, 3, 3])),
+        ],
         indirect=["for_instance_data_module"],
     )
     def test_instance_id_remapping(
@@ -352,7 +355,7 @@ class TestPointCloudDataModule:
     ):
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
 
-        np.testing.assert_array_equal(expected_instance_ids, preprocessed_point_cloud["instance_id"].to_numpy())
+        np.testing.assert_array_equal(preprocessed_point_cloud["instance_id"].to_numpy(), expected_instance_ids)
 
     @pytest.mark.parametrize(
         "for_instance_data_module",

@@ -568,7 +568,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             generator=torch_generator,
         )
 
-    def __getitem__(self, index: int) -> Dict[str, Union[str, npt.NDArray]]:
+    def __getitem__(self, index: int) -> Dict[str, Any]:
         r"""
         Returns a point cloud tile, which is retrieved from a :code:`PanopticSegmentationDataset` object via a query
         point inferred from the specified global query point index. If :code:`self._apply_random_shift` is :code:`True`,

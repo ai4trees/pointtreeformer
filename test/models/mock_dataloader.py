@@ -115,6 +115,13 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                 center_masks = [xyz[:, 0] <= width_x * 0.5, xyz[:, 0] > width_x * 0.5]
 
                 for mask, is_in_center in zip(split_masks, center_masks):
+                    instance_size_ratios = {}
+
+                    for instance_id in np.unique(instance_ids[mask]):
+                        instance_size_ratios[instance_id] = (instance_ids[mask] == instance_id).sum() / (
+                            instance_ids == instance_id
+                        ).sum()
+
                     self._tiles.append(
                         (
                             xyz[mask],
@@ -122,9 +129,10 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                             instance_ids[mask],
                             instance_offsets[mask],
                             intensities[mask],
+                            is_in_downsampled[mask],
+                            instance_size_ratios,
                             class_to_id,
                             id_to_class,
-                            is_in_downsampled[mask],
                         )
                     )
                     self._is_in_center.append(is_in_center)
@@ -132,7 +140,20 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                     self._dataset_idx[tile_idx] = idx
                     tile_idx += 1
             else:
-                self._tiles.append((*dataset, is_in_downsampled))
+                instance_size_ratios = {instance_id: 1.0 for instance_id in np.unique(instance_ids)}
+                self._tiles.append(
+                    (
+                        xyz,
+                        classification,
+                        instance_ids,
+                        instance_offsets,
+                        intensities,
+                        is_in_downsampled,
+                        instance_size_ratios,
+                        class_to_id,
+                        id_to_class,
+                    )
+                )
                 self._point_indices.append(np.arange(len(xyz), dtype=np.int64))
                 self._is_in_center.append(np.ones(len(xyz), dtype=bool))
                 self._dataset_idx[tile_idx] = idx
@@ -140,7 +161,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
 
         self._batch_idx = 0
         self._num_batches = len(self._trees) - 1
-        self._id_to_class = self._tiles[0][-2]
+        self._id_to_class = self._tiles[0][-1]
         self.seed = 0
 
     def file_paths(self) -> List[str]:
@@ -175,9 +196,17 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
         tiles = []
 
         for batch_idx, tile_idx in enumerate(tile_indices):
-            xyz, classification, instance_ids, instance_offsets, intensities, _, _, is_in_downsampled = self._tiles[
-                tile_idx
-            ]
+            (
+                xyz,
+                classification,
+                instance_ids,
+                instance_offsets,
+                intensities,
+                is_in_downsampled,
+                instance_size_ratios,
+                _,
+                _,
+            ) = self._tiles[tile_idx]
             indices = self._point_indices[tile_idx]
 
             points = np.column_stack([xyz, intensities]) if self._intensity else xyz
@@ -215,12 +244,13 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                     "instance_segmentation_target_not_selected": instance_ids[not_selected_indices],
                     "instance_segmentation_offset_target": instance_offsets[selected_indices],
                     "instance_segmentation_offset_target_not_selected": instance_offsets[not_selected_indices],
+                    "instance_size_ratios": instance_size_ratios,
                 }
             )
 
         batch = {}
         for key in tiles[0].keys():
-            if key == "dataset_id":
+            if key in ["dataset_id", "instance_size_ratios"]:
                 batch[key] = [tile[key] for tile in tiles]
             else:
                 batch[key] = torch.tensor(np.concatenate([tile[key] for tile in tiles]), device=self._device)
