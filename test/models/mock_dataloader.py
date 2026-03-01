@@ -162,7 +162,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
         self._batch_idx = 0
         self._num_batches = len(self._trees) - 1
         self._id_to_class = self._tiles[0][-1]
-        self.seed = 0
+        self._seed = 0
 
     def file_paths(self) -> List[str]:
         return self._file_paths
@@ -175,6 +175,9 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
 
     def dataset_size(self, dataset_id: str) -> Optional[int]:
         return self._dataset_sizes.get(dataset_id)
+
+    def set_seed(self, seed: int) -> None:
+        self._seed = seed
 
     def __iter__(self):
         self._batch_idx = 0

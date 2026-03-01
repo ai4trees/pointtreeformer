@@ -497,7 +497,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         """Called in the training loop at the very start of the epoch."""
 
         if self._base_seed is not None and self.trainer.train_dataloader is not None:
-            self.trainer.train_dataloader.seed = self._base_seed + self.trainer.current_epoch
+            self.trainer.train_dataloader.set_seed(self._base_seed + self.trainer.current_epoch)
 
     def on_validation_epoch_start(self) -> None:
         """

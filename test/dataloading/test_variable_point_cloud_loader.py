@@ -164,16 +164,6 @@ class TestVariablePointCloudLoader:
         else:
             assert num_samples == loaded_num_samples
 
-    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
-    def test_batch_size_and_max_points_per_batch_unspecified(self, dataset: MockDataset):
-        with pytest.raises(ValueError):
-            VariablePointCloudLoader(dataset, ["points"])
-
-    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
-    def test_invalid_batch_size(self, dataset: MockDataset):
-        with pytest.raises(ValueError):
-            VariablePointCloudLoader(dataset, ["points"], batch_size=-1)
-
     @pytest.mark.parametrize("batch_size", [None, 2])
     @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
     @pytest.mark.parametrize("num_workers", [1, 2])
@@ -270,3 +260,33 @@ class TestVariablePointCloudLoader:
             batches.append(batch)
 
         assert len(batches) == 0
+
+    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
+    def test_batch_size_and_max_points_per_batch_unspecified(self, dataset: MockDataset):
+        with pytest.raises(ValueError):
+            VariablePointCloudLoader(dataset, ["points"])
+
+    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
+    def test_batch_size_and_max_points_per_batch_both_specified(self, dataset: MockDataset):
+        with pytest.raises(ValueError):
+            VariablePointCloudLoader(dataset, ["points"], batch_size=2, max_points_per_batch=100)
+
+    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
+    def test_invalid_batch_size(self, dataset: MockDataset):
+        with pytest.raises(ValueError):
+            VariablePointCloudLoader(dataset, ["points"], batch_size=-1)
+
+    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
+    def test_invalid_max_points_per_batch(self, dataset: MockDataset):
+        with pytest.raises(ValueError):
+            VariablePointCloudLoader(dataset, ["points"], max_points_per_batch=-1)
+
+    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
+    def test_invalid_num_samples(self, dataset: MockDataset):
+        with pytest.raises(ValueError):
+            VariablePointCloudLoader(dataset, ["points"], batch_size=2, num_samples=-1)
+
+    @pytest.mark.parametrize("dataset", [{}], indirect=["dataset"])
+    def test_invalid_point_count_keys(self, dataset: MockDataset):
+        with pytest.raises(ValueError):
+            VariablePointCloudLoader(dataset, [], batch_size=2)

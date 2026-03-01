@@ -216,7 +216,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             self._num_workers = 1
         else:
             self._num_workers = multiprocessing.cpu_count()
-        self.seed = seed
+        self._seed = seed
 
         self._apply_random_shift = stage == "train" and apply_random_shift
         self._max_shift = max_shift if max_shift is not None else input_tile_width / 2
@@ -228,8 +228,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         self._dataset_sizes: Dict[str, int] = {}
         self._global_class_counts: Optional[npt.NDArray] = None
 
-        numpy_generator, _ = self._create_random_generators()
-        self._generator = numpy_generator
+        self._generator = np.random.default_rng(self._seed)
 
         if (
             tree_mixing_config is not None
@@ -240,7 +239,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 instance_id_column=instance_segmentation_target_column,
                 invalid_instance_id=invalid_instance_id,
                 inplace=True,
-                generator=numpy_generator,
+                generator=self._generator,
                 **asdict(tree_mixing_config),
             )
         else:
@@ -257,7 +256,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             results = mp_pool.map(
                 partial(
                     self._create_dataset,
-                    numpy_generator=numpy_generator,
+                    numpy_generator=self._generator,
                     input_tile_width=input_tile_width,
                     input_buffer_width=input_buffer_width,
                     cache_dir=cache_dir,
@@ -304,17 +303,6 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             tree_mixer.set_datasets(self._datasets)
             for dataset in self._datasets:  # set explicitly, since multiprocessing would create copies of the mixer
                 dataset.tree_mixer = tree_mixer
-
-    def _create_random_generators(self) -> Tuple[np.random.Generator, Optional[torch.Generator]]:
-        """
-        Creates new random generators seeded with :code:`self.seed`.
-
-        Returns: Random generators for numpy and PyTorch.
-        """
-
-        numpy_generator = np.random.default_rng(self.seed)
-        torch_generator = torch.Generator().manual_seed(self.seed) if self.seed is not None else None
-        return numpy_generator, torch_generator
 
     def _create_dataset(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals
         self,
@@ -538,7 +526,9 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 point_weights = class_weights[class_labels].tolist()  # type: ignore[index]
                 sampler = WeightedRandomSampler(
                     weights=point_weights,
-                    num_samples=self._num_samples,
+                    # add some additional samples since some samples may be empty (those are skipped) and the
+                    # final control over the number of samples lies in the VariablePointCloudLoader
+                    num_samples=self._num_samples + int(np.ceil(self._num_samples / 3)),
                     replacement=True,
                     generator=torch_generator,
                 )
@@ -549,7 +539,9 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                     class_labels, class_weights = None, None
                 sampler = RegularSampler(
                     points=self._offset_query_points,  # type: ignore[arg-type]
-                    num_samples=self._num_samples,
+                    # add some additional samples since some samples may be empty (those are skipped) and the
+                    # final control over the number of samples lies in the VariablePointCloudLoader
+                    num_samples=self._num_samples + int(np.ceil(self._num_samples / 3)),
                     radius=self._sampling_radius,
                     class_labels=class_labels,
                     class_weights=class_weights,
@@ -573,6 +565,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             point_count_keys,
             batch_size=batch_size,
             max_points_per_batch=max_points_per_batch,
+            num_samples=self._num_samples if self._stage == "train" else None,
             num_workers=self._num_workers,
             pin_memory=True,
             sampler=sampler,
@@ -618,7 +611,8 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
 
         query_point = self._query_points[index]
         if self._apply_random_shift:
-            query_point += self._generator.uniform(-self._max_shift, self._max_shift, query_point.shape)
+            offset = self._generator.uniform(-self._max_shift, self._max_shift, query_point.shape)
+            query_point = query_point + offset
 
         return self._datasets[dataset_idx][query_point]
 
@@ -628,14 +622,25 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         to the underlying :code:`VariablePointCloudLoader` instance and its collate function.
         """
 
-        numpy_generator, torch_generator = self._create_random_generators()
-        self._generator = numpy_generator
+        # reset seed to create freshly seeded random generator
+        self.set_seed(self._seed)
+
+        torch_generator = torch.Generator().manual_seed(self._seed) if self._seed is not None else None
+
+        data_loader = self._create_data_loader(self._generator, torch_generator)
+
+        return iter(data_loader)
+
+    def set_seed(self, seed: Optional[int]) -> None:
+        """
+        Sets a new seed and updates the random generator of the dataloader and the datasets using the new seed.
+        """
+
+        self._seed = seed
+        self._generator = np.random.default_rng(self._seed)
 
         for dataset in self._datasets:
-            dataset.set_generator(numpy_generator)
-
-        data_loader = self._create_data_loader(numpy_generator, torch_generator)
-        return iter(data_loader)
+            dataset.set_generator(self._generator)
 
     def semantic_class_distribution(self) -> Optional[npt.NDArray]:
         r"""

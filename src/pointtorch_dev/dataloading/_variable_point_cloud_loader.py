@@ -25,10 +25,9 @@ def worker_init_fn(worker_id: int) -> None:  # pragma: no cover
         worker_seed = worker_info.seed % 2**32
         worker_dataset = worker_info.dataset
 
-        # replace the random generator with a generator seeded with the worker seed so that each copy of the dataset
-        # returns different samples
-        if hasattr(worker_dataset, "generator"):
-            worker_dataset.generator = numpy.random.default_rng(worker_seed)
+        # replace the random seed with the worker seed so that each copy of the dataset produces different augmentations
+        if hasattr(worker_dataset, "set_seed"):
+            worker_dataset.set_seed(worker_seed)
 
         numpy.random.seed(worker_seed)
         random.seed(worker_seed)
@@ -63,8 +62,11 @@ class VariablePointCloudLoader:
         kwargs: Keyword arguments to be passed to PyTorch's DataLoader class.
 
     Raises:
-        ValueError: If both :code:`batch_size` and :code:`max_points_per_batch` are :code:`None` or if
-            :code:`batch_size` is not a positive integer.
+        ValueError: If both :code:`batch_size` and :code:`max_points_per_batch` are both :code:`None` or both !=
+            :code:`None`.
+        ValueError: If :code:`batch_size`, :code:`max_points_per_batch`, or :code:`num_samples` are not a positive
+            integers.
+        ValueError: If :code:`point_count_keys` is an empty list.
     """
 
     def __init__(
@@ -82,8 +84,16 @@ class VariablePointCloudLoader:
 
         if batch_size is None and max_points_per_batch is None:
             raise ValueError("Either the batch size or the maximum number of points per batch must be specified.")
+        if batch_size is not None and max_points_per_batch is not None:
+            raise ValueError("Batch size and maximum number of points per batch cannot be specified both.")
         if batch_size is not None and batch_size <= 0:
             raise ValueError("The batch size must be a positive integer.")
+        if max_points_per_batch is not None and max_points_per_batch <= 0:
+            raise ValueError("The maximum number of points per batch must be a positive integer.")
+        if num_samples is not None and num_samples <= 0:
+            raise ValueError("The number of samples must be a positive integer.")
+        if len(point_count_keys) == 0:
+            raise ValueError("Point count keys are empty")
 
         self.dataset = dataset
 
