@@ -417,6 +417,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         batch_size = len(point_cloud_sizes)
         device = input_points.device
 
+        min_points = torch.segment_reduce(input_points[:, :3], "min", lengths=point_cloud_sizes)
         (
             xyz_downsampled,
             _,
@@ -428,6 +429,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             batch_indices,
             point_cloud_sizes,
             self.voxel_size,
+            start=min_points,
         )
 
         sorting_indices = torch.argsort(voxel_to_point)

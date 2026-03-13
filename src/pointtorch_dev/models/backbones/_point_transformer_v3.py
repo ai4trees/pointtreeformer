@@ -436,7 +436,11 @@ class PointTransformerV3(nn.Module):
         coords = x[..., :3]  # (N, 3)
         features = x  # (N, D)
 
-        grid_coords = torch.div(coords - coords.min(0)[0], self.config["voxel_size"], rounding_mode="trunc").int()
+        min_points = torch.segment_reduce(coords, "min", lengths=point_cloud_sizes)
+        grid_coords = torch.div(
+            coords - min_points[batch_indices], self.config["voxel_size"], rounding_mode="trunc"
+        ).int()
+
         (
             serialization_depth,
             serialization_code,
