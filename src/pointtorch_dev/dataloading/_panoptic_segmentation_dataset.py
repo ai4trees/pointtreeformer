@@ -429,7 +429,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             )
             # consider only its relevant points, if an instance is present in at least one tile, else all
             if len(self._instance_tiles[instance_idx]) > 0:
-                instance_mask = np.logical_and(instance_mask, relevant_instance_points_mask)
+                instance_mask = np.logical_and(instance_mask, relevant_instance_points_mask)  # type: ignore[assignment]
             else:
                 self._instance_tiles[instance_idx] = tiles
 
@@ -504,10 +504,8 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                     hdf_store.put(f"tile_{tile_idx[0]}_{tile_idx[1]}", tile, **hdf_kwargs)  # type: ignore[arg-type]
 
                     if preprocess_instances:
-                        relevant_instance_points_mask, all_instance_tiles = (
-                            self._update_instance_data_per_tile(  # type: ignore[assignment]
-                                tile_idx, tile, relevant_instance_points_mask, instance_num_points, all_instance_tiles
-                            )
+                        relevant_instance_points_mask, all_instance_tiles = self._update_instance_data_per_tile(
+                            tile_idx, tile, relevant_instance_points_mask, instance_num_points, all_instance_tiles
                         )
 
                 if preprocess_instances:

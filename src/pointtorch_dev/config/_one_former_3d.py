@@ -7,6 +7,7 @@ __all__ = [
     "OneFormer3DLearnedQueryInitializerConfig",
     "OneFormer3DVoxelSamplingQueryInitializerConfig",
     "ForestFormer3DQueryInitializerConfig",
+    "TreeXQueryInitializerConfig",
     "OneFormer3DMatcherConfig",
     "HungarianMatcherConfig",
     "SparseMatcherConfig",
@@ -109,6 +110,60 @@ class ForestFormer3DQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     bisemantic_loss_weight: float = 1.0
     semantic_masking_head: CoarseSemanticSegmentationHeadConfig = MISSING
     instance_embedding_head: InstanceEmbeddingHeadConfig = field(default_factory=InstanceEmbeddingHeadConfig)
+
+
+@dataclass
+class TreeXQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
+    """
+    Configuration for TreeX-based query initialization.
+    """
+
+    type: str = "tree_x"
+    tree_x_preset: Optional[str] = None
+    csf_terrain_classification_threshold: Optional[float] = None
+    csf_tree_classification_threshold: Optional[float] = None
+    csf_correct_steep_slope: Optional[bool] = None
+    csf_iterations: Optional[int] = None
+    csf_resolution: Optional[float] = None
+    csf_rigidness: Optional[int] = None
+    dtm_k: Optional[int] = None
+    dtm_power: Optional[float] = None
+    dtm_resolution: Optional[float] = None
+    dtm_voxel_size: Optional[float] = None
+    stem_search_min_z: Optional[float] = None
+    stem_search_max_z: Optional[float] = None
+    stem_search_voxel_size: Optional[float] = None
+    stem_search_dbscan_2d_eps: Optional[float] = None
+    stem_search_dbscan_2d_min_points: Optional[int] = None
+    stem_search_dbscan_3d_eps: Optional[float] = None
+    stem_search_dbscan_3d_min_points: Optional[int] = None
+    stem_search_min_cluster_points: Optional[int] = None
+    stem_search_min_cluster_height: Optional[float] = None
+    stem_search_min_cluster_intensity: Optional[float] = None
+    stem_search_pc1_min_explained_variance: Optional[float] = None
+    stem_search_max_inclination: Optional[float] = None
+    stem_search_refined_circle_fitting: Optional[bool] = None
+    stem_search_ellipse_fitting: Optional[bool] = None
+    stem_search_circle_fitting_method: Optional[str] = None
+    stem_search_circle_fitting_layer_start: Optional[float] = None
+    stem_search_circle_fitting_num_layers: Optional[int] = None
+    stem_search_circle_fitting_layer_height: Optional[float] = None
+    stem_search_circle_fitting_layer_overlap: Optional[float] = None
+    stem_search_circle_fitting_bandwidth: Optional[float] = None
+    stem_search_circle_fitting_min_points: Optional[int] = None
+    stem_search_circle_fitting_min_fitting_score: Optional[float] = None
+    stem_search_circle_fitting_min_stem_diameter: Optional[float] = None
+    stem_search_circle_fitting_max_stem_diameter: Optional[float] = None
+    stem_search_circle_fitting_min_completeness_idx: Optional[float] = None
+    stem_search_circle_fitting_small_buffer_width: Optional[float] = None
+    stem_search_circle_fitting_large_buffer_width: Optional[float] = None
+    stem_search_circle_fitting_switch_buffer_threshold: Optional[float] = None
+    stem_search_ellipse_filter_threshold: Optional[float] = None
+    stem_search_circle_fitting_max_std_diameter: Optional[float] = None
+    stem_search_circle_fitting_max_std_position: Optional[float] = None
+    stem_search_circle_fitting_std_num_layers: Optional[int] = None
+    stem_search_gam_buffer_width: Optional[float] = None
+    stem_search_gam_max_radius_diff: Optional[float] = None
 
 
 @dataclass

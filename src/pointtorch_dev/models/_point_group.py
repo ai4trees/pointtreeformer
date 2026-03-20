@@ -582,7 +582,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         selected_indices = np.sort(selected_indices)
         instance_sizes_np = instance_sizes_np[selected_indices]
         instances_np = instances_np[np.isin(instance_batch_indices_np, selected_indices)]
-        instance_scores = instance_scores[selected_indices]  # type: ignore[assignment]
+        instance_scores = instance_scores[selected_indices]
 
         # when using multiple instance segmentation heads, the instances detected by the different heads can still
         # overlap, after non-maximum suppression, i.e., points can be assigned to multiple instances

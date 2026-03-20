@@ -224,8 +224,8 @@ class MultiViewGenerator:  # pylint: disable=too-many-instance-attributes
         kd_tree = KDTree(adjusted_point_coordinates)
         indices_in_view = kd_tree.query_ball_point(adjusted_center_point, radius, p=self._p_norm)
 
-        points_in_view = point_cloud.iloc[indices_in_view]  # type: ignore[index]
-        originial_points_in_view = original_point_cloud.iloc[indices_in_view]  # type: ignore[index]
+        points_in_view = point_cloud.iloc[indices_in_view]
+        originial_points_in_view = original_point_cloud.iloc[indices_in_view]
 
         original_columns = [f"{column}_original" for column in self._columns]
         view_columns = self._columns + original_columns
@@ -235,7 +235,7 @@ class MultiViewGenerator:  # pylint: disable=too-many-instance-attributes
         view_dataframe[original_columns] = originial_points_in_view
 
         view = PointCloud(view_dataframe)
-        return view, indices_in_view  # type: ignore[return-value]
+        return view, indices_in_view
 
     def __generate_global_views(
         self, point_cloud: PointCloud, original_point_cloud: PointCloud, principal_view: PointCloud

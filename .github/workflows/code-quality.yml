@@ -65,6 +65,7 @@ jobs:
           source /workspace/venv/bin/activate
           cd /github/workspace/
           python -m pip install git+https://github.com/ai4trees/pointtorch.git
+          python -m pip install git+https://github.com/ai4trees/pointtree.git
           python -m pip install --upgrade .'[dev, docs]'
           mypy . --warn-unused-ignores --show-error-codes --no-incremental
   pylint:
@@ -85,6 +86,7 @@ jobs:
           source /workspace/venv/bin/activate
           cd /github/workspace/
           python -m pip install git+https://github.com/ai4trees/pointtorch.git
+          python -m pip install git+https://github.com/ai4trees/pointtree.git
           python -m pip install --upgrade .'[dev, docs]'
           pylint src --rcfile=.rcfile
           pylint test --rcfile=.rcfile --disable duplicate-code --disable missing-function-docstring --disable too-many-positional-arguments
@@ -108,6 +110,7 @@ jobs:
           source /workspace/venv/bin/activate
           cd /github/workspace/
           python -m pip install git+https://github.com/ai4trees/pointtorch.git
+          python -m pip install git+https://github.com/ai4trees/pointtree.git
           python -m pip install --upgrade .'[dev, docs]'
           # install CPU version of spconv (pointtorch depends on the cuda version but the CI runner has no GPU)
           python -m pip uninstall -y spconv-cu102 spconv-cu113 spconv-cu114 spconv-cu117 spconv-cu120 spconv-cu124

@@ -6,7 +6,11 @@ from dataclasses import asdict
 from typing import cast, Dict, List, Literal, Optional, Tuple, Union
 
 import numpy.typing as npt
-from pointtorch.operations.torch import majority_voting, random_sampling, voxel_downsampling
+from pointtorch.operations.torch import (
+    majority_voting,
+    random_sampling,
+    voxel_downsampling,
+)
 import torch
 import torch.nn.functional as F
 from torch import nn
@@ -21,8 +25,8 @@ from pointtorch_dev.losses.semantic_segmentation import (
     CrossEntropyLoss,
     FocalLoss,
     JaccardLoss,
-    loss_class_weights,
     SemanticSegmentationLoss,
+    loss_class_weights,
 )
 from pointtorch_dev.models.blocks.one_former_3d import OneFormer3DQueryDecoder
 from pointtorch_dev.models.blocks.one_former_3d.matchers import (
@@ -33,6 +37,7 @@ from pointtorch_dev.models.blocks.one_former_3d.matchers import (
 from pointtorch_dev.models.blocks.one_former_3d.query_initializers import (
     ForestFormer3DQueryInitializer,
     LearnedQueriesInitializer,
+    TreeXQueryInitializer,
     VoxelSamplingQueryInitializer,
 )
 from pointtorch_dev.operations.torch._mask_matrix_nms import mask_matrix_nms
@@ -94,6 +99,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             to :code:`False`.
 
     Raises:
+        ValueError: If an unknown query initializer is specified.
         ValueError: If a learned query initializer is used together with One2Many matching.
     """
 
@@ -167,7 +173,10 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             raise ValueError("One2many matcher cannot be used with learned query initializer.")
 
         self.query_initializer: Union[
-            LearnedQueriesInitializer, VoxelSamplingQueryInitializer, ForestFormer3DQueryInitializer
+            LearnedQueriesInitializer,
+            VoxelSamplingQueryInitializer,
+            ForestFormer3DQueryInitializer,
+            TreeXQueryInitializer,
         ]
         if self.query_initializer_type == "learned_queries":
             self.query_initializer = LearnedQueriesInitializer(
@@ -184,6 +193,13 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             )
         elif self.query_initializer_type == "forest_former_3d":
             self.query_initializer = ForestFormer3DQueryInitializer(
+                input_channels=input_channels,
+                embedding_dim=decoder_config_dict["embedding_dim"],
+                num_classes=num_classes,
+                **query_initializer_config_dict,
+            )
+        elif self.query_initializer_type == "tree_x":
+            self.query_initializer = TreeXQueryInitializer(
                 input_channels=input_channels,
                 embedding_dim=decoder_config_dict["embedding_dim"],
                 num_classes=num_classes,
@@ -463,7 +479,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 downsampled_batch_indices,
                 downsampled_point_cloud_sizes,
             )
-        else:  # "forest_former_3d"
+        elif self.query_initializer_type == "forest_former_3d":
             if instance_embeddings is None:
                 raise ValueError("Instance embeddings must be provided for ForestFormer3D query initialization.")
             if semantic_labels is None:
@@ -475,6 +491,16 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 downsampled_batch_indices,
                 downsampled_point_cloud_sizes,
             )
+        elif self.query_initializer_type == "tree_x":
+            queries, voxel_query_indices = self.query_initializer(
+                downsampled_features,
+                input_points[:, :3],
+                xyz_downsampled,
+                point_cloud_sizes,
+                downsampled_point_cloud_sizes,
+            )
+        else:
+            raise ValueError(f"Unknown query initializer type: {self.query_initializer_type}")
 
         decoder_output = self.decoder(
             torch.split(downsampled_features, downsampled_point_cloud_sizes.cpu().tolist()), queries
