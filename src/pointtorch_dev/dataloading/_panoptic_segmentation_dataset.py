@@ -473,16 +473,18 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             )
 
             preprocess_instances = False
-            if self._task in ["instance_segmentation", "panoptic_segmentation"] and self._stage == "train":
+            if self._task in ["instance_segmentation", "panoptic_segmentation"] and self._stage != "predict":
                 instance_ids = point_cloud[self._instance_segmentation_target_column]
                 instance_indices = instance_ids[instance_ids != self._invalid_instance_id] - self._start_instance_id
                 instance_num_points = np.bincount(instance_indices)
-
                 num_instances = len(instance_num_points)
-                relevant_instance_points_mask = np.zeros(len(point_cloud), dtype=bool)
-                if num_instances > 0:
+
+                self._instance_sizes = instance_num_points
+
+                # instance origins and shapes are only needed for tree mixing during training
+                if num_instances > 0 and self._stage == "train":
                     preprocess_instances = True
-                    self._instance_sizes = instance_num_points
+                    relevant_instance_points_mask = np.zeros(len(point_cloud), dtype=bool)
                     self._instance_origins = np.full((num_instances, len(self._instance_origin_columns)), np.nan)
                     self._instance_shapes = np.full((num_instances, len(self._instance_shape_columns)), np.nan)
                     self._instance_tiles = cast(List[List[Tuple[int, int]]], [[] for _ in range(num_instances)])
@@ -508,21 +510,20 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                             tile_idx, tile, relevant_instance_points_mask, instance_num_points, all_instance_tiles
                         )
 
-                if preprocess_instances:
-                    self._compute_instance_origins_and_shapes(
-                        point_cloud, relevant_instance_points_mask, all_instance_tiles
-                    )
+                if self._task in ["instance_segmentation", "panoptic_segmentation"] and self._stage != "predict":
                     instance_df = pd.DataFrame(
-                        np.hstack(
-                            [
-                                cast(npt.NDArray, self._instance_sizes).reshape(-1, 1),
-                                self._instance_origins,  # type: ignore[list-item]
-                                self._instance_shapes,  # type: ignore[list-item]
-                            ]
-                        ),
-                        columns=["instance_sizes", *self._instance_origin_columns, *self._instance_shape_columns],
+                        cast(npt.NDArray, self._instance_sizes).reshape(-1, 1),
+                        columns=["instance_sizes"],
                     )
-                    instance_df["tiles"] = self._instance_tiles
+
+                    if preprocess_instances:
+                        self._compute_instance_origins_and_shapes(
+                            point_cloud, relevant_instance_points_mask, all_instance_tiles
+                        )
+                        instance_df[self._instance_origin_columns] = self._instance_origins
+                        instance_df[self._instance_shape_columns] = self._instance_shapes
+                        instance_df["tiles"] = self._instance_tiles
+
                     hdf_store.put("instances", instance_df, **hdf_kwargs)  # type: ignore[arg-type]
                 hdf_store.put("complete", pd.DataFrame({"complete": [True]}), **hdf_kwargs)  # type: ignore[arg-type]
 

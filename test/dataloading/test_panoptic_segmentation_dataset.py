@@ -481,6 +481,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         "stage, task, return_instance_size_ratios",
         [
             ("train", "panoptic_segmentation", True),
+            ("validate", "panoptic_segmentation", True),
             ("train", "panoptic_segmentation", False),
             ("predict", "panoptic_segmentation", True),
             ("train", "semantic_segmentation", True),
@@ -565,7 +566,8 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             instance_origins, instance_shapes, instance_sizes = dataset.instance_data()
 
             if instance_ids_mode == "invalid":
-                assert instance_origins is None and instance_shapes is None and instance_sizes is None
+                assert instance_origins is None and instance_shapes is None
+                assert len(instance_sizes) == 0
             else:
                 if use_large_instance:
                     expected_instance_sizes = np.array([3], dtype=np.int64)

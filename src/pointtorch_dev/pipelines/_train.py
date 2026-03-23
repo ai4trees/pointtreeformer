@@ -50,6 +50,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
             dataset=data_module.__class__.__name__.removesuffix("DataModule"),  # type: ignore[arg-type]
         ),
         "return_instance_offsets": getattr(config.model, "instance_offset_head", None) is not None,
+        "return_instance_size_ratios": getattr(config.model, "oneformer_3d_head", None) is not None,
         **asdict(config.dataloading),
     }
 
