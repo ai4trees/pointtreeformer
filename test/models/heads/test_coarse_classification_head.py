@@ -15,7 +15,7 @@ class TestCoarseClassificationHead:
     @pytest.mark.parametrize("loss", ["cross_entropy", "focal", "jaccard"])
     @pytest.mark.parametrize("loss_class_weight", ["unweighted", "square_root", "linear"])
     @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
-    def test_forward(
+    def test_forward(  # pylint: disable=too-many-locals
         self,
         loss: Literal["cross_entropy", "focal", "jaccard"],
         loss_class_weight: Literal["unweighted", "square_root", "linear"],
@@ -52,14 +52,21 @@ class TestCoarseClassificationHead:
         assert loss.numel() == 1
 
         coarse_id_to_class = coarse_classification_head.id_to_class()
+        coarse_class_to_id = coarse_classification_head.class_to_id()
 
         expected_coarse_id_to_class = {
             0: "terrain",
             1: "low vegetation",
             2: "tree",
         }
+        expected_coarse_class_to_id = {
+            "terrain": 0,
+            "low vegetation": 1,
+            "tree": 2,
+        }
 
         assert expected_coarse_id_to_class == coarse_id_to_class
+        assert expected_coarse_class_to_id == coarse_class_to_id
 
     def test_invalid_class_name(self):
         input_channels = 32

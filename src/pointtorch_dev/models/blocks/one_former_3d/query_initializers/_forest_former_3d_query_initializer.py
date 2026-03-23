@@ -2,7 +2,7 @@
 
 __all__ = ["ForestFormer3DQueryInitializer"]
 
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import torch
 from torch import nn
@@ -20,23 +20,30 @@ class ForestFormer3DQueryInitializer(nn.Module):
         embedding_dim: Number of feature channels of the query embeddings to learn.
         num_classes: Number of semantic classes for which to generate queries.
         num_instance_queries: Number of instances queries to generate.
-        ignore_class_ids: Semantic class IDs (referring to the input semantic labels) of classes whose points/voxels
-            should be excluded from the query generation.
+        class_to_id: Mapping of class names to numeric class IDs as used the input semantic labels.
+        ignore_classes: Names of the semantic classes (referring to the input semantic labels) of classes whose
+            points/voxels should be excluded from the query generation.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-positional-arguments
         self,
         input_channels: int,
         embedding_dim: int,
         num_classes: int,
         num_instance_queries: int,
+        class_to_id: Dict[str, int],
         *,
         ignore_classes: Optional[List[str]] = None,
         **kwargs,
     ):
         super().__init__()
 
-        self.ignore_classes = ignore_classes
+        self.ignore_class_ids: Optional[torch.Tensor]
+        if ignore_classes is not None:
+            ignore_class_ids = [class_to_id[class_name] for class_name in ignore_classes]
+            self.register_buffer("ignore_class_ids", torch.tensor(ignore_class_ids, dtype=torch.long))
+        else:
+            self.ignore_class_ids = None
 
         self.num_instance_queries = num_instance_queries
         self.query_projection = nn.Sequential(
@@ -73,10 +80,8 @@ class ForestFormer3DQueryInitializer(nn.Module):
 
         queries: List[torch.Tensor] = []
 
-        if self.ignore_classes is not None:
-            filtered_indices = torch.where(
-                ~torch.isin(semantic_labels, torch.tensor(self.ignore_classes, dtype=torch.long, device=device))
-            )[0]
+        if self.ignore_class_ids is not None:
+            filtered_indices = torch.where(~torch.isin(semantic_labels, self.ignore_class_ids))[0]
             filtered_batch_indices = batch_indices[filtered_indices]
             filtered_point_cloud_sizes = torch.bincount(filtered_batch_indices, minlength=batch_size)
         else:

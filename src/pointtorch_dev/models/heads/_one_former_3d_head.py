@@ -37,6 +37,7 @@ from pointtorch_dev.models.blocks.one_former_3d.matchers import (
 from pointtorch_dev.models.blocks.one_former_3d.query_initializers import (
     ForestFormer3DQueryInitializer,
     LearnedQueriesInitializer,
+    TreeisoNetQueryInitializer,
     TreeXQueryInitializer,
     VoxelSamplingQueryInitializer,
 )
@@ -85,6 +86,10 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         class_distribution: Array containing the number of points for each semantic class. Defaults to :code:`None`.
             Must not be :code:`None`, when :code:`semantic_loss_class_weight` is set to a value other than
             :code:`unweighted`.
+        coarse_class_to_id: Mapping of semantic class names to numeric class IDs for the segmentation head that
+            is used for excluding classes from the instance prediction in the ForestFormer3D or TreeisoNet-style query
+            initialization.  Must be provided if the query initializer type (:code:`query_initializer_config`
+            constructor argument) is set to :code:`"forest_former_3d"` or :code:`"treeiso_net"`.
         semantic_loss: Type of semantic loss to be used: :code:`"cross_entropy"` | :code:`"focal"` | :code:`"jaccard"`.
         semantic_loss_exponent: Power term if the Jaccard loss is used or :math:`\gamma` term if the Focal loss is used.
             Ignored if the cross-entropy loss is used.
@@ -101,6 +106,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
     Raises:
         ValueError: If an unknown query initializer is specified.
         ValueError: If a learned query initializer is used together with One2Many matching.
+        ValueError: If :code:`coarse_class_to_id` is :code:`None` and the specified query initializer type is
+            :code:`"forest_former_3d"` or :code:`"treeiso_net"`.
     """
 
     def __init__(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals, too-many-branches, too-many-statements
@@ -127,6 +134,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         invalid_instance_id: int = -1,
         invalid_class_id: Optional[int] = None,
         class_distribution: Optional[npt.NDArray] = None,
+        coarse_class_to_id: Optional[Dict[str, int]] = None,
         semantic_loss: Literal["cross_entropy", "focal", "jaccard"] = "cross_entropy",
         semantic_loss_exponent: float = 1.0,
         semantic_loss_class_weight: Literal["unweighted", "square_root", "linear"] = "linear",
@@ -172,10 +180,16 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         if self.query_initializer_type == "learned_queries" and self.matcher_type == "one2many":
             raise ValueError("One2many matcher cannot be used with learned query initializer.")
 
+        if self.query_initializer_type in ["forest_former_3d", "treeiso_net"] and coarse_class_to_id is None:
+            raise ValueError(
+                f"coarse_class_to_id must be specified for {self.query_initializer_type} query initializer."
+            )
+
         self.query_initializer: Union[
             LearnedQueriesInitializer,
             VoxelSamplingQueryInitializer,
             ForestFormer3DQueryInitializer,
+            TreeisoNetQueryInitializer,
             TreeXQueryInitializer,
         ]
         if self.query_initializer_type == "learned_queries":
@@ -196,6 +210,15 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 input_channels=input_channels,
                 embedding_dim=decoder_config_dict["embedding_dim"],
                 num_classes=num_classes,
+                class_to_id=cast(Dict[str, int], coarse_class_to_id),
+                **query_initializer_config_dict,
+            )
+        elif self.query_initializer_type == "treeiso_net":
+            self.query_initializer = TreeisoNetQueryInitializer(
+                input_channels=input_channels,
+                embedding_dim=decoder_config_dict["embedding_dim"],
+                num_classes=num_classes,
+                class_to_id=cast(Dict[str, int], coarse_class_to_id),
                 **query_initializer_config_dict,
             )
         elif self.query_initializer_type == "tree_x":
@@ -355,7 +378,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
         return semantic_mask_logits[:, voxel_to_point].T
 
-    def forward(  # pylint: disable=too-many-locals
+    def forward(  # pylint: disable=too-many-locals, too-many-branches
         self,
         input_points: torch.Tensor,
         backbone_features: torch.Tensor,
@@ -385,8 +408,9 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 ForestFormer3D query initialization. Defaults to :code:`None`. Must be provided if the query initializer
                 type` (:code:`query_initializer_config` constructor argument) is set to :code:`"forest_former_3d"`.
             semantic_labels: Semantic labels to be used for excluding classes from the instance prediction in the
-                ForestFormer3D query initialization. Defaults to :code:`None`. Must be provided if the query initializer
-                type (:code:`query_initializer_config` constructor argument) is set to :code:`"forest_former_3d"`.
+                ForestFormer3D or TreeisoNet-style query initialization. Defaults to :code:`None`. Must be provided if
+                the query initializer type (:code:`query_initializer_config` constructor argument) is set to
+                :code:`"forest_former_3d"` or :code:`"treeiso_net"`.
 
         Returns: A dictionary with the following keys:
             - :code:`decoder_output`: List of the query decoder outputs. For more details, see the documentation of the
@@ -396,7 +420,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
         Raises:
             ValueError: If the query initializer type (:code:`query_initializer_config` constructor argument) is
-                :code:`"forest_former_3d"` and :code:`instance_embeddings` or :code:`semantic_labels` is :code:`None`.
+                :code:`"forest_former_3d"` or :code:`"treeiso_net"` and :code:`instance_embeddings` or
+                :code:`semantic_labels` is :code:`None`.
 
         Shape:
             - :code:`input_points`: :math:`(N, 3 + D_{in})`
@@ -487,6 +512,16 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             queries, voxel_query_indices = self.query_initializer(
                 downsampled_features,
                 downsampled_instance_embeddings,
+                downsampled_semantic_labels,
+                downsampled_batch_indices,
+                downsampled_point_cloud_sizes,
+            )
+        elif self.query_initializer_type == "treeiso_net":
+            if semantic_labels is None:
+                raise ValueError("Semantic labels must be provided for TreeisoNet query initialization.")
+            queries, voxel_query_indices = self.query_initializer(
+                xyz_downsampled,
+                downsampled_features,
                 downsampled_semantic_labels,
                 downsampled_batch_indices,
                 downsampled_point_cloud_sizes,

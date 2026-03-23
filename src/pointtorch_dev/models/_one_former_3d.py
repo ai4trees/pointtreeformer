@@ -75,18 +75,17 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         self._num_classes = len(id_to_class)
         self._class_distribution = class_distribution
 
-        self.oneformer_3d_head = OneFormer3DHead(
-            input_channels=self.backbone_model.output_channels(),
-            num_classes=self._num_classes,
-            class_distribution=class_distribution,
-            invalid_instance_id=self._instance_seg_config.invalid_instance_id,
-            **asdict(oneformer_3d_head),
-        )
+        oneformer_3d_head_config = asdict(oneformer_3d_head)
+        self.warmup_epochs = oneformer_3d_head_config.pop("warmup_epochs", 0)
 
         self.coarse_semantic_seg_head: Optional[CoarseClassificationHead] = None
         self.instance_embedding_head: Optional[InstanceEmbeddingHead] = None
 
-        if oneformer_3d_head.query_initializer_config.type == "forest_former_3d":
+        with_coarse_semantic_segmentation = False
+        coarse_id_to_class = None
+        coarse_class_to_id = None
+
+        if oneformer_3d_head.query_initializer_config.type in ["forest_former_3d", "treeiso_net"]:
             head_config = oneformer_3d_head.query_initializer_config.semantic_masking_head
 
             self.coarse_semantic_seg_head = CoarseClassificationHead(
@@ -97,6 +96,11 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 **asdict(head_config),
             )
 
+            with_coarse_semantic_segmentation = True
+            coarse_id_to_class = self.coarse_semantic_seg_head.id_to_class()
+            coarse_class_to_id = self.coarse_semantic_seg_head.class_to_id()
+
+        if oneformer_3d_head.query_initializer_config.type == "forest_former_3d":
             embedding_head_config = oneformer_3d_head.query_initializer_config.instance_embedding_head
 
             self.instance_embedding_head = InstanceEmbeddingHead(
@@ -106,11 +110,14 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 **asdict(embedding_head_config),
             )
 
-        with_coarse_semantic_segmentation = False
-        coarse_id_to_class = None
-        if self.coarse_semantic_seg_head is not None:
-            with_coarse_semantic_segmentation = True
-            coarse_id_to_class = self.coarse_semantic_seg_head.id_to_class()
+        self.oneformer_3d_head = OneFormer3DHead(
+            input_channels=self.backbone_model.output_channels(),
+            num_classes=self._num_classes,
+            class_distribution=class_distribution,
+            invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+            coarse_class_to_id=coarse_class_to_id,
+            **oneformer_3d_head_config,
+        )
 
         for state_config in self.semantic_segmentation_state(with_coarse_semantic_segmentation):
             self.add_state_array(**state_config)
@@ -139,6 +146,23 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         self.add_state_dict("instance_scores")
 
+    @property
+    def _is_in_warmup(self) -> bool:
+        """Whether the model is currently in the OneFormer3D head warmup phase."""
+        if self.warmup_epochs <= 0 or self.trainer is None:
+            return False
+        return self.current_epoch < self.warmup_epochs
+
+    def _freeze_oneformer_3d_head(self) -> None:
+        """Freezes the OneFormer3D head during warmup."""
+        for param in self.oneformer_3d_head.parameters():
+            param.requires_grad = False
+
+    def _unfreeze_oneformer_3d_head(self) -> None:
+        """Unfreezes the OneFormer3D head after warmup completes."""
+        for param in self.oneformer_3d_head.parameters():
+            param.requires_grad = True
+
     def forward(  # pylint: disable=too-many-positional-arguments
         self,
         points: torch.Tensor,
@@ -161,8 +185,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         Returns: A dictionary containing the model predictions with the following keys:
             - :code:`"oneformer_3d"`: Dictionary containing the outputs of the OneFormer3D head
             - :code:`"semantic_segmentation"`: Semantic segmentation logits
-            - :code:`"coarse_semantic_segmentation"`: Coarse semantic segmentation logits, if ForestFormer3D query
-              initializer is used.
+            - :code:`"coarse_semantic_segmentation"`: Coarse semantic segmentation logits, if ForestFormer3D or
+              TreeisoNet query initializer is used.
             - :code:`"instance_embeddings"`: Instance embedding vectors, if ForestFormer3D query initializer is used.
             - :code:`"coarse_semantic_segmentation_target"`: Coarse semantic segmentation ground-truth labels
               computed from the semantic segmentation labels, if ForestFormer3D query initializer is used and
@@ -206,15 +230,16 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         if self.instance_embedding_head is not None:
             output["instance_embeddings"] = self.instance_embedding_head(backbone_features)
 
-        output["oneformer_3d"] = self.oneformer_3d_head(
-            points,
-            backbone_features,
-            batch_indices,
-            point_cloud_sizes,
-            instance_embeddings=output.get("instance_embeddings"),
-            semantic_labels=semantic_labels,
-        )
-        output["semantic_segmentation"] = output["oneformer_3d"]["semantic_segmentation"]
+        if not (self.training and self._is_in_warmup):
+            output["oneformer_3d"] = self.oneformer_3d_head(
+                points,
+                backbone_features,
+                batch_indices,
+                point_cloud_sizes,
+                instance_embeddings=output.get("instance_embeddings"),
+                semantic_labels=semantic_labels,
+            )
+            output["semantic_segmentation"] = output["oneformer_3d"]["semantic_segmentation"]
 
         return output
 
@@ -237,15 +262,16 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         loss = torch.tensor(0.0, device=device, dtype=torch.float)
         loss_dict: Dict[str, torch.Tensor] = {}
 
-        local_loss = self.oneformer_3d_head.compute_loss(
-            batch["oneformer_3d"],
-            cast(torch.Tensor, batch["semantic_segmentation_target"]),
-            cast(torch.Tensor, batch["instance_segmentation_target"]),
-            cast(List[Dict[int, float]], batch["instance_size_ratios"]),
-            cast(torch.Tensor, batch["batch_indices"]),
-        )
-        loss += local_loss
-        loss_dict["oneformer_3d"] = local_loss
+        if not (self.training and self._is_in_warmup):
+            local_loss = self.oneformer_3d_head.compute_loss(
+                batch["oneformer_3d"],
+                cast(torch.Tensor, batch["semantic_segmentation_target"]),
+                cast(torch.Tensor, batch["instance_segmentation_target"]),
+                cast(List[Dict[int, float]], batch["instance_size_ratios"]),
+                cast(torch.Tensor, batch["batch_indices"]),
+            )
+            loss += local_loss
+            loss_dict["oneformer_3d"] = local_loss
 
         if self.coarse_semantic_seg_head is not None:
             local_loss = self.coarse_semantic_seg_head.compute_loss(
@@ -265,6 +291,18 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             loss_dict["instance_embeddings"] = local_loss
 
         return loss, loss_dict
+
+    def on_train_epoch_start(self) -> None:
+        """Called in the training loop at the very start of the epoch."""
+        super().on_train_epoch_start()
+
+        if self.warmup_epochs <= 0:
+            return
+
+        if self.current_epoch < self.warmup_epochs:
+            self._freeze_oneformer_3d_head()
+        elif self.current_epoch == self.warmup_epochs:
+            self._unfreeze_oneformer_3d_head()
 
     def postprocess_predictions(self, batch: Dict[str, Any]) -> Dict[str, Any]:
         """

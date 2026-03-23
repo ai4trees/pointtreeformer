@@ -17,13 +17,15 @@ class TestForestFormer3DQueryInitializer:
         embeddding_dim = 64
         num_classes = 3
         num_instance_queries = 2
-        ignore_classes = [0]
+        class_to_id = {"non-tree": 0, "tree": 1}
+        ignore_classes = ["non-tree"]
 
         query_initializer = ForestFormer3DQueryInitializer(
             input_channels,
             embeddding_dim,
             num_classes,
             num_instance_queries,
+            class_to_id=class_to_id,
             ignore_classes=ignore_classes,
         ).to(device)
 

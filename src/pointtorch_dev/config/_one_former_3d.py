@@ -7,6 +7,7 @@ __all__ = [
     "OneFormer3DLearnedQueryInitializerConfig",
     "OneFormer3DVoxelSamplingQueryInitializerConfig",
     "ForestFormer3DQueryInitializerConfig",
+    "TreeisoNetQueryInitializerConfig",
     "TreeXQueryInitializerConfig",
     "OneFormer3DMatcherConfig",
     "HungarianMatcherConfig",
@@ -17,7 +18,7 @@ __all__ = [
 # pylint: disable=too-many-instance-attributes
 
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, List, Optional
 
 from omegaconf import MISSING
 
@@ -52,6 +53,7 @@ class OneFormer3DHeadConfig:
     matcher_config: Any = MISSING
     max_instances: int = MISSING
     min_points_per_instance: int = MISSING
+    warmup_epochs: int = 0
     decoder_config: OneFormer3DQueryDecoderConfig = field(default_factory=OneFormer3DQueryDecoderConfig)
     min_instance_score: float = 0.75
     instance_mask_score_normalization_threshold: Optional[float] = 0.01
@@ -110,6 +112,21 @@ class ForestFormer3DQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     bisemantic_loss_weight: float = 1.0
     semantic_masking_head: CoarseSemanticSegmentationHeadConfig = MISSING
     instance_embedding_head: InstanceEmbeddingHeadConfig = field(default_factory=InstanceEmbeddingHeadConfig)
+
+
+@dataclass
+class TreeisoNetQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
+    """
+    Configuration for TreeisoNet-style initialization of instance queries in OneFormer3D head.
+    """
+
+    type: str = "treeiso_net"
+    semantic_masking_head: CoarseSemanticSegmentationHeadConfig = MISSING
+    ignore_classes: List[str] = MISSING
+    grid_size: float = 0.2
+    max_connection_distance: float = 0.0
+    use_stem_features: bool = True
+    feature_pooling_method: str = "max"
 
 
 @dataclass

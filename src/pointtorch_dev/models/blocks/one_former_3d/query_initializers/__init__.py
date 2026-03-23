@@ -2,6 +2,7 @@
 
 from ._forest_former_3d_query_initializer import *
 from ._learned_query_initializer import *
+from ._treeiso_net_query_initializer import *
 from ._tree_x_query_initializer import *
 from ._voxel_sampling_query_initializer import *
 

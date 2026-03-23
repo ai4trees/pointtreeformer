@@ -139,6 +139,14 @@ class CoarseClassificationHead(PointMLP):
 
         return self._class_map
 
+    def class_to_id(self) -> Dict[str, int]:
+        """
+        Returns:
+            Mapping of class names to numeric class IDs.
+        """
+
+        return {class_name: class_id for class_id, class_name in self.id_to_class().items()}
+
     def compute_loss(self, prediction: torch.Tensor, coarse_target: torch.Tensor) -> torch.Tensor:
         r"""
         Computes the classification loss.
