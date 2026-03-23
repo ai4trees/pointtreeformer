@@ -9,20 +9,18 @@ import numpy.typing as npt
 import torch
 
 from pointtorch_dev.config import (
+    CoarseSemanticSegmentationHeadConfig,
+    InstanceEmbeddingHeadConfig,
     InstanceSegmentationConfig,
     OneFormer3DHeadConfig,
 )
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
 from pointtorch_dev.dataloading import score_based_tile_merging
 
-from .heads import (
-    CoarseClassificationHead,
-    InstanceEmbeddingHead,
-    OneFormer3DHead,
-)
 from ._base_model import BaseModel
 from ._instance_segmentation_mixin import InstanceSegmentationMixin
 from ._semantic_segmentation_mixin import SemanticSegmentationMixin
+from .heads import CoarseClassificationHead, InstanceEmbeddingHead, OneFormer3DHead
 
 
 class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin):
@@ -36,6 +34,10 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         id_to_class: Mapping from numeric semantic class IDs to class names.
         oneformer_3d_head: Configuration of the OneFormer3D model head.
         task: Task for which to train the model. This model only supports :code:`"panoptic_segmentation"`.
+        coarse_semantic_segmentation_head: Configuration of the coarse semantic segmentation head. Must be specified if
+            a treeisoNet-style query initializer is used. Defaults to :code:`None`.
+        instance_embedding_head: Configuration of the instance embedding head. Must be specified if a ForestFormer3D
+            query initializer is used. Defaults to :code:`None`.
         instance_segmentation_config: Configuration object containing settings specific to the instance segmentation
             task.
         resolve_instance_overlaps: If :code:`True`, any points that remain assigned to multiple instances after
@@ -44,12 +46,16 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         sampling_class_weight: Weighting scheme used for sampling of model inputs: :code:`"unweighted"` |
             :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
 
+    Raises:
+        ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and TreeisoNet query initialization is used.
+        ValueError: If :code:`instance_embedding_head` is :code:`None` and ForestFormer3D query initialization is used.
+
     For additional keyword arguments, see the documentation of :code:`pointtorch_dev.models.BaseModel`.
     """
 
     supported_tasks = ["panoptic_segmentation"]
 
-    def __init__(  # pylint: disable=too-many-instance-attributes, too-many-positional-arguments, too-many-locals
+    def __init__(  # pylint: disable=too-many-instance-attributes, too-many-positional-arguments, too-many-locals, too-many-branches
         self,
         backbone_model: BackboneModelConfig,
         class_distribution: npt.NDArray,
@@ -58,6 +64,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         oneformer_3d_head: OneFormer3DHeadConfig,
         task: Literal["semantic_segmentation", "instance_segmentation", "panoptic_segmentation"],
         *,
+        coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None,
+        instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None,
         instance_segmentation_config: Optional[InstanceSegmentationConfig] = None,
         resolve_instance_overlaps: bool = False,
         sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
@@ -76,6 +84,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         self._class_distribution = class_distribution
 
         oneformer_3d_head_config = asdict(oneformer_3d_head)
+        oneformer_3d_head_config.pop("query_initializers")
+
         self.warmup_epochs = oneformer_3d_head_config.pop("warmup_epochs", 0)
 
         self.coarse_semantic_seg_head: Optional[CoarseClassificationHead] = None
@@ -85,34 +95,48 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         coarse_id_to_class = None
         coarse_class_to_id = None
 
-        if oneformer_3d_head.query_initializer_config.type in ["forest_former_3d", "treeiso_net"]:
-            head_config = oneformer_3d_head.query_initializer_config.semantic_masking_head
+        for query_initializer_config in oneformer_3d_head.query_initializers:
+            if query_initializer_config.type not in ["forest_former_3d", "treeiso_net"]:
+                continue
 
-            self.coarse_semantic_seg_head = CoarseClassificationHead(
-                self.backbone_model.output_channels(),
-                class_to_id=self._class_to_id,
-                class_distribution=class_distribution,
-                sampling_class_weight=sampling_class_weight,
-                **asdict(head_config),
-            )
+            if coarse_semantic_segmentation_head is None and query_initializer_config.type == "treeiso_net":
+                raise ValueError("A coarse segmentation head must be specified for treeisoNet query initialization.")
 
-            with_coarse_semantic_segmentation = True
-            coarse_id_to_class = self.coarse_semantic_seg_head.id_to_class()
-            coarse_class_to_id = self.coarse_semantic_seg_head.class_to_id()
+            if coarse_semantic_segmentation_head is not None:
+                self.coarse_semantic_seg_head = CoarseClassificationHead(
+                    self.backbone_model.output_channels(),
+                    class_to_id=self._class_to_id,
+                    class_distribution=class_distribution,
+                    sampling_class_weight=sampling_class_weight,
+                    **asdict(coarse_semantic_segmentation_head),
+                )
+                with_coarse_semantic_segmentation = True
+                coarse_id_to_class = self.coarse_semantic_seg_head.id_to_class()
+                coarse_class_to_id = self.coarse_semantic_seg_head.class_to_id()
 
-        if oneformer_3d_head.query_initializer_config.type == "forest_former_3d":
-            embedding_head_config = oneformer_3d_head.query_initializer_config.instance_embedding_head
+            break
+
+        for query_initializer_config in oneformer_3d_head.query_initializers:
+            if query_initializer_config.type not in ["forest_former_3d"]:
+                continue
+
+            if instance_embedding_head is None:
+                raise ValueError(
+                    "An instance embedding head must be specified for ForestFormer3D query initialization."
+                )
 
             self.instance_embedding_head = InstanceEmbeddingHead(
                 input_channels=self.backbone_model.output_channels(),
                 class_to_id=self._class_to_id,
                 invalid_instance_id=self._instance_seg_config.invalid_instance_id,
-                **asdict(embedding_head_config),
+                **asdict(instance_embedding_head),
             )
+            break
 
         self.oneformer_3d_head = OneFormer3DHead(
             input_channels=self.backbone_model.output_channels(),
             num_classes=self._num_classes,
+            query_initializers=oneformer_3d_head.query_initializers,
             class_distribution=class_distribution,
             invalid_instance_id=self._instance_seg_config.invalid_instance_id,
             coarse_class_to_id=coarse_class_to_id,

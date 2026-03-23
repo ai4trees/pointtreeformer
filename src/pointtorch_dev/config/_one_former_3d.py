@@ -4,8 +4,8 @@ __all__ = [
     "OneFormer3DQueryDecoderConfig",
     "OneFormer3DHeadConfig",
     "OneFormer3DQueryInitializerConfig",
-    "OneFormer3DLearnedQueryInitializerConfig",
-    "OneFormer3DVoxelSamplingQueryInitializerConfig",
+    "LearnedQueryInitializerConfig",
+    "VoxelSamplingQueryInitializerConfig",
     "ForestFormer3DQueryInitializerConfig",
     "TreeisoNetQueryInitializerConfig",
     "TreeXQueryInitializerConfig",
@@ -21,8 +21,6 @@ from dataclasses import dataclass, field
 from typing import Any, List, Optional
 
 from omegaconf import MISSING
-
-from ._simple_heads import CoarseSemanticSegmentationHeadConfig, InstanceEmbeddingHeadConfig
 
 
 @dataclass
@@ -49,7 +47,7 @@ class OneFormer3DHeadConfig:
     """
 
     voxel_size: float = MISSING
-    query_initializer_config: Any = MISSING
+    query_initializers: List[Any] = MISSING
     matcher_config: Any = MISSING
     max_instances: int = MISSING
     min_points_per_instance: int = MISSING
@@ -80,7 +78,7 @@ class OneFormer3DQueryInitializerConfig:
 
 
 @dataclass
-class OneFormer3DLearnedQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
+class LearnedQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     """
     Configuration for initialization of learned instance queries in OneFormer3D head.
     """
@@ -90,7 +88,7 @@ class OneFormer3DLearnedQueryInitializerConfig(OneFormer3DQueryInitializerConfig
 
 
 @dataclass
-class OneFormer3DVoxelSamplingQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
+class VoxelSamplingQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     """
     Configuration for initialization of sampled instance queries in OneFormer3D head.
     """
@@ -109,10 +107,9 @@ class ForestFormer3DQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
 
     type: str = "forest_former_3d"
     num_instance_queries: int = MISSING
+    ignore_classes: Optional[List[str]] = None
     discriminative_loss_weight: float = 1.0
     bisemantic_loss_weight: float = 1.0
-    semantic_masking_head: CoarseSemanticSegmentationHeadConfig = MISSING
-    instance_embedding_head: InstanceEmbeddingHeadConfig = field(default_factory=InstanceEmbeddingHeadConfig)
 
 
 @dataclass
@@ -122,7 +119,6 @@ class TreeisoNetQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     """
 
     type: str = "treeiso_net"
-    semantic_masking_head: CoarseSemanticSegmentationHeadConfig = MISSING
     ignore_classes: List[str] = MISSING
     grid_size: float = 0.2
     max_connection_distance: float = 0.0

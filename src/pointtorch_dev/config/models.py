@@ -43,6 +43,8 @@ class OneFormer3DModelConfig(ModelConfig):
 
     oneformer_3d_head: OneFormer3DHeadConfig = MISSING
     resolve_instance_overlaps: bool = False
+    coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None
+    instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None
 
 
 @dataclass

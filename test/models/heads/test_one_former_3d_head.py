@@ -1,6 +1,6 @@
 """Tests for pointtorch_dev.models.heads.OneFormer3DHead."""  # pylint: disable=too-many-lines
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional, List
 from dataclasses import asdict
 
 import numpy as np
@@ -9,14 +9,13 @@ import torch
 
 from pointtorch_dev.config import (
     OneFormer3DQueryDecoderConfig,
-    OneFormer3DLearnedQueryInitializerConfig,
-    OneFormer3DVoxelSamplingQueryInitializerConfig,
+    LearnedQueryInitializerConfig,
+    VoxelSamplingQueryInitializerConfig,
     HungarianMatcherConfig,
     SparseMatcherConfig,
     One2ManyMatcherConfig,
     ForestFormer3DQueryInitializerConfig,
     TreeisoNetQueryInitializerConfig,
-    CoarseSemanticSegmentationHeadConfig,
 )
 from pointtorch_dev.models.heads import OneFormer3DHead
 from pointtorch_dev.losses.semantic_segmentation import loss_class_weights
@@ -49,16 +48,23 @@ class TestOneFormer3DHead:
     @pytest.mark.parametrize("min_instance_score", (0.1, -1))
     @pytest.mark.parametrize("use_voxel_coordinates", (True, False))
     @pytest.mark.parametrize(
-        "query_initializer", ("learned_queries", "voxel_sampling", "forest_former_3d", "treeiso_net")
+        "query_initializers",
+        (
+            ["learned_queries"],
+            ["voxel_sampling"],
+            ["forest_former_3d"],
+            ["treeiso_net"],
+            ["learned_queries", "voxel_sampling"],
+        ),
     )
-    def test_forward(  # pylint: disable=too-many-locals, too-many-branches
+    def test_forward(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self,
         use_iterative_prediction: bool,
         non_maximum_supression: bool,
         min_points_per_instance: int,
         min_instance_score: float,
         use_voxel_coordinates: bool,
-        query_initializer: str,
+        query_initializers: List[str],
         device: str,
         coarse_class_to_id: Dict[str, int],
         model_config: Dict[str, Any],
@@ -68,34 +74,31 @@ class TestOneFormer3DHead:
 
         model_config.pop("min_points_per_instance")
 
+        query_initializer_configs = []
         num_instance_queries = 2
 
-        if query_initializer == "learned_queries":
-            query_initializer_config = OneFormer3DLearnedQueryInitializerConfig(
-                num_instance_queries=num_instance_queries
+        if "learned_queries" in query_initializers:
+            query_initializer_configs.append(LearnedQueryInitializerConfig(num_instance_queries=num_instance_queries))
+        if "voxel_sampling" in query_initializers:
+            query_initializer_configs.append(VoxelSamplingQueryInitializerConfig(method="random"))
+        if "forest_former_3d" in query_initializers:
+            query_initializer_configs.append(
+                ForestFormer3DQueryInitializerConfig(num_instance_queries=num_instance_queries)
             )
-        elif query_initializer == "voxel_sampling":
-            query_initializer_config = OneFormer3DVoxelSamplingQueryInitializerConfig(method="random")
-        elif query_initializer == "forest_former_3d":
-            query_initializer_config = ForestFormer3DQueryInitializerConfig(
-                num_instance_queries=num_instance_queries,
-                semantic_masking_head=CoarseSemanticSegmentationHeadConfig({}),
-            )
-        else:
-            query_initializer_config = TreeisoNetQueryInitializerConfig(
-                semantic_masking_head=CoarseSemanticSegmentationHeadConfig({}),
-                ignore_classes=["non-tree"],
-            )
+        if "treeiso_net" in query_initializers:
+            query_initializer_configs.append(TreeisoNetQueryInitializerConfig(ignore_classes=["non-tree"]))
+
+        coarse_class_to_id_arg: Optional[Dict[str, int]] = None
+        if "forest_former_3d" in query_initializers or "treeiso_net" in query_initializers:
+            coarse_class_to_id_arg = coarse_class_to_id
 
         head = OneFormer3DHead(
-            query_initializer_config=query_initializer_config,
+            query_initializers=query_initializer_configs,
             non_maximum_supression=non_maximum_supression,
             min_points_per_instance=min_points_per_instance,
             min_instance_score=min_instance_score,
             use_voxel_coordinates=use_voxel_coordinates,
-            coarse_class_to_id=(
-                coarse_class_to_id if query_initializer in ["forest_former_3d", "treeiso_net"] else None
-            ),
+            coarse_class_to_id=coarse_class_to_id_arg,
             **model_config,
         ).to(device)
 
@@ -124,10 +127,10 @@ class TestOneFormer3DHead:
         instance_embeddings = None
         semantic_labels = None
 
-        if query_initializer == "forest_former_3d":
+        if "forest_former_3d" in query_initializers:
             instance_embeddings = torch.randn((len(input_points), 5), dtype=torch.float, device=device)
             semantic_labels = torch.ones(len(input_points), dtype=torch.long, device=device)
-        elif query_initializer == "treeiso_net":
+        elif "treeiso_net" in query_initializers:
             semantic_labels = torch.ones(len(input_points), dtype=torch.long, device=device)
 
         head_output = head(
@@ -143,19 +146,39 @@ class TestOneFormer3DHead:
         assert len(head_output["decoder_output"]["mask_logits"]) == len(point_cloud_sizes)
         assert len(head_output["decoder_output"]["scores"]) == len(point_cloud_sizes)
 
+        expected_num_instance_queries = 0
+        expected_num_instance_queries_is_exact = True
+
+        if "learned_queries" in query_initializers:
+            expected_num_instance_queries += num_instance_queries
+        if "forest_former_3d" in query_initializers:
+            expected_num_instance_queries += num_instance_queries
+        if (
+            "voxel_sampling" in query_initializers
+            or "tree_x" in query_initializers
+            or "treeiso_net" in query_initializers
+        ):
+            expected_num_instance_queries_is_exact = False
+
         for batch_idx in range(len(point_cloud_sizes)):
-            if query_initializer in ("learned_queries", "forest_former_3d"):
+            if expected_num_instance_queries_is_exact:
                 assert head_output["decoder_output"]["mask_logits"][batch_idx].shape == (
-                    num_instance_queries + model_config["num_classes"],
+                    expected_num_instance_queries + model_config["num_classes"],
                     downsampled_point_cloud_sizes[batch_idx],
                 )
                 assert head_output["decoder_output"]["scores"][batch_idx].shape == (
-                    num_instance_queries + model_config["num_classes"],
+                    expected_num_instance_queries + model_config["num_classes"],
                     1,
                 )
             else:
-                assert len(head_output["decoder_output"]["mask_logits"][batch_idx]) >= model_config["num_classes"]
-                assert len(head_output["decoder_output"]["scores"][batch_idx]) >= model_config["num_classes"]
+                assert (
+                    len(head_output["decoder_output"]["mask_logits"][batch_idx])
+                    >= model_config["num_classes"] + expected_num_instance_queries
+                )
+                assert (
+                    len(head_output["decoder_output"]["scores"][batch_idx])
+                    >= model_config["num_classes"] + expected_num_instance_queries
+                )
                 assert (
                     head_output["decoder_output"]["mask_logits"][batch_idx].shape[1]
                     == downsampled_point_cloud_sizes[batch_idx]
@@ -176,7 +199,9 @@ class TestOneFormer3DHead:
                 )
                 assert len(head_output["decoder_output"]["auxiliary_outputs"][idx]["scores"]) == len(point_cloud_sizes)
 
-        if query_initializer != "learned_queries":
+        if "learned_queries" in query_initializers:
+            assert head_output["voxel_query_indices"] is None
+        else:
             assert len(head_output["voxel_query_indices"]) == len(point_cloud_sizes)
 
     @pytest.mark.parametrize("max_instances", (20, 2))
@@ -194,7 +219,7 @@ class TestOneFormer3DHead:
         model_config["instance_mask_score_normalization_threshold"] = None
 
         head = OneFormer3DHead(
-            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
             **model_config,
         ).to(device)
 
@@ -288,7 +313,7 @@ class TestOneFormer3DHead:
         model_config["instance_mask_score_normalization_threshold"] = 0.2
 
         head = OneFormer3DHead(
-            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
             **model_config,
         ).to(device)
 
@@ -348,7 +373,7 @@ class TestOneFormer3DHead:
 
     def test_get_instance_proposals_invalid_inputs(self, device: str, model_config: Dict[str, Any]):
         head = OneFormer3DHead(
-            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
             **model_config,
         ).to(device)
 
@@ -423,7 +448,7 @@ class TestOneFormer3DHead:
             model_config["matcher_config"] = One2ManyMatcherConfig()
 
         head = OneFormer3DHead(
-            query_initializer_config=OneFormer3DVoxelSamplingQueryInitializerConfig(method="stratified"),
+            query_initializers=[VoxelSamplingQueryInitializerConfig(method="stratified")],
             **model_config,
         ).to(device)
 
@@ -739,7 +764,7 @@ class TestOneFormer3DHead:
 
     def test_get_instance_masks(self, device: str, model_config: Dict[str, Any]):
         head = OneFormer3DHead(
-            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
             **model_config,
         ).to(device)
 
@@ -770,7 +795,7 @@ class TestOneFormer3DHead:
         model_config["num_classes"] = 2
 
         head = OneFormer3DHead(
-            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
             **model_config,
         ).to(device)
 
@@ -837,10 +862,10 @@ class TestOneFormer3DHead:
         model_config["instance_dice_loss_weight"] = 0
         model_config["instance_score_loss_weight"] = 1
         model_config["semantic_loss_weight"] = 0
-        model_config["matcher_config"] = SparseMatcherConfig()
+        model_config["matcher_config"] = HungarianMatcherConfig()
 
         head = OneFormer3DHead(
-            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
             **model_config,
         ).to(device)
 
@@ -891,7 +916,7 @@ class TestOneFormer3DHead:
 
     def test_get_instance_masks_no_valid_instances(self, device: str, model_config: Dict[str, Any]):
         head = OneFormer3DHead(
-            query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+            query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
             **model_config,
         ).to(device)
 
@@ -912,10 +937,7 @@ class TestOneFormer3DHead:
         model_config: Dict[str, Any],
     ):
         head = OneFormer3DHead(
-            query_initializer_config=ForestFormer3DQueryInitializerConfig(
-                num_instance_queries=5,
-                semantic_masking_head=CoarseSemanticSegmentationHeadConfig({}),
-            ),
+            query_initializers=[ForestFormer3DQueryInitializerConfig(num_instance_queries=5)],
             coarse_class_to_id=coarse_class_to_id,
             **model_config,
         ).to(device)
@@ -949,10 +971,7 @@ class TestOneFormer3DHead:
         self, device: str, coarse_class_to_id: Dict[str, int], model_config: Dict[str, Any]
     ):
         head = OneFormer3DHead(
-            query_initializer_config=TreeisoNetQueryInitializerConfig(
-                semantic_masking_head=CoarseSemanticSegmentationHeadConfig({}),
-                ignore_classes=["non-tree"],
-            ),
+            query_initializers=[TreeisoNetQueryInitializerConfig(ignore_classes=["non-tree"])],
             coarse_class_to_id=coarse_class_to_id,
             **model_config,
         ).to(device)
@@ -980,7 +999,7 @@ class TestOneFormer3DHead:
         model_config["semantic_loss_class_weight"] = "linear"
         with pytest.raises(ValueError):
             OneFormer3DHead(
-                query_initializer_config=ForestFormer3DQueryInitializerConfig(num_instance_queries=5),
+                query_initializers=[ForestFormer3DQueryInitializerConfig(num_instance_queries=5)],
                 class_distribution=class_distribution,
                 **model_config,
             ).to(device)
@@ -990,7 +1009,7 @@ class TestOneFormer3DHead:
 
         with pytest.raises(ValueError):
             OneFormer3DHead(
-                query_initializer_config=OneFormer3DLearnedQueryInitializerConfig(num_instance_queries=5),
+                query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
                 **model_config,
             ).to(device)
 
@@ -999,10 +1018,8 @@ class TestOneFormer3DHead:
         (
             ForestFormer3DQueryInitializerConfig(
                 num_instance_queries=5,
-                semantic_masking_head=CoarseSemanticSegmentationHeadConfig({}),
             ),
             TreeisoNetQueryInitializerConfig(
-                semantic_masking_head=CoarseSemanticSegmentationHeadConfig({}),
                 ignore_classes=["non-tree"],
             ),
         ),
@@ -1010,6 +1027,6 @@ class TestOneFormer3DHead:
     def test_missing_coarse_class_to_id(self, query_initializer_config, device: str, model_config):
         with pytest.raises(ValueError):
             OneFormer3DHead(
-                query_initializer_config=query_initializer_config,
+                query_initializers=[query_initializer_config],
                 **model_config,
             ).to(device)

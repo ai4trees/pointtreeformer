@@ -48,7 +48,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         task: Task for which to train the model. This model supports :code:`"instance_segmentation"` and
             :code:`"panoptic_segmentation"`.
         semantic_segmentation_head: Configuration of the semantic segmentation model head.
-        coarse_semantic_seg_head: Configuration of the coarse semantic segmentation model head. If set to
+        coarse_semantic_segmentation_head: Configuration of the coarse semantic segmentation model head. If set to
             :code:`None`, no such model head is used.
         instance_embedding_head: Configuration of an instance segmentation model head that predicts instance embeddings.
             If set to :code:`None`, no such model head is used.

@@ -1,7 +1,14 @@
 """Functionalites used by several pipelines."""
 
-__all__ = ["create_data_module", "create_prediction_data_loader", "load_model_from_checkpoint", "register_config_types"]
+__all__ = [
+    "create_data_module",
+    "create_prediction_data_loader",
+    "load_model_from_checkpoint",
+    "register_config_types",
+    "set_oneformer_3d_query_initializer_types",
+]
 
+from copy import deepcopy
 from dataclasses import asdict
 import functools
 import importlib
@@ -13,11 +20,18 @@ from hydra.core.config_store import ConfigStore
 import torch
 
 from pointtorch_dev.applications.tree_segmentation import get_tree_center
-from pointtorch_dev.config import EvaluationConfig, InstanceSegmentationConfig, PredictConfig
+from pointtorch_dev.config import EvaluationConfig, InstanceSegmentationConfig, PredictConfig, TrainingConfig
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
 from pointtorch_dev.config.datasets import DataModuleConfig
 from pointtorch_dev.config.models import ModelConfig
-from pointtorch_dev.config import OneFormer3DQueryInitializerConfig, OneFormer3DMatcherConfig
+from pointtorch_dev.config import (
+    ForestFormer3DQueryInitializerConfig,
+    OneFormer3DMatcherConfig,
+    LearnedQueryInitializerConfig,
+    TreeisoNetQueryInitializerConfig,
+    TreeXQueryInitializerConfig,
+    VoxelSamplingQueryInitializerConfig,
+)
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
 from pointtorch_dev.datasets import (
     PointCloudDataModule,
@@ -188,10 +202,50 @@ def register_config_types(config_store: ConfigStore) -> None:
         (DataModuleConfig, data_module_configs, "dataset"),
         (ModelConfig, model_configs, "model"),
         (BackboneModelConfig, backbone_model_configs, "model.backbone_model"),
-        (OneFormer3DQueryInitializerConfig, one_former_3d_configs, "model.oneformer_3d_head.query_initializer_config"),
         (OneFormer3DMatcherConfig, one_former_3d_configs, "model.oneformer_3d_head.matcher_config"),
     ]:
         for _name, obj in inspect.getmembers(config_sub_types, inspect.isclass):
             if issubclass(obj, config_super_type) and obj is not config_super_type:
                 config_name = obj.__name__.removesuffix(config_super_type.__name__).removesuffix("Config")
                 config_store.store(group=group_name, name=config_name, node=obj)
+
+
+def set_oneformer_3d_query_initializer_types(config: TrainingConfig) -> TrainingConfig:
+    """
+    Converts duck-typed OneFormer3D query initializer configs into their true dataclass types based on their 'type'
+    attribute.
+
+    Args:
+        config: Training configuration that may contain OneFormer3D head with query initializer configs.
+
+    Returns:
+        Updated training configuration.
+    """
+    config = deepcopy(config)
+
+    if hasattr(config, "model") and hasattr(config.model, "oneformer_3d_head"):
+        query_initializer_configs = config.model.oneformer_3d_head.query_initializers
+        query_initializer_types = {
+            "learned_queries": LearnedQueryInitializerConfig,
+            "voxel_sampling": VoxelSamplingQueryInitializerConfig,
+            "forest_former_3d": ForestFormer3DQueryInitializerConfig,
+            "treeiso_net": TreeisoNetQueryInitializerConfig,
+            "tree_x": TreeXQueryInitializerConfig,
+        }
+        typed_query_initializer_configs = []
+
+        for query_initializer_config in query_initializer_configs:
+            if isinstance(query_initializer_config, dict):
+                class_name = query_initializer_config["type"]
+                if class_name in query_initializer_types:
+                    typed_query_initializer_configs.append(
+                        query_initializer_types[class_name](**query_initializer_config)
+                    )
+                else:
+                    raise ValueError(f"Invalid query initializer type: {class_name}.")
+            else:
+                typed_query_initializer_configs.append(query_initializer_config)
+
+        config.model.oneformer_3d_head.query_initializers = typed_query_initializer_configs
+
+    return config
