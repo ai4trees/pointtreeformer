@@ -47,6 +47,7 @@ class TestOneFormer3DHead:
     @pytest.mark.parametrize("non_maximum_supression", (True, False))
     @pytest.mark.parametrize("min_points_per_instance", (100, -1))
     @pytest.mark.parametrize("min_instance_score", (0.1, -1))
+    @pytest.mark.parametrize("use_voxel_coordinates", (True, False))
     @pytest.mark.parametrize(
         "query_initializer", ("learned_queries", "voxel_sampling", "forest_former_3d", "treeiso_net")
     )
@@ -56,6 +57,7 @@ class TestOneFormer3DHead:
         non_maximum_supression: bool,
         min_points_per_instance: int,
         min_instance_score: float,
+        use_voxel_coordinates: bool,
         query_initializer: str,
         device: str,
         coarse_class_to_id: Dict[str, int],
@@ -90,6 +92,7 @@ class TestOneFormer3DHead:
             non_maximum_supression=non_maximum_supression,
             min_points_per_instance=min_points_per_instance,
             min_instance_score=min_instance_score,
+            use_voxel_coordinates=use_voxel_coordinates,
             coarse_class_to_id=(
                 coarse_class_to_id if query_initializer in ["forest_former_3d", "treeiso_net"] else None
             ),

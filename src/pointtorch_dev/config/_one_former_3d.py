@@ -67,6 +67,7 @@ class OneFormer3DHeadConfig:
     rematch_auxiliary_layers: bool = False
     semantic_loss_class_weight: str = "linear"
     score_loss_iou_threshold: float = 0.5
+    use_voxel_coordinates: bool = False
 
 
 @dataclass

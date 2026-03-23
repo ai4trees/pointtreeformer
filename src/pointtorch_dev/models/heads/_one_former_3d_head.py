@@ -102,6 +102,9 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             included in the computation of the score loss. Defaults to 0.5.
         compute_loss_on_point_level: Whether the loss should be computed on point level instead of voxel level. Defaults
             to :code:`False`.
+        use_voxel_coordinates: Whether to include voxel (x,y,z) coordinates in the decoder input features. When
+            enabled, voxel coordinates are concatenated to the backbone features before being passed to the decoder.
+            Defaults to :code:`False`.
 
     Raises:
         ValueError: If an unknown query initializer is specified.
@@ -142,6 +145,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         semantic_label_smoothing: float = 0.0,
         score_loss_iou_threshold: float = 0.5,
         compute_loss_on_point_level: bool = False,
+        use_voxel_coordinates: bool = False,
     ):
         super().__init__()
 
@@ -172,7 +176,9 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         else:
             matcher_config_dict = dict(matcher_config)
 
-        self.decoder = OneFormer3DQueryDecoder(input_channels=input_channels, **decoder_config_dict)
+        self._use_voxel_coordinates = use_voxel_coordinates
+        decoder_input_channels = input_channels + (3 if self._use_voxel_coordinates else 0)
+        self.decoder = OneFormer3DQueryDecoder(input_channels=decoder_input_channels, **decoder_config_dict)
 
         self.query_initializer_type = query_initializer_config_dict.pop("type")
         self.matcher_type = matcher_config_dict.pop("type")
@@ -537,8 +543,13 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         else:
             raise ValueError(f"Unknown query initializer type: {self.query_initializer_type}")
 
+        if self._use_voxel_coordinates:
+            decoder_inputs = torch.cat([downsampled_features, xyz_downsampled], dim=-1)
+        else:
+            decoder_inputs = downsampled_features
+
         decoder_output = self.decoder(
-            torch.split(downsampled_features, downsampled_point_cloud_sizes.cpu().tolist()), queries
+            torch.split(decoder_inputs, downsampled_point_cloud_sizes.cpu().tolist()), queries
         )
 
         voxel_to_point_list = []
