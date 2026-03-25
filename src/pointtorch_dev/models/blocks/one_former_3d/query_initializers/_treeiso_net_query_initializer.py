@@ -25,7 +25,7 @@ class TreeisoNetQueryInitializer(nn.Module):
         num_classes: Number of semantic classes for which to generate queries.
         grid_size: Size of bird's-eye view grid cells in meters.
         class_to_id: Mapping of class names to numeric class IDs as used in the input semantic labels.
-        ignore_classes: Names of semantic classes whose points should be excluded from the instance query generation,
+        target_classes: Names of semantic classes whose points should be used for the instance query generation,
             referring to the input semantic labels.
         max_connection_distance: Maximum connectivity distance in grid cells for connected component analysis.
         use_stem_features: Whether to include pooled stem features in the instance query embeddings.
@@ -33,7 +33,7 @@ class TreeisoNetQueryInitializer(nn.Module):
             :code:`"max"` | :code:`"sum"`. Defaults to :code:`"max"`.
 
     Raises:
-        ValueError: If :code:`ignore_classes` is empty.
+        ValueError: If :code:`target_classes` is empty.
         ValueError: If :code:`feature_pooling_method` is invalid.
     """
 
@@ -44,7 +44,7 @@ class TreeisoNetQueryInitializer(nn.Module):
         num_classes: int,
         grid_size: float,
         class_to_id: Dict[str, int],
-        ignore_classes: List[str],
+        target_classes: List[str],
         max_connection_distance: float,
         *,
         use_stem_features: bool = True,
@@ -59,13 +59,13 @@ class TreeisoNetQueryInitializer(nn.Module):
         self.use_stem_features = use_stem_features
         self.feature_pooling_method = feature_pooling_method
 
-        if len(ignore_classes) == 0:
-            raise ValueError("'ignore_classes' must contain at least one class.")
+        if len(target_classes) == 0:
+            raise ValueError("'target_classes' must contain at least one class.")
         if feature_pooling_method not in ["max", "mean", "sum"]:
             raise ValueError(f"Invalid feature pooling method: {feature_pooling_method}.")
 
-        ignore_class_ids = [class_to_id[class_name] for class_name in ignore_classes]
-        self.register_buffer("ignore_class_ids", torch.tensor(ignore_class_ids, dtype=torch.long))
+        target_class_ids = [class_to_id[class_name] for class_name in target_classes]
+        self.register_buffer("target_class_ids", torch.tensor(target_class_ids, dtype=torch.long))
 
         if use_stem_features:
             self.stem_projection = nn.Sequential(
@@ -315,7 +315,7 @@ class TreeisoNetQueryInitializer(nn.Module):
             - :code:`batch_indices`: :math:`(N)`
             - :code:`point_cloud_sizes`: :math:`(B)`
             - Output: Both outputs are lists of length :math:`B`.
-              The i-th element of :code:`queries` has shape :math:`(Q_i + C, D_{emb})`.
+              The i-th element of :code:`queries` has shape :math:`(Q_i + C, D_q)`.
               The i-th element of :code:`selected_indices_list` has shape :math:`(Q_i)`.
 
             | where
@@ -325,7 +325,7 @@ class TreeisoNetQueryInitializer(nn.Module):
             | :math:`Q_i` = number of instance queries in the i-th batch item
             | :math:`C` = number of semantic classes
             | :math:`D_{in}` = number of input feature channels
-            | :math:`D_{emb}` = number of query embedding channels
+            | :math:`D_q` = number of query embedding channels
         """
         device = backbone_features.device
         batch_size = len(point_cloud_sizes)
@@ -335,7 +335,7 @@ class TreeisoNetQueryInitializer(nn.Module):
 
         batch_boundaries = torch.cumsum(point_cloud_sizes, dim=0)
 
-        stem_indices = torch.where(~torch.isin(semantic_labels, cast(torch.Tensor, self.ignore_class_ids)))[0]
+        stem_indices = torch.where(torch.isin(semantic_labels, cast(torch.Tensor, self.target_class_ids)))[0]
         stem_batch_indices = batch_indices[stem_indices]
         stem_xyz = xyz[stem_indices]
         stem_features = backbone_features[stem_indices]

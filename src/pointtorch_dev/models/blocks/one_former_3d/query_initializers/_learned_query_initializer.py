@@ -40,14 +40,14 @@ class LearnedQueriesInitializer(nn.Module):
 
         Shape:
             - :code:`point_cloud_sizes`: :math:`(B)`
-            - Output: List of length :math:`B` where each element is a tensor of shape :math:`(Q, D_{emb})`.
+            - Output: List of length :math:`B` where each element is a tensor of shape :math:`(Q, D_q)`.
             |
             | where
             |
             | :math:`B` = batch size
             | :math:`Q` = number of queries per batch item (= sum of :code:`num_instance_queries` and
             | :code:`num_classes`)
-            | :math:`D_{emb}` = number of embedding feature channels used for the queries
+            | :math:`D_q` = number of embedding feature channels used for the queries
         """
 
         batch_size = len(point_cloud_sizes)

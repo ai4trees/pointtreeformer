@@ -14,6 +14,7 @@ from pointtorch_dev.config import (
     HungarianMatcherConfig,
     SparseMatcherConfig,
     One2ManyMatcherConfig,
+    CrownTopQueryInitializerConfig,
     ForestFormer3DQueryInitializerConfig,
     TreeisoNetQueryInitializerConfig,
 )
@@ -52,6 +53,7 @@ class TestOneFormer3DHead:
         (
             ["learned_queries"],
             ["voxel_sampling"],
+            ["crown_top"],
             ["forest_former_3d"],
             ["treeiso_net"],
             ["learned_queries", "voxel_sampling"],
@@ -81,15 +83,17 @@ class TestOneFormer3DHead:
             query_initializer_configs.append(LearnedQueryInitializerConfig(num_instance_queries=num_instance_queries))
         if "voxel_sampling" in query_initializers:
             query_initializer_configs.append(VoxelSamplingQueryInitializerConfig(method="random"))
+        if "crown_top" in query_initializers:
+            query_initializer_configs.append(CrownTopQueryInitializerConfig(target_classes=["tree"]))
         if "forest_former_3d" in query_initializers:
             query_initializer_configs.append(
                 ForestFormer3DQueryInitializerConfig(num_instance_queries=num_instance_queries)
             )
         if "treeiso_net" in query_initializers:
-            query_initializer_configs.append(TreeisoNetQueryInitializerConfig(ignore_classes=["non-tree"]))
+            query_initializer_configs.append(TreeisoNetQueryInitializerConfig(target_classes=["tree"]))
 
         coarse_class_to_id_arg: Optional[Dict[str, int]] = None
-        if "forest_former_3d" in query_initializers or "treeiso_net" in query_initializers:
+        if any(initializer in query_initializers for initializer in ["forest_former_3d", "treeiso_net", "crown_top"]):
             coarse_class_to_id_arg = coarse_class_to_id
 
         head = OneFormer3DHead(
@@ -129,8 +133,7 @@ class TestOneFormer3DHead:
 
         if "forest_former_3d" in query_initializers:
             instance_embeddings = torch.randn((len(input_points), 5), dtype=torch.float, device=device)
-            semantic_labels = torch.ones(len(input_points), dtype=torch.long, device=device)
-        elif "treeiso_net" in query_initializers:
+        if any(initializer in query_initializers for initializer in ["crown_top", "forest_former_3d", "treeiso_net"]):
             semantic_labels = torch.ones(len(input_points), dtype=torch.long, device=device)
 
         head_output = head(
@@ -937,7 +940,7 @@ class TestOneFormer3DHead:
         model_config: Dict[str, Any],
     ):
         head = OneFormer3DHead(
-            query_initializers=[ForestFormer3DQueryInitializerConfig(num_instance_queries=5)],
+            query_initializers=[ForestFormer3DQueryInitializerConfig(num_instance_queries=5, target_classes=["tree"])],
             coarse_class_to_id=coarse_class_to_id,
             **model_config,
         ).to(device)
@@ -971,7 +974,7 @@ class TestOneFormer3DHead:
         self, device: str, coarse_class_to_id: Dict[str, int], model_config: Dict[str, Any]
     ):
         head = OneFormer3DHead(
-            query_initializers=[TreeisoNetQueryInitializerConfig(ignore_classes=["non-tree"])],
+            query_initializers=[TreeisoNetQueryInitializerConfig(target_classes=["tree"])],
             coarse_class_to_id=coarse_class_to_id,
             **model_config,
         ).to(device)
@@ -1018,9 +1021,10 @@ class TestOneFormer3DHead:
         (
             ForestFormer3DQueryInitializerConfig(
                 num_instance_queries=5,
+                target_classes=["tree"],
             ),
             TreeisoNetQueryInitializerConfig(
-                ignore_classes=["non-tree"],
+                target_classes=["tree"],
             ),
         ),
     )
@@ -1030,3 +1034,7 @@ class TestOneFormer3DHead:
                 query_initializers=[query_initializer_config],
                 **model_config,
             ).to(device)
+
+    def test_no_query_initializers_configured(self, device: str, model_config):
+        with pytest.raises(ValueError):
+            OneFormer3DHead(query_initializers=[], **model_config).to(device)

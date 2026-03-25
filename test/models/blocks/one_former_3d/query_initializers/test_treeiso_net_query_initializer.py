@@ -61,7 +61,7 @@ class TestTreeisoNetQueryInitializer:
             num_classes,
             grid_size=0.2,
             class_to_id=class_to_id,
-            ignore_classes=["crown"],
+            target_classes=["stem"],
             max_connection_distance=0.5,
             feature_pooling_method=feature_pooling_method,
         ).to(device)
@@ -85,7 +85,20 @@ class TestTreeisoNetQueryInitializer:
                 2,
                 grid_size=0.2,
                 class_to_id={"stem": 0, "crown": 1},
-                ignore_classes=["crown"],
+                target_classes=["crown"],
                 max_connection_distance=0.5,
                 feature_pooling_method="invalid",
+            )
+
+    def test_empty_target_classes(self):
+        with pytest.raises(ValueError):
+            TreeisoNetQueryInitializer(
+                16,
+                32,
+                2,
+                grid_size=0.2,
+                class_to_id={"stem": 0, "crown": 1},
+                target_classes=[],
+                max_connection_distance=0.5,
+                feature_pooling_method="max",
             )

@@ -40,6 +40,7 @@ from pointtorch_dev.models.blocks.one_former_3d.query_initializers import (
     TreeisoNetQueryInitializer,
     TreeXQueryInitializer,
     VoxelSamplingQueryInitializer,
+    CrownTopQueryInitializer,
 )
 from pointtorch_dev.operations.torch._mask_matrix_nms import mask_matrix_nms
 
@@ -185,12 +186,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             raise ValueError("At least one query initializer must be configured.")
 
         self.query_initializer_types = [query_initializer.type for query_initializer in query_initializers]
-        if (
-            "forest_former_3d" in self.query_initializer_types or "treeiso_net" in self.query_initializer_types
-        ) and coarse_class_to_id is None:
-            raise ValueError(
-                "coarse_class_to_id must be specified for ForestFormer3D and TreeisoNet query initializer."
-            )
+        if "treeiso_net" in self.query_initializer_types and coarse_class_to_id is None:
+            raise ValueError("coarse_class_to_id must be specified for TreeisoNet query initializer.")
 
         for initializer_config in query_initializers:
             query_initializer_config_dict = asdict(initializer_config)
@@ -213,13 +210,23 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                         **query_initializer_config_dict,
                     )
                 )
+            if query_initializer_type == "crown_top":
+                self.query_initializers.append(
+                    CrownTopQueryInitializer(
+                        input_channels=input_channels,
+                        embedding_dim=decoder_config_dict["embedding_dim"],
+                        num_classes=num_classes,
+                        class_to_id=coarse_class_to_id,
+                        **query_initializer_config_dict,
+                    )
+                )
             elif query_initializer_type == "forest_former_3d":
                 self.query_initializers.append(
                     ForestFormer3DQueryInitializer(
                         input_channels=input_channels,
                         embedding_dim=decoder_config_dict["embedding_dim"],
                         num_classes=num_classes,
-                        class_to_id=cast(Dict[str, int], coarse_class_to_id),
+                        class_to_id=coarse_class_to_id,
                         **query_initializer_config_dict,
                     )
                 )
@@ -587,8 +594,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
         for query_initializer_type, query_initializer in zip(self.query_initializer_types, self.query_initializers):
             if query_initializer_type == "learned_queries":
-                queries_list.append(query_initializer(downsampled_point_cloud_sizes))
-                voxel_query_indices_list.append(None)
+                queries = query_initializer(downsampled_point_cloud_sizes)
+                voxel_query_indices = None
             elif query_initializer_type == "voxel_sampling":
                 queries, voxel_query_indices = query_initializer(  # pylint: disable=too-many-function-args
                     downsampled_features,
@@ -596,22 +603,25 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     downsampled_batch_indices,
                     downsampled_point_cloud_sizes,
                 )
-                queries_list.append(queries)
-                voxel_query_indices_list.append(voxel_query_indices)
+            elif query_initializer_type == "crown_top":
+                queries, voxel_query_indices = query_initializer(
+                    downsampled_features,
+                    xyz_downsampled,
+                    downsampled_batch_indices,
+                    downsampled_point_cloud_sizes,
+                    semantic_labels=downsampled_semantic_labels,
+                )
             elif query_initializer_type == "forest_former_3d":
                 if instance_embeddings is None:
                     raise ValueError("Instance embeddings must be provided for ForestFormer3D query initialization.")
-                if semantic_labels is None:
-                    raise ValueError("Semantic labels must be provided for for ForestFormer3D query initialization.")
+
                 queries, voxel_query_indices = query_initializer(
                     downsampled_features,
                     downsampled_instance_embeddings,
-                    downsampled_semantic_labels,
                     downsampled_batch_indices,
                     downsampled_point_cloud_sizes,
+                    semantic_labels=downsampled_semantic_labels,
                 )
-                queries_list.append(queries)
-                voxel_query_indices_list.append(voxel_query_indices)
             elif query_initializer_type == "treeiso_net":
                 if semantic_labels is None:
                     raise ValueError("Semantic labels must be provided for TreeisoNet query initialization.")
@@ -622,8 +632,6 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     downsampled_batch_indices,
                     downsampled_point_cloud_sizes,
                 )
-                queries_list.append(queries)
-                voxel_query_indices_list.append(voxel_query_indices)
             elif query_initializer_type == "tree_x":
                 queries, voxel_query_indices = query_initializer(
                     downsampled_features,
@@ -632,10 +640,10 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     point_cloud_sizes,
                     downsampled_point_cloud_sizes,
                 )
-                queries_list.append(queries)
-                voxel_query_indices_list.append(voxel_query_indices)
             else:
                 raise ValueError(f"Unknown query initializer type: {query_initializer_type}")
+            queries_list.append(queries)
+            voxel_query_indices_list.append(voxel_query_indices)
 
         queries, voxel_query_indices = self._merge_queries(queries_list, voxel_query_indices_list, batch_size)
 

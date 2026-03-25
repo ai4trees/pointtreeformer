@@ -20,9 +20,14 @@ class ForestFormer3DQueryInitializer(nn.Module):
         embedding_dim: Number of feature channels of the query embeddings to learn.
         num_classes: Number of semantic classes for which to generate queries.
         num_instance_queries: Number of instances queries to generate.
-        class_to_id: Mapping of class names to numeric class IDs as used the input semantic labels.
-        ignore_classes: Names of the semantic classes (referring to the input semantic labels) of classes whose
-            points/voxels should be excluded from the query generation.
+        class_to_id: Mapping of class names to numeric class IDs as used the input semantic labels. Must be provided
+            if :code:`target_classes` is not :code:`None`.
+        target_classes: Names of the semantic classes (referring to the input semantic labels) of classes whose
+            points/voxels should be used for the query generation. If not specified, all points/voxels are considered
+            for query generation.
+
+    Raises:
+        ValueError: If :code:`target_classes` is not :code:`None` but :code:`id_to_class` is :code:`None`.
     """
 
     def __init__(  # pylint: disable=too-many-positional-arguments
@@ -31,19 +36,22 @@ class ForestFormer3DQueryInitializer(nn.Module):
         embedding_dim: int,
         num_classes: int,
         num_instance_queries: int,
-        class_to_id: Dict[str, int],
         *,
-        ignore_classes: Optional[List[str]] = None,
+        class_to_id: Optional[Dict[str, int]] = None,
+        target_classes: Optional[List[str]] = None,
         **kwargs,
     ):
         super().__init__()
 
-        self.ignore_class_ids: Optional[torch.Tensor]
-        if ignore_classes is not None:
-            ignore_class_ids = [class_to_id[class_name] for class_name in ignore_classes]
-            self.register_buffer("ignore_class_ids", torch.tensor(ignore_class_ids, dtype=torch.long))
+        self.target_class_ids: Optional[torch.Tensor]
+        if target_classes is not None:
+            if class_to_id is None:
+                raise ValueError("class_to_id must be provided if target_classes is set.")
+
+            target_class_ids = [class_to_id[class_name] for class_name in target_classes]
+            self.register_buffer("target_class_ids", torch.tensor(target_class_ids, dtype=torch.long))
         else:
-            self.ignore_class_ids = None
+            self.target_class_ids = None
 
         self.num_instance_queries = num_instance_queries
         self.query_projection = nn.Sequential(
@@ -57,31 +65,59 @@ class ForestFormer3DQueryInitializer(nn.Module):
         self,
         backbone_features: torch.Tensor,
         instance_embeddings: torch.Tensor,
-        semantic_labels: torch.Tensor,
         batch_indices: torch.Tensor,
         point_cloud_sizes: torch.Tensor,
+        semantic_labels: Optional[torch.Tensor] = None,
     ) -> Tuple[List[torch.Tensor], List[torch.Tensor]]:
         """
+        Generate queries using the ForestFormer3D initializer.
+
         Args:
             backbone_features: Features of the input points/voxels.
             instance_embeddings: Instance embeddings of the input points/voxels.
-            semantic_labels: Semantic labels to be used to exclude certain classes from the query generation.
             batch_indices: Indices indicating to which input point cloud each point/voxel in the batch belongs.
             point_cloud_sizes: Number of points/voxels contained in each input point cloud.
+            semantic_labels: Semantic labels to be used to exclude certain classes from the query generation. Required
+                if :code:`target_classes` (constructor argument) is set.
 
-        Returns: Tuple consisting of the following elements:
-            - Query embedding vectors. The last
-            - Indices of the points/voxels that were selected as instance queries.
-            - Instance embedding vectors that were computed for each point.
-            - Binary semantic segmentation logits that were predicted for each point.
+        Returns: A tuple with the following elements:
+            - :code:`queries`: Query embedding vectors. The last :code:`num_classes` queries are semantic queries.
+            - :code:`selected_indices_list`: Indices of selected points for instance queries.
+
+        Shape:
+            - :code:`backbone_features`: :math:`(N, D_{in})`
+            - :code:`instance_embeddings`: :math:`(N, D_{emb})`
+            - :code:`batch_indices`: :math:`(N)`
+            - :code:`point_cloud_sizes`: :math:`(B)`
+            - :code:`semantic_labels`: :math:`(N)`
+            - Output:
+                - :code:`queries`: List of length :math:`B` where each element has shape :math:`(Q_i + C, D_q)`,
+                - :code:`selected_indices_list`: List of length :math:`B` where each element has shape :math:`(Q_i)`
+
+            | where
+            |
+            | :math:`B` = batch size
+            | :math:`N` = number of points
+            | :math:`Q_i` = number of instance queries in the i-th batch item
+            | :math:`C` = number of semantic classes
+            | :math:`D_{in}` = number of input feature channels
+            | :math:`D_{emb}` = number of instance embedding channels
+            | :math:`D_q` = number of query embedding channels
+
+        Raises:
+            ValueError: If :code:`semantic_segmentation` is :code:`None` and :code:`target_classes` (constructor
+                argument) is not :code:`None`.
         """
         device = backbone_features.device
         batch_size = len(point_cloud_sizes)
 
         queries: List[torch.Tensor] = []
 
-        if self.ignore_class_ids is not None:
-            filtered_indices = torch.where(~torch.isin(semantic_labels, self.ignore_class_ids))[0]
+        if self.target_class_ids is not None:
+            if semantic_labels is None:
+                raise ValueError("Semantic segmentation labels must be provided if target class IDs are specified.")
+
+            filtered_indices = torch.where(torch.isin(semantic_labels, self.target_class_ids))[0]
             filtered_batch_indices = batch_indices[filtered_indices]
             filtered_point_cloud_sizes = torch.bincount(filtered_batch_indices, minlength=batch_size)
         else:

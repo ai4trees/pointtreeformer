@@ -47,8 +47,12 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
 
     Raises:
-        ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and TreeisoNet query initialization is used.
+        ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and crown top query initialization with
+            :code:`target_classes` != :code:`None` is used.
+        ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and ForestFormer3D query initialization with
+            :code:`target_classes` != :code:`None` is used.
         ValueError: If :code:`instance_embedding_head` is :code:`None` and ForestFormer3D query initialization is used.
+        ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and TreeisoNet query initialization is used.
 
     For additional keyword arguments, see the documentation of :code:`pointtorch_dev.models.BaseModel`.
     """
@@ -96,9 +100,27 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         coarse_class_to_id = None
 
         for query_initializer_config in oneformer_3d_head.query_initializers:
-            if query_initializer_config.type not in ["forest_former_3d", "treeiso_net"]:
+            if query_initializer_config.type not in ["crown_top", "forest_former_3d", "treeiso_net"]:
                 continue
 
+            if (
+                coarse_semantic_segmentation_head is None
+                and query_initializer_config.type == "forest_former_3d"
+                and query_initializer_config.target_classes is not None
+            ):
+                raise ValueError(
+                    "Target classes were specified for the crown top query initializer but no coarse segmentation "
+                    + "head was specified."
+                )
+            if (
+                coarse_semantic_segmentation_head is None
+                and query_initializer_config.type == "crown_top"
+                and query_initializer_config.target_classes is not None
+            ):
+                raise ValueError(
+                    "Target classes were specified for the crown top query initializer but no coarse segmentation "
+                    + "head was specified."
+                )
             if coarse_semantic_segmentation_head is None and query_initializer_config.type == "treeiso_net":
                 raise ValueError("A coarse segmentation head must be specified for treeisoNet query initialization.")
 

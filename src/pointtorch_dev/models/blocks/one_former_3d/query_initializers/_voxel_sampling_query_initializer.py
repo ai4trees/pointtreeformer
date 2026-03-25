@@ -175,7 +175,7 @@ class VoxelSamplingQueryInitializer(nn.Module):
             - :attr:`backbone_voxel_indices`: :math:`(N, 3)`
             - :attr:`batch_indices`: :math:`(N)`
             - Output: The embedding vectors are a list of length :math:`B` where each element is a tensor of shape
-              :math:`(Q_i, D_{emb})`. The indices are a list of length :math:`B` where each element is a tensor of shape
+              :math:`(Q_i, D_q)`. The indices are a list of length :math:`B` where each element is a tensor of shape
               :math:`(Q_i)`.
             |
             | where
@@ -184,7 +184,7 @@ class VoxelSamplingQueryInitializer(nn.Module):
             | :math:`N_i` = number of input voxels in the i-th batch item
             | :math:`Q_i` = number of queries sampled for the i-th batch item
             | :math:`D_{in}` = number of input feature channels
-            | :math:`D_{emb}` = number of embedding feature channels used for the queries
+            | :math:`D_q` = number of embedding feature channels used for the queries
         """
 
         batch_size = len(point_cloud_sizes)

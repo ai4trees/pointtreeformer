@@ -2,6 +2,7 @@
 
 from functools import partial
 import glob
+import os
 from pathlib import Path
 import shutil
 from typing import List
@@ -19,6 +20,9 @@ from pointtorch_dev.config import (
     VoxelSamplingQueryInitializerConfig,
     LearnedQueryInitializerConfig,
     ForestFormer3DQueryInitializerConfig,
+    CrownTopQueryInitializerConfig,
+    TreeisoNetQueryInitializerConfig,
+    TreeXQueryInitializerConfig,
     One2ManyMatcherConfig,
     SparseMatcherConfig,
     HungarianMatcherConfig,
@@ -32,6 +36,9 @@ from pointtorch_dev.models import Oneformer3D, PredictionWriter
 
 from .mock_dataloader import DummyTreesDataloader
 from .templates import template_test_reproducibility
+
+# Set CUBLAS workspace configuration for reproducibility before any CUDA operations
+os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
 
 
 class TestOneformer3d:
@@ -208,7 +215,10 @@ class TestOneformer3d:
     @pytest.mark.parametrize(
         "query_initializers, instance_matcher",
         [
+            (["crown_top"], "one2many"),
             (["forest_former_3d"], "one2many"),
+            (["tree_x"], "one2many"),
+            (["treeiso_net"], "one2many"),
             (["voxel"], "sparse"),
             (["learned"], "hungarian"),
             (["learned", "treeiso_net"], "hungarian"),
@@ -242,20 +252,18 @@ class TestOneformer3d:
         instance_embedding_head_config = None
 
         for query_initializer in query_initializers:
-            if query_initializer == "forest_former_3d":
-                classes_to_aggregate = {
-                    "terrain": ["terrain"],
-                    "low vegetation": ["low vegetation"],
-                    "tree": ["tree trunk", "tree crown"],
-                }
-
-                coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
-                    classes_to_aggregate=classes_to_aggregate
-                )
-
+            if query_initializer == "crown_top":
+                query_initializer_configs.append(CrownTopQueryInitializerConfig(target_classes=["tree"]))
+            elif query_initializer == "forest_former_3d":
                 instance_embedding_head_config = InstanceEmbeddingHeadConfig()
 
-                query_initializer_configs.append(ForestFormer3DQueryInitializerConfig(num_instance_queries=10))
+                query_initializer_configs.append(
+                    ForestFormer3DQueryInitializerConfig(num_instance_queries=10, target_classes=["tree"])
+                )
+            elif query_initializer == "treeiso_net":
+                query_initializer_configs.append(TreeisoNetQueryInitializerConfig(target_classes=["tree"]))
+            elif query_initializer == "tree_x":
+                query_initializer_configs.append(TreeXQueryInitializerConfig())
             elif query_initializer == "voxel":
                 query_initializer_configs.append(VoxelSamplingQueryInitializerConfig())
             else:
@@ -267,6 +275,16 @@ class TestOneformer3d:
             matcher_config = One2ManyMatcherConfig()
         else:
             matcher_config = HungarianMatcherConfig()
+
+        if any(initializer in query_initializers for initializer in ["crown_top", "forest_former_3d", "treeiso_net"]):
+            classes_to_aggregate = {
+                "non-tree": ["terrain", "low vegetation"],
+                "tree": ["tree trunk", "tree crown"],
+            }
+
+            coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
+                classes_to_aggregate=classes_to_aggregate
+            )
 
         oneformer_3d_head = OneFormer3DHeadConfig(
             voxel_size=voxel_size,
@@ -399,4 +417,46 @@ class TestOneformer3d:
                 id_to_class={0: "class_a", 1: "class_b"},
                 oneformer_3d_head=oneformer_3d_head,
                 task="semantic_segmentation",
+            )
+
+    def test_forest_former_3d_target_classes_without_coarse_head(self):
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
+        oneformer_3d_head = OneFormer3DHeadConfig(
+            voxel_size=0.2,
+            query_initializers=[ForestFormer3DQueryInitializerConfig(target_classes=["non-tree"])],
+            matcher_config=HungarianMatcherConfig(),
+            max_instances=50,
+            min_points_per_instance=10,
+        )
+
+        with pytest.raises(ValueError):
+            Oneformer3D(
+                backbone_model=backbone_config,
+                class_distribution=np.array([1, 2], dtype=np.int64),
+                epochs=1,
+                id_to_class={0: "tree", 1: "non-tree"},
+                oneformer_3d_head=oneformer_3d_head,
+                task="instance_segmentation",
+                coarse_semantic_segmentation_head=None,
+            )
+
+    def test_crown_top_target_classes_without_coarse_head(self):
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
+        oneformer_3d_head = OneFormer3DHeadConfig(
+            voxel_size=0.2,
+            query_initializers=[CrownTopQueryInitializerConfig(target_classes=["tree"])],
+            matcher_config=HungarianMatcherConfig(),
+            max_instances=50,
+            min_points_per_instance=10,
+        )
+
+        with pytest.raises(ValueError):
+            Oneformer3D(
+                backbone_model=backbone_config,
+                class_distribution=np.array([1, 2], dtype=np.int64),
+                epochs=1,
+                id_to_class={0: "tree", 1: "non-tree"},
+                oneformer_3d_head=oneformer_3d_head,
+                task="instance_segmentation",
+                coarse_semantic_segmentation_head=None,
             )

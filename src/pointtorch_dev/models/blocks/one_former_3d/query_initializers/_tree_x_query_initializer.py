@@ -190,6 +190,27 @@ class TreeXQueryInitializer(nn.Module):
         Returns: Tuple consisting of the following elements:
             - :code:`queries`: Query embedding vectors. The last :code:`num_classes` queries are semantic queries.
             - :code:`selected_indices_list`: Indices of the points/voxels that were selected as instance queries.
+
+        Shape:
+            - :code:`backbone_features`: :math:`(N', D_{in})`
+            - :code:`input_xyz`: :math:`(N, 3)`
+            - :code:`downsampled_xyz`: :math:`(N', 3)`
+            - :code:`input_point_cloud_sizes`: :math:`(B)`
+            - :code:`point_cloud_sizes`: :math:`(B)`
+            - Output:
+                - :code:`queries`: List of length :math:`B` where each element has shape :math:`(Q_i + C, D_q)`,
+                - :code:`selected_indices_list`: List of length :math:`B` where each element has shape :math:`(Q_i)`
+
+            | where
+            |
+            | :math:`B` = batch size
+            | :math:`N` = number of points before downsampling
+            | :math:`N'` = number of points after downsampling
+            | :math:`Q_i` = number of instance queries in the i-th batch item
+            | :math:`C` = number of semantic classes
+            | :math:`D_{in}` = number of input feature channels
+            | :math:`D_{emb}` = number of instance embedding channels
+            | :math:`D_q` = number of query embedding channels
         """
         device = backbone_features.device
         batch_size = len(point_cloud_sizes)

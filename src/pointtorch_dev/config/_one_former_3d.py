@@ -9,6 +9,7 @@ __all__ = [
     "ForestFormer3DQueryInitializerConfig",
     "TreeisoNetQueryInitializerConfig",
     "TreeXQueryInitializerConfig",
+    "CrownTopQueryInitializerConfig",
     "OneFormer3DMatcherConfig",
     "HungarianMatcherConfig",
     "SparseMatcherConfig",
@@ -107,7 +108,7 @@ class ForestFormer3DQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
 
     type: str = "forest_former_3d"
     num_instance_queries: int = MISSING
-    ignore_classes: Optional[List[str]] = None
+    target_classes: Optional[List[str]] = None
     discriminative_loss_weight: float = 1.0
     bisemantic_loss_weight: float = 1.0
 
@@ -119,7 +120,7 @@ class TreeisoNetQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     """
 
     type: str = "treeiso_net"
-    ignore_classes: List[str] = MISSING
+    target_classes: List[str] = MISSING
     grid_size: float = 0.2
     max_connection_distance: float = 0.0
     use_stem_features: bool = True
@@ -178,6 +179,22 @@ class TreeXQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     stem_search_circle_fitting_std_num_layers: Optional[int] = None
     stem_search_gam_buffer_width: Optional[float] = None
     stem_search_gam_max_radius_diff: Optional[float] = None
+
+
+@dataclass
+class CrownTopQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
+    """
+    Configuration for initialization of instance queries based on crown tops in OneFormer3D.
+    """
+
+    type: str = "crown_top"
+    target_classes: Optional[List[str]] = None
+    grid_size: float = 0.2
+    min_distance_crown_tops: float = 2
+    min_points_crown_detection: float = 50
+    min_tree_height: float = 2.5
+    smooth_canopy_height_model: bool = True
+    smooth_sigma: float = 1
 
 
 @dataclass
