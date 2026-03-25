@@ -67,6 +67,10 @@ class TestTreeXInitializer:
         device: str,
         tree_x_preset: Optional[Literal["tls", "uls"]],
     ):
+        seed = 0
+        torch_random_generator = torch.Generator(device=device)
+        torch_random_generator.manual_seed(seed)
+
         embedding_dim = 32
         input_channels = 16
         batch_size = 2
@@ -79,10 +83,14 @@ class TestTreeXInitializer:
             np.array([[0, 0, 0.3], [10, 0, 0.5]]),
             min_points=num_points_per_stem,
             max_points=num_points_per_stem,
-            variance=0.04,
+            variance=0.04 if tree_x_preset == "uls" else 0.01,
+            seed=seed,
         )
         input_xyz = torch.column_stack(
-            (torch.from_numpy(input_xy).to(device), torch.rand(len(input_xy), device=device).reshape(-1, 1) * 5)
+            (
+                torch.from_numpy(input_xy).to(device),
+                torch.rand(len(input_xy), device=device, generator=torch_random_generator).reshape(-1, 1) * 5,
+            )
         )
         input_xyz = torch.concatenate((input_xyz, input_xyz))
 
@@ -95,7 +103,9 @@ class TestTreeXInitializer:
         downsampled_xyz, _, _, point_cloud_sizes, _ = voxel_downsampling(
             input_xyz, input_batch_sizes, input_point_cloud_sizes, voxel_size
         )
-        backbone_features = torch.rand(len(downsampled_xyz), input_channels, device=device)
+        backbone_features = torch.rand(
+            len(downsampled_xyz), input_channels, device=device, generator=torch_random_generator
+        )
 
         query_initializer = TreeXQueryInitializer(
             input_channels=input_channels,
