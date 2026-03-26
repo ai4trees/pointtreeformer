@@ -153,6 +153,8 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         max_epochs=config.epochs,
         num_sanity_val_steps=config.num_sanity_val_steps,
         accumulate_grad_batches=config.accumulate_grad_batches,
+        gradient_clip_val=config.gradient_clip_val,
+        gradient_clip_algorithm=config.gradient_clip_algorithm,
         deterministic=config.deterministic == "full",
         benchmark=config.deterministic == "none",
         inference_mode=True,
