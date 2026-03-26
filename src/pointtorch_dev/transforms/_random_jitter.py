@@ -4,7 +4,7 @@ __all__ = ["RandomJitter"]
 
 from typing import Optional
 
-import numpy
+import numpy as np
 
 from pointtorch import PointCloud
 
@@ -33,7 +33,7 @@ class RandomJitter:  # pylint: disable=too-few-public-methods
         self,
         *,
         clip: Optional[float] = 0.05,
-        generator: Optional[numpy.random.Generator] = None,
+        generator: Optional[np.random.Generator] = None,
         inplace: bool = False,
         mean: float = 0.0,
         scale: float = 0.01,
@@ -47,7 +47,7 @@ class RandomJitter:  # pylint: disable=too-few-public-methods
             raise ValueError("The parameter 'scale' of the RandomJitter transform must not be negative.")
 
         if generator is None:
-            self.generator = numpy.random.default_rng()
+            self.generator = np.random.default_rng()
         else:
             self.generator = generator
 
@@ -72,7 +72,7 @@ class RandomJitter:  # pylint: disable=too-few-public-methods
 
         jitter_values = self.generator.normal(loc=self._mean, scale=self._scale, size=(len(point_cloud), 3))
         if self._clip is not None:
-            jitter_values = numpy.clip(jitter_values, self._mean - self._clip, self._mean + self._clip)
+            jitter_values = np.clip(jitter_values, self._mean - self._clip, self._mean + self._clip)
 
         point_cloud[["x", "y", "z"]] += jitter_values
 

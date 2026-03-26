@@ -4,7 +4,7 @@ __all__ = ["RandomShift"]
 
 from typing import Optional
 
-import numpy
+import numpy as np
 
 from pointtorch import PointCloud
 
@@ -28,12 +28,12 @@ class RandomShift:  # pylint: disable=too-few-public-methods
     def __init__(
         self,
         clip: float = 2,
-        generator: Optional[numpy.random.Generator] = None,
+        generator: Optional[np.random.Generator] = None,
         inplace: bool = False,
         scale: float = 0.05,
     ):
         if generator is None:
-            self.generator = numpy.random.default_rng()
+            self.generator = np.random.default_rng()
         else:
             self.generator = generator
 
@@ -57,7 +57,7 @@ class RandomShift:  # pylint: disable=too-few-public-methods
 
         shifts = self.generator.normal(scale=self._scale, size=(3,))
         if self._clip is not None:
-            shifts = numpy.clip(shifts, -self._clip, self._clip)
+            shifts = np.clip(shifts, -self._clip, self._clip)
         point_cloud[["x", "y", "z"]] += shifts
 
         return point_cloud

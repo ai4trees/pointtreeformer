@@ -5,11 +5,12 @@ __all__ = [
     "create_prediction_data_loader",
     "load_model_from_checkpoint",
     "register_config_types",
+    "set_data_transform_types",
     "set_oneformer_3d_query_initializer_types",
 ]
 
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, fields
 import functools
 import importlib
 import inspect
@@ -24,10 +25,19 @@ from pointtorch_dev.config import EvaluationConfig, InstanceSegmentationConfig, 
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
 from pointtorch_dev.config.datasets import DataModuleConfig
 from pointtorch_dev.config.models import ModelConfig
+from pointtorch_dev.config.transforms import (
+    DataTransformConfig,
+    RandomJitterConfig,
+    RandomMirrorConfig,
+    RandomRotateConfig,
+    RandomScaleConfig,
+    RandomShiftConfig,
+    TranslateToOriginConfig,
+)
 from pointtorch_dev.config import (
     ForestFormer3DQueryInitializerConfig,
-    OneFormer3DMatcherConfig,
     LearnedQueryInitializerConfig,
+    OneFormer3DMatcherConfig,
     TreeisoNetQueryInitializerConfig,
     TreeXQueryInitializerConfig,
     VoxelSamplingQueryInitializerConfig,
@@ -135,7 +145,7 @@ def create_prediction_data_loader(
             class_to_id=dict((v, k) for k, v in data_module.class_map().items()),
             dataset=data_module.__class__.__name__.removesuffix("DataModule"),  # type: ignore[arg-type]
         ),
-        **asdict(config.dataloading),
+        **{field.name: getattr(config.dataloading, field.name) for field in fields(config.dataloading)},
     }
 
     file_paths: List[Path]
@@ -220,6 +230,9 @@ def set_oneformer_3d_query_initializer_types(config: TrainingConfig) -> Training
 
     Returns:
         Updated training configuration.
+
+    Raises:
+        ValueError: If invalid query initializer types are used in :code:`config`.
     """
     config = deepcopy(config)
 
@@ -247,5 +260,48 @@ def set_oneformer_3d_query_initializer_types(config: TrainingConfig) -> Training
                 typed_query_initializer_configs.append(query_initializer_config)
 
         config.model.oneformer_3d_head.query_initializers = typed_query_initializer_configs
+
+    return config
+
+
+def set_data_transform_types(
+    config: Union[TrainingConfig, EvaluationConfig, PredictConfig],
+) -> Union[TrainingConfig, EvaluationConfig, PredictConfig]:
+    """
+    Converts duck-typed dataloader transform configs into their true dataclass types based on their 'type' attribute.
+
+    Args:
+        config: Pipeline configuration that may contain dataloader transform configs.
+
+    Returns:
+        Updated configuration.
+
+    Raises:
+        ValueError: If invalid transform types are used in :code:`config`.
+    """
+    config = deepcopy(config)
+
+    if hasattr(config, "dataloading") and config.dataloading.transforms is not None:
+        transform_types = {
+            "random_jitter": RandomJitterConfig,
+            "random_mirror": RandomMirrorConfig,
+            "random_rotate": RandomRotateConfig,
+            "random_scale": RandomScaleConfig,
+            "random_shift": RandomShiftConfig,
+            "translate_to_origin": TranslateToOriginConfig,
+        }
+        typed_transform_configs: List[DataTransformConfig] = []
+
+        for transform_config in config.dataloading.transforms:
+            if isinstance(transform_config, dict):
+                class_name = transform_config["type"]
+                if class_name in transform_types:
+                    typed_transform_configs.append(transform_types[class_name](**transform_config))
+                else:
+                    raise ValueError(f"Invalid dataloader transform type: {class_name}.")
+            else:
+                typed_transform_configs.append(transform_config)
+
+        config.dataloading.transforms = typed_transform_configs
 
     return config

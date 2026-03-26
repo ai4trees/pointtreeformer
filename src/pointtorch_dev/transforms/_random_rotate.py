@@ -4,7 +4,7 @@ __all__ = ["RandomRotate"]
 
 from typing import Literal, Optional, Tuple
 
-import numpy
+import numpy as np
 from pointtorch import PointCloud
 
 
@@ -23,14 +23,14 @@ class RandomRotate:  # pylint: disable=too-few-public-methods
 
     def __init__(
         self,
-        generator: Optional[numpy.random.Generator] = None,
+        generator: Optional[np.random.Generator] = None,
         inplace: bool = False,
         *,
         axis: Literal["x", "y", "z"] = "z",
-        angle_interval: Tuple[float, float] = (0, 2 * numpy.pi),
+        angle_interval: Tuple[float, float] = (0, 2 * np.pi),
     ):
         if generator is None:
-            self.generator = numpy.random.default_rng()
+            self.generator = np.random.default_rng()
         else:
             self.generator = generator
         self._inplace = inplace
@@ -55,30 +55,30 @@ class RandomRotate:  # pylint: disable=too-few-public-methods
         rotation_angle = self.generator.uniform(self._angle_interval[0], self._angle_interval[1])
 
         if self._axis == "x":
-            rotation_matrix = numpy.array(
+            rotation_matrix = np.array(
                 [
                     [1, 0, 0],
-                    [0, numpy.cos(rotation_angle), -numpy.sin(rotation_angle)],
-                    [0, numpy.sin(rotation_angle), numpy.cos(rotation_angle)],
+                    [0, np.cos(rotation_angle), -np.sin(rotation_angle)],
+                    [0, np.sin(rotation_angle), np.cos(rotation_angle)],
                 ]
             )
         elif self._axis == "y":
-            rotation_matrix = numpy.array(
+            rotation_matrix = np.array(
                 [
-                    [numpy.cos(rotation_angle), 0, numpy.sin(rotation_angle)],
+                    [np.cos(rotation_angle), 0, np.sin(rotation_angle)],
                     [0, 1, 0],
-                    [-numpy.sin(rotation_angle), 0, numpy.cos(rotation_angle)],
+                    [-np.sin(rotation_angle), 0, np.cos(rotation_angle)],
                 ]
             )
         else:
-            rotation_matrix = numpy.array(
+            rotation_matrix = np.array(
                 [
-                    [numpy.cos(rotation_angle), -numpy.sin(rotation_angle), 0],
-                    [numpy.sin(rotation_angle), numpy.cos(rotation_angle), 0],
+                    [np.cos(rotation_angle), -np.sin(rotation_angle), 0],
+                    [np.sin(rotation_angle), np.cos(rotation_angle), 0],
                     [0, 0, 1],
                 ]
             )
 
-        point_cloud[["x", "y", "z"]] = numpy.matmul(rotation_matrix, point_cloud.xyz().T).T
+        point_cloud[["x", "y", "z"]] = np.matmul(rotation_matrix, point_cloud.xyz().T).T
 
         return point_cloud

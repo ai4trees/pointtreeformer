@@ -7,7 +7,7 @@ from hydra.core.config_store import ConfigStore
 from omegaconf import OmegaConf
 
 from pointtorch_dev.config import PredictConfig
-from pointtorch_dev.pipelines import predict, register_config_types
+from pointtorch_dev.pipelines import predict, register_config_types, set_data_transform_types
 
 cs = ConfigStore.instance()
 cs.store(name="prediction", node=PredictConfig)
@@ -19,6 +19,7 @@ def main(config: Any):
     """Prediction script."""
 
     predict_config: PredictConfig = OmegaConf.to_object(config)  # type: ignore[assignment]
+    predict_config = set_data_transform_types(predict_config)  # type: ignore[assignment]
 
     predict(predict_config)
 

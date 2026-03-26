@@ -13,7 +13,7 @@ __all__ = [
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 
 from omegaconf import MISSING
 
@@ -41,6 +41,7 @@ class DataloaderConfig:
     sampling_mode: str = "regular"
     sampling_radius: Optional[float] = None
     sampling_tile_width: Optional[float] = None
+    transforms: Optional[List[Any]] = None
 
 
 @dataclass

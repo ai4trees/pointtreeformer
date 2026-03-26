@@ -12,9 +12,14 @@ import pytest
 import torch
 
 from pointtorch import PointCloud, read
-from pointtorch_dev.config import TreeMixingConfig
+from pointtorch_dev.config.transforms import (
+    DataTransformConfig,
+    RandomScaleConfig,
+    TranslateToOriginConfig,
+    TreeMixingConfig,
+)
 from pointtorch_dev.dataloading import PanopticSegmentationLoader, PanopticSegmentationDataset
-from pointtorch_dev.transforms import MultiViewGenerator
+from pointtorch_dev.transforms import MultiViewGenerator, TranslateToOrigin, RandomScale
 
 
 class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
@@ -23,7 +28,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     @pytest.fixture
     def cache_dir(self):
         cache_dir = Path("./tmp/test/io/TestPanopticSegmentationLoader")
-        cache_dir.mkdir(exist_ok=True)
+        cache_dir.mkdir(exist_ok=True, parents=True)
         yield cache_dir
         shutil.rmtree(cache_dir)
 
@@ -228,6 +233,48 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             for batch_idx in range(len(batch["point_cloud_sizes"])):
                 batch_mask = batch["batch_indices"] == batch_idx
                 np.testing.assert_array_equal(sorted(batch["indices"][batch_mask]), expected_batch_items[batch_idx])
+
+    @pytest.mark.parametrize(
+        "transforms, expected_points",
+        [
+            (None, np.array([[0.0, -0.55, 0.0], [0.0, 0.55, 0.0]], dtype=np.float64)),
+            ([], np.array([[0.0, 0.0, 0.0], [0.0, 1.1, 0.0]], dtype=np.float64)),
+            (
+                [TranslateToOriginConfig(), RandomScaleConfig(mean=2.0, scale=0.0, clip=0.0)],
+                np.array([[0.0, -1.1, 0.0], [0.0, 1.1, 0.0]], dtype=np.float64),
+            ),
+            (
+                [TranslateToOrigin(), RandomScale(mean=2.0, scale=0.0, clip=0.0)],
+                np.array([[0.0, -1.1, 0.0], [0.0, 1.1, 0.0]], dtype=np.float64),
+            ),
+        ],
+    )
+    def test_transforms(
+        self,
+        point_cloud_files: List[Path],
+        cache_dir: Path,
+        transforms: Optional[List[DataTransformConfig]],
+        expected_points: npt.NDArray,
+    ):
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            task="panoptic_segmentation",
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            stage="predict",
+            cache_dir=cache_dir,
+            id_to_class={0: "test_0", 1: "test_1"},
+            instance_segmentation_target_column="instance_id",
+            semantic_segmentation_target_column="classification",
+            transforms=transforms,
+        )
+
+        tile = loader[0]
+        tile_sort_indices = np.argsort(tile["indices"])
+
+        np.testing.assert_array_equal(np.array([0, 1], dtype=np.int64), tile["indices"][tile_sort_indices])
+        np.testing.assert_almost_equal(expected_points, tile["points"][tile_sort_indices])
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
     @pytest.mark.parametrize("stage", ["train", "predict"])

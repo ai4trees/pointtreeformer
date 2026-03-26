@@ -4,7 +4,7 @@ __all__ = ["TranslateToOrigin"]
 
 from typing import Optional
 
-import numpy
+import numpy as np
 
 from pointtorch import PointCloud
 
@@ -20,7 +20,7 @@ class TranslateToOrigin:  # pylint: disable=too-few-public-methods
     def __init__(self, inplace: bool = False) -> None:
         self._inplace = inplace
 
-    def __call__(self, point_cloud: PointCloud, center: Optional[numpy.ndarray] = None) -> PointCloud:
+    def __call__(self, point_cloud: PointCloud, center: Optional[np.ndarray] = None) -> PointCloud:
         """
         Applies the transformation to a point cloud.
 

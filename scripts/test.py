@@ -7,7 +7,7 @@ from hydra.core.config_store import ConfigStore
 from omegaconf import OmegaConf
 
 from pointtorch_dev.config import EvaluationConfig
-from pointtorch_dev.pipelines import test_model, register_config_types
+from pointtorch_dev.pipelines import test_model, register_config_types, set_data_transform_types
 
 cs = ConfigStore.instance()
 cs.store(name="testing", node=EvaluationConfig)
@@ -19,6 +19,7 @@ def main(config: Any) -> None:
     """Testing script."""
 
     test_config: EvaluationConfig = OmegaConf.to_object(config)  # type: ignore[assignment]
+    test_config = set_data_transform_types(test_config)  # type: ignore[assignment]
 
     test_model(test_config)
 

@@ -4,7 +4,7 @@ __all__ = ["RandomScale"]
 
 from typing import Optional
 
-import numpy
+import numpy as np
 
 from pointtorch import PointCloud
 
@@ -30,14 +30,14 @@ class RandomScale:  # pylint: disable=too-few-public-methods
         self,
         *,
         clip: Optional[float] = 2,
-        generator: Optional[numpy.random.Generator] = None,
+        generator: Optional[np.random.Generator] = None,
         inplace: bool = False,
         mean: float = 1.0,
         scale: float = 0.05,
     ):
 
         if generator is None:
-            self.generator = numpy.random.default_rng()
+            self.generator = np.random.default_rng()
         else:
             self.generator = generator
 
@@ -62,7 +62,7 @@ class RandomScale:  # pylint: disable=too-few-public-methods
 
         scale_values = self.generator.normal(loc=self._mean, scale=self._scale, size=(3,))
         if self._clip is not None:
-            scale_values = numpy.clip(scale_values, self._mean - self._clip, self._mean + self._clip)
+            scale_values = np.clip(scale_values, self._mean - self._clip, self._mean + self._clip)
 
         point_cloud[["x", "y", "z"]] = point_cloud.xyz() * scale_values
 

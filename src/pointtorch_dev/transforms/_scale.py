@@ -4,7 +4,7 @@ __all__ = ["Scale"]
 
 from typing import Union
 
-import numpy
+import numpy as np
 
 from pointtorch import PointCloud
 
@@ -22,10 +22,10 @@ class Scale:  # pylint: disable=too-few-public-methods
         ValueError: If :code:`scale` is an array with less or more than three elements.
     """
 
-    def __init__(self, scale: Union[float, numpy.ndarray], inplace: bool = False):
+    def __init__(self, scale: Union[float, np.ndarray], inplace: bool = False):
         self._inplace = inplace
 
-        if isinstance(scale, numpy.ndarray) and len(scale) != 3:
+        if isinstance(scale, np.ndarray) and len(scale) != 3:
             raise ValueError(
                 "The 'scale' parameter of the Scale transformation must be either a scalar value or an array with "
                 + "three elements."

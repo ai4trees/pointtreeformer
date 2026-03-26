@@ -7,7 +7,12 @@ from hydra.core.config_store import ConfigStore
 from omegaconf import OmegaConf
 
 from pointtorch_dev.config import TrainingConfig
-from pointtorch_dev.pipelines import train_model, register_config_types, set_oneformer_3d_query_initializer_types
+from pointtorch_dev.pipelines import (
+    train_model,
+    register_config_types,
+    set_data_transform_types,
+    set_oneformer_3d_query_initializer_types,
+)
 
 cs = ConfigStore.instance()
 
@@ -19,6 +24,7 @@ register_config_types(cs)
 def main(config: Any) -> None:
     train_config: TrainingConfig = OmegaConf.to_object(config)  # type: ignore[assignment]
 
+    train_config = set_data_transform_types(train_config)  # type: ignore[assignment]
     train_config = set_oneformer_3d_query_initializer_types(train_config)
 
     train_model(train_config)

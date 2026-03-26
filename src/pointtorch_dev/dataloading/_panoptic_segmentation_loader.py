@@ -6,7 +6,7 @@ from dataclasses import asdict
 from functools import partial
 import multiprocessing
 from pathlib import Path
-from typing import Any, cast, Callable, Dict, Iterator, List, Literal, Optional, Tuple, Union
+from typing import Any, cast, Callable, Dict, Iterator, List, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
@@ -14,11 +14,20 @@ import torch
 from torch.utils.data import Dataset, Sampler, SequentialSampler, WeightedRandomSampler
 
 from pointtorch import PointCloud, read
-from pointtorch_dev.config import TreeMixingConfig
+from pointtorch_dev.config.transforms import (
+    DataTransformConfig,
+    RandomJitterConfig,
+    RandomRotateConfig,
+    RandomScaleConfig,
+    RandomShiftConfig,
+    TranslateToOriginConfig,
+    TreeMixingConfig,
+)
 from pointtorch_dev.operations.numpy import tile_point_cloud
 from pointtorch_dev.transforms import (
     MultiViewGenerator,
     RandomJitter,
+    RandomMirror,
     RandomRotate,
     RandomScale,
     RandomShift,
@@ -118,6 +127,10 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             Defaults to :code:`None`, which means that random processes are not seeded.
         semantic_segmentation_target_column: Name of the point cloud column containing the ground truth class IDs for
             semantic segmentation. Defaults to `"classification"`.
+        transforms: List of transform configs or callabale transforms to apply to each model-input tile. If set to
+            :code:`None`, the following transforms are used with their default parameters: :code:`TranslateToOrigin`,
+            and during training, :code:`RandomRotate`, :code:`RandomShift`, :code:`RandomJitter`,
+            and :code:`RandomScale`.
         tree_mixing_config: Configuration of a :code:`TreeMixer` object that is passed to each point cloud's
             :code:`PanopticSegmentationDataset`. It is used for data augmentation by probabilistically switching tree
             instances from across the instances of all point clouds. Only relevant, if :code:`train` is :code:`True` and
@@ -178,6 +191,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         sampling_tile_width: Optional[float] = None,
         seed: Optional[int] = None,
         semantic_segmentation_target_column: str = "classification",
+        transforms: Optional[Sequence[Union[DataTransformConfig, Callable[[PointCloud], PointCloud]]]] = None,
         tree_mixing_config: Optional[TreeMixingConfig] = None,
         **dataset_kwargs,
     ):
@@ -268,6 +282,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                     mask_column=mask_column,
                     overwrite_cache=overwrite_cache,
                     semantic_segmentation_target_column=semantic_segmentation_target_column,
+                    transforms=transforms,
                     dataset_kwargs=dataset_kwargs,
                 ),
                 input_paths,
@@ -319,6 +334,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         mask_column: Optional[str],
         overwrite_cache: bool,
         semantic_segmentation_target_column: str,
+        transforms: Optional[Sequence[Union[DataTransformConfig, Callable[[PointCloud], PointCloud]]]],
         dataset_kwargs: Dict[str, Any],
     ) -> Tuple[PanopticSegmentationDataset, int, npt.NDArray, Optional[npt.NDArray]]:
         r"""
@@ -374,11 +390,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         # because of missing columns from columns_to_load
         point_cloud = read(file_path, columns=columns_to_load)
 
-        transforms: List[Callable[[PointCloud], PointCloud]] = [TranslateToOrigin(inplace=True)]
-        if self._stage == "train":
-            transform_classes = [RandomRotate, RandomShift, RandomJitter, RandomScale]
-            for transform_class in transform_classes:
-                transforms.append(transform_class(inplace=True, generator=numpy_generator))
+        transform_objects = self._create_transforms(transforms, numpy_generator)
 
         if self._task == "unsupervised_pretraining":
             dataset = UnsupervisedPretrainingDataset(
@@ -395,7 +407,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 max_points_per_view=self._max_points_per_tile,
                 overwrite_cache=overwrite_cache,
                 return_not_selected_points=self._stage != "train",
-                transforms=transforms,
+                transforms=transform_objects,
                 **dataset_kwargs,
             )
         else:
@@ -418,7 +430,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 overwrite_cache=overwrite_cache,
                 return_not_selected_points=self._stage != "train",
                 semantic_segmentation_target_column=semantic_segmentation_target_column,
-                transforms=transforms,
+                transforms=transform_objects,
                 **dataset_kwargs,
             )
 
@@ -450,6 +462,65 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 )
 
         return dataset, num_samples, query_points, sampling_tile_class_counts
+
+    def _create_transforms(
+        self,
+        transforms: Optional[Sequence[Union[DataTransformConfig, Callable[[PointCloud], PointCloud]]]],
+        numpy_generator: np.random.Generator,
+    ) -> List[Callable[[PointCloud], PointCloud]]:
+        """
+        Creates the point cloud transforms to be applied by the wrapped datasets.
+
+        Args:
+            transforms: User-configured transforms. If :code:`None`, the historical default transforms are used.
+            numpy_generator: Random generator shared with the dataloader.
+
+        Returns:
+            Instantiated transforms.
+
+        Raises:
+            ValueError: If invalid transform types are used in :code:`transforms`.
+        """
+
+        if transforms is None:
+            transform_configs: List[Union[Callable[[PointCloud], PointCloud], DataTransformConfig]] = [
+                TranslateToOriginConfig()
+            ]
+            if self._stage == "train":
+                transform_configs.extend(
+                    [RandomRotateConfig(), RandomShiftConfig(), RandomJitterConfig(), RandomScaleConfig()]
+                )
+        else:
+            transform_configs = list(transforms)
+
+        transform_classes = {
+            "random_jitter": RandomJitter,
+            "random_mirror": RandomMirror,
+            "random_rotate": RandomRotate,
+            "random_scale": RandomScale,
+            "random_shift": RandomShift,
+            "translate_to_origin": TranslateToOrigin,
+        }
+        transform_objects: List[Callable[[PointCloud], PointCloud]] = []
+
+        for transform_config in transform_configs:
+            if not isinstance(transform_config, DataTransformConfig):
+                transform_objects.append(transform_config)
+                continue
+
+            transform_kwargs = asdict(transform_config)
+            transform_type = transform_kwargs.pop("type")
+
+            if transform_type not in transform_classes:
+                raise ValueError(f"Invalid data transform type: {transform_type}.")
+
+            transform_kwargs["inplace"] = True
+            if transform_type != "translate_to_origin":
+                transform_kwargs["generator"] = numpy_generator
+
+            transform_objects.append(transform_classes[transform_type](**transform_kwargs))
+
+        return transform_objects
 
     def _compute_offset_query_points(self) -> npt.NDArray:
         r"""

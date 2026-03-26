@@ -30,3 +30,11 @@ pointtorch\_dev.config.models
    :members:
    :undoc-members:
    :show-inheritance:
+
+pointtorch\_dev.config.transforms
+---------------------------------
+
+.. automodule:: pointtorch_dev.config.transforms
+   :members:
+   :undoc-members:
+   :show-inheritance:
