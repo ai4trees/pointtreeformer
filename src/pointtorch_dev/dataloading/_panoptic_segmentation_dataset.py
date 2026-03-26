@@ -744,6 +744,19 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         else:
             mask = np.ones(len(point_cloud), dtype=bool)
 
+        # The voxel grid used for point cloud downsampling is not guaranteed to align
+        # with tile boundaries. As a result, a voxel may contain points both inside
+        # and outside a tile's buffer region, while the selected representative point
+        # lies within the buffer.
+        #
+        # Consequently, after downsampling, some tiles may contain no points in their
+        # non-buffer region even though relevant points existed before downsampling.
+        #
+        # During inference, such tiles must still be processed to ensure predictions
+        # cover the full-resolution point cloud.
+        if self._mask_column is not None and self._stage != "train" and mask[~is_in_buffer].sum() == 0:
+            mask = np.ones(len(point_cloud), dtype=bool)
+
         if self._max_points_per_tile is not None and mask.sum() > self._max_points_per_tile:
             non_buffer_points_masked = ~is_in_buffer[mask]
             non_buffer_points_to_draw = math.ceil(

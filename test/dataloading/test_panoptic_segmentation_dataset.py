@@ -1025,6 +1025,36 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         if tile["is_in_center_not_selected"].sum() == 1:
             assert tile["indices_not_selected"][np.argmax(tile["is_in_center_not_selected"])] == 1
 
+    @pytest.mark.parametrize("stage", ["val", "predict"])
+    def test_inference_tile_only_buffer_points_in_mask(
+        self, point_cloud_full_resolution: PointCloud, cache_dir: Path, stage: Literal["val", "predict"]
+    ):
+        point_cloud = cast(PointCloud, point_cloud_full_resolution.copy())
+
+        # Mimic a downsampled tile in which the only selected representative point lies in the buffer region, while all
+        # non-buffer points of the tile are masked out.
+        point_cloud["is_in_downsampled"] = np.array([False, False, False, False, True, True, True], dtype=bool)
+
+        dataset = PanopticSegmentationDataset(
+            point_cloud,
+            cache_dir=cache_dir,
+            task="panoptic_segmentation",
+            tile_width=2,
+            buffer_width=1,
+            stage=stage,
+            mask_column="is_in_downsampled",
+        )
+
+        tile = dataset[np.array([0.0, 1.0])]
+        selected_indices = cast(npt.NDArray, tile["indices"])
+        tile_sort_indices = np.argsort(selected_indices)
+
+        np.testing.assert_array_equal(np.array([0, 1, 2, 3, 4], dtype=np.int64), selected_indices[tile_sort_indices])
+        np.testing.assert_array_equal(
+            np.array([False, False, False, False, True]), cast(npt.NDArray, tile["is_in_buffer"])[tile_sort_indices]
+        )
+        assert len(tile["indices_not_selected"]) == 0
+
     @pytest.mark.parametrize("stage", ["train", "predict"])
     def test_random_rotation_in_train(self, point_cloud: PointCloud, cache_dir: Path, stage: str):
         # move point with index 0 such that it lies at the tile's bottom left corner of the following query point
