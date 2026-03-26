@@ -18,7 +18,7 @@ from pointtorch_dev.config import (
     ScoreNetConfig,
 )
 from pointtorch_dev.config.backbone_models import UNetConfig
-from pointtorch_dev.models import PointGroup
+from pointtorch_dev.models import PointGroup, SemanticSegmentationModel
 
 from .mock_dataloader import DummyTreesDataloader, PassthroughDataloader
 from .mock_models import MockBackboneModel, MockClassificationHead, MockInstanceEmbeddingHead, MockScoreNet
@@ -230,3 +230,71 @@ class TestBaseModel:
             metric_value = metrics[metric_name].dropna().to_numpy()
             assert len(metric_value) == 1
             assert expected_metric_value == pytest.approx(metric_value[0])
+
+    @pytest.mark.parametrize("learning_rate_scheduler", ["cosine_annealing", "polynomial"])
+    @pytest.mark.parametrize("trained_epochs, total_epochs", [(0, 5), (2, 5), (5, 5)])
+    def test_learning_rate_scheduler_step(self, learning_rate_scheduler: str, trained_epochs: int, total_epochs: int):
+        learning_rate = 0.01
+        min_lr = 0.001
+        power = 0.7
+
+        model = SemanticSegmentationModel(
+            backbone_model=UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1),
+            class_distribution=np.array([1, 1], dtype=np.int64),
+            id_to_class={0: "terrain", 1: "tree"},
+            task="semantic_segmentation",
+            semantic_segmentation_head=SemanticSegmentationHeadConfig(loss="cross_entropy"),
+            learning_rate=learning_rate,
+            learning_rate_scheduler=learning_rate_scheduler,
+            learning_rate_scheduler_min_lr=min_lr,
+            learning_rate_scheduler_power=power,
+            epochs=total_epochs,
+        )
+
+        model.backbone_model = MockBackboneModel(3, 3, pass_through=True)
+        model.semantic_seg_head = MockClassificationHead(num_classes=2, classification_channel=0)
+
+        batch = {
+            "dataset_id": ["point_cloud_1"],
+            "points": torch.tensor([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], dtype=torch.float),
+            "points_not_selected": torch.empty((0, 3), dtype=torch.float),
+            "semantic_segmentation_target": torch.tensor([0, 1], dtype=torch.long),
+            "semantic_segmentation_target_not_selected": torch.empty((0,), dtype=torch.long),
+            "batch_indices": torch.zeros(2, dtype=torch.long),
+            "batch_indices_not_selected": torch.empty((0,), dtype=torch.long),
+            "point_cloud_sizes": torch.tensor([2], dtype=torch.long),
+            "point_cloud_sizes_not_selected": torch.tensor([0], dtype=torch.long),
+            "is_in_buffer": torch.zeros(2, dtype=torch.bool),
+            "is_in_buffer_not_selected": torch.empty((0,), dtype=torch.bool),
+        }
+        dataloader = PassthroughDataloader([batch], {0: "terrain", 1: "tree"}, "cpu")
+
+        trainer = Trainer(
+            max_epochs=trained_epochs,
+            limit_train_batches=1,
+            enable_checkpointing=False,
+            enable_model_summary=False,
+            num_sanity_val_steps=0,
+            deterministic=True,
+            benchmark=False,
+        )
+
+        trainer.fit(model=model, train_dataloaders=dataloader)
+
+        actual_learning_rate = trainer.optimizers[0].param_groups[0]["lr"]
+
+        if trained_epochs == 0:
+            expected_learning_rate = learning_rate
+        elif trained_epochs == total_epochs:
+            expected_learning_rate = min_lr
+        else:
+            if learning_rate_scheduler == "cosine_annealing":
+                expected_learning_rate = min_lr + 0.5 * (learning_rate - min_lr) * (
+                    1 + np.cos(np.pi * trained_epochs / total_epochs)
+                )
+            else:
+                expected_learning_rate = (
+                    min_lr + (learning_rate - min_lr) * (1 - trained_epochs / total_epochs) ** power
+                )
+
+        assert actual_learning_rate == pytest.approx(expected_learning_rate)

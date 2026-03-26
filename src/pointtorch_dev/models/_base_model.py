@@ -12,7 +12,7 @@ import numpy.typing as npt
 from pointtorch import PointCloud
 from pointtorch.operations.numpy import voxel_downsampling
 from pointtorch.operations.torch import knn_search
-from timm.scheduler import CosineLRScheduler
+from timm.scheduler import CosineLRScheduler, PolyLRScheduler
 from timm.scheduler.scheduler import Scheduler as TimmScheduler
 import torch
 from torchmetrics import Metric, MetricCollection
@@ -61,9 +61,11 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         compute_train_metrics: Whether evaluation metrics should be computed for the training set. Defaults to
             :code:`True`.
         learning_rate: Learning rate. Defaults to :math:`10^{-4}`.
-        learning_rate_scheduler: Type of learning rate scheduler to use: :code:`"cosine_annealing"` | :code:`None`.
-            Defaults to :code:`None`, which means that no learning rate scheduler is used.
+        learning_rate_scheduler: Type of learning rate scheduler to use: :code:`"cosine_annealing"` |
+            :code:`"polynomial"` | :code:`None`. Defaults to :code:`None`, which means that no learning rate
+            scheduler is used.
         learning_rate_scheduler_min_lr: Minimum learning rate in case a learning rate scheduler is used. Defaults to 0.
+        learning_rate_scheduler_power: Power used by the polynomial learning rate scheduler. Defaults to 0.9.
         learning_rate_scheduler_warmup: Number of warmup epochs in case a learning rate scheduler is used. Defaults to
             0.
         log_metrics_per_file: Whether the evaluation metrics for individual point cloud files should be logged. If set
@@ -103,8 +105,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         *,
         compute_train_metrics: bool = True,
         learning_rate: float = 0.0001,
-        learning_rate_scheduler: Optional[Literal["cosine_annealing"]] = None,
+        learning_rate_scheduler: Optional[Literal["cosine_annealing", "polynomial"]] = None,
         learning_rate_scheduler_min_lr: float = 0.0,
+        learning_rate_scheduler_power: float = 0.9,
         learning_rate_scheduler_warmup: int = 0,
         log_metrics_per_file: bool = False,
         metrics_device: str = "cpu",
@@ -300,6 +303,16 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 warmup_t=self.hparams["learning_rate_scheduler_warmup"],
                 warmup_lr_init=0,
             )
+        if self.hparams["learning_rate_scheduler"] == "polynomial":
+            return PolyLRScheduler(
+                optimizer,
+                t_initial=self.hparams["epochs"],
+                power=self.hparams["learning_rate_scheduler_power"],
+                lr_min=self.hparams["learning_rate_scheduler_min_lr"],
+                cycle_limit=1,
+                warmup_t=self.hparams["learning_rate_scheduler_warmup"],
+                warmup_lr_init=0,
+            )
         return None
 
     def lr_scheduler_step(
@@ -311,8 +324,10 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         Steps the learning rate scheduler.
         """
 
-        if isinstance(scheduler, CosineLRScheduler):
-            scheduler.step(epoch=self.current_epoch)
+        if isinstance(scheduler, (CosineLRScheduler, PolyLRScheduler)):
+            # since PyTorch lightning starts epoch counting with zero and lr_scheduler_step is called at the end
+            # of each epoch, we have to add an offset of 1
+            scheduler.step(epoch=self.current_epoch + 1)
         elif isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
             scheduler.step(metric)  # type: ignore[arg-type]
         else:

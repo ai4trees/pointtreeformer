@@ -29,6 +29,7 @@ class ModelConfig:
     learning_rate: float = MISSING
     learning_rate_scheduler: Optional[str] = None
     learning_rate_scheduler_min_lr: float = 0.0
+    learning_rate_scheduler_power: float = 0.9
     learning_rate_scheduler_warmup: int = 0
     save_input_dir: Optional[str] = None
     metrics_device: str = "cpu"
