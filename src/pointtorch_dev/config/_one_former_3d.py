@@ -54,7 +54,7 @@ class OneFormer3DHeadConfig:
     min_points_per_instance: int = MISSING
     warmup_epochs: int = 0
     decoder_config: OneFormer3DQueryDecoderConfig = field(default_factory=OneFormer3DQueryDecoderConfig)
-    min_instance_score: float = 0.75
+    min_instance_score: float = 0.4
     instance_mask_score_normalization_threshold: Optional[float] = 0.01
     point_score_threshold: float = 0.15
     non_maximum_supression: bool = True

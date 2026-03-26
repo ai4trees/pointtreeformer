@@ -126,7 +126,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         max_instances: int,
         min_points_per_instance: int,
         *,
-        min_instance_score: float = 0.75,
+        min_instance_score: float = 0.4,
         instance_mask_score_normalization_threshold: Optional[float] = 0.01,
         point_score_threshold: float = 0.15,
         non_maximum_supression: bool = True,
