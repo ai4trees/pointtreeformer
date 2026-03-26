@@ -27,6 +27,7 @@ class ModelConfig:
     backbone_model: BackboneModelConfig = MISSING
     compute_train_metrics: bool = True
     learning_rate: float = MISSING
+    weight_decay: float = 0.0
     learning_rate_scheduler: Optional[str] = None
     learning_rate_scheduler_min_lr: float = 0.0
     learning_rate_scheduler_power: float = 0.9

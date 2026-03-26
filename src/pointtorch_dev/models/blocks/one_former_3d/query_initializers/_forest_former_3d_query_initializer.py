@@ -2,11 +2,13 @@
 
 __all__ = ["ForestFormer3DQueryInitializer"]
 
-from typing import Dict, List, Optional, Tuple
+from typing import cast, Dict, List, Optional, Tuple
 
 import torch
 from torch import nn
 from torch_cluster import fps
+
+from pointtorch.operations.torch import make_labels_consecutive
 
 
 class ForestFormer3DQueryInitializer(nn.Module):
@@ -129,13 +131,18 @@ class ForestFormer3DQueryInitializer(nn.Module):
             self.num_instance_queries / filtered_point_cloud_sizes,
             torch.ones(batch_size, dtype=torch.float, device=device),
         )
+        sampling_ratios = sampling_ratios[filtered_point_cloud_sizes != 0]
 
-        selected_indices = fps(
-            instance_embeddings[filtered_indices],
-            filtered_batch_indices,
-            ratio=sampling_ratios,
-        )
-        selected_indices = filtered_indices[selected_indices]
+        if len(filtered_indices) > 0:
+            selected_indices = fps(
+                instance_embeddings[filtered_indices],
+                cast(torch.Tensor, make_labels_consecutive(filtered_batch_indices)),
+                ratio=sampling_ratios,
+            )
+            selected_indices = filtered_indices[selected_indices]
+        else:
+            selected_indices = filtered_indices
+
         num_samples_per_batch_item = torch.bincount(batch_indices[selected_indices], minlength=batch_size)
 
         instance_queries = self.query_projection(backbone_features[selected_indices])

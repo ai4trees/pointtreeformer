@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import shutil
+from typing import cast, List
 
 from lightning.pytorch import Trainer, seed_everything
 from lightning.pytorch.loggers import CSVLogger
@@ -230,6 +231,44 @@ class TestBaseModel:
             metric_value = metrics[metric_name].dropna().to_numpy()
             assert len(metric_value) == 1
             assert expected_metric_value == pytest.approx(metric_value[0])
+
+    def test_weight_decay(self):
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
+
+        learning_rate = 0.01
+        weight_decay = 0.2
+        model_weight = 2.0
+
+        model = SemanticSegmentationModel(
+            backbone_model=backbone_config,
+            epochs=1,
+            task="semantic_segmentation",
+            semantic_segmentation_head=SemanticSegmentationHeadConfig(loss="cross_entropy"),
+            class_distribution=np.ones(3, dtype=np.int64),
+            id_to_class={0: "terrain", 1: "trunk", 2: "crown"},
+            learning_rate=learning_rate,
+            weight_decay=weight_decay,
+        )
+
+        optimizer_config = model.configure_optimizers()
+        optimizer = optimizer_config["optimizer"]
+
+        assert isinstance(optimizer, torch.optim.SGD)
+
+        with torch.no_grad():
+            for parameter in model.parameters():
+                parameter.zero_()
+            cast(List[torch.nn.Linear], model.semantic_seg_head.layers)[0].weight[0, 0] = model_weight
+
+        for parameter in model.parameters():
+            parameter.grad = torch.zeros_like(parameter)
+
+        optimizer.step()
+
+        expected_gradient = 0
+        expected_weight = model_weight - learning_rate * (expected_gradient + model_weight * weight_decay)
+        weight_after_update = cast(List[torch.nn.Linear], model.semantic_seg_head.layers)[0].weight[0, 0]
+        assert weight_after_update.item() == pytest.approx(expected_weight)
 
     @pytest.mark.parametrize("learning_rate_scheduler", ["cosine_annealing", "polynomial"])
     @pytest.mark.parametrize("trained_epochs, total_epochs", [(0, 5), (2, 5), (5, 5)])

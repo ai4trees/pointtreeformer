@@ -79,6 +79,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             for debugging purposes and disabled by default.
         seed: Integer seed to be used for seeding random processes. Defaults to :code:`None`, which means that random
             processes are not seeded.
+        weight_decay: Weight decay applied by the optimizer. Defaults to :code:`0.0`.
 
     Attributes:
         backbone_model: Backbone of the model architecture.
@@ -97,7 +98,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
     supported_tasks: List[Literal["semantic_segmentation", "instance_segmentation", "panoptic_segmentation"]] = []
 
-    def __init__(  # pylint: disable=too-many-locals
+    def __init__(  # pylint: disable=too-many-locals, too-many-arguments
         self,
         backbone_model: BackboneModelConfig,
         epochs: int,
@@ -114,6 +115,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         metrics_voxel_size: Optional[float] = None,
         save_input_dir: Optional[Union[str, Path]] = None,
         seed: Optional[int] = None,
+        weight_decay: float = 0.0,
     ):
         super().__init__()
 
@@ -270,7 +272,11 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             if "metric" not in name:
                 parameters.extend(submodule.parameters())
         optimizer_lr_scheduler: Dict[str, Any] = {}
-        optimizer = torch.optim.SGD(parameters, lr=self.hparams["learning_rate"])
+        optimizer = torch.optim.SGD(
+            parameters,
+            lr=self.hparams["learning_rate"],
+            weight_decay=self.hparams["weight_decay"],
+        )
 
         optimizer_lr_scheduler["optimizer"] = optimizer
 
