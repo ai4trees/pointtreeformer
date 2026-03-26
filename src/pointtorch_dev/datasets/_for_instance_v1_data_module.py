@@ -248,7 +248,6 @@ class ForInstanceV1DataModule(PointCloudDataModule):
                         {"path": "NIBIO/plot_4_annotated.las", "folder": "NIBIO", "split": "train"},
                         {"path": "NIBIO/plot_6_annotated.las", "folder": "NIBIO", "split": "train"},
                         {"path": "NIBIO/plot_7_annotated.las", "folder": "NIBIO", "split": "train"},
-                        {"path": "NIBIO/plot_7_annotated.las", "folder": "NIBIO", "split": "train"},
                         {"path": "SCION/plot_39_annotated.las", "folder": "SCION", "split": "train"},
                         {"path": "SCION/plot_87_annotated.las", "folder": "SCION", "split": "train"},
                         {"path": "CULS/plot_3_annotated.las", "folder": "CULS", "split": "val"},
