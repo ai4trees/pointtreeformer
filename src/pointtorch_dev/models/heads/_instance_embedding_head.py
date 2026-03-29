@@ -3,7 +3,7 @@
 __all__ = ["InstanceEmbeddingHead"]
 
 from functools import partial
-from typing import Dict, List, Optional
+from typing import cast, Dict, List, Optional
 
 from sklearn.cluster import MeanShift
 import torch
@@ -147,7 +147,7 @@ class InstanceEmbeddingHead(PointMLP):
         if semantic_segmentation_labels is not None:
             unique_semantic_segmentation_labels = torch.unique(semantic_segmentation_labels)
             unique_semantic_segmentation_labels = unique_semantic_segmentation_labels[
-                torch.isin(unique_semantic_segmentation_labels, self.ignore_class_ids, invert=True)
+                torch.isin(unique_semantic_segmentation_labels, cast(torch.Tensor, self.ignore_class_ids), invert=True)
             ]
         else:
             unique_semantic_segmentation_labels = [None]

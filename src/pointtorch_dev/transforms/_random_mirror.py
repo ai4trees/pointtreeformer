@@ -58,7 +58,7 @@ class RandomMirror:  # pylint: disable=too-few-public-methods
         """
 
         if not self._inplace:
-            point_cloud = point_cloud.copy()  # type: ignore[assignment]
+            point_cloud = point_cloud.copy()
 
         mirror_decisions = self._generator.binomial(n=1, p=self._mirror_probability, size=len(self._axes))
         mirror_axes = self._axes[np.where(mirror_decisions == 1)[0]]

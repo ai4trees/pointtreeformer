@@ -406,7 +406,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
             point_cloud[self.semantic_segmentation_target_column()].isin(tree_class_ids),
         )
 
-        point_cloud = point_cloud.loc[~trees_without_instance_labels_mask]  # type: ignore[assignment]
+        point_cloud = point_cloud.loc[~trees_without_instance_labels_mask]
 
         if len(point_cloud) == 0:
             raise ValueError("The point cloud is empty after dropping instances without instance labels.")

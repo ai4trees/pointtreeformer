@@ -12,7 +12,7 @@ jobs:
   black:
     runs-on: self-hosted
     container:
-      image: josafatburmeister/pointtorch
+      image: josafatburmeister/pointtorch:cpu
       volumes:
         - ${{ github.workspace }}:/github/workspace
     steps:
@@ -25,14 +25,15 @@ jobs:
         run: |
           source /workspace/venv/bin/activate
           cd /github/workspace/
-          python -m pip install git+https://github.com/ai4trees/pointtorch.git
           python -m pip install --upgrade .'[dev, docs]'
+          python -m pip install --force-reinstall git+https://github.com/ai4trees/pointtree.git
+          python -m pip install --force-reinstall git+https://github.com/ai4trees/pointtorch.git
           black src --check --verbose --diff --color --line-length 120
           black test --check --verbose --diff --color --line-length 120
   clang-format:
     runs-on: self-hosted
     container:
-      image: josafatburmeister/pointtorch
+      image: josafatburmeister/pointtorch:cpu
       volumes:
         - ${{ github.workspace }}:/github/workspace
     steps:
@@ -51,7 +52,7 @@ jobs:
   mypy:
     runs-on: self-hosted
     container:
-      image: josafatburmeister/pointtorch
+      image: josafatburmeister/pointtorch:cpu
       volumes:
         - ${{ github.workspace }}:/github/workspace
     steps:
@@ -64,14 +65,14 @@ jobs:
         run: |
           source /workspace/venv/bin/activate
           cd /github/workspace/
-          python -m pip install git+https://github.com/ai4trees/pointtorch.git
-          python -m pip install git+https://github.com/ai4trees/pointtree.git
           python -m pip install --upgrade .'[dev, docs]'
+          python -m pip install --force-reinstall git+https://github.com/ai4trees/pointtree.git
+          python -m pip install --force-reinstall git+https://github.com/ai4trees/pointtorch.git
           mypy . --warn-unused-ignores --show-error-codes --no-incremental
   pylint:
     runs-on: self-hosted
     container:
-      image: josafatburmeister/pointtorch
+      image: josafatburmeister/pointtorch:cpu
       volumes:
         - ${{ github.workspace }}:/github/workspace
     steps:
@@ -85,15 +86,15 @@ jobs:
 
           source /workspace/venv/bin/activate
           cd /github/workspace/
-          python -m pip install git+https://github.com/ai4trees/pointtorch.git
-          python -m pip install git+https://github.com/ai4trees/pointtree.git
           python -m pip install --upgrade .'[dev, docs]'
+          python -m pip install --force-reinstall git+https://github.com/ai4trees/pointtree.git
+          python -m pip install --force-reinstall git+https://github.com/ai4trees/pointtorch.git
           pylint src --rcfile=.rcfile
           pylint test --rcfile=.rcfile --disable duplicate-code --disable missing-function-docstring --disable too-many-positional-arguments
   test:
     runs-on: self-hosted
     container:
-      image: josafatburmeister/pointtorch
+      image: josafatburmeister/pointtorch:cpu
       volumes:
         - ${{ github.workspace }}:/github/workspace
     steps:
@@ -109,13 +110,16 @@ jobs:
         run: |
           source /workspace/venv/bin/activate
           cd /github/workspace/
-          python -m pip install git+https://github.com/ai4trees/pointtorch.git
-          python -m pip install git+https://github.com/ai4trees/pointtree.git
           python -m pip install --upgrade .'[dev, docs]'
+          python -m pip install --force-reinstall git+https://github.com/ai4trees/pointtree.git
+          python -m pip install --force-reinstall git+https://github.com/ai4trees/pointtorch.git
           # install CPU version of spconv (pointtorch depends on the cuda version but the CI runner has no GPU)
           python -m pip uninstall -y spconv-cu102 spconv-cu113 spconv-cu114 spconv-cu117 spconv-cu120 spconv-cu124
-          python -m pip install --force-reinstall spconv numpy==2.3.5
-          coverage run -m pytest test
+          python -m pip install --force-reinstall spconv
+          # coverage-badge still imports pkg_resources, which was removed in setuptools v82
+          python -m pip install "setuptools<82.0.0"
+          coverage erase
+          coverage run --source=src/pointtorch_dev -m pytest test
           coverage-badge -f -o coverage.svg
       - name: Commit coverage badge
         if: ${{ inputs.update-coverage-badge == true }}

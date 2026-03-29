@@ -89,8 +89,8 @@ def get_tree_center(  # pylint: disable=too-many-locals, too-many-branches
         mask_verticality = stem_points["verticality"] > verticality_threshold
         stem_points = stem_points[mask_verticality]
 
-    tree_points_xyz = tree_points.xyz()  # type: ignore[operator]
-    stem_points_xyz = stem_points.xyz()  # type: ignore[operator]
+    tree_points_xyz = tree_points.xyz()
+    stem_points_xyz = stem_points.xyz()
 
     if len(tree_points_xyz) >= 1000:
         min_z = np.partition(tree_points_xyz[:, 2], 10)[10]

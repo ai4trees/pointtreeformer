@@ -162,7 +162,7 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
             | :math:`I` = number of instances to replace
         """
 
-        unique_instance_ids = np.unique(point_cloud[self._instance_id_column])
+        unique_instance_ids = np.unique(point_cloud[self._instance_id_column], sorted=False)
         unique_instance_ids = unique_instance_ids[unique_instance_ids != self._invalid_instance_id]
         num_instances = len(unique_instance_ids)
 
@@ -391,7 +391,7 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         dataset_idx = self._dataset_ids.index(point_cloud.identifier)
 
         if not self._inplace:
-            point_cloud = point_cloud.copy()  # type: ignore[assignment]
+            point_cloud = point_cloud.copy()
 
         switch_out_indices = self._sample_switch_out_indices(point_cloud)
 

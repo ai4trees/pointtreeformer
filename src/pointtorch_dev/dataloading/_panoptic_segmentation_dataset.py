@@ -424,16 +424,16 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             )
 
         for instance_idx, tiles in enumerate(all_instance_tiles):
-            instance_mask = (
+            instance_mask: Union[pd.Series, npt.NDArray] = (
                 point_cloud[self._instance_segmentation_target_column] == self._start_instance_id + instance_idx
             )
             # consider only its relevant points, if an instance is present in at least one tile, else all
             if len(self._instance_tiles[instance_idx]) > 0:
-                instance_mask = np.logical_and(instance_mask, relevant_instance_points_mask)  # type: ignore[assignment]
+                instance_mask = np.logical_and(instance_mask, relevant_instance_points_mask)
             else:
                 self._instance_tiles[instance_idx] = tiles
 
-            instance_xyz = point_cloud.loc[instance_mask].xyz()  # type: ignore[operator]
+            instance_xyz = point_cloud.loc[instance_mask].xyz()
             instance_center_xy = instance_xyz[:, :2].mean(axis=0)
             instance_min_z = instance_xyz[:, 2].min(axis=0)
             self._instance_origins[instance_idx] = np.concatenate((instance_center_xy, np.array([instance_min_z])))
@@ -522,7 +522,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                         )
                         instance_df[self._instance_origin_columns] = self._instance_origins
                         instance_df[self._instance_shape_columns] = self._instance_shapes
-                        instance_df["tiles"] = self._instance_tiles
+                        instance_df["tiles"] = self._instance_tiles  # type: ignore[assignment]
 
                     hdf_store.put("instances", instance_df, **hdf_kwargs)  # type: ignore[arg-type]
                 hdf_store.put("complete", pd.DataFrame({"complete": [True]}), **hdf_kwargs)  # type: ignore[arg-type]

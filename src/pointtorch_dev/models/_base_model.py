@@ -477,7 +477,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
             dataloader = cast(PanopticSegmentationLoader, self._current_dataloader(dataloader_idx=dataloader_idx))
 
-            dataset_ids = np.unique(batch_interpolated["dataset_id"])
+            dataset_ids = np.unique(batch_interpolated["dataset_id"], sorted=False)
 
             for dataset_id in dataset_ids:
                 dataset_size = cast(int, dataloader.dataset_size(dataset_id))

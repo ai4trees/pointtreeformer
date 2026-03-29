@@ -45,7 +45,7 @@ class Scale:  # pylint: disable=too-few-public-methods
         """
 
         if not self._inplace:
-            point_cloud = point_cloud.copy()  # type: ignore[assignment]
+            point_cloud = point_cloud.copy()
 
         point_cloud[["x", "y", "z"]] = point_cloud.xyz() * self._scale
 

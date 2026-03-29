@@ -60,7 +60,7 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
         - Dictionary containing the quality scores of the instances after merging.
     """
 
-    instance_ids_in_buffer = np.unique(tile_instance_ids[is_in_buffer])
+    instance_ids_in_buffer = np.unique(tile_instance_ids[is_in_buffer], sorted=False)
 
     # consider only new instances that do not overlap with the tile buffer
     instance_ids_in_tile = np.unique(tile_instance_ids[np.logical_not(is_in_buffer)])

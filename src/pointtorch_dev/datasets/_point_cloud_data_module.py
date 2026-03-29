@@ -446,7 +446,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             ):
                 logger.warning("Overwriting %s column.", self._semantic_segmentation_target_column)
                 point_cloud.drop([self._semantic_segmentation_target_column], axis=1, inplace=True)
-            point_cloud = point_cloud.rename(  # type: ignore[assignment]
+            point_cloud = point_cloud.rename(
                 {self._unprocessed_semantic_segmentation_target_column(): self._semantic_segmentation_target_column},
                 axis=1,
             )
@@ -458,7 +458,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
                 logger.warning("Overwriting %s column.", self._instance_segmentation_target_column)
                 point_cloud.drop([self._instance_segmentation_target_column], axis=1, inplace=True)
 
-            point_cloud = point_cloud.rename(  # type: ignore[assignment]
+            point_cloud = point_cloud.rename(
                 {self._unprocessed_instance_segmentation_target_column(): self._instance_segmentation_target_column},
                 axis=1,
             )
@@ -493,7 +493,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             if instance_segmentation_target_column is not None:
                 columns_to_keep.append(instance_segmentation_target_column)
 
-        point_cloud = point_cloud[columns_to_keep]  # type: ignore[assignment]
+        point_cloud = point_cloud[columns_to_keep]
 
         return point_cloud
 
@@ -514,7 +514,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         if self._semantic_segmentation_target_column in point_cloud.columns:
             original_class_ids = point_cloud[self._semantic_segmentation_target_column].to_numpy()
             expected_original_class_ids = np.argwhere(self._class_id_mapping >= 0).flatten()
-            unknown_class_ids = np.setdiff1d(np.unique(original_class_ids), expected_original_class_ids)
+            unknown_class_ids = np.setdiff1d(np.unique(original_class_ids, sorted=False), expected_original_class_ids)
             if len(unknown_class_ids) > 0:
                 raise KeyError(f"Point cloud contains undefined class IDs: {unknown_class_ids}")
 
@@ -554,7 +554,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         if self._classes_to_drop is not None:
             class_ids_to_drop = [class_to_id_unprocessed[class_name] for class_name in self._classes_to_drop]
-            point_cloud = point_cloud.loc[  # type: ignore[assignment]
+            point_cloud = point_cloud.loc[
                 ~point_cloud[self._semantic_segmentation_target_column].isin(class_ids_to_drop)
             ]
 
@@ -597,9 +597,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
             invalid_instance_mask = np.logical_or(invalid_instance_mask, classes_without_instance_ids_mask)
 
-        point_cloud.loc[
-            invalid_instance_mask, self.instance_segmentation_target_column()  # type: ignore[index]
-        ] = self._invalid_instance_id
+        point_cloud.loc[invalid_instance_mask, self.instance_segmentation_target_column()] = self._invalid_instance_id
         valid_instance_mask = np.logical_not(invalid_instance_mask)
 
         point_cloud.loc[valid_instance_mask, self.instance_segmentation_target_column()] = cast(
@@ -756,7 +754,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         _, indices, _ = voxel_downsampling(
             point_cloud.xyz(), self._downsampling_voxel_size, point_aggregation="nearest_neighbor"
         )
-        return point_cloud.iloc[indices], indices  # type: ignore[return-value]
+        return point_cloud.iloc[indices], indices
 
     def _prepare_dataset(self) -> None:
         """

@@ -112,7 +112,9 @@ class RegularSampler(Sampler):
 
         if class_weights is not None:
             # set weights of classes that are absent in the labels to zero, so that these classes cannot be sampled
-            class_weights *= np.isin(np.arange(len(class_weights)), np.unique(class_labels))  # type: ignore[arg-type]
+            class_weights *= np.isin(
+                np.arange(len(class_weights)), np.unique(class_labels, sorted=False)  # type: ignore[arg-type]
+            )
             self._class_weights = class_weights / class_weights.sum()
         else:
             self._class_weights = None

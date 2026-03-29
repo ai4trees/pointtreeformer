@@ -84,8 +84,8 @@ metrics.instance_segmentation.match_instances>`__
         if len(target) != len(prediction):
             raise ValueError("Target and prediction must have the same length.")
 
-        self.prediction.append(prediction)
-        self.target.append(target)
+        cast(list, self.prediction).append(prediction)
+        cast(list, self.target).append(target)
 
         if reduce:
             self._reduce_metrics()
@@ -101,18 +101,20 @@ metrics.instance_segmentation.match_instances>`__
             return torch.tensor(torch.nan, device=self.device)
 
         return self._compute(
-            dim_zero_cat(self.tp_per_target), dim_zero_cat(self.fp_per_target), dim_zero_cat(self.fn_per_target)
+            dim_zero_cat(cast(list, self.tp_per_target)),
+            dim_zero_cat(cast(list, self.fp_per_target)),
+            dim_zero_cat(cast(list, self.fn_per_target)),
         )
 
     def _reduce_metrics(self):
-        if len(self.prediction) == 0:
+        if len(cast(list, self.prediction)) == 0:
             return
 
-        prediction = dim_zero_cat(self.prediction)
-        target = dim_zero_cat(self.target)
+        prediction = dim_zero_cat(cast(list, self.prediction))
+        target = dim_zero_cat(cast(list, self.target))
 
-        self.prediction.clear()
-        self.target.clear()
+        cast(list, self.prediction).clear()
+        cast(list, self.target).clear()
 
         prediction = cast(
             torch.Tensor,
@@ -138,9 +140,9 @@ metrics.instance_segmentation.match_instances>`__
         else:
             metrics_target_instances = metrics
 
-        self.tp_per_target.append(metrics_target_instances["tp"])
-        self.fp_per_target.append(metrics_target_instances["fp"])
-        self.fn_per_target.append(metrics_target_instances["fn"])
+        cast(list, self.tp_per_target).append(metrics_target_instances["tp"])
+        cast(list, self.fp_per_target).append(metrics_target_instances["fp"])
+        cast(list, self.fn_per_target).append(metrics_target_instances["fn"])
 
     @abc.abstractmethod
     def _compute(

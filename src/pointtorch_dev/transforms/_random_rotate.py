@@ -50,7 +50,7 @@ class RandomRotate:  # pylint: disable=too-few-public-methods
         """
 
         if not self._inplace:
-            point_cloud = point_cloud.copy()  # type: ignore[assignment]
+            point_cloud = point_cloud.copy()
 
         rotation_angle = self.generator.uniform(self._angle_interval[0], self._angle_interval[1])
 

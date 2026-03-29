@@ -153,7 +153,7 @@ class InstanceOffsetHead(PointMLP):
             coords[:, : self._offset_dim] + offsets,
             batch_indices,
             labels=semantic_segmentation_labels,
-            ignore_labels=self.ignore_class_ids if len(self.ignore_class_ids) > 0 else None,
+            ignore_labels=self.ignore_class_ids if len(self.ignore_class_ids) > 0 else None,  # type: ignore[arg-type]
             radius=self._cluster_radius,
             k=self._cluster_k,
             min_cluster_size=self._min_cluster_size,

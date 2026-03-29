@@ -58,7 +58,7 @@ class RandomScale:  # pylint: disable=too-few-public-methods
         """
 
         if not self._inplace:
-            point_cloud = point_cloud.copy()  # type: ignore[assignment]
+            point_cloud = point_cloud.copy()
 
         scale_values = self.generator.normal(loc=self._mean, scale=self._scale, size=(3,))
         if self._clip is not None:

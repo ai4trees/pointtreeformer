@@ -10,5 +10,5 @@ pointtorch\_dev.metrics
 
 .. automodule:: pointtorch_dev.metrics
    :members:
-   :undoc-members:
    :show-inheritance:
+   :undoc-members:

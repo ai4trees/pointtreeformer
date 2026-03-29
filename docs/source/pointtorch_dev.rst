@@ -19,5 +19,5 @@ pointtorch\_dev
 
 .. automodule:: pointtorch_dev
    :members:
-   :undoc-members:
    :show-inheritance:
+   :undoc-members:

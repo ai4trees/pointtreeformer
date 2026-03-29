@@ -2,7 +2,7 @@
 
 __all__ = ["CrossEntropyLoss"]
 
-from typing import Literal, Optional
+from typing import cast, Literal, Optional
 
 import torch
 
@@ -108,10 +108,10 @@ class CrossEntropyLoss(SemanticSegmentationLoss):
             cross_entropy_loss = self._cross_entropy_loss(prediction, target)
         else:
             target = self.smooth_label(target, prediction.size(-1))
-            cross_entropy_loss = torch.minimum(-target * torch.log(prediction), self.clip_value)
+            cross_entropy_loss = torch.minimum(-target * torch.log(prediction), cast(torch.Tensor, self.clip_value))
             cross_entropy_loss[target == 0] = 0
             if self.weight is not None:
-                cross_entropy_loss *= self.weight
+                cross_entropy_loss *= cast(torch.Tensor, self.weight)
             cross_entropy_loss = cross_entropy_loss.sum(dim=-1)
 
         if point_weight is not None:

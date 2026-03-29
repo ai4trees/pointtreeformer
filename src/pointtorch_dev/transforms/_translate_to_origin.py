@@ -34,9 +34,9 @@ class TranslateToOrigin:  # pylint: disable=too-few-public-methods
         """
 
         if not self._inplace:
-            point_cloud = point_cloud.copy()  # type: ignore[assignment]
+            point_cloud = point_cloud.copy()
 
         center = point_cloud.xyz().mean(axis=0)
-        point_cloud[["x", "y", "z"]] = point_cloud.xyz() - center  # type: ignore[operator]
+        point_cloud[["x", "y", "z"]] = point_cloud.xyz() - center
 
         return point_cloud

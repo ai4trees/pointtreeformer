@@ -84,8 +84,8 @@ metrics.instance_segmentation.match_instances>`__
         if len(target) != len(prediction):
             raise ValueError("Target and prediction must have the same length.")
 
-        self.prediction.append(prediction)
-        self.target.append(target)
+        cast(list, self.prediction).append(prediction)
+        cast(list, self.target).append(target)
 
         if reduce:
             self._reduce_metrics()
@@ -103,11 +103,11 @@ metrics.instance_segmentation.match_instances>`__
         if len(self.prediction) == 0:
             return
 
-        prediction = dim_zero_cat(self.prediction)
-        target = dim_zero_cat(self.target)
+        prediction = dim_zero_cat(cast(list, self.prediction))
+        target = dim_zero_cat(cast(list, self.target))
 
-        self.prediction.clear()
-        self.target.clear()
+        cast(list, self.prediction).clear()
+        cast(list, self.target).clear()
 
         prediction = cast(
             torch.Tensor,

@@ -308,6 +308,7 @@ class NibioMlsDataModule(PointCloudDataModule):
         instance_ids, instance_sizes = np.unique(
             point_cloud[self._unprocessed_instance_segmentation_target_column()].to_numpy(),
             return_counts=True,
+            sorted=False,
         )
 
         for instance_id, instance_size in zip(instance_ids, instance_sizes):

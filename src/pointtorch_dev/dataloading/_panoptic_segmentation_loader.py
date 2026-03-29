@@ -312,7 +312,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         self._global_class_counts = None
         if stage != "predict" and task in ["semantic_segmentation", "panoptic_segmentation"]:
             semantic_class_counts_per_dataset = [dataset.semantic_class_distribution() for dataset in self._datasets]
-            self._global_class_counts = np.sum(semantic_class_counts_per_dataset, axis=0)  # type: ignore[arg-type]
+            self._global_class_counts = np.sum(semantic_class_counts_per_dataset, axis=0)
 
         if tree_mixer is not None:
             tree_mixer.set_datasets(self._datasets)

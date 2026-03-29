@@ -10,5 +10,5 @@ pointtorch\_dev.models.blocks.one\_former\_3d
 
 .. automodule:: pointtorch_dev.models.blocks.one_former_3d
    :members:
-   :undoc-members:
    :show-inheritance:
+   :undoc-members:

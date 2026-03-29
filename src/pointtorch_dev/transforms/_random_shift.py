@@ -53,7 +53,7 @@ class RandomShift:  # pylint: disable=too-few-public-methods
         """
 
         if not self._inplace:
-            point_cloud = point_cloud.copy()  # type: ignore[assignment]
+            point_cloud = point_cloud.copy()
 
         shifts = self.generator.normal(scale=self._scale, size=(3,))
         if self._clip is not None:

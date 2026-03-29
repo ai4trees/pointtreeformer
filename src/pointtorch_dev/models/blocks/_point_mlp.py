@@ -3,7 +3,7 @@
 __all__ = ["PointMLP"]
 
 from collections import OrderedDict
-from typing import List, Optional, Type, Tuple
+from typing import List, Literal, Optional, Type, Tuple
 
 import torch
 from torch import nn
@@ -99,8 +99,8 @@ class PointMLP(torch.nn.Module):
         Initalizes weights and biases to pre-determined values for itself and its sub modules.
         """
 
-        gain = 1
-        nonlinearity = None
+        gain = 1.0
+        nonlinearity: Optional[Literal["leaky_relu", "relu"]] = None
         for module in self.modules():
             if isinstance(module, nn.LeakyReLU):
                 gain = nn.init.calculate_gain("leaky_relu", module.negative_slope)

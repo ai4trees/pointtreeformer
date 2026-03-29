@@ -68,7 +68,7 @@ class RandomJitter:  # pylint: disable=too-few-public-methods
         """
 
         if not self._inplace:
-            point_cloud = point_cloud.copy()  # type: ignore[assignment]
+            point_cloud = point_cloud.copy()
 
         jitter_values = self.generator.normal(loc=self._mean, scale=self._scale, size=(len(point_cloud), 3))
         if self._clip is not None:

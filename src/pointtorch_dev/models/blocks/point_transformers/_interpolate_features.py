@@ -2,8 +2,6 @@
 
 __all__ = ["interpolate_features"]
 
-from typing import Optional
-
 import torch
 from pointtorch.operations.torch import knn_search
 
@@ -19,7 +17,7 @@ def interpolate_features(  # pylint: disable=too-many-locals, disable=too-many-p
     target_point_cloud_sizes: torch.Tensor,
     low_res_features: torch.Tensor,
     k: int = 3,
-    eps: Optional[float] = 1e-8,
+    eps: float = 1e-8,
 ) -> torch.Tensor:
     r"""
     Interpolates point features for a point cloud from the features of a lower resolution point cloud. For each

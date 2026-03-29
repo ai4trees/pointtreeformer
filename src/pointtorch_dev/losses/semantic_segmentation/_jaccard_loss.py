@@ -2,7 +2,7 @@
 
 __all__ = ["JaccardLoss"]
 
-from typing import Literal, Optional
+from typing import cast, Literal, Optional
 
 import torch
 
@@ -155,14 +155,14 @@ class JaccardLoss(SemanticSegmentationLoss):
 
         if self.generalized:
             if self.weight is not None:
-                intersection = self.weight * intersection
-                denominator = self.weight * denominator
+                intersection = cast(torch.Tensor, self.weight) * intersection
+                denominator = cast(torch.Tensor, self.weight) * denominator
 
             return 1.0 - (intersection.sum() / denominator.sum())
 
         per_class_jaccard_loss = 1.0 - (intersection + self.epsilon) / (denominator + self.epsilon)
 
         if self.weight is not None:
-            per_class_jaccard_loss = self.weight * per_class_jaccard_loss
+            per_class_jaccard_loss = cast(torch.Tensor, self.weight) * per_class_jaccard_loss
 
         return self._reduce_loss(per_class_jaccard_loss)

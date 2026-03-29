@@ -16,7 +16,7 @@ classifiers = [
     "Programming Language :: Python :: 3",
 ]
 keywords = ["point cloud", "deep learning"]
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = [
     "certifi",
     "fire",
@@ -27,11 +27,11 @@ dependencies = [
     "laszip",
     "lightning",
     "ninja",
-    "numba",
-    "numpy<2.3.0",
+    "numba>=0.64.0",
+    "numpy>=2.3.0",
     "omegaconf",
     "pandas",
-    "pointtorch",
+    "pointtorch>=1.0.0",
     "pointtree",
     "rich",
     "scikit-image",
@@ -55,6 +55,7 @@ dev = [
     "pytest-coverage",
     "pytest-httpserver",
     "pytest-mock",
+    "setuptools<82.0.0",
     "scipy-stubs",
     "types-mock",
     "types-tqdm",
@@ -73,7 +74,7 @@ docs = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/josafatburmeister/pointtorch"
+Homepage = "https://github.com/ai4trees/pointtorch_dev"
 
 [tool.bumpver]
 current_version = "1.0.0"

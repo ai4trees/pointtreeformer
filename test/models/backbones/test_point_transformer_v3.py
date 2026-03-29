@@ -167,7 +167,7 @@ class TestPointTransformerV3:
         torch.cuda.empty_cache()
 
     def test_default_values(self):
-        point_transformer_v3 = PointTransformerV3(input_columns=4)
+        point_transformer_v3 = PointTransformerV3(input_columns=4, enable_flash_attention=False)
         assert isinstance(point_transformer_v3, PointTransformerV3)
 
     def test_invalid_strides(self):

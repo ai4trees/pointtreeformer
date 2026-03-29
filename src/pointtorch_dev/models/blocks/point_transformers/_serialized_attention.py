@@ -249,7 +249,7 @@ class SerializedAttention(nn.Module):  # pylint: disable=too-many-instance-attri
             features = (attn @ v).transpose(1, 2).reshape(-1, D)  # shape (V_pad, D)
         else:
             # flash attention is imported here because it might not be available on all systems
-            import flash_attn  # pylint: disable=import-outside-toplevel
+            import flash_attn  # pylint: disable=import-outside-toplevel, import-error
 
             features = flash_attn.flash_attn_varlen_qkvpacked_func(
                 qkv.half().reshape(-1, 3, H, D // H),

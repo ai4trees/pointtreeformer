@@ -70,7 +70,7 @@ class ElasticDistortion:  # pylint: disable=too-few-public-methods
         """
 
         if not self._inplace:
-            point_cloud = point_cloud.copy()  # type: ignore[assignment]
+            point_cloud = point_cloud.copy()
 
         max_xyz = point_cloud.xyz().max(axis=0)
         min_xyz = point_cloud.xyz().min(axis=0)

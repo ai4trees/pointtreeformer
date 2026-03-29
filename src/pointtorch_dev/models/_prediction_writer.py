@@ -8,7 +8,7 @@ from typing import Dict, List, Sequence, Union, Optional
 
 from lightning.pytorch import Trainer
 from lightning.pytorch.callbacks import Callback
-import numpy
+import numpy as np
 import torch
 
 from pointtorch import read
@@ -78,6 +78,6 @@ class PredictionWriter(Callback):
         dataloader_idx: int = 0,
     ):
         dataset_partition = pl_module.dataset_partition(dataloader_idx)
-        for dataset_id in numpy.unique(batch["dataset_id"]):
+        for dataset_id in np.unique(batch["dataset_id"], sorted=False):
             if pl_module.prediction_finished[dataset_partition][dataset_id]:
                 self.write_prediction(pl_module, dataset_partition, dataset_id)
