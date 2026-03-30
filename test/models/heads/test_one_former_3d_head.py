@@ -9,6 +9,7 @@ import torch
 
 from pointtorch_dev.config import (
     OneFormer3DQueryDecoderConfig,
+    OneFormer3DQueryInitializerConfig,
     LearnedQueryInitializerConfig,
     VoxelSamplingQueryInitializerConfig,
     HungarianMatcherConfig,
@@ -16,6 +17,7 @@ from pointtorch_dev.config import (
     One2ManyMatcherConfig,
     CrownTopQueryInitializerConfig,
     ForestFormer3DQueryInitializerConfig,
+    TreeXQueryInitializerConfig,
     TreeisoNetQueryInitializerConfig,
 )
 from pointtorch_dev.models.heads import OneFormer3DHead
@@ -970,11 +972,23 @@ class TestOneFormer3DHead:
                 semantic_labels=semantic_labels,
             )
 
+    @pytest.mark.parametrize(
+        "query_initializer",
+        (
+            CrownTopQueryInitializerConfig(target_classes=["tree"]),
+            TreeisoNetQueryInitializerConfig(target_classes=["tree"]),
+            TreeXQueryInitializerConfig(target_classes=["tree"]),
+        ),
+    )
     def test_missing_semantic_labels_for_treeiso_net_query_initialization(
-        self, device: str, coarse_class_to_id: Dict[str, int], model_config: Dict[str, Any]
+        self,
+        device: str,
+        query_initializer: OneFormer3DQueryInitializerConfig,
+        coarse_class_to_id: Dict[str, int],
+        model_config: Dict[str, Any],
     ):
         head = OneFormer3DHead(
-            query_initializers=[TreeisoNetQueryInitializerConfig(target_classes=["tree"])],
+            query_initializers=[query_initializer],
             coarse_class_to_id=coarse_class_to_id,
             **model_config,
         ).to(device)
@@ -985,7 +999,7 @@ class TestOneFormer3DHead:
         batch_indices = torch.zeros(num_points, dtype=torch.long, device=device)
         point_cloud_sizes = torch.tensor([num_points], dtype=torch.long, device=device)
 
-        with pytest.raises(ValueError, match="Semantic labels must be provided for TreeisoNet query initialization"):
+        with pytest.raises(ValueError):
             head(
                 input_points,
                 backbone_features,
@@ -1019,11 +1033,17 @@ class TestOneFormer3DHead:
     @pytest.mark.parametrize(
         "query_initializer_config",
         (
+            CrownTopQueryInitializerConfig(
+                target_classes=["tree"],
+            ),
             ForestFormer3DQueryInitializerConfig(
                 num_instance_queries=5,
                 target_classes=["tree"],
             ),
             TreeisoNetQueryInitializerConfig(
+                target_classes=["tree"],
+            ),
+            TreeXQueryInitializerConfig(
                 target_classes=["tree"],
             ),
         ),

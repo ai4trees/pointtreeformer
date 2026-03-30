@@ -4,7 +4,7 @@
 __all__ = ["TreeXQueryInitializer"]
 
 from dataclasses import asdict
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -33,9 +33,16 @@ class TreeXQueryInitializer(nn.Module):
         input_channels: Number of input feature channels from the backbone.
         embedding_dim: Number of feature channels for query embeddings.
         num_classes: Number of semantic classes for which to generate queries.
+        class_to_id: Mapping of class names to numeric class IDs as used in the input semantic labels. Must be
+            provided if :code:`target_classes` is not :code:`None`.
+        target_classes: Names of the semantic classes whose points should be used for TreeX stem detection. If not
+            specified, all input points are considered.
         tree_x_preset: Name of a treeX preset configuration to use: :code:`"original"` | :code:`"tls"` | :code:`"uls"`.
             If provided, preset parameters will be used as defaults.
         **tree_x_config: Additional treeX configuration parameters that override preset defaults.
+
+    Raises:
+        ValueError: If :code:`target_classes` is not :code:`None` but :code:`id_to_class` is :code:`None`.
     """
 
     def __init__(
@@ -43,10 +50,23 @@ class TreeXQueryInitializer(nn.Module):
         input_channels: int,
         embedding_dim: int,
         num_classes: int,
+        *,
+        class_to_id: Optional[Dict[str, int]] = None,
+        target_classes: Optional[List[str]] = None,
         tree_x_preset: Optional[Literal["original", "tls", "uls"]] = None,
         **tree_x_config,
     ):
         super().__init__()
+
+        self.target_class_ids: Optional[torch.Tensor]
+        if target_classes is not None:
+            if class_to_id is None:
+                raise ValueError("class_to_id must be provided if target_classes is set.")
+
+            target_class_ids = [class_to_id[class_name] for class_name in target_classes]
+            self.register_buffer("target_class_ids", torch.tensor(target_class_ids, dtype=torch.long))
+        else:
+            self.target_class_ids = None
 
         resolved_tree_x_config = self._build_tree_x_config(tree_x_preset, tree_x_config)
         self.tree_x = TreeXAlgorithm(**resolved_tree_x_config)
@@ -70,6 +90,13 @@ class TreeXQueryInitializer(nn.Module):
             - :code:`stem_diameters`: Diameters of the detected stems at breast height.
             - :code:`terrain_heights_at_stems`: Ground heights at the detected stem positions.
         """
+        if len(xyz) == 0:
+            return (
+                np.empty((0, 2), dtype=xyz.dtype),
+                np.empty((0,), dtype=xyz.dtype),
+                np.empty((0,), dtype=xyz.dtype),
+            )
+
         terrain_classification = cloth_simulation_filtering(
             xyz,
             classification_threshold=self.tree_x._csf_terrain_classification_threshold,
@@ -176,6 +203,7 @@ class TreeXQueryInitializer(nn.Module):
         downsampled_xyz: torch.Tensor,
         input_point_cloud_sizes: torch.Tensor,
         point_cloud_sizes: torch.Tensor,
+        semantic_labels: Optional[torch.Tensor] = None,
     ) -> Tuple[List[torch.Tensor], List[torch.Tensor]]:
         """
         Generate queries using treeX stem detection.
@@ -186,6 +214,8 @@ class TreeXQueryInitializer(nn.Module):
             downsampled_xyz: Voxel center coordinates after downsampling.
             input_point_cloud_sizes: Number of points contained in each input point cloud (full resolution).
             point_cloud_sizes: Number of points/voxels contained in each input point cloud (downsampled).
+            semantic_labels: Semantic labels for the full-resolution input points. Required if :code:`target_classes`
+                (constructor argument) is set.
 
         Returns: Tuple consisting of the following elements:
             - :code:`queries`: Query embedding vectors. The last :code:`num_classes` queries are semantic queries.
@@ -197,6 +227,7 @@ class TreeXQueryInitializer(nn.Module):
             - :code:`downsampled_xyz`: :math:`(N', 3)`
             - :code:`input_point_cloud_sizes`: :math:`(B)`
             - :code:`point_cloud_sizes`: :math:`(B)`
+            - :code:`semantic_labels`: :math:`(N)`
             - Output:
                 - :code:`queries`: List of length :math:`B` where each element has shape :math:`(Q_i + C, D_q)`,
                 - :code:`selected_indices_list`: List of length :math:`B` where each element has shape :math:`(Q_i)`
@@ -220,12 +251,24 @@ class TreeXQueryInitializer(nn.Module):
         input_xyz_list = list(torch.split(input_xyz, input_point_cloud_sizes.tolist()))
         downsampled_xyz_list = list(torch.split(downsampled_xyz, point_cloud_sizes.tolist()))
         backbone_features_list = list(torch.split(backbone_features, point_cloud_sizes.tolist()))
+        if self.target_class_ids is not None:
+            if semantic_labels is None:
+                raise ValueError("Semantic segmentation labels must be provided if target class IDs are specified.")
+            semantic_labels_list: Optional[List[torch.Tensor]] = list(
+                torch.split(semantic_labels, input_point_cloud_sizes.tolist())
+            )
+        else:
+            semantic_labels_list = None
 
         selected_indices_list: List[torch.Tensor] = []
         for batch_idx in range(batch_size):
             batch_xyz = input_xyz_list[batch_idx]
             batch_voxel_xyz = downsampled_xyz_list[batch_idx]
             batch_voxel_features = backbone_features_list[batch_idx]
+
+            if semantic_labels_list is not None:
+                batch_semantic_labels = semantic_labels_list[batch_idx]
+                batch_xyz = batch_xyz[torch.isin(batch_semantic_labels, cast(torch.Tensor, self.target_class_ids))]
 
             with torch.no_grad():
                 stem_positions_xy, stem_diameters, terrain_heights_at_stems = self._run_tree_x_stem_detection(

@@ -111,8 +111,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         ValueError: If no query initializers are specified.
         ValueError: If an unknown query initializer is specified.
         ValueError: If a learned query initializer is used together with a matcher other than Hungarian matching.
-        ValueError: If :code:`coarse_class_to_id` is :code:`None` and the specified query initializer type is
-            :code:`"forest_former_3d"` or :code:`"treeiso_net"`.
+        ValueError: If :code:`coarse_class_to_id` is :code:`None` and the specified query initializer type requires
+            coarse semantic class mappings.
     """
 
     def __init__(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals, too-many-branches, too-many-statements
@@ -246,6 +246,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                         input_channels=input_channels,
                         embedding_dim=decoder_config_dict["embedding_dim"],
                         num_classes=num_classes,
+                        class_to_id=coarse_class_to_id,
                         **query_initializer_config_dict,
                     )
                 )
@@ -524,7 +525,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             - :code:`batch_indices`: :math:`(N)`
             - :code:`point_cloud_sizes`: :math:`(B)`
             - :code:`instance_embeddings`: :math:`(N, D_{emb})`
-            - :code:`instance_embeddings`: :math:`(N, C_{in})`
+            - :code:`semantic_labels`: :math:`(N, C_{in})`
             - Output:
                 - :code:`decoder_output`: List of length :math:`B`, where the elements are dictionaries with entries of
                   the following shapes:
@@ -541,7 +542,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             | :math:`N_i` = number of points in the i-th batch item
             | :math:`V_i` = number of occupied voxels in the i-th batch item
             | :math:`I_i` = number of detected instances in the i-th batch item
-            | :math:`C_{in}` = number of semantic classes used in the ForestFormer3D query generation
+            | :math:`C_{in}` = number of semantic classes used for pre-filtering in the query generation
             | :math:`C_{out}` = number of semantic classes to be predicted
             | :math:`D_{in}` = number of input feature channels
             | :math:`D_{emb}` = number of feature channels of the instance embeddings used in the ForestFormer3D query
@@ -639,6 +640,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     xyz_downsampled,
                     point_cloud_sizes,
                     downsampled_point_cloud_sizes,
+                    semantic_labels=semantic_labels,
                 )
             else:
                 raise ValueError(f"Unknown query initializer type: {query_initializer_type}")

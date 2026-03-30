@@ -60,11 +60,13 @@ class TestTreeXInitializer:
 
     @pytest.mark.parametrize("num_classes", (0, 3))
     @pytest.mark.parametrize("device", ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",))
+    @pytest.mark.parametrize("use_semantic_labels", (True, False))
     @pytest.mark.parametrize("tree_x_preset", (None, "tls", "uls"))
     def test_stem_detection(  # pylint: disable=too-many-locals
         self,
         num_classes: int,
         device: str,
+        use_semantic_labels: bool,
         tree_x_preset: Optional[Literal["tls", "uls"]],
     ):
         seed = 0
@@ -107,15 +109,36 @@ class TestTreeXInitializer:
             len(downsampled_xyz), input_channels, device=device, generator=torch_random_generator
         )
 
+        semantic_labels = None
+        class_to_id = None
+        target_classes = None
+
+        if use_semantic_labels:
+            class_to_id = {"non-stem": 0, "stem": 1}
+            target_classes = ["stem"]
+            semantic_labels = torch.tensor(
+                [0] * num_points_per_stem + [1] * num_points_per_stem, dtype=torch.long, device=device
+            )
+            semantic_labels = torch.concatenate((semantic_labels, semantic_labels))
+            # one stem is masked out by semantic labels
+            num_stems = 1
+
         query_initializer = TreeXQueryInitializer(
             input_channels=input_channels,
             embedding_dim=embedding_dim,
             num_classes=num_classes,
             tree_x_preset=tree_x_preset,
+            class_to_id=class_to_id,
+            target_classes=target_classes,
         ).to(device=device)
 
         queries, selected_indices_list = query_initializer(
-            backbone_features, input_xyz, downsampled_xyz, input_point_cloud_sizes, point_cloud_sizes
+            backbone_features,
+            input_xyz,
+            downsampled_xyz,
+            input_point_cloud_sizes,
+            point_cloud_sizes,
+            semantic_labels=semantic_labels,
         )
 
         assert len(queries) == batch_size
@@ -127,9 +150,17 @@ class TestTreeXInitializer:
 
     @pytest.mark.parametrize("num_classes", (0, 3))
     @pytest.mark.parametrize("device", ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",))
+    @pytest.mark.parametrize(
+        "random_points_in_stem_layer, use_semantic_labels", ((True, False), (False, False), (False, True))
+    )
     @pytest.mark.parametrize("tree_x_preset", (None, "tls", "uls"))
     def test_no_stems(  # pylint: disable=too-many-locals
-        self, num_classes: int, device: str, tree_x_preset: Optional[Literal["tls", "uls"]]
+        self,
+        num_classes: int,
+        device: str,
+        random_points_in_stem_layer: bool,
+        use_semantic_labels: bool,
+        tree_x_preset: Optional[Literal["tls", "uls"]],
     ):
         embedding_dim = 32
         input_channels = 16
@@ -141,6 +172,12 @@ class TestTreeXInitializer:
         input_xyz = torch.column_stack(
             (torch.from_numpy(input_xy).to(device), torch.zeros(len(input_xy), device=device).reshape(-1, 1))
         )
+        if random_points_in_stem_layer:
+            # add some random points so that stem layer is not empty
+            noise_points = torch.rand((100, 3), dtype=torch.float, device=device)
+            noise_points[:, :2] = noise_points[:, :2] * 10
+            noise_points[:, 2] = noise_points[:, 2] + 2
+            input_xyz = torch.cat((input_xyz, noise_points))
 
         input_point_cloud_sizes = torch.tensor([len(input_xyz)], device=device)
         input_batch_sizes = torch.zeros(len(input_xyz), dtype=torch.long, device=device)
@@ -150,15 +187,31 @@ class TestTreeXInitializer:
         )
         backbone_features = torch.rand(len(downsampled_xyz), input_channels, device=device)
 
+        semantic_labels = None
+        class_to_id = None
+        target_classes = None
+
+        if use_semantic_labels:
+            class_to_id = {"non-stem": 0, "stem": 1}
+            target_classes = ["stem"]
+            semantic_labels = torch.zeros(len(input_xyz), dtype=torch.long, device=device)
+
         query_initializer = TreeXQueryInitializer(
             input_channels=input_channels,
             embedding_dim=embedding_dim,
             num_classes=num_classes,
             tree_x_preset=tree_x_preset,
+            class_to_id=class_to_id,
+            target_classes=target_classes,
         ).to(device=device)
 
         queries, selected_indices_list = query_initializer(
-            backbone_features, input_xyz, downsampled_xyz, input_point_cloud_sizes, point_cloud_sizes
+            backbone_features,
+            input_xyz,
+            downsampled_xyz,
+            input_point_cloud_sizes,
+            point_cloud_sizes,
+            semantic_labels=semantic_labels,
         )
 
         assert len(queries) == batch_size
@@ -180,3 +233,48 @@ class TestTreeXInitializer:
         np.testing.assert_array_equal(voxel_xyz[indices][0].cpu().numpy(), np.array([0, 0, 1], dtype=np.int64))
         np.testing.assert_array_equal(voxel_xyz[indices][1].cpu().numpy(), np.array([0, -1, 1], dtype=np.int64))
         np.testing.assert_array_equal(voxel_xyz[indices][2].cpu().numpy(), np.array([-1, 0, 0], dtype=np.int64))
+
+    def test_invalid_preset(self):
+        with pytest.raises(ValueError):
+            TreeXQueryInitializer(
+                input_channels=16,
+                embedding_dim=32,
+                num_classes=2,
+                tree_x_preset="invalid",
+            )
+
+    def test_missing_class_to_id_for_target_classes(self):
+        with pytest.raises(ValueError):
+            TreeXQueryInitializer(
+                input_channels=16,
+                embedding_dim=32,
+                num_classes=2,
+                target_classes=["stem"],
+            )
+
+    @pytest.mark.parametrize("device", ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",))
+    def test_missing_semantic_labels_for_target_classes(self, device: str):
+        input_channels = 16
+
+        query_initializer = TreeXQueryInitializer(
+            input_channels=16,
+            embedding_dim=32,
+            num_classes=2,
+            class_to_id={"non-stem": 0, "stem": 1},
+            target_classes=["stem"],
+        ).to(device=device)
+
+        backbone_features = torch.rand(4, input_channels, device=device)
+        input_xyz = torch.rand(4, 3, device=device)
+        downsampled_xyz = torch.rand(4, 3, device=device)
+        input_point_cloud_sizes = torch.tensor([4], device=device)
+        point_cloud_sizes = torch.tensor([4], device=device)
+
+        with pytest.raises(ValueError):
+            query_initializer(
+                backbone_features,
+                input_xyz,
+                downsampled_xyz,
+                input_point_cloud_sizes,
+                point_cloud_sizes,
+            )

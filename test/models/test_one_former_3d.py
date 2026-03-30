@@ -17,6 +17,7 @@ import torch
 
 from pointtorch_dev.config import (
     OneFormer3DHeadConfig,
+    OneFormer3DQueryInitializerConfig,
     VoxelSamplingQueryInitializerConfig,
     LearnedQueryInitializerConfig,
     ForestFormer3DQueryInitializerConfig,
@@ -419,32 +420,20 @@ class TestOneformer3d:
                 task="semantic_segmentation",
             )
 
-    def test_forest_former_3d_target_classes_without_coarse_head(self):
+    @pytest.mark.parametrize(
+        "query_initializer",
+        (
+            ForestFormer3DQueryInitializerConfig(target_classes=["tree"]),
+            CrownTopQueryInitializerConfig(target_classes=["tree"]),
+            TreeXQueryInitializerConfig(target_classes=["tree"]),
+            TreeisoNetQueryInitializerConfig(target_classes=["tree"]),
+        ),
+    )
+    def test_missing_coarse_head(self, query_initializer: OneFormer3DQueryInitializerConfig):
         backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
         oneformer_3d_head = OneFormer3DHeadConfig(
             voxel_size=0.2,
-            query_initializers=[ForestFormer3DQueryInitializerConfig(target_classes=["non-tree"])],
-            matcher_config=HungarianMatcherConfig(),
-            max_instances=50,
-            min_points_per_instance=10,
-        )
-
-        with pytest.raises(ValueError):
-            Oneformer3D(
-                backbone_model=backbone_config,
-                class_distribution=np.array([1, 2], dtype=np.int64),
-                epochs=1,
-                id_to_class={0: "tree", 1: "non-tree"},
-                oneformer_3d_head=oneformer_3d_head,
-                task="instance_segmentation",
-                coarse_semantic_segmentation_head=None,
-            )
-
-    def test_crown_top_target_classes_without_coarse_head(self):
-        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
-        oneformer_3d_head = OneFormer3DHeadConfig(
-            voxel_size=0.2,
-            query_initializers=[CrownTopQueryInitializerConfig(target_classes=["tree"])],
+            query_initializers=[query_initializer],
             matcher_config=HungarianMatcherConfig(),
             max_instances=50,
             min_points_per_instance=10,
