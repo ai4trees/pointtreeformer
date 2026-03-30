@@ -100,3 +100,47 @@ class TestForestFormer3DQueryInitializer:
             query_initializer(
                 backbone_features, instance_embeddings, batch_indices, point_cloud_sizes, semantic_labels=None
             )
+
+    @pytest.mark.parametrize("device", ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",))
+    @pytest.mark.parametrize("both_batch_items_empty", (True, False))
+    def test_empty_target_class(self, both_batch_items_empty: bool, device: str):
+        input_channels = 32
+        embedding_dim = 64
+        num_classes = 3
+        num_instance_queries = 2
+
+        query_initializer = ForestFormer3DQueryInitializer(
+            input_channels,
+            embedding_dim,
+            num_classes,
+            num_instance_queries,
+            class_to_id={"non-tree": 0, "tree": 1},
+            target_classes=["tree"],
+        ).to(device)
+
+        backbone_features = torch.randn((6, input_channels), dtype=torch.float, device=device)
+        instance_embeddings = torch.randn((6, 5), dtype=torch.float, device=device)
+        batch_indices = torch.tensor([0, 0, 0, 1, 1, 1], dtype=torch.long, device=device)
+        point_cloud_sizes = torch.tensor([3, 3], dtype=torch.long, device=device)
+
+        if both_batch_items_empty:
+            semantic_labels = torch.zeros(len(backbone_features), dtype=torch.long, device=device)
+        else:
+            semantic_labels = torch.tensor([0, 0, 0, 1, 1, 1], dtype=torch.long, device=device)
+
+        queries, selected_indices = query_initializer(
+            backbone_features, instance_embeddings, batch_indices, point_cloud_sizes, semantic_labels=semantic_labels
+        )
+
+        assert len(queries) == 2
+        assert len(selected_indices) == 2
+
+        assert queries[0].shape == (num_classes, embedding_dim)
+        assert len(selected_indices[0]) == 0
+
+        if both_batch_items_empty:
+            assert queries[1].shape == (num_classes, embedding_dim)
+            assert len(selected_indices[1]) == 0
+        else:
+            assert queries[1].shape == (num_instance_queries + num_classes, embedding_dim)
+            assert torch.all((selected_indices[1] >= 0) & (selected_indices[1] < point_cloud_sizes[1]))
