@@ -8,6 +8,9 @@ on:
         default: false
         type: boolean
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   black:
     runs-on: self-hosted
@@ -19,15 +22,13 @@ jobs:
       - name: Clean up potential remnants of past jobs
         uses: AutoModality/action-clean@v1.1.0
       - name: Checkout out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Analysing the code with black
         shell: bash
         run: |
           source /workspace/venv/bin/activate
           cd /github/workspace/
-          python -m pip install --upgrade .'[dev, docs]'
-          python -m pip install --force-reinstall git+https://github.com/ai4trees/pointtree.git
-          python -m pip install --force-reinstall git+https://github.com/ai4trees/pointtorch.git
+          python -m pip install black
           black src --check --verbose --diff --color --line-length 120
           black test --check --verbose --diff --color --line-length 120
   clang-format:
@@ -40,11 +41,10 @@ jobs:
       - name: Clean up potential remnants of past jobs
         uses: AutoModality/action-clean@v1.1.0
       - name: Checkout out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Format C++ code with clang-format
         shell: bash
         run: |
-
           source /workspace/venv/bin/activate
           cd /github/workspace/
           python -m pip install clang-format
@@ -59,11 +59,10 @@ jobs:
       - name: Clean up potential remnants of past jobs
         uses: AutoModality/action-clean@v1.1.0
       - name: Checkout out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Analysing the code with mypy
         shell: bash
         run: |
-          source /workspace/venv/bin/activate
           cd /github/workspace/
           python -m pip install --upgrade .'[dev, docs]'
           python -m pip install --force-reinstall git+https://github.com/ai4trees/pointtree.git
@@ -79,12 +78,10 @@ jobs:
       - name: Clean up potential remnants of past jobs
         uses: AutoModality/action-clean@v1.1.0
       - name: Checkout out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Analysing the code with pylint
         shell: bash
         run: |
-
-          source /workspace/venv/bin/activate
           cd /github/workspace/
           python -m pip install --upgrade .'[dev, docs]'
           python -m pip install --force-reinstall git+https://github.com/ai4trees/pointtree.git
@@ -101,9 +98,10 @@ jobs:
       - name: Clean up potential remnants of past jobs
         uses: AutoModality/action-clean@v1.1.0
       - name: Checkout out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
-          ref: ${{ github.head_ref }}
+          repository: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - name: Executing tests
         shell: bash
@@ -122,7 +120,7 @@ jobs:
           coverage run --source=src/pointtorch_dev -m pytest test
           coverage-badge -f -o coverage.svg
       - name: Commit coverage badge
-        if: ${{ inputs.update-coverage-badge == true }}
+        if: ${{ inputs.update-coverage-badge == true && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         shell: bash
         run: |
           cd /github/workspace
