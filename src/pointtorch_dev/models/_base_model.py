@@ -1092,7 +1092,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
             if stage in ["validate", "test"] and self._metrics_voxel_size is not None:
                 self._xyz[dataset_partition][dataset_id][point_indices[is_in_center]] = (
-                    cast(torch.Tensor, batch_interpolated["points"][i])[:, :3].detach().cpu().numpy()
+                    cast(torch.Tensor, batch_interpolated["points"][i])[is_in_center, :3].detach().cpu().numpy()
                 )
 
             for key, config in self._state_array_config.items():
