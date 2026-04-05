@@ -43,10 +43,10 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
                 [
                     [0, 0, 0, 1, 0, 0, 1],  # cluster 1 of point cloud 1
                     [0, 1.1, 0, 2, 0, 0, 1],
-                    [10, 10.9, 0, 1, 1, -1, 1],  # cluster 2 of point cloud 1
-                    [10, 11.1, 0, 2, 1, 1, 1],
-                    [0, 2.8, 0, 2, 0, 0, 1],  # cluster 3 of point cloud 1
-                    [0, 3.1, 0, 2, 0, 0, 1],
+                    [10.1, 10.9, 0, 1, 1, -1, 1],  # cluster 2 of point cloud 1
+                    [10.1, 11.1, 0, 2, 1, 1, 1],
+                    [0.1, 2.8, 0, 2, 0, 0, 1],  # cluster 3 of point cloud 1
+                    [0.1, 3.1, 0, 2, 0, 0, 1],
                 ],
                 [
                     [0, 0, 0, 1, 1, 0, 1],  # cluster 1 of point cloud 2
@@ -54,7 +54,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
                     [10.1, 10.9, 0, 1, 1, -1, 1],  # cluster 2 of point cloud 2
                     [10.1, 11.1, 0, 2, 1, 1, 1],
                     [0.1, 2.9, 0, 2, 1, 0, 1],  # cluster 3 of point cloud 2
-                    [0.1, 3.2, 0, 2, 1, 0, 1],
+                    [0.1, 3.1, 0, 2, 1, 0, 1],
                 ],
             ],
             dtype=np.float64,
@@ -75,10 +75,10 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
 
     @pytest.mark.parametrize(
         "stage, point_cloud_files",
-        [("train", {"include_neighboring_tiles": False}), ("predict", {"include_neighboring_tiles": True})],
+        [("predict", {"include_neighboring_tiles": True}), ("train", {"include_neighboring_tiles": False})],
         indirect=["point_cloud_files"],
     )
-    @pytest.mark.parametrize("batch_size, max_points_per_tile", [(2, 10), (2, None)])
+    @pytest.mark.parametrize("batch_size, max_points_per_tile", [(2, 20), (2, None)])
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
     @pytest.mark.parametrize(
         "columns, extra_columns, mask_column", [(None, None, None), (["intensity"], ["intensity"], "mask")]
@@ -136,8 +136,10 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             assert "indices" in tile_1 and len(tile_1["indices"]) == 2
             assert 2 in tile_1["indices"] and 3 in tile_1["indices"]
         elif input_tile_stride is not None:
-            assert "indices" in tile_1 and len(tile_1["indices"]) == 3
-            assert 1 in tile_1["indices"] and 4 in tile_1["indices"] and 5 in tile_1["indices"]
+            assert "indices" in tile_1 and len(tile_1["indices"]) == 4
+            assert (
+                0 in tile_1["indices"] and 1 in tile_1["indices"] and 4 in tile_1["indices"] and 5 in tile_1["indices"]
+            )
         else:
             assert "indices" in tile_1 and len(tile_1["indices"]) == 2
             assert 4 in tile_1["indices"] and 5 in tile_1["indices"]
@@ -147,7 +149,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             num_tiles = 4
         else:
             if input_tile_stride is not None:
-                num_tiles = 8
+                num_tiles = 16
             else:
                 num_tiles = 6
 
@@ -195,7 +197,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             task=task,
             input_tile_width=2.0,
             input_buffer_width=0.7 if input_tile_stride else 1.0,
-            batch_size=4 if input_tile_stride else 3,
+            batch_size=8 if input_tile_stride else 3,
             stage=stage,
             cache_dir=cache_dir,
             id_to_class={0: "test_0", 1: "test_1"},
@@ -226,8 +228,12 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
                 # some points are included several times due to smaller stride
                 expected_batch_items = [
                     np.array([0, 1], dtype=np.int64),
+                    np.array([0, 1, 4, 5], dtype=np.int64),
                     np.array([1, 4, 5], dtype=np.int64),
                     np.array([4, 5], dtype=np.int64),
+                    np.array([2, 3], dtype=np.int64),
+                    np.array([2, 3], dtype=np.int64),
+                    np.array([2, 3], dtype=np.int64),
                     np.array([2, 3], dtype=np.int64),
                 ]
             for batch_idx in range(len(batch["point_cloud_sizes"])):

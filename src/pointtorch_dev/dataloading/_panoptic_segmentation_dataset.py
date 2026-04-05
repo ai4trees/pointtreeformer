@@ -470,6 +470,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                 buffer_width=self._buffer_width_files,
                 dim=2,
                 point_origin=self.tile_origin,
+                return_points_per_tile=True,
             )
 
             preprocess_instances = False
@@ -497,7 +498,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                     f"Tiling point cloud{(' ' + self.dataset_id) if len(self.dataset_id) > 0 else ''} "
                     f"{'and collecting its instances...' if preprocess_instances else '...'}"
                 )
-                for tile_idx, point_indices in tqdm(zip(unique_tile_indices, point_indices_per_tile), desc=desc):
+                for tile_idx, point_indices in tqdm(
+                    zip(unique_tile_indices, cast(List[npt.NDArray], point_indices_per_tile)), desc=desc
+                ):
                     tile = cast(PointCloud, point_cloud.iloc[point_indices].copy())
                     tile["point_indices"] = point_indices
                     tile.identifier = self._point_cloud_identifier("tile", (tile_idx[0], tile_idx[1]))
@@ -859,7 +862,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             generator = np.random.default_rng(seed=rotation_seed)
             rotation = RandomRotate(generator=generator, inplace=True)
             point_cloud_copy = cast(PointCloud, point_cloud.copy())
-            point_cloud_copy.loc[:, ["x", "y"]] = xy
+            point_cloud_copy.loc[:, ["x", "y"]] = xy.astype(point_cloud_copy["x"].dtype)
             point_cloud_copy = rotation(point_cloud_copy)
 
             xy = point_cloud_copy.xyz()[:, :2]

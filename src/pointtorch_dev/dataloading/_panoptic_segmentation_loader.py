@@ -440,6 +440,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             dim=2,
             point_origin=dataset.tile_origin,
             stride=input_tile_stride if self._stage != "train" else None,
+            return_points_per_tile=False,
         )
 
         num_samples = len(tile_indices)  # in all stages make number of samples based on input tile width
@@ -447,7 +448,11 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         sampling_tile_class_counts: Optional[npt.NDArray] = None
         if self._stage == "train":
             tile_indices, query_points, point_indices_per_tile = tile_point_cloud(
-                point_cloud.xyz(), self._sampling_tile_width, dim=2, point_origin=dataset.tile_origin
+                point_cloud.xyz(),
+                self._sampling_tile_width,
+                dim=2,
+                point_origin=dataset.tile_origin,
+                return_points_per_tile=True,
             )
 
             if self._task in ["semantic_segmentation", "panoptic_segmentation"]:
@@ -457,7 +462,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                             point_cloud[semantic_segmentation_target_column].iloc[idx],
                             minlength=self._num_classes,
                         )
-                        for idx in point_indices_per_tile
+                        for idx in cast(List[npt.NDArray], point_indices_per_tile)
                     ]
                 )
 

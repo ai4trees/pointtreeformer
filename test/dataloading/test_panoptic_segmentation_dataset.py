@@ -19,16 +19,18 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
     @pytest.fixture
     def point_cloud(self) -> PointCloud:
         columns = ["x", "y", "z", "intensity", "classification", "instance_id"]
-        return PointCloud(
+        point_cloud = PointCloud(
             [[0, 0, 0, 1, 0, 0], [0, 1, 2, 2, 1, 0], [0, 2.5, 1, 2, 1, -1], [0, 4, 0, 1, 1, -1], [0, 5, 0, 2, 0, 1]],
             columns=columns,
             identifier="test",
         )
+        point_cloud[["x", "y", "z"]] = point_cloud[["x", "y", "z"]].astype(np.float64)
+        return point_cloud
 
     @pytest.fixture
     def point_cloud_full_resolution(self) -> PointCloud:
         columns = ["x", "y", "z", "intensity", "classification", "instance_id", "is_in_downsampled"]
-        return PointCloud(
+        point_cloud = PointCloud(
             [
                 [0, 0, 0, 1, 0, 0, True],
                 [0, 0.9, 0, 1, 0, 0, False],
@@ -41,6 +43,8 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             columns=columns,
             identifier="test",
         )
+        point_cloud[["x", "y", "z"]] = point_cloud[["x", "y", "z"]].astype(np.float64)
+        return point_cloud
 
     @pytest.fixture
     def cache_dir(self):

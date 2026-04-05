@@ -6,24 +6,7 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
-
-
-def _is_subset_sorted(a: npt.NDArray, b: npt.NDArray) -> bool:
-    """
-    Tests whether :code:`a` is a subset of :code:`b`, assuming that both arrays are already sorted in ascending order.
-
-    Returns:
-        :code:`True` if :code:`a` is a subset of :code:`b`, and :code:`False` otherwise.
-    """
-    if a.size > b.size:
-        return False
-    if a.size == 0:
-        return True
-    if a[0] < b[0] or a[-1] > b[-1]:
-        return False
-    pos = np.searchsorted(b, a, side="left")
-
-    return np.all((pos < b.size) & (b[pos] == a))  # type: ignore[return-value]
+from scipy.spatial import KDTree
 
 
 def tile_point_cloud(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
@@ -31,30 +14,35 @@ def tile_point_cloud(  # pylint: disable=too-many-locals, too-many-branches, too
     tile_width: float,
     *,
     buffer_width: float = 0.0,
-    drop_redundant_tiles: bool = True,
     dim: int = 2,
     point_origin: Optional[npt.NDArray] = None,
     stride: Optional[float] = None,
-) -> Tuple[npt.NDArray, npt.NDArray, List[npt.NDArray]]:
+    return_points_per_tile: bool = True,
+) -> Tuple[npt.NDArray, npt.NDArray, Optional[List[npt.NDArray]]]:
     r"""
-    Regularly divides a point cloud into 2D or 3D tiles.
+    Regularly divides a point cloud into 2D or 3D tiles. All tiles that contain at least one point in their non-buffer
+    area are returned.
+
+    The tile origins correspond to :code:`tile_index * stride + origin` and the tile centers to
+    :code:`tile_origin + stride / 2`. If :code:`stride` is :code:`None`, the stride is set to :code:`tile_width`.
 
     Args:
         points: The points comprising the point cloud to be tiled.
         tile_width: The width of each resulting tile (equal in all :code:`dim` dimensions considered for tiling).
         buffer_width: The size of an additional buffer around each resulting tile. Defaults to 0.
-        drop_redundant_tiles: If :code:`True`, tiles whose points are fully contained in another tile are dropped.
         dim: The number of coordinate dimensions to consider for tiling. Must be either 2 or 3.
         point_origin: A custom point to use as the origin of tiling. Defaults to :code:`None`, which means that
             the lower left corner of the point cloud's bounding box is computed and used as origin.
         stride: Stride of the tiles. Must be a positive number that is <= :code:`tile_width`. If not specified, the
             stride is set to :code:`tile_width`.
+        return_points_per_tile: Wether the indices of the points contained in each tile should be returned.
 
     Returns:
         :A tuple with the following elements:
-            - Grid coordinates of each tile
-            - Center coordinates of each tile
-            - A list of the indices of the points contained in each tile
+            - :code:`tile_indices`: Grid coordinates of each tile
+            - :code:`tile_centers`: Center coordinates of each tile
+            - :code:`point_indices_per_tile`: A list of the indices of the points contained in each tile if
+              :code:`return_points_per_tile` is :code:`True` and :code:`None` otherwise.
 
     Raises:
         ValueError:
@@ -65,16 +53,19 @@ def tile_point_cloud(  # pylint: disable=too-many-locals, too-many-branches, too
             | If :code:`stride` is not a positive number or greater than :code:`tile_width`.
 
     Shape:
-        - | :code:`points`: :math:`(N, 2)` or :math:`(N, 3)`
-        - | :code:`point_origin`: :math:`(2)` or :math:`(3)`
-        - | Output: :math:`(T, 2)` or :math:`(T, 3)`, list of length :math:`T` where each element is a numpy array of
-          | length :math:`N_i`, :math:`(T, 2)` or :math:`(T, 3)`
+        - :code:`points`: :math:`(N, 2)` or :math:`(N, 3)`
+        - :code:`point_origin`: :math:`(2)` or :math:`(3)`
+        - Output:
+            - :code:`tile_indices`: :math:`(T, 2)` or :math:`(T, 3)`
+            - :code:`tile_centers`: :math:`(T, 2)` or :math:`(T, 3)`
+            - :code:`point_indices_per_tile`: List of length :math:`T` where each element is a numpy array of
+              length :math:`N_i`
           |
           | where
           |
-          | :math:`N = \text{ number of points }`
-          | :math:`N_i = \text{ number of points contained in the i-th tile }`
-          | :math:`T = \text{ number of tiles }`
+          | :math:`N` = number of points
+          | :math:`N_i` = number of points contained in the i-th tile
+          | :math:`T` = number of tiles
     """
 
     if dim not in [2, 3]:
@@ -101,129 +92,65 @@ def tile_point_cloud(  # pylint: disable=too-many-locals, too-many-branches, too
         stride = tile_width
 
     if len(points) == 0:
-        return np.empty((0, dim), dtype=np.int64), np.empty((0, dim), dtype=points.dtype), []
+        point_indices_per_tile: Optional[List[npt.NDArray]] = [] if return_points_per_tile else None
+        return np.empty((0, dim), dtype=np.int64), np.empty((0, dim), dtype=points.dtype), point_indices_per_tile
 
     points = points[:, :dim]
     origin = points.min(axis=0) if point_origin is None else point_origin[:dim]
-    shifted_points = points - origin
+    points = points - origin
 
-    tile_indices_per_point = np.floor(shifted_points / stride).astype(np.int64)
+    tile_indices = np.floor(points / stride)
 
-    # sort points by tile membership
-    sorting_indices = np.lexsort([tile_indices_per_point[:, d] for d in range(dim - 1, -1, -1)])
-    tile_indices_per_point = tile_indices_per_point[sorting_indices]
-    border_indices = np.flatnonzero(np.any(np.diff(tile_indices_per_point, axis=0) != 0, axis=1)) + 1
-    start_indices = np.concatenate([np.zeros(1, dtype=np.int64), border_indices])
-    end_indices = np.concatenate([border_indices, [len(sorting_indices)]])
-    unique_tile_indices = tile_indices_per_point[start_indices]
-    tile_idx_to_point_indices = {
-        tuple(tile_idx): sorting_indices[start_idx:end_ix]
-        for tile_idx, start_idx, end_ix in zip(unique_tile_indices, start_indices, end_indices)
-    }
-    del sorting_indices, tile_indices_per_point, border_indices, start_indices, end_indices
+    tile_idx_min = tile_indices.min(axis=0)
+    tile_idx_max = tile_indices.max(axis=0)
+    # trim redundant tiles
 
-    buffer_offset = buffer_width / stride
-    stride_offset = tile_width / stride
-
-    # up to now, unique_tile_indices only includes tiles which contain points in their lower left region of size
-    # stride x stride
-    # to also include tiles that contain points in other parts of the tile width x tile width area, we compute
-    # offset and add the offset tile indices to unique_tile_indices
-    stride_offset_max = int(np.ceil(stride_offset))
-
-    stride_offsets_per_dim = np.meshgrid(*[np.arange(stride_offset_max) for _ in range(dim)])
-    stride_offsets = np.column_stack([idx.flatten() for idx in stride_offsets_per_dim])
-
-    num_offsets = len(stride_offsets)
-
-    stride_offsets = np.tile(stride_offsets, (len(unique_tile_indices), 1))
-
-    unique_tile_indices = np.repeat(unique_tile_indices, num_offsets, axis=0)
-    unique_tile_indices = unique_tile_indices - stride_offsets
-    unique_tile_indices = np.unique(unique_tile_indices, axis=0)
-
-    # to be able to select all points within each tile and its buffer, we compute offsets that also include the buffer
-    # region
-    offset_min = int(np.floor(-buffer_offset))
-    offset_max = int(np.ceil(stride_offset + buffer_offset))
-    buffer_and_stride_offsets_per_dim = np.meshgrid(
-        *[np.arange(offset_min, offset_max, dtype=np.int64) for _ in range(dim)]
+    center_indices_per_dim = np.meshgrid(
+        *[np.arange(min_idx, max_idx + 1, dtype=np.float64) for min_idx, max_idx in zip(tile_idx_min, tile_idx_max)]
     )
-    buffer_and_stride_offsets = np.column_stack([idx.flatten() for idx in buffer_and_stride_offsets_per_dim])
+    possible_tile_centers = np.column_stack([idx.ravel() for idx in center_indices_per_dim])
+    possible_tile_centers = possible_tile_centers * stride + stride / 2
 
-    point_indices_per_tile = []
-    point_indices_per_tile_without_buffer = []
-    unique_tile_indices_list = []
-    tile_sizes_list = []
+    kd_tree = KDTree(points)
 
-    # gather candidate points from neighboring cells
-    for tile_idx in unique_tile_indices:
-        candidate_point_indices_in_tile_list = []
-        for offset in buffer_and_stride_offsets:
-            point_indices = tile_idx_to_point_indices.get(tuple(tile_idx + offset))
-            if point_indices is not None:
-                candidate_point_indices_in_tile_list.append(point_indices)
+    neighbor_distances, _ = kd_tree.query(possible_tile_centers, k=1, p=np.inf)
 
-        candidate_point_indices_in_tile = np.concatenate(candidate_point_indices_in_tile_list)
-        candidate_points = points[candidate_point_indices_in_tile]
-        tile_lower_left = origin + tile_idx * stride
+    occupied_indices = np.flatnonzero(neighbor_distances <= tile_width / 2)
+    tile_centers = possible_tile_centers[occupied_indices]
 
-        is_in_tile = np.logical_and(
-            candidate_points >= tile_lower_left - buffer_width,
-            candidate_points < tile_lower_left + tile_width + buffer_width,
-        ).all(axis=1)
-        point_indices_in_tile_with_buffer = candidate_point_indices_in_tile[is_in_tile]
-        if len(point_indices_in_tile_with_buffer) == 0:
-            continue
+    # when the closest point is exactly on the tile border, we have to check on which border the point is located
+    # to see if the tile is filled
+    refine_indices = np.flatnonzero(neighbor_distances[occupied_indices] == (tile_width / 2))  # type: ignore[index]
 
-        tile_points = points[point_indices_in_tile_with_buffer]
-        is_in_center = np.logical_and(tile_points >= tile_lower_left, tile_points < tile_lower_left + tile_width).all(
-            axis=1
+    if len(refine_indices) > 0:
+        point_indices_per_tile_lists = kd_tree.query_ball_point(
+            tile_centers[refine_indices], r=tile_width / 2, p=np.inf
         )
-        point_indices_in_tile_without_buffer = point_indices_in_tile_with_buffer[is_in_center]
-        if len(point_indices_in_tile_without_buffer) == 0:
-            continue
+        occupied_mask = np.ones(len(tile_centers), dtype=bool)
 
-        unique_tile_indices_list.append(tile_idx)
-        point_indices_per_tile.append(point_indices_in_tile_with_buffer)
-        point_indices_per_tile_without_buffer.append(point_indices_in_tile_without_buffer)
-        tile_sizes_list.append(len(point_indices_in_tile_without_buffer))
+        for idx, tile_center, point_indices in zip(
+            refine_indices, tile_centers[refine_indices], point_indices_per_tile_lists
+        ):
+            point_indices_np = np.asarray(point_indices)
+            mask = (points[point_indices] < tile_center + tile_width / 2).all(axis=-1)
+            occupied_mask[idx] = mask.sum() > 0
+        tile_centers = tile_centers[occupied_mask]
 
-    unique_tile_indices = np.array(unique_tile_indices_list)
-    tile_centers = origin + unique_tile_indices * stride + tile_width / 2
+    tile_radius = tile_width / 2 + buffer_width
 
-    if drop_redundant_tiles and stride < tile_width and len(unique_tile_indices) > 0:
-        point_indices_per_tile_without_buffer = [np.sort(indices) for indices in point_indices_per_tile_without_buffer]
-        tile_idx_to_row_idx = {tuple(tile_idx): idx for idx, tile_idx in enumerate(unique_tile_indices)}
+    if return_points_per_tile:
+        point_indices_per_tile_lists = kd_tree.query_ball_point(tile_centers, r=tile_radius, p=np.inf)
+        point_indices_per_tile = []
 
-        tile_offsets_per_dim = np.meshgrid(
-            *[np.arange(-stride_offset_max + 1, stride_offset_max, dtype=np.int64) for _ in range(dim)],
-            indexing="ij",
-        )
-        tile_offsets = np.column_stack([a.ravel() for a in tile_offsets_per_dim])
-        tile_offsets = tile_offsets[(tile_offsets != 0).any(axis=1)]
+        for tile_center, point_indices in zip(tile_centers, point_indices_per_tile_lists):
+            point_indices_np = np.asarray(point_indices)
+            mask = (points[point_indices] < tile_center + tile_radius).all(axis=-1)
+            point_indices_per_tile.append(point_indices_np[mask])
+    else:
+        point_indices_per_tile = None
 
-        # process from small to large in order to prefer large tiles over small ones
-        sorting_indices = np.argsort(np.asarray(tile_sizes_list, dtype=np.int64), kind="stable")
-        filter_mask = np.ones(len(unique_tile_indices), dtype=bool)
+    tile_origins = tile_centers - stride / 2
 
-        for i in sorting_indices:
-            point_indices_in_tile = point_indices_per_tile_without_buffer[i]
-            tile_idx = unique_tile_indices[i]
+    tile_indices = np.floor(tile_origins / stride).astype(np.int64)
 
-            for offset in tile_offsets:
-                j = tile_idx_to_row_idx.get(tuple(tile_idx + offset))
-                if j is None or not filter_mask[j]:
-                    continue
-
-                if _is_subset_sorted(point_indices_in_tile, point_indices_per_tile_without_buffer[j]):
-                    filter_mask[i] = False
-                    break
-
-        return (
-            unique_tile_indices[filter_mask],
-            tile_centers[filter_mask],
-            [x for x, keep in zip(point_indices_per_tile, filter_mask) if keep],
-        )
-
-    return unique_tile_indices, tile_centers, point_indices_per_tile
+    return tile_indices, tile_centers + origin, point_indices_per_tile
