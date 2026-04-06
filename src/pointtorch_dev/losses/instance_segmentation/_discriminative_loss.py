@@ -125,8 +125,10 @@ class DiscriminativeLoss(InstanceSegmentationLoss):
         cluster_mask.fill_diagonal_(False)
         neighbor_indices = neighbor_indices.reshape(-1)[cluster_mask.reshape(-1)]
 
+        neighbors_per_instance = cluster_mask.sum(dim=-1)
+
         cluster_mean_dists = torch.linalg.vector_norm(  # pylint: disable=not-callable
-            cluster_means.repeat_interleave(cluster_mask.sum(dim=-1), dim=0) - cluster_means[neighbor_indices],
+            cluster_means.repeat_interleave(neighbors_per_instance, dim=0) - cluster_means[neighbor_indices],
             ord=1,
             dim=-1,
         )
@@ -137,7 +139,7 @@ class DiscriminativeLoss(InstanceSegmentationLoss):
         loss_dist = torch.zeros(len(point_cloud_sizes_instances), device=device, dtype=cluster_mean_dists.dtype)
         scatter(
             cluster_mean_dists,
-            batch_indices_instances.repeat_interleave(cluster_mask.sum(dim=-1), dim=0),
+            batch_indices_instances.repeat_interleave(neighbors_per_instance, dim=0),
             out=loss_dist,
             reduce="mean",
         )

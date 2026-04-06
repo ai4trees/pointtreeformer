@@ -136,6 +136,28 @@ class TestDiscriminativeLoss:
         np.testing.assert_almost_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
 
     @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_single_instance(self, device: str):
+        loss_fn = DiscriminativeLoss(
+            reduction="mean",
+            weight_var=1.0,
+            weight_dist=1.0,
+            weight_reg=1.0,
+        )
+        prediction = torch.tensor(
+            [[1, 0, 0, 0], [1, 0, 0, 0]],
+            device=device,
+            dtype=torch.float,
+        )
+        target = torch.tensor([0, 0], device=device, dtype=torch.long)
+        batch_indices = torch.tensor([0, 0], device=device, dtype=torch.long)
+
+        loss = loss_fn(prediction, target, batch_indices)
+        expected_loss = torch.tensor(1.0, device=device, dtype=torch.float)
+
+        assert torch.isfinite(loss)
+        np.testing.assert_almost_equal(expected_loss.cpu().numpy(), loss.cpu().numpy())
+
+    @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
     def test_empty_input(self, device: str):
         loss_fn = DiscriminativeLoss(reduction="mean")
         prediction = torch.tensor([], device=device)
