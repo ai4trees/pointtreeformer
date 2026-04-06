@@ -75,6 +75,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         metrics_voxel_size: Voxel size for voxel-based downsampling of the point clouds before computing the metrics.
             If set to :code:`None`, no downsampling is applied and the metrics are computed using the full point cloud
             resolution. Defaults to :code:`None`.
+        optimizer: Optimizer type: :code:`"adam"` | :code:`"adam_w"` | :code:`"sgd"`. Defaults to :code:`"adam_w"`.
         save_input_dir: Path of a directory in which the model inputs should be saved as files. This option is provided
             for debugging purposes and disabled by default.
         seed: Integer seed to be used for seeding random processes. Defaults to :code:`None`, which means that random
@@ -113,6 +114,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         log_metrics_per_file: bool = False,
         metrics_device: str = "cpu",
         metrics_voxel_size: Optional[float] = None,
+        optimizer: Literal["adam", "adam_w", "sgd"] = "adam_w",
         save_input_dir: Optional[Union[str, Path]] = None,
         seed: Optional[int] = None,
         weight_decay: float = 0.0,
@@ -265,6 +267,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         Returns:
             Optimizer/learning rate scheduler config.
+
+        Raises:
+            ValueError: If an invalid optimizer type is used.
         """
 
         parameters: List[torch.nn.parameter.Parameter] = []
@@ -272,7 +277,13 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             if "metric" not in name:
                 parameters.extend(submodule.parameters())
         optimizer_lr_scheduler: Dict[str, Any] = {}
-        optimizer = torch.optim.SGD(
+
+        optimizers = {"adam": torch.optim.Adam, "adam_w": torch.optim.AdamW, "sgd": torch.optim.SGD}
+
+        if self.hparams["optimizer"] not in optimizers:
+            raise ValueError(f"Invalid optimizer: {self.hparams['optimizer']}")
+
+        optimizer = optimizers[self.hparams["optimizer"]](
             parameters,
             lr=self.hparams["learning_rate"],
             weight_decay=self.hparams["weight_decay"],

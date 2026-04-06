@@ -32,9 +32,10 @@ class ModelConfig:
     learning_rate_scheduler_min_lr: float = 0.0
     learning_rate_scheduler_power: float = 0.9
     learning_rate_scheduler_warmup: int = 0
-    save_input_dir: Optional[str] = None
     metrics_device: str = "cpu"
     metrics_voxel_size: Optional[float] = None
+    optimizer: str = "adam_w"
+    save_input_dir: Optional[str] = None
 
 
 @dataclass

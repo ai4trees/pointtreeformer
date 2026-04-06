@@ -253,7 +253,7 @@ class TestBaseModel:
         optimizer_config = model.configure_optimizers()
         optimizer = optimizer_config["optimizer"]
 
-        assert isinstance(optimizer, torch.optim.SGD)
+        assert isinstance(optimizer, torch.optim.AdamW)
 
         with torch.no_grad():
             for parameter in model.parameters():
