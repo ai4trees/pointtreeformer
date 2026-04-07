@@ -134,10 +134,11 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         dirpath=config.checkpoint_dir,
         auto_insert_metric_name=False,
         filename=config.run_name + "-{epoch}",
-        monitor="val/total/m_iou",
-        mode="max",
+        monitor=config.checkpoint_monitor,
+        mode=config.checkpoint_mode,
         save_last=True,
         save_on_train_epoch_end=False,
+        every_n_epochs=config.save_checkpoint_every_n_epochs,
     )
 
     wandb_logger = WandbLogger(

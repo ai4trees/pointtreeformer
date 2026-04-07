@@ -99,7 +99,10 @@ class TrainingConfig:
     gradient_clip_algorithm: Optional[str] = None
     deterministic: str = "none"
     ckpt_path: Union[str, Path, None] = None
+    checkpoint_monitor: str = "val/total/m_iou"
+    checkpoint_mode: str = "max"
     check_val_every_n_epoch: Optional[int] = 1
+    save_checkpoint_every_n_epochs: Optional[int] = None
 
 
 @dataclass
