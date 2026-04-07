@@ -109,6 +109,13 @@ class ForestFormer3DQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     type: str = "forest_former_3d"
     num_instance_queries: int = MISSING
     target_classes: Optional[List[str]] = None
+    adaptive_num_instance_queries: bool = False
+    terrain_classes: Optional[List[str]] = None
+    min_num_instance_queries: Optional[int] = None
+    max_num_instance_queries: Optional[int] = None
+    understory_density_min_height: Optional[float] = None
+    understory_density_max_height: Optional[float] = None
+    understory_density_grid_size: Optional[float] = None
     discriminative_loss_weight: float = 1.0
     bisemantic_loss_weight: float = 1.0
 

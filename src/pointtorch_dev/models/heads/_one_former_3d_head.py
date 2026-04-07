@@ -622,6 +622,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     downsampled_batch_indices,
                     downsampled_point_cloud_sizes,
                     semantic_labels=downsampled_semantic_labels,
+                    input_xyz=xyz_downsampled,
                 )
             elif query_initializer_type == "treeiso_net":
                 if semantic_labels is None:

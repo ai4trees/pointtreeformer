@@ -48,7 +48,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
     Raises:
         ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and crown top / ForestFormer3D / treeX query
-            initialization with :code:`target_classes` != :code:`None` is used.
+            initialization with :code:`target_classes` != :code:`None` or :code:`terrain_classes` != :code:`None` is
+            used.
         ValueError: If :code:`instance_embedding_head` is :code:`None` and ForestFormer3D query initialization is used.
         ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and TreeisoNet query initialization is used.
 
@@ -104,11 +105,14 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             if (
                 coarse_semantic_segmentation_head is None
                 and query_initializer_config.type in ["crown_top", "forest_former_3d", "tree_x"]
-                and query_initializer_config.target_classes is not None
+                and (
+                    query_initializer_config.target_classes is not None
+                    or getattr(query_initializer_config, "terrain_classes", None) is not None
+                )
             ):
                 raise ValueError(
-                    f"Target classes were specified for the {query_initializer_config.type} query initializer but no "
-                    + "coarse segmentation head was specified."
+                    f"Target or terrain classes were specified for the {query_initializer_config.type} query "
+                    + "initializer but no coarse segmentation head was specified."
                 )
             if coarse_semantic_segmentation_head is None and query_initializer_config.type == "treeiso_net":
                 raise ValueError("A coarse segmentation head must be specified for treeisoNet query initialization.")
