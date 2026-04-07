@@ -638,7 +638,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         self.prediction_finished[dataset_partition][dataset_id] = False
         self._has_prediction[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
 
-        if stage in ["validate", "test"] and self._metrics_voxel_size is not None:
+        if stage in ["sanity_check", "validate", "test"] and self._metrics_voxel_size is not None:
             self._xyz[dataset_partition][dataset_id] = np.full((dataset_size, 3), fill_value=-1, dtype=np.float64)
 
         for key, config in self._state_array_config.items():
@@ -926,7 +926,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         interpolate_keys = []
         concatenate_keys = ["is_in_center", "is_in_buffer", "indices"]
 
-        if stage in ["validate", "test"] and self._metrics_voxel_size is not None:
+        if stage in ["sanity_check", "validate", "test"] and self._metrics_voxel_size is not None:
             concatenate_keys.append("points")
 
         for key, config in self._state_array_config.items():
@@ -1101,7 +1101,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 bool, self._has_prediction[dataset_partition][dataset_id].all()
             )
 
-            if stage in ["validate", "test"] and self._metrics_voxel_size is not None:
+            if stage in ["sanity_check", "validate", "test"] and self._metrics_voxel_size is not None:
                 self._xyz[dataset_partition][dataset_id][point_indices[is_in_center]] = (
                     cast(torch.Tensor, batch_interpolated["points"][i])[is_in_center, :3].detach().cpu().numpy()
                 )
