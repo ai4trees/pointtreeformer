@@ -102,7 +102,10 @@ class DiscriminativeLoss(InstanceSegmentationLoss):
 
         num_instances = len(unique_instance_ids)
 
-        cluster_means = scatter(prediction, inverse_indices, dim=0, reduce="mean")
+        # upcast predictions to float32 because otherwise overflows can occur here
+        cluster_means = scatter(prediction.float(), inverse_indices, dim=0, reduce="mean")
+        cluster_means = cluster_means.to(prediction.dtype)
+
         ### Calculate loss_var
         distance = torch.norm(prediction - cluster_means[inverse_indices], p=1, dim=1)
         distance = torch.clip(distance - self._delta_var, min=0.0)
