@@ -16,6 +16,7 @@ from ._simple_heads import (
     ScoreNetConfig,
 )
 from ._one_former_3d import OneFormer3DHeadConfig
+from .tile_mergers import TileMergerConfig
 
 
 @dataclass
@@ -45,9 +46,9 @@ class OneFormer3DModelConfig(ModelConfig):
     """
 
     oneformer_3d_head: OneFormer3DHeadConfig = MISSING
-    resolve_instance_overlaps: bool = False
     coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None
     instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None
+    tile_merger: Optional[TileMergerConfig] = None
 
 
 @dataclass
@@ -61,6 +62,7 @@ class PointGroupModelConfig(ModelConfig):
     instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None
     instance_offset_head: Optional[InstanceOffsetHeadConfig] = None
     score_net: Optional[ScoreNetConfig] = None
+    tile_merger: Optional[TileMergerConfig] = None
     include_buffer_in_loss: bool = True
 
 

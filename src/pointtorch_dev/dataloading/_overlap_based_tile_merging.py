@@ -8,12 +8,13 @@ import numpy as np
 import numpy.typing as npt
 
 
-def overlap_based_tile_merging(  # pylint: disable=too-many-locals
+def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-branches
     full_instance_ids: npt.NDArray,
     tile_instance_ids: npt.NDArray,
     point_indices: npt.NDArray,
     is_in_buffer: npt.NDArray,
     *,
+    compute_overlap_only_for_overlapping_area: bool = True,
     invalid_instance_id: int = -1,
     merging_criterion: Literal["iou", "overlap_smaller"] = "overlap_smaller",
     merging_threshold: float = 0.1,
@@ -21,18 +22,26 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals
     r"""
     Merges the instance IDs of a point cloud tile with existing instance IDs for the point cloud. If the instances in
     the point cloud tile overlap with already segmented instances, these are merged. If the tile contains new instances
-    for previously unsegmented areas, these are added.
+    for previously unsegmented areas, these are added. The merging approach is based on the approach of the ForAINet
+    pipeline described in `Xiang, Binbin, et al. "Automated Forest Inventory: Analysis of High-Density Airborne LiDAR \
+    Point Clouds With 3D Deep Learning." Remote Sensing of Environment 305 (2024): 114078. \
+    <https://doi.org/10.1016/j.rse.2024.114078>.`__ 
 
     Args:
         full_instance_ids: Instance IDs of the full point cloud. Must be consecutive and start with 0.
         tile_instance_ids: Instance IDs of the new tile, including its buffer region.
         point_indices: Indices of the points in the new tile with respect to the full point cloud.
-        is_in_buffer: Boolean masking indicating which points are in the buffer region of the tile.
+        is_in_buffer: Boolean masking indicating which points are in the buffer region of the tile (i.e., the area that
+            is not exclusively contained in the current tile).
+        compute_overlap_only_for_overlapping_area: Whether the overlap between instances should be computed only for the
+            area in which the point cloud tile overlaps with the existing predictions (:code:`is_in_buffer`) instead of
+            for the entire point cloud. Setting this option to :code:`False` corresponds to the setting used in the
+            ForAINet pipeline. Defaults to :code:`True`.
         invalid_instance_id: ID assigned to points not (yet) assigned to any instance. Must be either zero or a negative
             number. Defaults to `-1`.
         merging_criterion: Criterion that should be used to decide whether to merge two instances: `"iou"`: the
             intersection over union of two instances is considered | `"overlap_smaller"`: the overlap with the
-            smaller of the two instances is considered.
+            smaller of the two instances is considered. This corresponds to the setting used in the ForAINet pipeline.
         merging_threshold: Threshold value for the overlap of instances from which the instances are to be merged.
 
     Returns:
@@ -51,7 +60,15 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals
     """
 
     max_id = full_instance_ids.max()
-    instance_sizes = np.bincount(full_instance_ids[full_instance_ids != invalid_instance_id], minlength=max_id + 1)
+
+    if compute_overlap_only_for_overlapping_area:
+        buffer_point_indices = point_indices[is_in_buffer]
+        previous_instance_ids_buffer = full_instance_ids[buffer_point_indices]
+        instance_sizes = np.bincount(
+            previous_instance_ids_buffer[previous_instance_ids_buffer != invalid_instance_id], minlength=max_id + 1
+        )
+    else:
+        instance_sizes = np.bincount(full_instance_ids[full_instance_ids != invalid_instance_id], minlength=max_id + 1)
     unique_instance_ids = np.arange(len(instance_sizes), dtype=np.int64)
 
     if len(unique_instance_ids) > 0:
@@ -84,7 +101,10 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals
         overlapping_instance_ids = overlapping_instance_ids[overlapping_instance_ids != invalid_instance_id]
         intersections = intersections.astype(np.float32)
 
-        current_instance_size = len(instance)
+        if compute_overlap_only_for_overlapping_area:
+            current_instance_size = is_in_buffer[instance_mask].sum()
+        else:
+            current_instance_size = len(instance)
         previous_instance_sizes = instance_sizes[overlapping_instance_ids].astype(np.float32)
 
         if merging_criterion == "overlap_smaller":

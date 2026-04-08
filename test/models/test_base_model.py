@@ -123,7 +123,6 @@ class TestBaseModel:
         backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
 
         instance_embedding_head_config = InstanceEmbeddingHeadConfig()
-        score_net_config = ScoreNetConfig()
 
         seed_everything(42)
 
@@ -166,7 +165,6 @@ class TestBaseModel:
             semantic_segmentation_head=semantic_segmentation_head_config,
             coarse_semantic_segmentation_head=coarse_semantic_segmentation_head_config,
             instance_embedding_head=instance_embedding_head_config,
-            score_net=score_net_config,
             class_distribution=dataloader.class_distribution(),
             id_to_class=dataloader.id_to_class(),
             metrics_voxel_size=metrics_voxel_size,

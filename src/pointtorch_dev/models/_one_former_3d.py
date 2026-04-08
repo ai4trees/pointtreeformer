@@ -15,12 +15,17 @@ from pointtorch_dev.config import (
     OneFormer3DHeadConfig,
 )
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
-from pointtorch_dev.dataloading import score_based_tile_merging
+from pointtorch_dev.config.tile_mergers import (
+    TileMergerConfig,
+    OverlapBasedTileMergerConfig,
+    ScoreBasedTileMergerConfig,
+)
 
 from ._base_model import BaseModel
 from ._instance_segmentation_mixin import InstanceSegmentationMixin
 from ._semantic_segmentation_mixin import SemanticSegmentationMixin
 from .heads import CoarseClassificationHead, InstanceEmbeddingHead, OneFormer3DHead
+from .tile_mergers import ScoreBasedTileMerger, OverlapBasedTileMerger
 
 
 class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin):
@@ -40,11 +45,10 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             query initializer is used. Defaults to :code:`None`.
         instance_segmentation_config: Configuration object containing settings specific to the instance segmentation
             task.
-        resolve_instance_overlaps: If :code:`True`, any points that remain assigned to multiple instances after
-            non-maximum suppression are assigned to the instance with the highest quality score. If :code:`False`,
-            overlapping points are assigned arbitrarily among the instances that contain them.
         sampling_class_weight: Weighting scheme used for sampling of model inputs: :code:`"unweighted"` |
             :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
+        tile_merger: Merging strategy to be used to merge predicted instances from neighboring tiles. Defaults to
+            :code:`None`, which means that a score-based merger is used.
 
     Raises:
         ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and crown top / ForestFormer3D / treeX query
@@ -52,13 +56,14 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             used.
         ValueError: If :code:`instance_embedding_head` is :code:`None` and ForestFormer3D query initialization is used.
         ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and TreeisoNet query initialization is used.
+        ValueError: If an invalid tile merger is specified.
 
     For additional keyword arguments, see the documentation of :code:`pointtorch_dev.models.BaseModel`.
     """
 
     supported_tasks = ["panoptic_segmentation"]
 
-    def __init__(  # pylint: disable=too-many-instance-attributes, too-many-positional-arguments, too-many-locals, too-many-branches
+    def __init__(  # pylint: disable=too-many-instance-attributes, too-many-positional-arguments, too-many-locals, too-many-branches, too-many-statements
         self,
         backbone_model: BackboneModelConfig,
         class_distribution: npt.NDArray,
@@ -70,8 +75,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None,
         instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None,
         instance_segmentation_config: Optional[InstanceSegmentationConfig] = None,
-        resolve_instance_overlaps: bool = False,
         sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
+        tile_merger: Optional[TileMergerConfig] = None,
         **kwargs,
     ):
         super().__init__(backbone_model, epochs, task, **kwargs)
@@ -79,7 +84,25 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         self.save_hyperparameters()
 
         self._instance_seg_config = instance_segmentation_config or InstanceSegmentationConfig()
-        self._resolve_instance_overlaps = resolve_instance_overlaps
+
+        tile_mergers = {
+            OverlapBasedTileMergerConfig: OverlapBasedTileMerger,
+            ScoreBasedTileMergerConfig: ScoreBasedTileMerger,
+        }
+
+        if tile_merger is None:
+            tile_merger = ScoreBasedTileMergerConfig()
+
+        tile_merger_config = asdict(tile_merger)
+
+        if type(tile_merger) in tile_mergers:
+            tile_merger_config["invalid_instance_id"] = self._instance_seg_config.invalid_instance_id
+            self._tile_merger = tile_mergers[type(tile_merger)](**tile_merger_config)
+        else:
+            raise ValueError(
+                f"Invalid merging strategy '{type(tile_merger)}' for OneFormer3D.\n"
+                f"Available strategies: {', '.join([key.__name__ for key in tile_mergers])}."
+            )
 
         self._id_to_class = id_to_class
         self._class_to_id = self.class_to_id(id_to_class)
@@ -417,74 +440,3 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         batch["instance_scores"] = [instance_scores_dict[batch_idx] for batch_idx in range(batch_size)]
 
         return batch
-
-    def _merge_tiles(  # pylint: disable=too-many-positional-arguments
-        self,
-        state_array_key: str,
-        tile_labels: npt.NDArray,
-        is_in_center: npt.NDArray,
-        is_in_buffer: npt.NDArray,
-        point_indices: npt.NDArray,
-        state_array: npt.NDArray,
-        tile_dict: Dict[str, Any],
-        dataset_partition: Literal["train", "val", "test", "predict"],
-    ) -> npt.NDArray:
-        """
-        Merges the labels for a new tile with those of the already predicted tiles. This method implements the merging
-        of predicted instances and delegates the merging of other outputs to the super class. Instances are merged
-        using score-based merging.
-
-        Args:
-            state_array_key: Unique identifier of the state array in which to insert the predictions.
-            tile_labels: Labels for the new tile.
-            is_in_center: Boolean mask indicating which points of the new tile are in the center area (i.e., the area to
-                keep when stitching tiles).
-            is_in_buffer: Boolean mask indicating which points of the new tile are in the buffer area.
-            point_indices: Indices of the points in the new tile within the state array.
-            state_array: State array in which to insert the predictions (can be modified in place).
-            tile_dict: Dictionary containing all model inputs and outputs for the new tile, which can be used to
-                implement more advanced merging approaches. The keys of the dictionary depend on the model architecture.
-            dataset_partition: Subset the point cloud to be processed belongs to: :code:`"train"` | :code:`"val"` |
-                :code:`"test"` | :code:`"predict"`.
-
-        Returns:
-            Updated state array with merged state (the state array may also be modified in place).
-        """
-
-        if state_array_key != "instance_segmentation":
-            return super()._merge_tiles(
-                state_array_key,
-                tile_labels,
-                is_in_center,
-                is_in_buffer,
-                point_indices,
-                state_array,
-                tile_dict,
-                dataset_partition,
-            )
-
-        dataset_id = tile_dict["dataset_id"]
-        instance_scores_state_dict: Dict[int, float] = getattr(self, "state_dict_instance_scores")[dataset_partition][
-            dataset_id
-        ]
-
-        invalid_instance_id = self._instance_seg_config.invalid_instance_id
-
-        merged_instance_ids, merged_instance_scores = score_based_tile_merging(
-            state_array,
-            tile_labels,
-            point_indices,
-            is_in_buffer,
-            instance_scores_state_dict,
-            cast(Dict[int, float], tile_dict["instance_scores"]),
-            min_instance_score=self.oneformer_3d_head.min_instance_score,
-            invalid_instance_id=invalid_instance_id,
-            matrix_nms_kernel=self.oneformer_3d_head.matrix_nms_kernel,
-            device=cast(torch.Tensor, tile_dict["instance_segmentation"]).device,
-            resolve_overlaps=self._resolve_instance_overlaps,
-        )
-
-        instance_scores_state_dict.clear()
-        instance_scores_state_dict.update(merged_instance_scores)
-
-        return merged_instance_ids

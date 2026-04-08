@@ -32,6 +32,11 @@ from pointtorch_dev.config import (
     InstanceSegmentationConfig,
 )
 from pointtorch_dev.config.backbone_models import UNetConfig, PointTransformerV3Config
+from pointtorch_dev.config.tile_mergers import (
+    OverlapBasedTileMergerConfig,
+    ScoreBasedTileMergerConfig,
+    TileMergerConfig,
+)
 
 from pointtorch_dev.models import Oneformer3D, PredictionWriter
 
@@ -227,6 +232,7 @@ class TestOneformer3d:
     )
     @pytest.mark.parametrize("pass_targets, input_intensities", [(True, True), (False, False)])
     @pytest.mark.parametrize("training", [True])
+    @pytest.mark.parametrize("tile_merger", ["score_based", "overlap_based"])
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
     def test_forward(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self,
@@ -235,6 +241,7 @@ class TestOneformer3d:
         pass_targets: bool,
         input_intensities: bool,
         training: bool,
+        tile_merger: str,
         device: str,
     ):
         voxel_size = 0.1
@@ -244,6 +251,11 @@ class TestOneformer3d:
             input_columns.append("intensity")
 
         backbone_config = UNetConfig(input_columns=input_columns, voxel_size=voxel_size)
+
+        if tile_merger == "score_based":
+            merger_config = ScoreBasedTileMergerConfig()
+        else:
+            merger_config = OverlapBasedTileMergerConfig()
 
         id_to_class = {0: "terrain", 1: "low vegetation", 2: "tree trunk", 3: "tree crown"}
         class_distribution = np.array([1, 1, 1, 1], dtype=np.int64)
@@ -297,6 +309,7 @@ class TestOneformer3d:
 
         model = Oneformer3D(
             backbone_model=backbone_config,
+            tile_merger=merger_config,
             class_distribution=class_distribution,
             epochs=1,
             id_to_class=id_to_class,
@@ -402,6 +415,7 @@ class TestOneformer3d:
 
     def test_invalid_task(self):
         backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
+
         oneformer_3d_head = OneFormer3DHeadConfig(
             voxel_size=0.2,
             query_initializers=[VoxelSamplingQueryInitializerConfig()],
@@ -448,4 +462,39 @@ class TestOneformer3d:
                 oneformer_3d_head=oneformer_3d_head,
                 task="instance_segmentation",
                 coarse_semantic_segmentation_head=None,
+            )
+
+    def test_invalid_merger_config(self):
+
+        voxel_size = 0.2
+        backbone_config = PointTransformerV3Config(
+            input_columns=["x", "y", "z"],
+            voxel_size=voxel_size,
+        )
+
+        instance_seg_config = InstanceSegmentationConfig()
+
+        query_initializer = LearnedQueryInitializerConfig(num_instance_queries=15)
+        matcher_config = HungarianMatcherConfig()
+
+        oneformer_3d_head = OneFormer3DHeadConfig(
+            voxel_size=voxel_size,
+            query_initializers=[query_initializer],
+            matcher_config=matcher_config,
+            max_instances=50,
+            min_points_per_instance=50,
+        )
+
+        merger_config = TileMergerConfig()
+
+        with pytest.raises(ValueError):
+            Oneformer3D(
+                backbone_model=backbone_config,
+                tile_merger=merger_config,
+                class_distribution=np.array([1, 2], dtype=np.int64),
+                epochs=1,
+                id_to_class={0: "tree", 1: "non-tree"},
+                oneformer_3d_head=oneformer_3d_head,
+                task="panoptic_segmentation",
+                instance_segmentation_config=instance_seg_config,
             )

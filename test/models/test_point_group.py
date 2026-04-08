@@ -4,6 +4,7 @@ from functools import partial
 import glob
 from pathlib import Path
 import shutil
+from typing import Literal
 
 from lightning.pytorch import Trainer, seed_everything
 from lightning.pytorch.callbacks import ModelCheckpoint
@@ -22,6 +23,11 @@ from pointtorch_dev.config import (
     ScoreNetConfig,
 )
 from pointtorch_dev.config.backbone_models import UNetConfig
+from pointtorch_dev.config.tile_mergers import (
+    OverlapBasedTileMergerConfig,
+    ScoreBasedTileMergerConfig,
+    TileMergerConfig,
+)
 from pointtorch_dev.models import PointGroup, PredictionWriter
 
 from .mock_dataloader import DummyTreesDataloader
@@ -42,11 +48,11 @@ class TestPointGroup:
     @pytest.mark.parametrize("use_coarse_semantic_segmentation", [True])
     @pytest.mark.parametrize("use_instance_embedding_head", [True])
     @pytest.mark.parametrize("include_buffer_in_loss", [True])
-    @pytest.mark.parametrize("use_score_net", [True])
+    @pytest.mark.parametrize("use_score_net", [True, False])
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
     def test_training_and_prediction(  # pylint: disable=too-many-locals, too-many-statements
         self,
-        task: str,
+        task: Literal["semantic_segmentation", "instance_segmentation", "panoptic_segmentation"],
         use_coarse_semantic_segmentation: bool,
         use_instance_embedding_head: bool,
         include_buffer_in_loss: bool,
@@ -204,10 +210,11 @@ class TestPointGroup:
     @pytest.mark.parametrize("use_score_net", [True])
     @pytest.mark.parametrize("pass_targets, input_intensities", [(True, True), (False, False)])
     @pytest.mark.parametrize("training", [True, False])
+    @pytest.mark.parametrize("tile_merger", ["overlap_based", "score_based"])
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
     def test_forward(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self,
-        task: str,
+        task: Literal["semantic_segmentation", "instance_segmentation", "panoptic_segmentation"],
         use_coarse_semantic_segmentation: bool,
         use_coarse_segmentation_for_instance_masking: bool,
         use_instance_embedding_head: bool,
@@ -216,6 +223,7 @@ class TestPointGroup:
         pass_targets: bool,
         input_intensities: bool,
         training: bool,
+        tile_merger: str,
         device: str,
     ):
 
@@ -236,6 +244,11 @@ class TestPointGroup:
             input_columns.append("intensity")
 
         backbone_config = UNetConfig(input_columns=input_columns, voxel_size=0.03)
+
+        if tile_merger == "score_based":
+            merger_config = ScoreBasedTileMergerConfig()
+        else:
+            merger_config = OverlapBasedTileMergerConfig()
 
         semantic_segmentation_head_config = None
         coarse_semantic_segmentation_head_config = None
@@ -283,6 +296,7 @@ class TestPointGroup:
             class_distribution=class_distribution,  # pylint: disable=possibly-used-before-assignment
             id_to_class=id_to_class,  # pylint: disable=possibly-used-before-assignment
             instance_segmentation_config=instance_segmentation_config,
+            tile_merger=merger_config,
         ).to(device)
         model.training = training
 
@@ -395,7 +409,7 @@ class TestPointGroup:
             )
 
     @pytest.mark.parametrize("task", ["instance_segmentation", "panoptic_segmentation"])
-    def test_no_instance_heads(self, task: str):
+    def test_no_instance_heads(self, task: Literal["instance_segmentation", "panoptic_segmentation"]):
         backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
         with pytest.raises(ValueError):
             PointGroup(
@@ -435,4 +449,38 @@ class TestPointGroup:
                 class_distribution=np.array([1, 2], dtype=np.int64),
                 id_to_class={0: "class_a", 1: "class_b"},
                 instance_segmentation_config=instance_segmentation_config,
+            )
+
+    @pytest.mark.parametrize("use_score_based_merging", [True, False])
+    @pytest.mark.parametrize("task", ["instance_segmentation", "panoptic_segmentation"])
+    def test_invalid_merger_config(
+        self, use_score_based_merging: bool, task: Literal["instance_segmentation", "panoptic_segmentation"]
+    ):
+        voxel_size = 0.2
+        backbone_config = UNetConfig(
+            input_columns=["x", "y", "z"],
+            voxel_size=voxel_size,
+        )
+
+        semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy", loss_weight=2.0)
+
+        instance_embedding_head_config = InstanceEmbeddingHeadConfig(ignore_classes=["terrain"])
+        instance_seg_config = InstanceSegmentationConfig(use_coarse_segmentation_for_instance_masking=True)
+
+        if use_score_based_merging:
+            merger_config = ScoreBasedTileMergerConfig()
+        else:
+            merger_config = TileMergerConfig()
+
+        with pytest.raises(ValueError):
+            PointGroup(
+                backbone_model=backbone_config,
+                tile_merger=merger_config,
+                epochs=1,
+                task=task,
+                semantic_segmentation_head=semantic_segmentation_head_config,
+                instance_embedding_head=instance_embedding_head_config,
+                class_distribution=np.array([1, 2], dtype=np.int64),
+                id_to_class={0: "class_a", 1: "class_b"},
+                instance_segmentation_config=instance_seg_config,
             )

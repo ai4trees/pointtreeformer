@@ -20,6 +20,7 @@ from torchmetrics import Metric, MetricCollection
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
 from .backbones import PointTransformerV3, UNet
+from .tile_mergers import DefaultTileMerger
 
 MetricConfig = TypedDict(
     "MetricConfig", {"key": str, "metric": Union[Metric, MetricCollection], "input_keys": List[str]}
@@ -152,6 +153,8 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         self._metrics = torch.nn.ModuleDict()
         self._metric_config: Dict[str, Dict[str, Any]] = {}
         self._output_columns: Dict[str, str] = {}
+
+        self._tile_merger = DefaultTileMerger()
 
     def add_state_array(
         self,
@@ -1076,7 +1079,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         return interpolated_output
 
-    def _store_predictions(
+    def _store_predictions(  # pylint: disable=too-many-locals
         self,
         batch_interpolated: Dict[str, Union[List[str], List[torch.Tensor]]],
         dataset_partition: Literal["train", "val", "test", "predict"],
@@ -1094,7 +1097,6 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         for i, dataset_id in enumerate(cast(List[str], batch_interpolated["dataset_id"])):
             point_indices = cast(torch.Tensor, batch_interpolated["indices"][i]).detach().cpu().numpy()
-            is_in_buffer = cast(torch.Tensor, batch_interpolated["is_in_buffer"][i]).detach().cpu().numpy()
             is_in_center = cast(torch.Tensor, batch_interpolated["is_in_center"][i]).detach().cpu().numpy()
             self._has_prediction[dataset_partition][dataset_id][point_indices[is_in_center]] = True
             self.prediction_finished[dataset_partition][dataset_id] = cast(
@@ -1106,63 +1108,25 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                     cast(torch.Tensor, batch_interpolated["points"][i])[is_in_center, :3].detach().cpu().numpy()
                 )
 
+            extra_state_arrays = {}
+            extra_state_dicts = {}
+            for key in self._tile_merger.additional_state_arrays():
+                extra_state_arrays[key] = getattr(self, f"state_array_{key}")[dataset_partition][dataset_id]
+            for key in self._tile_merger.additional_state_dicts():
+                extra_state_dicts[key] = getattr(self, f"state_dict_{key}")[dataset_partition][dataset_id]
+
             for key, config in self._state_array_config.items():
                 if dataset_partition == "predict" and config["is_target"]:
                     continue
 
                 state_array = getattr(self, f"state_array_{key}")
-
-                state_array[dataset_partition][dataset_id] = self._merge_tiles(
+                state_array[dataset_partition][dataset_id] = self._tile_merger(
                     key,
-                    cast(torch.Tensor, batch_interpolated[key][i]).detach().cpu().numpy(),
-                    is_in_center,
-                    is_in_buffer,
-                    point_indices,
                     state_array[dataset_partition][dataset_id],
                     {key: val[i] for key, val in batch_interpolated.items()},
-                    dataset_partition,
+                    extra_state_arrays=extra_state_arrays,
+                    extra_state_dicts=extra_state_dicts,
                 )
-
-    def _merge_tiles(  # pylint: disable=too-many-positional-arguments
-        self,
-        state_array_key: str,
-        tile_labels: npt.NDArray,
-        is_in_center: npt.NDArray,
-        is_in_buffer: npt.NDArray,
-        point_indices: npt.NDArray,
-        state_array: npt.NDArray,
-        tile_dict: Dict[str, Any],
-        dataset_partition: Literal["train", "val", "test", "predict"],
-    ) -> npt.NDArray:
-        """
-        Merges the labels for a new point cloud tile with those of the already predicted tiles. This method only
-        discards the buffer from the new tile and inserts the predictions of the non-buffer points of the tile into the
-        state array without further modification. To implement more advanced merging approaches (e.g., for merging
-        instances at tile borders), this method can be overwritten in subclasses.
-
-        Args:
-            state_array_key: Unique identifier of the state array in which to insert the predictions.
-            tile_labels: Labels for the new tile.
-            is_in_center: Boolean mask indicating which points of the new tile are in the center area (i.e., the area to
-                keep when stitching tiles).
-            is_in_buffer: Boolean mask indicating which points of the new tile are in the buffer area.
-            point_indices: Indices of the points in the new tile within the state array.
-            state_array: State array in which to insert the predictions (can be modified in place).
-            tile_dict: Dictionary containing all model inputs and outputs for the new tile, which can be used to
-                implement more advanced merging approaches. The keys of the dictionary depend on the model architecture.
-            dataset_partition: Subset the point cloud to be processed belongs to: :code:`"train"` | :code:`"val"` |
-                :code:`"test"` | :code:`"predict"`.
-
-        Returns:
-            Updated state array with merged state (the state array may also be modified in place).
-        """
-
-        tile_labels_without_buffer = tile_labels[is_in_center]
-        point_indices_without_buffer = point_indices[is_in_center]
-
-        state_array[point_indices_without_buffer] = tile_labels_without_buffer
-
-        return state_array
 
     def save_inputs(
         self, batch: Dict[str, Any], batch_idx: int, dataloader_idx: int = 0, output_format: str = "laz"

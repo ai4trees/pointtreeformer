@@ -93,11 +93,13 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
 
     model_config_dict = {field.name: getattr(config.model, field.name) for field in fields(config.model)}
     model_config_dict.pop("backbone_model")
+    model_config_dict.pop("tile_merger", None)
 
     model: BaseModel
     if isinstance(config.model, OneFormer3DModelConfig):
         model = Oneformer3D(
             backbone_model=config.model.backbone_model,
+            tile_merger=config.model.tile_merger,
             class_distribution=train_data_loader.semantic_class_distribution(),  # type: ignore[arg-type]
             epochs=config.epochs,
             id_to_class=data_module.class_map(),
@@ -110,6 +112,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
     elif isinstance(config.model, PointGroupModelConfig):
         model = PointGroup(
             backbone_model=config.model.backbone_model,
+            tile_merger=config.model.tile_merger,
             epochs=config.epochs,
             task=config.task,  # type: ignore[arg-type]
             class_distribution=train_data_loader.semantic_class_distribution(),

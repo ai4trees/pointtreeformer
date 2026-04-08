@@ -23,7 +23,11 @@ from pointtorch_dev.config import (
     SemanticSegmentationHeadConfig,
 )
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
-from pointtorch_dev.dataloading import overlap_based_tile_merging
+from pointtorch_dev.config.tile_mergers import (
+    TileMergerConfig,
+    OverlapBasedTileMergerConfig,
+    ScoreBasedTileMergerConfig,
+)
 from pointtorch_dev.losses.instance_segmentation import ScoreNetLoss
 
 from .heads import (
@@ -36,6 +40,7 @@ from .heads import (
 from ._base_model import BaseModel
 from ._instance_segmentation_mixin import InstanceSegmentationMixin
 from ._semantic_segmentation_mixin import SemanticSegmentationMixin
+from .tile_mergers import ScoreBasedTileMerger, OverlapBasedTileMerger, DefaultTileMerger
 
 
 class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin):
@@ -66,6 +71,9 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             task.
         sampling_class_weight: Weighting scheme used for sampling of model inputs: :code:`"unweighted"` |
             :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
+        tile_merger: Merging strategy to be used to merge predicted instances from neighboring tiles. Defaults to
+            :code:`None`, which means that an overlap-based merger is used. Only relevant if :code:`task` !=
+            :code:`"panoptic_segmentation"`.
 
     For additional keyword arguments, see the documentation of :code:`pointtorch_dev.models.BaseModel`.
 
@@ -73,6 +81,10 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         ValueError: If :code:`task` is :code:`"semantic_segmentation"` and :code:`class_distribution` or
             :code:`id_to_class` is :code:`None`.
         ValueError: If both :code:`instance_embedding_head` and :code:`instance_offset_head` are :code:`None`.
+        ValueError: If :code:`task` is :code:`"instance_segmentation"` or :code:`"panoptic_segmentation"` and an invalid
+            tile merger is specified.
+        ValueError: If :code:`task` is :code:`"instance_segmentation"` or :code:`"panoptic_segmentation"` and a
+            score-based tile merger is configured but :code:`score_net` is :code:`None`.
     """
 
     supported_tasks = ["instance_segmentation", "panoptic_segmentation"]
@@ -93,11 +105,38 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         include_buffer_in_loss: bool = True,
         instance_segmentation_config: Optional[InstanceSegmentationConfig] = None,
         sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
+        tile_merger: Optional[TileMergerConfig] = None,
         **kwargs,
     ):
         super().__init__(backbone_model, epochs, task, **kwargs)
 
         self.save_hyperparameters()
+
+        self._instance_seg_config = instance_segmentation_config or InstanceSegmentationConfig()
+
+        if task != "semantic_segmentation":
+            tile_mergers = {
+                OverlapBasedTileMergerConfig: OverlapBasedTileMerger,
+                ScoreBasedTileMergerConfig: ScoreBasedTileMerger,
+            }
+
+            if tile_merger is None:
+                tile_merger = OverlapBasedTileMergerConfig()
+
+            tile_merger_config = asdict(tile_merger)
+
+            if type(tile_merger) in tile_mergers:
+                if isinstance(tile_merger, ScoreBasedTileMergerConfig) and score_net is None:
+                    raise ValueError("A score-based tile merger was configured but no ScoreNet.")
+                tile_merger_config["invalid_instance_id"] = self._instance_seg_config.invalid_instance_id
+                self._tile_merger = tile_mergers[type(tile_merger)](**tile_merger_config)
+            else:
+                raise ValueError(
+                    f"Invalid merging strategy '{type(tile_merger)}' for PointGroup.\n"
+                    f"Available strategies: {', '.join([key.__name__ for key in tile_mergers])}."
+                )
+        else:
+            self._tile_merger = DefaultTileMerger()
 
         self._include_buffer_in_loss = include_buffer_in_loss
 
@@ -105,8 +144,6 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         self._class_to_id: Optional[Dict[str, int]] = self.class_to_id(id_to_class) if id_to_class is not None else None
         self._num_classes: Optional[int] = len(id_to_class) if id_to_class is not None else None
         self._class_distribution = class_distribution
-
-        self._instance_seg_config = instance_segmentation_config or InstanceSegmentationConfig()
 
         self.semantic_seg_head: Optional[ClassificationHead] = None
         self.coarse_semantic_seg_head: Optional[CoarseClassificationHead] = None
@@ -190,6 +227,8 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
                 lower_threshold=score_net.lower_threshold,
                 upper_threshold=score_net.upper_threshold,
             )
+
+            self.add_state_dict("instance_scores")
 
         if task == "panoptic_segmentation":
             with_coarse_semantic_segmentation = False
@@ -454,9 +493,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
 
         return loss, loss_dict
 
-    def postprocess_predictions(
-        self, batch: Dict[str, List[str] | torch.Tensor]
-    ) -> Dict[str, List[str] | torch.Tensor]:
+    def postprocess_predictions(self, batch: Dict[str, Any]) -> Dict[str, Any]:
         """
         A hook that is called during validation, testing, and prediction steps after calling the :code:`forward` and
         :code:`compute_loss`.
@@ -510,33 +547,41 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
                     ]
                 )
 
-        batch["instance_segmentation"] = self._postprocess_instance_proposals(
+        batch["instance_segmentation"], instance_scores = self._postprocess_instance_proposals(
             cast(torch.Tensor, batch["points"]),
+            len(cast(torch.Tensor, batch["point_cloud_sizes"])),
             cast(torch.Tensor, batch["instances"]),
             cast(torch.Tensor, batch["instance_batch_indices"]),
             cast(torch.Tensor, batch["instance_sizes"]),
+            cast(torch.Tensor, batch["batch_indices"]),
             instance_score_logits=cast(Optional[torch.Tensor], batch.get("instance_score_logits", None)),
         )
+
+        if instance_scores is not None:
+            batch["instance_scores"] = instance_scores
 
         for key in ["instances", "instance_batch_indices", "instance_sizes", "instance_score_logits"]:
             batch.pop(key, None)
 
         return batch
 
-    def _postprocess_instance_proposals(  # pylint: disable=too-many-positional-arguments
+    def _postprocess_instance_proposals(  # pylint: disable=too-many-positional-arguments, too-many-locals
         self,
         points: torch.Tensor,
+        batch_size: int,
         instances: torch.Tensor,
         instance_batch_indices: torch.Tensor,
         instance_sizes: torch.Tensor,
+        batch_indices: torch.Tensor,
         instance_score_logits: Optional[torch.Tensor] = None,
-    ) -> torch.Tensor:
+    ) -> Tuple[torch.Tensor, Optional[List[Dict[int, float]]]]:
         r"""
         Merges the instance proposals using non-maximum suppression, resolves overlaps between the remaining instances
         and maps the instance IDs to a consecutive range.
 
         Args:
             points: Input points.
+            batch_size: Batch size.
             instances: Tensor of instance proposals where each proposal is represented by the indices of the points
                 belonging to the respective instance.
             instance_batch_indices: Indices indicating which element in :code:`instances` belongs to which instance
@@ -583,73 +628,38 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         instance_sizes_np = instance_sizes_np[selected_indices]
         instances_np = instances_np[np.isin(instance_batch_indices_np, selected_indices)]
         instance_scores = instance_scores[selected_indices]
+        instance_batch_indices_np = np.arange(len(instance_sizes_np), dtype=np.int64).repeat(instance_sizes_np)
 
         # when using multiple instance segmentation heads, the instances detected by the different heads can still
         # overlap, after non-maximum suppression, i.e., points can be assigned to multiple instances
         # such overlaps are resolved here, prefering the instances with higher scores
         if self.instance_embedding_head is not None and self.instance_offset_head is not None:
-            instances_np, instance_batch_indices_np, _, _ = resolve_instance_overlaps(
+            instances_np, instance_batch_indices_np, _, selected_indices = resolve_instance_overlaps(
                 instances_np, instance_sizes_np, instance_scores
             )
+            instance_scores = instance_scores[selected_indices]
 
         invalid_instance_id = self._instance_seg_config.invalid_instance_id
 
         full_instance_ids_np = np.full((len(points),), fill_value=invalid_instance_id, dtype=np.int64)
         full_instance_ids_np[instances_np] = (instance_batch_indices_np + invalid_instance_id + 1,)
 
-        return torch.from_numpy(full_instance_ids_np).to(points.device)
+        instance_scores_list = None
 
-    def _merge_tiles(  # pylint: disable=too-many-positional-arguments
-        self,
-        state_array_key: str,
-        tile_labels: npt.NDArray,
-        is_in_center: npt.NDArray,
-        is_in_buffer: npt.NDArray,
-        point_indices: npt.NDArray,
-        state_array: npt.NDArray,
-        tile_dict: Dict[str, Union[str, torch.Tensor]],
-        dataset_partition: Literal["train", "val", "test", "predict"],
-    ) -> npt.NDArray:
-        """
-        Merges the labels for a new tile with those of the already predicted tiles. This method implements the merging
-        of predicted instances and delegates the merging of other outputs to the super class. Instances are merged
-        using overlap-based merging.
+        if instance_score_logits is not None:
+            instance_scores_dict: Dict[int, Dict[int, float]] = {batch_idx: {} for batch_idx in range(batch_size)}
 
-        Args:
-            state_array_key: Unique identifier of the state array in which to insert the predictions.
-            tile_labels: Labels for the new tile.
-            is_in_center: Boolean mask indicating which points of the new tile are in the center area (i.e., the area to
-                keep when stitching tiles).
-            is_in_buffer: Boolean mask indicating which points of the new tile are in the buffer area.
-            point_indices: Indices of the points in the new tile within the state array.
-            state_array: State array in which to insert the predictions (can be modified in place).
-            tile_dict: Dictionary containing all model inputs and outputs for the new tile, which can be used to
-                implement more advanced merging approaches. The keys of the dictionary depend on the model architecture.
-            dataset_partition: Subset the point cloud to be processed belongs to: :code:`"train"` | :code:`"val"` |
-                :code:`"test"` | :code:`"predict"`.
+            batch_indices_np = batch_indices.cpu().numpy()
 
-        Returns:
-            Updated state array with merged state (the state array may also be modified in place).
-        """
+            for instance_idx, instance_score in enumerate(instance_scores):
+                instance_id = instance_idx + invalid_instance_id + 1
+                instance_mask = np.flatnonzero(full_instance_ids_np == instance_id)
+                if len(instance_mask) == 0:
+                    continue
 
-        if state_array_key != "instance_segmentation":
-            return super()._merge_tiles(
-                state_array_key,
-                tile_labels,
-                is_in_center,
-                is_in_buffer,
-                point_indices,
-                state_array,
-                tile_dict,
-                dataset_partition,
-            )
+                batch_idx = batch_indices_np[instance_mask][0]
+                instance_scores_dict[batch_idx][instance_id] = float(instance_score)
 
-        return overlap_based_tile_merging(
-            state_array,
-            tile_labels,
-            point_indices,
-            is_in_buffer,
-            invalid_instance_id=self._instance_seg_config.invalid_instance_id,
-            merging_criterion=self._instance_seg_config.merging_criterion,  # type: ignore[arg-type]
-            merging_threshold=self._instance_seg_config.merging_threshold,
-        )
+            instance_scores_list = [instance_scores_dict[batch_idx] for batch_idx in range(batch_size)]
+
+        return torch.from_numpy(full_instance_ids_np).to(points.device), instance_scores_list

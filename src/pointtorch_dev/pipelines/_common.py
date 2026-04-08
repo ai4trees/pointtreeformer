@@ -26,6 +26,7 @@ from pointtorch_dev.applications.tree_segmentation import get_tree_center
 from pointtorch_dev.config import EvaluationConfig, InstanceSegmentationConfig, PredictConfig, TrainingConfig
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
 from pointtorch_dev.config.datasets import DataModuleConfig
+from pointtorch_dev.config.tile_mergers import TileMergerConfig
 from pointtorch_dev.config.models import ModelConfig
 from pointtorch_dev.config.transforms import (
     DataTransformConfig,
@@ -259,12 +260,14 @@ def register_config_types(config_store: ConfigStore) -> None:
     model_configs = importlib.import_module("pointtorch_dev.config.models")
     backbone_model_configs = importlib.import_module("pointtorch_dev.config.backbone_models")
     one_former_3d_configs = importlib.import_module("pointtorch_dev.config._one_former_3d")
+    tile_merger_configs = importlib.import_module("pointtorch_dev.config.tile_mergers")
 
     for config_super_type, config_sub_types, group_name in [
         (DataModuleConfig, data_module_configs, "dataset"),
         (ModelConfig, model_configs, "model"),
         (BackboneModelConfig, backbone_model_configs, "model.backbone_model"),
         (OneFormer3DMatcherConfig, one_former_3d_configs, "model.oneformer_3d_head.matcher_config"),
+        (TileMergerConfig, tile_merger_configs, "model.tile_merger"),
     ]:
         for _name, obj in inspect.getmembers(config_sub_types, inspect.isclass):
             if issubclass(obj, config_super_type) and obj is not config_super_type:
