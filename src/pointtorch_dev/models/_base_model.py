@@ -466,15 +466,20 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             self.save_inputs(batch, batch_idx, dataloader_idx=dataloader_idx)
 
         loss = None
-        if stage != "predict":
+        if stage in ["train", "validate", "test"] and not (stage == "validate" and dataset_partition == "train"):
             loss, loss_dict = self.compute_loss(batch)
 
             for key, loss_value in cast(Dict[str, torch.Tensor], loss_dict).items():
                 self.log(
-                    f"{stage}/loss/{key}", loss_value.detach(), on_step=True, batch_size=len(batch["point_cloud_sizes"])
+                    f"{dataset_partition}/loss/{key}",
+                    loss_value.detach(),
+                    on_step=True,
+                    batch_size=len(batch["point_cloud_sizes"]),
                 )
 
-            self.log(f"{stage}/loss", loss.detach(), on_step=True, batch_size=len(batch["point_cloud_sizes"]))
+            self.log(
+                f"{dataset_partition}/loss", loss.detach(), on_step=True, batch_size=len(batch["point_cloud_sizes"])
+            )
 
         if stage != "train":
             if "is_in_center" not in batch:
