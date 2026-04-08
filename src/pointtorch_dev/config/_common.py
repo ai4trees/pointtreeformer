@@ -103,6 +103,7 @@ class TrainingConfig:
     checkpoint_mode: str = "max"
     check_val_every_n_epoch: Optional[int] = 1
     save_checkpoint_every_n_epochs: Optional[int] = None
+    keep_all_checkpoints: bool = False
 
 
 @dataclass

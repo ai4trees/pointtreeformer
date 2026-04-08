@@ -3,10 +3,11 @@
 from dataclasses import fields
 import functools
 import os
+from typing import List
 
 import torch
 from lightning.pytorch import Trainer, seed_everything
-from lightning.pytorch.callbacks import ModelCheckpoint
+from lightning.pytorch.callbacks import Callback, ModelCheckpoint
 from lightning.pytorch.loggers import WandbLogger
 
 from pointtorch_dev.applications.tree_segmentation import get_tree_center
@@ -15,7 +16,7 @@ from pointtorch_dev.config.models import OneFormer3DModelConfig, PointGroupModel
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
 from pointtorch_dev.models import BaseModel, Oneformer3D, PointGroup, SemanticSegmentationModel
 
-from ._common import create_data_module
+from ._common import create_data_module, register_checkpoint_safe_globals
 
 
 def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-locals, too-many-branches
@@ -28,6 +29,8 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
 
     if config.seed is not None:
         seed_everything(config.seed)
+
+    register_checkpoint_safe_globals()
 
     data_module = create_data_module(
         config.dataset,
@@ -130,16 +133,31 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
 
     torch.set_float32_matmul_precision("medium")
 
-    checkpoint_callback = ModelCheckpoint(
+    best_checkpoint_callback = ModelCheckpoint(
         dirpath=config.checkpoint_dir,
         auto_insert_metric_name=False,
-        filename=config.run_name + "-{epoch}",
+        filename=config.run_name + "-{epoch}-{" + config.checkpoint_monitor + ":.2f}",
         monitor=config.checkpoint_monitor,
         mode=config.checkpoint_mode,
-        save_last=True,
+        save_last=False,
+        save_top_k=1,
         save_on_train_epoch_end=False,
-        every_n_epochs=config.save_checkpoint_every_n_epochs,
     )
+
+    checkpoint_callbacks: List[Callback] = [best_checkpoint_callback]
+
+    if config.save_checkpoint_every_n_epochs is not None:
+        last_checkpoint_callback = ModelCheckpoint(
+            dirpath=config.checkpoint_dir,
+            auto_insert_metric_name=False,
+            filename=config.run_name + "-{epoch}",
+            save_last=True,
+            save_top_k=-1 if config.keep_all_checkpoints is True else 1,
+            monitor=None,
+            every_n_epochs=config.save_checkpoint_every_n_epochs,
+            save_on_train_epoch_end=True,
+        )
+        checkpoint_callbacks.append(last_checkpoint_callback)
 
     wandb_logger = WandbLogger(
         project=config.project_name,
@@ -160,7 +178,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         benchmark=config.deterministic == "none",
         inference_mode=True,
         default_root_dir=config.checkpoint_dir,
-        callbacks=[checkpoint_callback],
+        callbacks=checkpoint_callbacks,
         logger=wandb_logger,
         log_every_n_steps=1,
         check_val_every_n_epoch=config.check_val_every_n_epoch,

@@ -4,6 +4,7 @@ __all__ = [
     "create_data_module",
     "create_prediction_data_loader",
     "load_model_from_checkpoint",
+    "register_checkpoint_safe_globals",
     "register_config_types",
     "set_data_transform_types",
     "set_oneformer_3d_query_initializer_types",
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, List, Literal, Tuple, Type, Union
 
 from hydra.core.config_store import ConfigStore
+import numpy as np
 import torch
 
 from pointtorch_dev.applications.tree_segmentation import get_tree_center
@@ -171,6 +173,54 @@ def create_prediction_data_loader(
     return dataloader, file_paths
 
 
+def _checkpoint_safe_globals() -> List[type]:
+    """
+    Collects config classes that may appear in checkpoints and need to be allowlisted for safe loading.
+
+    Returns:
+        List of classes to allowlist for :code:`torch.serialization.safe_globals`.
+    """
+
+    safe_globals: List[type] = []
+    modules = [
+        importlib.import_module("pointtorch_dev.config"),
+        importlib.import_module("pointtorch_dev.config.backbone_models"),
+        importlib.import_module("pointtorch_dev.config.datasets"),
+        importlib.import_module("pointtorch_dev.config.models"),
+        importlib.import_module("pointtorch_dev.config.transforms"),
+    ]
+
+    for module in modules:
+        for _, obj in inspect.getmembers(module, inspect.isclass):
+            if obj.__module__.startswith("pointtorch_dev.config") and obj not in safe_globals:
+                safe_globals.append(obj)
+
+    numpy_safe_globals: List[type] = [np.ndarray, np.dtype]
+
+    if hasattr(np, "_core"):
+        numpy_safe_globals.append(np._core.multiarray._reconstruct)  # pylint: disable=protected-access
+
+    if hasattr(np, "dtypes"):
+        for _, obj in inspect.getmembers(np.dtypes, inspect.isclass):
+            if obj not in numpy_safe_globals:
+                numpy_safe_globals.append(obj)
+
+    safe_globals.extend(numpy_safe_globals)
+
+    return safe_globals
+
+
+def register_checkpoint_safe_globals() -> None:
+    """
+    Registers checkpoint-related config classes as process-wide safe globals for checkpoint loading.
+
+    This is needed for checkpoint loads that happen inside Lightning internals, e.g. when resuming training via
+    :code:`Trainer.fit(..., ckpt_path=...)`.
+    """
+
+    torch.serialization.add_safe_globals(_checkpoint_safe_globals())  # type: ignore[arg-type]
+
+
 def load_model_from_checkpoint(ckpt_path: Union[str, Path], **kwargs) -> BaseModel:
     """
     Loads model from checkpoint file.
@@ -186,11 +236,12 @@ def load_model_from_checkpoint(ckpt_path: Union[str, Path], **kwargs) -> BaseMod
         "PointGroup": PointGroup,
     }
 
-    ckpt = torch.load(ckpt_path, map_location="cpu")
+    with torch.serialization.safe_globals(_checkpoint_safe_globals()):  # type: ignore[arg-type]
+        ckpt = torch.load(ckpt_path, map_location="cpu")
 
-    model = model_types[ckpt["model_type"]].load_from_checkpoint(  # pylint: disable=no-value-for-parameter
-        ckpt_path, **kwargs
-    )
+        model = model_types[ckpt["model_type"]].load_from_checkpoint(  # pylint: disable=no-value-for-parameter
+            ckpt_path, **kwargs
+        )
 
     return model
 
