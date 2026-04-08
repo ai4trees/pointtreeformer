@@ -18,7 +18,7 @@ from typing import Any, List, Optional, Union
 from omegaconf import MISSING
 
 from .datasets import DataModuleConfig
-from .models import ModelConfig
+from .models import ModelConfig, InferenceModelConfig
 
 
 @dataclass
@@ -114,6 +114,7 @@ class EvaluationConfig:
     run_name: str = MISSING
     dataset: DataModuleConfig = MISSING
     dataloading: DataloaderConfig = MISSING
+    model: Optional[InferenceModelConfig] = None
     task: str = MISSING
     ckpt_path: Union[str, Path] = MISSING
     log_dir: str = MISSING
@@ -134,6 +135,7 @@ class PredictConfig:
 
     dataset: DataModuleConfig = MISSING
     dataloading: DataloaderConfig = MISSING
+    model: Optional[InferenceModelConfig] = None
     task: str = MISSING
     ckpt_path: Union[str, Path] = MISSING
     output_dir: Union[str, Path] = MISSING

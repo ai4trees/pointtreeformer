@@ -11,7 +11,7 @@ __all__ = [
 ]
 
 from copy import deepcopy
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, is_dataclass
 import functools
 import importlib
 import inspect
@@ -27,7 +27,7 @@ from pointtorch_dev.config import EvaluationConfig, InstanceSegmentationConfig, 
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
 from pointtorch_dev.config.datasets import DataModuleConfig
 from pointtorch_dev.config.tile_mergers import TileMergerConfig
-from pointtorch_dev.config.models import ModelConfig
+from pointtorch_dev.config.models import ModelConfig, InferenceModelConfig
 from pointtorch_dev.config.transforms import (
     DataTransformConfig,
     RandomJitterConfig,
@@ -164,7 +164,7 @@ def create_prediction_data_loader(
             file_paths.extend(data_module.file_paths(subset=subset, downsampled=False))  # type: ignore[arg-type]
 
     dataloader = PanopticSegmentationLoader(
-        file_paths=file_paths,
+        input_paths=file_paths,
         stage=stage,
         mask_column="is_in_downsampled",
         id_to_class=data_module.class_map(),
@@ -188,6 +188,7 @@ def _checkpoint_safe_globals() -> List[type]:
         importlib.import_module("pointtorch_dev.config.backbone_models"),
         importlib.import_module("pointtorch_dev.config.datasets"),
         importlib.import_module("pointtorch_dev.config.models"),
+        importlib.import_module("pointtorch_dev.config.tile_mergers"),
         importlib.import_module("pointtorch_dev.config.transforms"),
     ]
 
@@ -222,13 +223,67 @@ def register_checkpoint_safe_globals() -> None:
     torch.serialization.add_safe_globals(_checkpoint_safe_globals())  # type: ignore[arg-type]
 
 
-def load_model_from_checkpoint(ckpt_path: Union[str, Path], **kwargs) -> BaseModel:
+def _merge_configs(base_config: Any, override_config: Any) -> Any:
+    """
+    Merges a base configuration with an override configuration. Values from the override configurations that are not
+    :code:`None` overwrite values in the base configuration.
+
+    Args:
+        base_config: Base configuration. Must be a dataclass instance or a dictionary.
+        override_config: Configuration for overwriting the base configuration. Must be a dataclass instance whose fields
+            are a subset of the fields or keys of :code:`base_config`. Fields that are set to :code:`None` are ignored.
+
+    Returns:
+        Merged configuration, depending on the type of :code:`base_config` as a dictionary or dataclass instance.
+
+    Raises:
+        TypeError: If :code:`base_config` is not a dataclass instance or a dictionary.
+        KeyError: If :code:`override_config` contains fields that are not contained in :code:`base_config`.
+    """
+
+    merged_config = deepcopy(base_config)
+
+    if is_dataclass(base_config):
+        valid_fields = [field.name for field in fields(base_config)]
+    elif isinstance(base_config, dict):
+        valid_fields = list(base_config.keys())
+    else:
+        raise TypeError("Base config must be either a dataclass or a dictionary.")
+
+    for field in fields(override_config):
+        if field.name not in valid_fields:
+            raise KeyError(f"Invalid config option in override_config: {field.name}.")
+        value = getattr(override_config, field.name)
+        if value is None:
+            continue
+        if is_dataclass(value):
+            if isinstance(base_config, dict):
+                base_value = base_config[field.name]
+            else:
+                base_value = getattr(merged_config, field.name)
+            if base_value is not None:
+                value = _merge_configs(base_value, value)
+
+        if isinstance(base_config, dict):
+            merged_config[field.name] = value
+        else:
+            setattr(merged_config, field.name, deepcopy(value))
+
+    return merged_config
+
+
+def load_model_from_checkpoint(
+    ckpt_path: Union[str, Path], *, model_inference_config: Optional[InferenceModelConfig] = None, **kwargs
+) -> BaseModel:
     """
     Loads model from checkpoint file.
 
     Args:
         ckpt_path: Path of the checkpoint file to load.
-        kwargs: Keyword arguments to be passed to the model constructor.
+        model_inference_config: Inference model configuration that should override the settings stored in the
+            checkpoint.
+        kwargs: Additional keyword arguments that override both checkpoint hyperparameters and
+            :code:`model_inference_config`.
     """
 
     model_types: Dict[str, Type[BaseModel]] = {
@@ -239,21 +294,28 @@ def load_model_from_checkpoint(ckpt_path: Union[str, Path], **kwargs) -> BaseMod
 
     with torch.serialization.safe_globals(_checkpoint_safe_globals()):  # type: ignore[arg-type]
         ckpt = torch.load(ckpt_path, map_location="cpu")
+        constructor_kwargs = ckpt["hyper_parameters"]
+
+        if model_inference_config is not None:
+            constructor_kwargs = _merge_configs(constructor_kwargs, model_inference_config)
+
+        constructor_kwargs.update(kwargs)
 
         model = model_types[ckpt["model_type"]].load_from_checkpoint(  # pylint: disable=no-value-for-parameter
-            ckpt_path, **kwargs
+            ckpt_path, **constructor_kwargs
         )
 
     return model
 
 
-def register_config_types(config_store: ConfigStore) -> None:
+def register_config_types(config_store: ConfigStore, inference: bool) -> None:
     """
     Registers polymorphic config types at the given config store so that Hydra/OmegaConf can correctly resolve the
     config types.
 
     Args:
         config_store: Config store at which to register the config types.
+        inference: Whether the inference model config types should be registered instead of the training model configs.
     """
 
     data_module_configs = importlib.import_module("pointtorch_dev.config.datasets")
@@ -264,7 +326,7 @@ def register_config_types(config_store: ConfigStore) -> None:
 
     for config_super_type, config_sub_types, group_name in [
         (DataModuleConfig, data_module_configs, "dataset"),
-        (ModelConfig, model_configs, "model"),
+        (InferenceModelConfig if inference else ModelConfig, model_configs, "model"),
         (BackboneModelConfig, backbone_model_configs, "model.backbone_model"),
         (OneFormer3DMatcherConfig, one_former_3d_configs, "model.oneformer_3d_head.matcher_config"),
         (TileMergerConfig, tile_merger_configs, "model.tile_merger"),
@@ -275,24 +337,31 @@ def register_config_types(config_store: ConfigStore) -> None:
                 config_store.store(group=group_name, name=config_name, node=obj)
 
 
-def set_oneformer_3d_query_initializer_types(config: TrainingConfig) -> TrainingConfig:
+def set_oneformer_3d_query_initializer_types(
+    config: Union[TrainingConfig, PredictConfig, EvaluationConfig],
+) -> Union[TrainingConfig, PredictConfig, EvaluationConfig]:
     """
     Converts duck-typed OneFormer3D query initializer configs into their true dataclass types based on their 'type'
     attribute.
 
     Args:
-        config: Training configuration that may contain OneFormer3D head with query initializer configs.
+        config: Training, prediction, or evaluation configuration that may contain OneFormer3D query initializer
+            configs.
 
     Returns:
-        Updated training configuration.
+        Updated configuration.
 
     Raises:
         ValueError: If invalid query initializer types are used in :code:`config`.
     """
     config = deepcopy(config)
 
-    if hasattr(config, "model") and hasattr(config.model, "oneformer_3d_head"):
-        query_initializer_configs = config.model.oneformer_3d_head.query_initializers
+    if (
+        hasattr(config, "model")
+        and hasattr(config.model, "oneformer_3d_head")
+        and config.model.oneformer_3d_head is not None  # type: ignore[union-attr]
+    ):
+        query_initializer_configs = config.model.oneformer_3d_head.query_initializers  # type: ignore[union-attr]
         query_initializer_types = {
             "crown_top": CrownTopQueryInitializerConfig,
             "learned_queries": LearnedQueryInitializerConfig,
@@ -315,7 +384,7 @@ def set_oneformer_3d_query_initializer_types(config: TrainingConfig) -> Training
             else:
                 typed_query_initializer_configs.append(query_initializer_config)
 
-        config.model.oneformer_3d_head.query_initializers = typed_query_initializer_configs
+        config.model.oneformer_3d_head.query_initializers = typed_query_initializer_configs  # type: ignore[union-attr]
 
     return config
 

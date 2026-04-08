@@ -17,7 +17,7 @@ from pointtorch_dev.pipelines import (
 cs = ConfigStore.instance()
 
 cs.store(name="training", node=TrainingConfig)
-register_config_types(cs)
+register_config_types(cs, inference=False)
 
 
 @hydra.main(version_base=None, config_path="../configs", config_name="train_config")
@@ -25,7 +25,7 @@ def main(config: Any) -> None:
     train_config: TrainingConfig = OmegaConf.to_object(config)  # type: ignore[assignment]
 
     train_config = set_data_transform_types(train_config)  # type: ignore[assignment]
-    train_config = set_oneformer_3d_query_initializer_types(train_config)
+    train_config = set_oneformer_3d_query_initializer_types(train_config)  # type: ignore[assignment]
 
     train_model(train_config)
 

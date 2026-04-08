@@ -28,7 +28,11 @@ def predict(config: PredictConfig):
         seed=config.seed,
     )
 
-    model = load_model_from_checkpoint(config.ckpt_path, instance_segmentation_config=config.instance_segmentation)
+    model = load_model_from_checkpoint(
+        config.ckpt_path,
+        model_inference_config=config.model,
+        instance_segmentation_config=config.instance_segmentation,
+    )
     model.eval()
 
     data_loader, file_paths = create_prediction_data_loader(config, model, data_module, "predict")

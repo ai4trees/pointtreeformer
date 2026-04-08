@@ -29,7 +29,11 @@ def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-lo
         seed=config.seed,
     )
 
-    model = load_model_from_checkpoint(config.ckpt_path, instance_segmentation_config=config.instance_segmentation)
+    model = load_model_from_checkpoint(
+        config.ckpt_path,
+        model_inference_config=config.model,
+        instance_segmentation_config=config.instance_segmentation,
+    )
     model.eval()
 
     data_loader, _ = create_prediction_data_loader(config, model, data_module, "test")

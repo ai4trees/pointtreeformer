@@ -3,6 +3,7 @@
 __all__ = [
     "OneFormer3DQueryDecoderConfig",
     "OneFormer3DHeadConfig",
+    "OneFormer3DHeadInferenceConfig",
     "OneFormer3DQueryInitializerConfig",
     "LearnedQueryInitializerConfig",
     "VoxelSamplingQueryInitializerConfig",
@@ -67,6 +68,22 @@ class OneFormer3DHeadConfig:
     semantic_loss_class_weight: str = "linear"
     score_loss_iou_threshold: float = 0.5
     use_voxel_coordinates: bool = False
+
+
+@dataclass
+class OneFormer3DHeadInferenceConfig:
+    """
+    Configuration for the OneFormer3D head.
+    """
+
+    query_initializers: Optional[List[Any]] = None
+    max_instances: Optional[int] = None
+    min_points_per_instance: Optional[int] = None
+    min_instance_score: Optional[float] = None
+    instance_mask_score_normalization_threshold: Optional[float] = None
+    point_score_threshold: Optional[float] = None
+    non_maximum_supression: Optional[bool] = None
+    matrix_nms_kernel: Optional[str] = None
 
 
 @dataclass

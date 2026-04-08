@@ -1,6 +1,15 @@
 """Model configuration objects."""
 
-__all__ = ["ModelConfig", "OneFormer3DModelConfig", "PointGroupModelConfig", "SemanticSegmentationModelConfig"]
+__all__ = [
+    "ModelConfig",
+    "InferenceModelConfig",
+    "OneFormer3DModelConfig",
+    "OneFormer3DInferenceModelConfig",
+    "PointGroupModelConfig",
+    "PointGroupInferenceModelConfig",
+    "SemanticSegmentationModelConfig",
+    "SemanticSegmentationInferenceModelConfig",
+]
 
 from dataclasses import dataclass
 from typing import Optional
@@ -15,7 +24,7 @@ from ._simple_heads import (
     InstanceOffsetHeadConfig,
     ScoreNetConfig,
 )
-from ._one_former_3d import OneFormer3DHeadConfig
+from ._one_former_3d import OneFormer3DHeadConfig, OneFormer3DHeadInferenceConfig
 from .tile_mergers import TileMergerConfig
 
 
@@ -40,6 +49,17 @@ class ModelConfig:
 
 
 @dataclass
+class InferenceModelConfig:
+    """
+    Model configuration that can be used to override certain model settings during inference.
+    """
+
+    metrics_device: Optional[str] = None
+    metrics_voxel_size: Optional[float] = None
+    save_input_dir: Optional[str] = None
+
+
+@dataclass
 class OneFormer3DModelConfig(ModelConfig):
     """
     Oneformer3D model configuration.
@@ -48,6 +68,16 @@ class OneFormer3DModelConfig(ModelConfig):
     oneformer_3d_head: OneFormer3DHeadConfig = MISSING
     coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None
     instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None
+    tile_merger: Optional[TileMergerConfig] = None
+
+
+@dataclass
+class OneFormer3DInferenceModelConfig(InferenceModelConfig):
+    """
+    Oneformer3D model configuration that can be used to override certain model settings during inference.
+    """
+
+    oneformer_3d_head: Optional[OneFormer3DHeadInferenceConfig] = None
     tile_merger: Optional[TileMergerConfig] = None
 
 
@@ -67,6 +97,15 @@ class PointGroupModelConfig(ModelConfig):
 
 
 @dataclass
+class PointGroupInferenceModelConfig(InferenceModelConfig):
+    """
+    Oneformer3D model configuration that can be used to override certain model settings during inference.
+    """
+
+    tile_merger: Optional[TileMergerConfig] = None
+
+
+@dataclass
 class SemanticSegmentationModelConfig(ModelConfig):
     """
     Semantic segmentation model configuration.
@@ -75,3 +114,10 @@ class SemanticSegmentationModelConfig(ModelConfig):
     semantic_segmentation_head: Optional[SemanticSegmentationHeadConfig] = None
     coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None
     include_buffer_in_loss: bool = True
+
+
+@dataclass
+class SemanticSegmentationInferenceModelConfig(InferenceModelConfig):
+    """
+    Semantic segmentation model configuration that can be used to override certain model settings during inference.
+    """
