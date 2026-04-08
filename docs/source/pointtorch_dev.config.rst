@@ -23,18 +23,18 @@ pointtorch\_dev.config.datasets
    :show-inheritance:
    :undoc-members:
 
-pointtorch\_dev.config.mergers
-------------------------------
-
-.. automodule:: pointtorch_dev.config.mergers
-   :members:
-   :show-inheritance:
-   :undoc-members:
-
 pointtorch\_dev.config.models
 -----------------------------
 
 .. automodule:: pointtorch_dev.config.models
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+pointtorch\_dev.config.tile\_mergers
+------------------------------------
+
+.. automodule:: pointtorch_dev.config.tile_mergers
    :members:
    :show-inheritance:
    :undoc-members:
