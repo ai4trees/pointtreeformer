@@ -35,6 +35,7 @@ from pointtorch_dev.config.transforms import (
     TranslateToOriginConfig,
 )
 from pointtorch_dev.config import (
+    CrownTopQueryInitializerConfig,
     ForestFormer3DQueryInitializerConfig,
     LearnedQueryInitializerConfig,
     OneFormer3DMatcherConfig,
@@ -239,6 +240,7 @@ def set_oneformer_3d_query_initializer_types(config: TrainingConfig) -> Training
     if hasattr(config, "model") and hasattr(config.model, "oneformer_3d_head"):
         query_initializer_configs = config.model.oneformer_3d_head.query_initializers
         query_initializer_types = {
+            "crown_top": CrownTopQueryInitializerConfig,
             "learned_queries": LearnedQueryInitializerConfig,
             "voxel_sampling": VoxelSamplingQueryInitializerConfig,
             "forest_former_3d": ForestFormer3DQueryInitializerConfig,
