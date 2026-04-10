@@ -35,14 +35,18 @@ class TreeXQueryInitializer(nn.Module):
         num_classes: Number of semantic classes for which to generate queries.
         class_to_id: Mapping of class names to numeric class IDs as used in the input semantic labels. Must be
             provided if :code:`target_classes` is not :code:`None`.
-        target_classes: Names of the semantic classes whose points should be used for TreeX stem detection. If not
+        target_classes: Names of the semantic classes whose points should be used for treeX stem detection. If not
             specified, all input points are considered.
+        terrain_classes: Names of the semantic classes (referring to the input semantic labels) of classes whose
+            points should be used for constructing the terrain model used by the treeX algorithm. If not specified, the
+            cloth simulation filtering algorithm is used to detect terrain points.
         tree_x_preset: Name of a treeX preset configuration to use: :code:`"original"` | :code:`"tls"` | :code:`"uls"`.
             If provided, preset parameters will be used as defaults.
         **tree_x_config: Additional treeX configuration parameters that override preset defaults.
 
     Raises:
-        ValueError: If :code:`target_classes` is not :code:`None` but :code:`id_to_class` is :code:`None`.
+        ValueError: If :code:`target_classes` or :code:`terrain_classes` are not :code:`None` but :code:`id_to_class` is
+            :code:`None`.
     """
 
     def __init__(
@@ -53,6 +57,7 @@ class TreeXQueryInitializer(nn.Module):
         *,
         class_to_id: Optional[Dict[str, int]] = None,
         target_classes: Optional[List[str]] = None,
+        terrain_classes: Optional[List[str]] = None,
         tree_x_preset: Optional[Literal["original", "tls", "uls"]] = None,
         **tree_x_config,
     ):
@@ -68,6 +73,16 @@ class TreeXQueryInitializer(nn.Module):
         else:
             self.target_class_ids = None
 
+        self.terrain_class_ids: Optional[torch.Tensor]
+        if terrain_classes is not None:
+            if class_to_id is None:
+                raise ValueError("class_to_id must be provided if terrain_classes is set.")
+
+            terrain_class_ids = [class_to_id[class_name] for class_name in terrain_classes]
+            self.register_buffer("terrain_class_ids", torch.tensor(terrain_class_ids, dtype=torch.long))
+        else:
+            self.terrain_class_ids = None
+
         resolved_tree_x_config = self._build_tree_x_config(tree_x_preset, tree_x_config)
         self.tree_x = TreeXAlgorithm(**resolved_tree_x_config)
 
@@ -78,17 +93,35 @@ class TreeXQueryInitializer(nn.Module):
         )
         self.query_embedding = nn.Embedding(num_classes, embedding_dim)
 
-    def _run_tree_x_stem_detection(self, xyz: npt.NDArray) -> Tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+    def _run_tree_x_stem_detection(
+        self, xyz: npt.NDArray, terrain_xyz: Optional[npt.NDArray]
+    ) -> Tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
         """
         Run TreeX algorithm up to stem detection.
 
         Args:
-            xyz: Point coordinates.
+            xyz: Point coordinates of points among which to detect tree stems.
+            terrain_xyz: Point coordinates of terrain points. If not provided, the cloth simulation filtering algorithm
+                is used to detect terrain points in :code:`xyz`.
 
         Returns: Tuple with the following elements:
             - :code:`stem_positions_xy`: xy-coordinates of detected stem positions at breast height.
             - :code:`stem_diameters`: Diameters of the detected stems at breast height.
             - :code:`terrain_heights_at_stems`: Ground heights at the detected stem positions.
+
+        Shape:
+            - :code:`xyz`: :math:`(N, 3)`
+            - :code:`terrain_xyz`: :math:`(N', 3)`
+            - Output:
+                - :code:`stem_positions_xy`: :math:`(T, 2)`
+                - :code:`stem_diameters`: :math:`(T, )`
+                - :code:`terrain_heights_at_stems`: :math:`(T, )`
+
+            | where
+            |
+            | :math:`N` = number of target points
+            | :math:`N'` = number of terrain points
+            | :math:`T` = number of detected stems
         """
         if len(xyz) == 0:
             return (
@@ -97,24 +130,37 @@ class TreeXQueryInitializer(nn.Module):
                 np.empty((0,), dtype=xyz.dtype),
             )
 
-        terrain_classification = cloth_simulation_filtering(
-            xyz,
-            classification_threshold=self.tree_x._csf_terrain_classification_threshold,
-            resolution=self.tree_x._csf_resolution,
-            rigidness=self.tree_x._csf_rigidness,
-            correct_steep_slope=self.tree_x._csf_correct_steep_slope,
-            iterations=self.tree_x._csf_iterations,
-        )
+        if terrain_xyz is None:
+            terrain_classification = cloth_simulation_filtering(
+                xyz,
+                classification_threshold=self.tree_x._csf_terrain_classification_threshold,
+                resolution=self.tree_x._csf_resolution,
+                rigidness=self.tree_x._csf_rigidness,
+                correct_steep_slope=self.tree_x._csf_correct_steep_slope,
+                iterations=self.tree_x._csf_iterations,
+            )
 
-        dtm, dtm_offset = create_digital_terrain_model(
-            xyz[terrain_classification == 0],
-            grid_resolution=self.tree_x._dtm_resolution,
-            k=self.tree_x._dtm_k,
-            p=self.tree_x._dtm_power,
-            voxel_size=self.tree_x._dtm_voxel_size,
-        )
+            terrain_xyz = xyz[terrain_classification == 0]
 
-        dists_to_dtm = distance_to_dtm(xyz, dtm, dtm_offset, self.tree_x._dtm_resolution)
+        if len(terrain_xyz) > 0:
+            dtm, dtm_offset = create_digital_terrain_model(
+                terrain_xyz,
+                grid_resolution=self.tree_x._dtm_resolution,
+                k=self.tree_x._dtm_k,
+                p=self.tree_x._dtm_power,
+                voxel_size=self.tree_x._dtm_voxel_size,
+            )
+
+            dists_to_dtm = distance_to_dtm(xyz, dtm, dtm_offset, self.tree_x._dtm_resolution)
+        else:
+            # if no terrain points are found, we assume a constant terrain height at min_z
+            min_z = xyz[:, 2].min()
+            dtm_offset = xyz[:, :2].min(axis=0)
+            dists_to_dtm = xyz[:, 2] - xyz[:, 2].min()
+            num_dtm_cells = (
+                np.floor((xyz[:, :2].max(axis=0) - dtm_offset) / self.tree_x._dtm_resolution).astype(np.int64) + 1
+            )
+            dtm = np.full(tuple(num_dtm_cells), fill_value=min_z, dtype=xyz.dtype)
 
         # Extract stem layer
         stem_layer_filter = np.flatnonzero(
@@ -242,6 +288,10 @@ class TreeXQueryInitializer(nn.Module):
             | :math:`D_{in}` = number of input feature channels
             | :math:`D_{emb}` = number of instance embedding channels
             | :math:`D_q` = number of query embedding channels
+
+        Raises:
+            ValueError: If :code:`semantic_labels` is :code:`None` but :code:`target_classes` or :code:`terrain_classes`
+                (constructor arguments) are not :code:`None`.
         """
         device = backbone_features.device
         batch_size = len(point_cloud_sizes)
@@ -251,9 +301,11 @@ class TreeXQueryInitializer(nn.Module):
         input_xyz_list = list(torch.split(input_xyz, input_point_cloud_sizes.tolist()))
         downsampled_xyz_list = list(torch.split(downsampled_xyz, point_cloud_sizes.tolist()))
         backbone_features_list = list(torch.split(backbone_features, point_cloud_sizes.tolist()))
-        if self.target_class_ids is not None:
+        if self.target_class_ids is not None or self.terrain_class_ids is not None:
             if semantic_labels is None:
-                raise ValueError("Semantic segmentation labels must be provided if target class IDs are specified.")
+                raise ValueError(
+                    "Semantic segmentation labels must be provided if target or terrain class IDs are" + "specified."
+                )
             semantic_labels_list: Optional[List[torch.Tensor]] = list(
                 torch.split(semantic_labels, input_point_cloud_sizes.tolist())
             )
@@ -266,13 +318,24 @@ class TreeXQueryInitializer(nn.Module):
             batch_voxel_xyz = downsampled_xyz_list[batch_idx]
             batch_voxel_features = backbone_features_list[batch_idx]
 
-            if semantic_labels_list is not None:
-                batch_semantic_labels = semantic_labels_list[batch_idx]
-                batch_xyz = batch_xyz[torch.isin(batch_semantic_labels, cast(torch.Tensor, self.target_class_ids))]
+            target_xyz = batch_xyz
+            terrain_xyz = None
+            if self.target_class_ids is not None:
+                target_xyz = batch_xyz[
+                    torch.isin(cast(List[torch.Tensor], semantic_labels_list)[batch_idx], self.target_class_ids)
+                ]
+            if self.terrain_class_ids is not None:
+                terrain_xyz = (
+                    batch_xyz[
+                        torch.isin(cast(List[torch.Tensor], semantic_labels_list)[batch_idx], self.terrain_class_ids)
+                    ]
+                    .cpu()
+                    .numpy()
+                )
 
             with torch.no_grad():
                 stem_positions_xy, stem_diameters, terrain_heights_at_stems = self._run_tree_x_stem_detection(
-                    batch_xyz.cpu().numpy()
+                    target_xyz.cpu().numpy(), terrain_xyz=terrain_xyz
                 )
 
             # If no stems detected, use only semantic queries

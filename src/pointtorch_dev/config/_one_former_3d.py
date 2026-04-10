@@ -159,6 +159,7 @@ class TreeXQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
 
     type: str = "tree_x"
     target_classes: Optional[List[str]] = None
+    terrain_classes: Optional[List[str]] = None
     tree_x_preset: Optional[str] = None
     csf_terrain_classification_threshold: Optional[float] = None
     csf_tree_classification_threshold: Optional[float] = None

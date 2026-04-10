@@ -60,13 +60,18 @@ class TestTreeXInitializer:
 
     @pytest.mark.parametrize("num_classes", (0, 3))
     @pytest.mark.parametrize("device", ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",))
-    @pytest.mark.parametrize("use_semantic_labels", (True, False))
+    @pytest.mark.parametrize("use_target_labels", (True, False))
+    @pytest.mark.parametrize(
+        "use_terrain_labels, provide_terrain_points", ((True, True), (True, False), (False, False))
+    )
     @pytest.mark.parametrize("tree_x_preset", (None, "tls", "uls"))
     def test_stem_detection(  # pylint: disable=too-many-locals
         self,
         num_classes: int,
         device: str,
-        use_semantic_labels: bool,
+        use_target_labels: bool,
+        use_terrain_labels: bool,
+        provide_terrain_points: bool,
         tree_x_preset: Optional[Literal["tls", "uls"]],
     ):
         seed = 0
@@ -110,18 +115,25 @@ class TestTreeXInitializer:
         )
 
         semantic_labels = None
-        class_to_id = None
+        class_to_id = {"terrain": 0, "stem": 1, "crown": 2} if use_target_labels or use_terrain_labels else None
         target_classes = None
+        terrain_classes = None
 
-        if use_semantic_labels:
-            class_to_id = {"non-stem": 0, "stem": 1}
+        if use_target_labels:
             target_classes = ["stem"]
             semantic_labels = torch.tensor(
-                [0] * num_points_per_stem + [1] * num_points_per_stem, dtype=torch.long, device=device
+                [1] * num_points_per_stem + [2] * num_points_per_stem, dtype=torch.long, device=device
             )
             semantic_labels = torch.concatenate((semantic_labels, semantic_labels))
             # one stem is masked out by semantic labels
             num_stems = 1
+        if use_terrain_labels:
+            terrain_classes = ["terrain"]
+            if semantic_labels is None:
+                semantic_labels = torch.ones(len(input_xyz), dtype=torch.long, device=device)
+            if provide_terrain_points:
+                height_mask = input_xyz[:, 2] <= torch.quantile(input_xyz[:, 2], 0.1)
+                semantic_labels[height_mask] = 0
 
         query_initializer = TreeXQueryInitializer(
             input_channels=input_channels,
@@ -130,6 +142,7 @@ class TestTreeXInitializer:
             tree_x_preset=tree_x_preset,
             class_to_id=class_to_id,
             target_classes=target_classes,
+            terrain_classes=terrain_classes,
         ).to(device=device)
 
         queries, selected_indices_list = query_initializer(
@@ -243,13 +256,15 @@ class TestTreeXInitializer:
                 tree_x_preset="invalid",
             )
 
-    def test_missing_class_to_id_for_target_classes(self):
+    @pytest.mark.parametrize("provide_target_classes, provide_terrain_classes", ((True, False), (False, True)))
+    def test_missing_class_to_id(self, provide_target_classes: bool, provide_terrain_classes: bool):
         with pytest.raises(ValueError):
             TreeXQueryInitializer(
                 input_channels=16,
                 embedding_dim=32,
                 num_classes=2,
-                target_classes=["stem"],
+                target_classes=["stem"] if provide_target_classes else None,
+                terrain_classes=["terrain"] if provide_terrain_classes else None,
             )
 
     @pytest.mark.parametrize("device", ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",))
