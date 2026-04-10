@@ -152,10 +152,10 @@ class OneFormer3DQueryDecoder(nn.Module):
             mask_logits.append(predicted_masks)
 
             if self.use_masked_cross_attention:
-                cross_attention_mask = (predicted_masks.sigmoid() < 0.5).bool()
-                all_points_masked = cross_attention_mask.sum(-1) == cross_attention_mask.shape[-1]
-                cross_attention_mask[all_points_masked] = False
-                cross_attention_mask = cross_attention_mask.detach()
+                with torch.no_grad():
+                    cross_attention_mask = (predicted_masks.detach().sigmoid() < 0.5).bool()
+                    all_points_masked = cross_attention_mask.sum(-1) == cross_attention_mask.shape[-1]
+                    cross_attention_mask[all_points_masked] = False
                 cross_attention_masks.append(cross_attention_mask)  # type: ignore[union-attr]
 
         return mask_logits, scores, cross_attention_masks
@@ -201,8 +201,7 @@ class OneFormer3DQueryDecoder(nn.Module):
         ):
             queries = cross_attention_layer(instance_features, queries)
             queries = self_attention_layer(queries)
-            num_queries_per_batch_item = [len(query) for query in queries]
-            queries = torch.split(ffn_layer(torch.cat(queries)), num_queries_per_batch_item)  # type: ignore[assignment]
+            queries = [ffn_layer(q) for q in queries]
 
         layer_mask_logits, layer_scores, _ = self._forward_mask_prediction_head(queries, mask_features)
 
@@ -262,10 +261,7 @@ class OneFormer3DQueryDecoder(nn.Module):
             if i > 0:
                 queries = self.cross_attention_layers[i - 1](instance_features, queries, layer_cross_attention_masks)
                 queries = self.self_attention_layers[i - 1](queries)
-                num_queries_per_batch_item = [len(query) for query in queries]
-                queries = torch.split(  # type: ignore[assignment]
-                    self.ffn_layers[i - 1](torch.cat(queries)), num_queries_per_batch_item
-                )
+                queries = [self.ffn_layers[i - 1](q) for q in queries]
 
             (
                 layer_mask_logits,

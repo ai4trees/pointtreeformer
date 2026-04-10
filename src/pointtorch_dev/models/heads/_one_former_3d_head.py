@@ -868,19 +868,26 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
         return instance_proposals, instance_scores_torch
 
-    def get_instance_masks(self, instance_ids: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+    def get_instance_masks(
+        self, instance_ids: torch.Tensor, selected_instance_ids: Optional[torch.Tensor] = None
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
         r"""
         Converts a tensor of per-point/per-voxel instance IDs into binary masks for each valid instance.
 
         Args:
             instance_ids: Per-point instance IDs.
+            selected_instance_ids: IDs of the instances for which to create binary masks. If not provided, masks for
+                all valid instances are returned.
+
 
         Returns: Tuple with the following elements:
             - :code:`instance_masks`: Binary masks for each valid instance.
-            - :code:`instance_ids`: Instance ID for each valid instance.
+            - :code:`instance_ids`: Instance ID for each instance in the output. If :code:`selected_instance_ids` is
+              provided, this tensor is just passed through.
 
         Shape:
             - :code:`instance_ids`: :math:`(N)`
+            - :code:`selected_instance_ids`: `(I)`
             - Output:
                 - :code:`instance_masks` :math:`(I, N)`
                 - :code:`instance_ids` :math:`(I)`
@@ -888,16 +895,24 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             | where
             |
             | :math:`N` = number of points/voxels
-            | :math:`I` = number of valid instances
+            | :math:`I` = number of selected/valid instances
         """
 
-        unique_instance_ids = torch.unique(instance_ids, sorted=True)
-        valid_instance_ids = unique_instance_ids[unique_instance_ids != self._invalid_instance_id]
+        if selected_instance_ids is None:
+            unique_instance_ids = torch.unique(instance_ids, sorted=True)
+            selected_instance_ids = cast(
+                torch.Tensor, unique_instance_ids[unique_instance_ids != self._invalid_instance_id]
+            )
 
-        if len(valid_instance_ids) == 0:
-            return torch.empty((0, len(instance_ids)), dtype=torch.bool, device=instance_ids.device), valid_instance_ids
+        if len(selected_instance_ids) == 0:
+            return (
+                torch.empty((0, len(instance_ids)), dtype=torch.bool, device=instance_ids.device),
+                selected_instance_ids,
+            )
 
-        return torch.stack([instance_ids == instance_id for instance_id in valid_instance_ids]), valid_instance_ids
+        instance_masks = instance_ids.unsqueeze(0) == selected_instance_ids.unsqueeze(1)
+
+        return instance_masks, selected_instance_ids
 
     def _compute_iou(
         self,
@@ -986,7 +1001,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         instance_dice_loss = self._instance_dice_loss(predicted_masks, target_masks_float)
 
         with torch.no_grad():
-            predicted_masks_binary = (predicted_masks.sigmoid() >= 0.5).float()
+            predicted_masks_binary = (predicted_masks.sigmoid() >= 0.5).to(predicted_masks.dtype)
             ious = self._compute_iou(predicted_masks_binary, target_masks_float, target_size_ratios)
 
         keep = ious > self.score_loss_iou_threshold
@@ -1135,18 +1150,21 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
         target_size_ratios_tensor = torch.tensor(
             [target_size_ratios[instance_id.item()] for instance_id in target_instance_ids],
-            dtype=torch.float,
+            dtype=predicted_mask_logits_voxels.dtype,
             device=target_instance_ids.device,
         )
 
         if len(query_indices) > 0 and len(target_indices) > 0:
             if self.compute_loss_on_point_level:
-                predicted_mask_logits_points = predicted_mask_logits_voxels[:, voxel_to_point]
-                target_instance_masks_points, _ = self.get_instance_masks(target_instance_ids_points)
+                del target_instance_masks_voxels
+                predicted_mask_logits_points = predicted_mask_logits_voxels[query_indices][:, voxel_to_point]
+                target_masks_points, _ = self.get_instance_masks(
+                    target_instance_ids_points, target_instance_ids[target_indices]
+                )
 
                 instance_bce_loss, instance_dice_loss, score_loss = self._compute_matched_losses(
-                    predicted_mask_logits_points[query_indices],
-                    target_instance_masks_points[target_indices],
+                    predicted_mask_logits_points,
+                    target_masks_points,
                     instance_scores[query_indices],
                     target_size_ratios_tensor[target_indices],
                 )
@@ -1267,8 +1285,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             semantic_loss = self._semantic_loss(semantic_maks_logits, target_semantic_classes_voxels)
 
         for batch_idx in unique_batch_indices:
-            batch_mask_points = batch_indices_points == batch_idx
-            batch_mask_voxels = batch_indices_voxels == batch_idx
+            batch_mask_points = torch.nonzero(batch_indices_points == batch_idx, as_tuple=False).flatten()
+            batch_mask_voxels = torch.nonzero(batch_indices_voxels == batch_idx, as_tuple=False).flatten()
             batch_voxel_to_point = voxel_to_point[batch_mask_points]
             batch_voxel_to_point = batch_voxel_to_point - batch_voxel_to_point.min()
 

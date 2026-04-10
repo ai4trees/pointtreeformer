@@ -767,7 +767,8 @@ class TestOneFormer3DHead:
 
         assert expected_loss == pytest.approx(loss.item(), abs=1e-4)
 
-    def test_get_instance_masks(self, device: str, model_config: Dict[str, Any]):
+    @pytest.mark.parametrize("pass_selected_instance_ids", (True, False))
+    def test_get_instance_masks(self, pass_selected_instance_ids: bool, device: str, model_config: Dict[str, Any]):
         head = OneFormer3DHead(
             query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
             **model_config,
@@ -775,7 +776,11 @@ class TestOneFormer3DHead:
 
         instance_ids = torch.tensor([0, 1, 0, -1, 2, 2, -1], dtype=torch.long, device=device)
 
-        instance_masks, unique_instance_ids = head.get_instance_masks(instance_ids)
+        selected_instance_ids = torch.tensor([0, 2], dtype=torch.long, device=device)
+
+        instance_masks, unique_instance_ids = head.get_instance_masks(
+            instance_ids, selected_instance_ids=selected_instance_ids if pass_selected_instance_ids else None
+        )
 
         expected_instance_masks = np.array(
             [
@@ -787,8 +792,13 @@ class TestOneFormer3DHead:
         )
         expected_unique_instance_ids = np.array([0, 1, 2])
 
+        if pass_selected_instance_ids:
+            expected_instance_masks = expected_instance_masks[selected_instance_ids.cpu().numpy()]
+            np.testing.assert_array_equal(selected_instance_ids.cpu().numpy(), unique_instance_ids.cpu().numpy())
+        else:
+            np.testing.assert_array_equal(expected_unique_instance_ids, unique_instance_ids.cpu().numpy())
+
         np.testing.assert_array_equal(expected_instance_masks, instance_masks.cpu().numpy())
-        np.testing.assert_array_equal(expected_unique_instance_ids, unique_instance_ids.cpu().numpy())
 
     @pytest.mark.parametrize("valid_target_instances", (True, False))
     def test_compute_loss_without_instance_predictions(  # pylint: disable=too-many-locals

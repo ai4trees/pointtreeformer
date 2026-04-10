@@ -76,7 +76,9 @@ class CrossAttentionLayer(nn.Module):
         for batch_idx, source in enumerate(sources):
             key = value = source
             attn_mask = attn_masks[batch_idx] if attn_masks is not None else None
-            output, _ = self.multi_head_attention(queries[batch_idx], key, value, attn_mask=attn_mask)
+            output, _ = self.multi_head_attention(
+                queries[batch_idx], key, value, attn_mask=attn_mask, need_weights=False
+            )
             output = self.dropout(output)
             output = output + queries[batch_idx]
             if self.use_normalization:

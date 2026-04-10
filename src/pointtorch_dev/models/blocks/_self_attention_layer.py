@@ -41,7 +41,7 @@ class SelfAttentionLayer(nn.Module):
         """
         out = []
         for y in x:
-            z, _ = self.attn(y, y, y)
+            z, _ = self.attn(y, y, y, need_weights=False)
             z = self.dropout(z) + y
             z = self.norm(z)
             out.append(z)
