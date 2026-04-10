@@ -78,6 +78,8 @@ class TrainingConfig:
 
     project_name: str = MISSING
     run_name: str = MISSING
+    wandb_run_id: Optional[str] = None
+    wandb_log_model: bool = False
     task: str = MISSING
     dataset: DataModuleConfig = MISSING
     dataloading: DataloaderConfig = MISSING

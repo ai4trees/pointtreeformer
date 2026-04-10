@@ -3,7 +3,7 @@
 from dataclasses import fields
 import functools
 import os
-from typing import List
+from typing import Any, Dict, List
 
 import torch
 from lightning.pytorch import Trainer, seed_everything
@@ -17,6 +17,34 @@ from pointtorch_dev.dataloading import PanopticSegmentationLoader
 from pointtorch_dev.models import BaseModel, Oneformer3D, PointGroup, SemanticSegmentationModel
 
 from ._common import create_data_module, register_checkpoint_safe_globals
+
+
+def _create_wandb_logger(config: TrainingConfig) -> WandbLogger:
+    """
+    Creates a Weights&Biases logger.
+
+    If a Weights&Biases run ID is provided, the logger uses Weights&Biases's built-in resume handling: the existing run
+    is resumed when the ID already exists, otherwise a new run is created with that ID.
+
+    Args:
+        config: Training configuration.
+
+    Returns:
+        Configured Weights&Biases logger.
+    """
+
+    wandb_kwargs: Dict[str, Any] = {
+        "project": config.project_name,
+        "name": config.run_name,
+        "log_model": config.wandb_log_model,
+        "save_dir": os.path.join(config.log_dir, "wandb"),
+    }
+
+    if config.wandb_run_id is not None:
+        wandb_kwargs["id"] = config.wandb_run_id
+        wandb_kwargs["resume"] = "allow"
+
+    return WandbLogger(**wandb_kwargs)
 
 
 def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-locals, too-many-branches
@@ -162,12 +190,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         )
         checkpoint_callbacks.append(last_checkpoint_callback)
 
-    wandb_logger = WandbLogger(
-        project=config.project_name,
-        name=config.run_name,
-        log_model=True,
-        save_dir=os.path.join(config.log_dir, "wandb"),
-    )
+    wandb_logger = _create_wandb_logger(config)
 
     trainer = Trainer(
         precision=config.precision,  # type: ignore[arg-type]
