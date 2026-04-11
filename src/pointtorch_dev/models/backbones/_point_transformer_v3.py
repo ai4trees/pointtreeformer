@@ -135,6 +135,8 @@ class PointTransformerV3(nn.Module):
         pdnorm_adaptive: Whether to use adaptive prompt-driven normalization whenever prompt-driven normalization is
             used. Defaults to :code:`False`.
         pdnorm_affine: Whether the prompt-driven normalization layers have affine parameters. Defaults to :code:`True`.
+        enable_checkpointing: Whether to enable checkpointing for the grouped vector attention module. Defaults to
+            :code:`False`.
 
     Raises:
         ValueError: If number of encoder and decoder layers are not equal.
@@ -181,6 +183,7 @@ class PointTransformerV3(nn.Module):
         pdnorm_decouple: bool = True,
         pdnorm_adaptive: bool = False,
         pdnorm_affine: bool = True,
+        enable_checkpointing: bool = False,
         **kwargs,
     ) -> None:
 
@@ -323,6 +326,7 @@ class PointTransformerV3(nn.Module):
             cpe_indice_key="stage0",
             enable_rpe=enable_rpe,
             enable_flash=enable_flash_attention,
+            enable_checkpointing=enable_checkpointing,
             upcast_attention=upcast_attention,
             upcast_softmax=upcast_softmax,
         )
@@ -352,6 +356,7 @@ class PointTransformerV3(nn.Module):
                 cpe_indice_key=f"stage{stage}",
                 enable_rpe=enable_rpe,
                 enable_flash=enable_flash_attention,
+                enable_checkpointing=enable_checkpointing,
                 upcast_attention=upcast_attention,
                 upcast_softmax=upcast_softmax,
             )
@@ -387,6 +392,7 @@ class PointTransformerV3(nn.Module):
                 cpe_indice_key=f"stage{self.num_stages - 1 - stage}",
                 enable_rpe=enable_rpe,
                 enable_flash=enable_flash_attention,
+                enable_checkpointing=enable_checkpointing,
                 upcast_attention=upcast_attention,
                 upcast_softmax=upcast_softmax,
             )

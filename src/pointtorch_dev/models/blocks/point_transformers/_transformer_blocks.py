@@ -28,7 +28,7 @@ class Block(nn.Module):
         use_attention_v2: Whether to use Grouped Vector Attention V1 or Grouped Vector Attention V2. Defaults to
             :code:`False`.
         p_drop_path: Drop path rate for stochastic depth. Defaults to 0.
-        enable_checkpoint: Whether to enable gradient checkpointing for the grouped vector attention module.
+        enable_checkpointing: Whether to enable gradient checkpointing for the grouped vector attention module.
             Checkpointing works by trading compute for memory. Rather than storing the intermediate activations of the
             grouped vector attention module for computing backward, they are instead recomputed in backward pass.
             Defaults to :code:`False`.
@@ -45,7 +45,7 @@ class Block(nn.Module):
         *,
         use_attention_v2: bool = False,
         p_drop_path: float = 0.0,
-        enable_checkpoint: bool = False,
+        enable_checkpointing: bool = False,
         **attention_parameters: Any,
     ) -> None:
         super().__init__()
@@ -69,7 +69,7 @@ class Block(nn.Module):
         self.bn_2 = BatchNorm(feature_dim)
         self.linear = nn.Linear(feature_dim, feature_dim, bias=False)
         self.relu = nn.ReLU(inplace=True)
-        self.enable_checkpoint = enable_checkpoint
+        self.enable_checkpointing = enable_checkpointing
         self.drop_path = DropPath(p_drop_path)
 
     def forward(
@@ -109,7 +109,7 @@ class Block(nn.Module):
         features = self.feature_projection(features)
 
         # Pass the input through the attention layer.
-        if not self.enable_checkpoint:
+        if not self.enable_checkpointing:
             # If checkpointing is not enabled, apply the attention layer directly.
             features = self.grouped_attention(coords, features, neighbor_indices)
         else:
@@ -139,7 +139,7 @@ class BlockSequence(nn.Module):
         use_attention_v2: Whether to use Grouped Vector Attention V1 or Grouped Vector Attention V2. Defaults to
             :code:`False`.
         num_neighbors: The number of neighbors for grouped vector attention. Defaults to 16.
-        enable_checkpoint: Whether to enable checkpointing for the grouped vector attention module. Defaults to
+        enable_checkpointing: Whether to enable checkpointing for the grouped vector attention module. Defaults to
             :code:`False`.
         p_drop_path: Drop path rate for stochastic depth. A list of values can be provided to specify different drop
             path rates for each block of the sequence. Defaults to 0.
@@ -159,7 +159,7 @@ class BlockSequence(nn.Module):
         *,
         use_attention_v2: bool = False,
         num_neighbors: int = 16,
-        enable_checkpoint: bool = False,
+        enable_checkpointing: bool = False,
         p_drop_path: Union[float, List[float], Tuple[float]] = 0.0,
         **attention_parameters: Any,
     ) -> None:
@@ -179,7 +179,7 @@ class BlockSequence(nn.Module):
                 groups,
                 use_attention_v2=use_attention_v2,
                 p_drop_path=p_drop_paths[layer],
-                enable_checkpoint=enable_checkpoint,
+                enable_checkpointing=enable_checkpointing,
                 **attention_parameters,
             )
             blocks.append((f"block_{layer}", block))
@@ -273,6 +273,8 @@ class SerializedBlock(nn.Module):
         enable_flash: Whether to use flash attention. It is recommended to use flash attention when using serialized
             attention, but in case flash attention is not installed, this option allows disabling it. Defaults to
             :code:`True`.
+        enable_checkpointing: Whether to enable checkpointing for the grouped vector attention module. Defaults to
+            :code:`False`.
         upcast_attention: Whether to upcast the query and key tensors to 32-bit float precision before computing the
             attention. Since flash attention only works with 16-bit float precision, this has to be set to :code:`False`
             when flash attention is used. Defaults to :code:`False`.
@@ -300,12 +302,14 @@ class SerializedBlock(nn.Module):
         cpe_indice_key: Optional[str] = None,
         enable_rpe: bool = False,
         enable_flash: bool = True,
+        enable_checkpointing: bool = False,
         upcast_attention: bool = False,
         upcast_softmax: bool = False,
     ) -> None:
         super().__init__()
         self.feature_dim = feature_dim
         self.pre_norm = pre_norm
+        self.enable_checkpointing = enable_checkpointing
 
         self.cpe = nn.Sequential(
             spconv.SubMConv3d(

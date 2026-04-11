@@ -58,6 +58,8 @@ class TransformerV3Decoder(nn.Module):
         enable_flash: Whether to use flash attention. It is recommended to use flash attention when using serialized
             attention, but in case flash attention is not installed, this option allows disabling it. 
             Defaults to :code:`True`.
+        enable_checkpointing: Whether to enable checkpointing for the grouped vector attention module. Defaults to
+            :code:`False`.
         upcast_attention: Whether to upcast the query and key tensors to 32-bit float precision before computing the
             attention. Since flash attention only works with 16-bit float precision, this has to be set to :code:`False`
             when flash attention is used. Defaults to :code:`False`.
@@ -89,6 +91,7 @@ class TransformerV3Decoder(nn.Module):
         cpe_indice_key: Optional[str] = None,
         enable_rpe: bool = False,
         enable_flash: bool = True,
+        enable_checkpointing: bool = False,
         upcast_attention: bool = False,
         upcast_softmax: bool = False,
     ) -> None:
@@ -121,6 +124,7 @@ class TransformerV3Decoder(nn.Module):
                 cpe_indice_key=cpe_indice_key,
                 enable_rpe=enable_rpe,
                 enable_flash=enable_flash,
+                enable_checkpointing=enable_checkpointing,
                 upcast_attention=upcast_attention,
                 upcast_softmax=upcast_softmax,
             )

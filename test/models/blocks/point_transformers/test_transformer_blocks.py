@@ -42,7 +42,7 @@ class TestBlock:
     @pytest.mark.parametrize("value_bias", [True, False])
     @pytest.mark.parametrize("pos_encoding_multiplier", [True, False])
     @pytest.mark.parametrize("pos_encoding_bias", [True, False])
-    @pytest.mark.parametrize("enable_checkpoint", [True, False])
+    @pytest.mark.parametrize("enable_checkpointing", [True, False])
     @pytest.mark.parametrize("use_grouped_linear", [True, False])
     @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
     def test_forward_v2(
@@ -50,7 +50,7 @@ class TestBlock:
         value_bias: bool,
         pos_encoding_multiplier: bool,
         pos_encoding_bias: bool,
-        enable_checkpoint: bool,
+        enable_checkpointing: bool,
         use_grouped_linear: bool,
         device: str,
     ):
@@ -76,7 +76,7 @@ class TestBlock:
             value_bias=value_bias,
             pos_encoding_multiplier=pos_encoding_multiplier,
             pos_encoding_bias=pos_encoding_bias,
-            enable_checkpoint=enable_checkpoint,
+            enable_checkpointing=enable_checkpointing,
             use_grouped_linear=use_grouped_linear,
         ).to(device)
 
@@ -187,7 +187,7 @@ class TestBlockSequence:
     @pytest.mark.parametrize("value_bias", [True, False])
     @pytest.mark.parametrize("pos_encoding_multiplier", [True, False])
     @pytest.mark.parametrize("pos_encoding_bias", [True, False])
-    @pytest.mark.parametrize("enable_checkpoint", [True, False])
+    @pytest.mark.parametrize("enable_checkpointing", [True, False])
     @pytest.mark.parametrize("use_grouped_linear", [True, False])
     @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
     def test_forward_v2(
@@ -195,7 +195,7 @@ class TestBlockSequence:
         value_bias: bool,
         pos_encoding_multiplier: bool,
         pos_encoding_bias: bool,
-        enable_checkpoint: bool,
+        enable_checkpointing: bool,
         use_grouped_linear: bool,
         device: str,
     ):
@@ -219,7 +219,7 @@ class TestBlockSequence:
             value_bias=value_bias,
             pos_encoding_multiplier=pos_encoding_multiplier,
             pos_encoding_bias=pos_encoding_bias,
-            enable_checkpoint=enable_checkpoint,
+            enable_checkpointing=enable_checkpointing,
             use_grouped_linear=use_grouped_linear,
         ).to(device)
 

@@ -49,6 +49,7 @@ class PointTransformerV3Config(BackboneModelConfig):
     """
 
     architecture: str = "point_transformer_v3"
+    enable_checkpointing: bool = False
     orders: Optional[List[str]] = None
     strides: Optional[List[int]] = None
     encoder_attn_heads: Optional[List[int]] = None

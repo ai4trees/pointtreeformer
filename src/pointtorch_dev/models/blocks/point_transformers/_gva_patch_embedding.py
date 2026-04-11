@@ -27,7 +27,7 @@ class GVAPatchEmbedding(nn.Module):
         use_attention_v2: Whether to use Grouped Vector Attention V1 or Grouped Vector Attention V2.
         num_neighbors: Number of neighbors to consider for grouped vector attention. Defaults to 16.
         p_drop_path: Drop path probability for grouped vector attention. Defaults to 0.
-        enable_checkpoint: Whether to enable checkpointing for the grouped vector attention module. Defaults to
+        enable_checkpointing: Whether to enable checkpointing for the grouped vector attention module. Defaults to
             :code:`False`.
         attention_parameters: Parameters to be forwarded to the used attention type. Should be empty for Grouped
             Vector Attention V1 and can include :code:`p_dropout: float`, :code:`value_bias: bool`,
@@ -44,7 +44,7 @@ class GVAPatchEmbedding(nn.Module):
         *,
         use_attention_v2: bool = False,
         num_neighbors: int = 16,
-        enable_checkpoint: bool = False,
+        enable_checkpointing: bool = False,
         p_drop_path: float = 0.0,
         **attention_parameters: Any,
     ) -> None:
@@ -66,7 +66,7 @@ class GVAPatchEmbedding(nn.Module):
             use_attention_v2=use_attention_v2,
             num_neighbors=num_neighbors,
             p_drop_path=p_drop_path,
-            enable_checkpoint=enable_checkpoint,
+            enable_checkpointing=enable_checkpointing,
             **attention_parameters,
         )
 

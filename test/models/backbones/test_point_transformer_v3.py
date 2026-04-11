@@ -25,8 +25,9 @@ class TestPointTransformerV3:
         }
 
     @pytest.mark.parametrize("use_flash_attention", [True, False])
+    @pytest.mark.parametrize("enable_checkpointing", [True, False])
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
-    def test_forward(self, use_flash_attention: bool, model_settings, device: torch.device):
+    def test_forward(self, use_flash_attention: bool, enable_checkpointing: bool, model_settings, device: torch.device):
         """Tests the forward method."""
         gc.collect()
         torch.cuda.empty_cache()
@@ -60,6 +61,7 @@ class TestPointTransformerV3:
             enable_rpe=not use_flash_attention,
             upcast_attention=not use_flash_attention,
             upcast_softmax=not use_flash_attention,
+            enable_checkpointing=enable_checkpointing,
         ).to(device)
         assert transformer.output_channels() == decoder_output_dim
         prediction = transformer(input_batch, batch_indices)

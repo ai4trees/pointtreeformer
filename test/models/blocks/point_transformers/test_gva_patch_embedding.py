@@ -32,7 +32,7 @@ class TestGVAPatchEmbedding:
             value_bias=True,
             pos_encoding_multiplier=True,
             pos_encoding_bias=True,
-            enable_checkpoint=True,
+            enable_checkpointing=True,
             use_grouped_linear=True,
         ).to(device)
 
