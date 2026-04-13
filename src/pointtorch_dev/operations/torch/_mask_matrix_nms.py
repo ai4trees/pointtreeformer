@@ -7,7 +7,7 @@ from typing import Literal, Optional, Tuple
 import torch
 
 
-def mask_matrix_nms(  # pylint: disable=too-many-locals
+def mask_matrix_nms(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
     masks: torch.Tensor,
     scores: torch.Tensor,
     *,
@@ -17,6 +17,7 @@ def mask_matrix_nms(  # pylint: disable=too-many-locals
     kernel: Literal["linear", "gaussian"] = "gaussian",
     sigma: float = 2.0,
     mask_areas: Optional[torch.Tensor] = None,
+    eps: float = 1e-7,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     r"""
     Matrix non-maximum suppression (NMS) for instance masks.
@@ -42,6 +43,7 @@ def mask_matrix_nms(  # pylint: disable=too-many-locals
         kernel: Type of decay kernel to use: :code:`"linear"` or `"gaussian"`.
         sigma: Standard deviation parameter for Gaussian kernel. Defaults to :math:`2.0`.
         mask_areas: Pre-computed sum of each mask. If set to :code:`None`, will be computed from masks.
+        eps: Small value to avoid divisions by zero.
 
     Returns: A tuple with the following elements:
         - scores: Updated confidence scores after NMS
@@ -67,18 +69,36 @@ def mask_matrix_nms(  # pylint: disable=too-many-locals
         ValueError: If lengths of :code:`masks` and :code:`mask_areas` do not match.
         ValueError: If an unsupported kernel type is specified.
     """
-    masks = masks.float()
-
     if not len(masks) == len(scores):
         raise ValueError("Length of masks and scores must match.")
 
     if len(masks) == 0:
         return (scores, masks, torch.tensor([], dtype=torch.long, device=masks.device))
 
+    if mask_areas is not None and len(masks) != len(mask_areas):
+        raise ValueError("Length of masks and mask_areas must match.")
+
+    previous_matmul_precision = torch.get_float32_matmul_precision()
+    torch.set_float32_matmul_precision("highest")
+    masks = masks.float()
+    scores = scores.float()
+
+    non_empty_mask_indices = torch.nonzero(masks.sum(1) > 0, as_tuple=False).flatten()
+
+    if len(non_empty_mask_indices) == 0:
+        return (
+            torch.empty((0,), device=scores.device, dtype=scores.dtype),
+            torch.empty((0, masks.shape[1]), device=masks.device, dtype=masks.dtype),
+            torch.tensor([], dtype=torch.long, device=masks.device),
+        )
+
+    masks = masks[non_empty_mask_indices]
+    scores = scores[non_empty_mask_indices]
+
     if mask_areas is None:
         mask_areas = masks.sum(1).float()
-    elif len(masks) != len(mask_areas):
-        raise ValueError("Length of masks and mask_areas must match.")
+    else:
+        mask_areas = mask_areas[non_empty_mask_indices]
 
     scores, sorting_indices = torch.sort(scores, descending=True)
     selected_mask_indices = sorting_indices
@@ -98,21 +118,26 @@ def mask_matrix_nms(  # pylint: disable=too-many-locals
 
     # Calculate IoU matrix (upper triangle only)
     expanded_mask_areas = mask_areas.expand(num_masks, num_masks)
+
+    intersection_matrix = torch.minimum(intersection_matrix, expanded_mask_areas)
+    intersection_matrix = torch.minimum(intersection_matrix, expanded_mask_areas.t())
+
     union_area = expanded_mask_areas + expanded_mask_areas.t() - intersection_matrix
-    iou_matrix = (intersection_matrix / union_area).triu(diagonal=1)
+
+    iou_matrix = torch.clamp(intersection_matrix / (union_area + eps), 0, 1).triu(diagonal=1)
 
     # Calculate IoU compensation (consider all pairwise overlaps)
     max_iou_per_instance = iou_matrix.amax(0)
-    compensate_iou = max_iou_per_instance.expand(num_masks, num_masks).transpose(1, 0)
+    compensate_iou = max_iou_per_instance.expand(num_masks, num_masks).t()
 
     # Calculate decay based on kernel type
     if kernel == "gaussian":
         decay_matrix = torch.exp(-sigma * (iou_matrix**2))
         compensate_matrix = torch.exp(-sigma * (compensate_iou**2))
-        decay_coefficient, _ = (decay_matrix / compensate_matrix).min(0)
+        decay_coefficient = (decay_matrix / compensate_matrix).amin(0)
     elif kernel == "linear":
-        decay_matrix = (1 - iou_matrix) / (1 - compensate_iou)
-        decay_coefficient, _ = decay_matrix.min(0)
+        decay_matrix = (1 - iou_matrix) / (1 - compensate_iou + eps)
+        decay_coefficient = decay_matrix.amin(0)
     else:
         raise ValueError(f"Unsupported kernel type: {kernel}. Use 'gaussian' or 'linear'.")
 
@@ -145,5 +170,6 @@ def mask_matrix_nms(  # pylint: disable=too-many-locals
         scores = scores[:max_instances_after_nms]
 
     masks = masks[sorting_indices]
+    torch.set_float32_matmul_precision(previous_matmul_precision)
 
-    return scores, masks, selected_mask_indices
+    return scores, masks, non_empty_mask_indices[selected_mask_indices]

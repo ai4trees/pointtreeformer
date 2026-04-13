@@ -67,7 +67,7 @@ class TestMaskMatrixNMS:
             sigma=sigma,
         )
 
-        np.testing.assert_almost_equal(expected_scores, output_scores.cpu().numpy())
+        np.testing.assert_almost_equal(expected_scores, output_scores.cpu().numpy(), decimal=4)
         np.testing.assert_array_equal(expected_masks, output_masks.cpu().numpy())
         np.testing.assert_array_equal(expected_indices, output_indices.cpu().numpy())
 
@@ -123,7 +123,7 @@ class TestMaskMatrixNMS:
 
         expected_masks = masks[expected_indices].cpu().numpy()
 
-        np.testing.assert_almost_equal(expected_scores, output_scores.cpu().numpy())
+        np.testing.assert_almost_equal(expected_scores, output_scores.cpu().numpy(), decimal=4)
         np.testing.assert_array_equal(expected_masks, output_masks.cpu().numpy())
         np.testing.assert_array_equal(expected_indices, output_indices.cpu().numpy())
 
@@ -139,6 +139,23 @@ class TestMaskMatrixNMS:
         scores = torch.tensor([0.4, 0.3], dtype=torch.float, device=device)
 
         output_scores, output_masks, output_indices = mask_matrix_nms(masks, scores, filter_threshold=0.5)
+
+        assert len(output_scores) == 0
+        assert output_masks.shape == (0, 6)
+        assert len(output_indices) == 0
+
+    def test_empty_masks(self, device: str):
+        masks = torch.tensor(
+            [
+                [0, 0, 0, 0, 0, 0],
+                [0, 0, 0, 0, 0, 0],
+            ],
+            dtype=torch.long,
+            device=device,
+        )
+        scores = torch.tensor([0.4, 0.3], dtype=torch.float, device=device)
+
+        output_scores, output_masks, output_indices = mask_matrix_nms(masks, scores, filter_threshold=0.1)
 
         assert len(output_scores) == 0
         assert output_masks.shape == (0, 6)
@@ -176,16 +193,16 @@ class TestMaskMatrixNMS:
             mask_matrix_nms(masks, scores, mask_areas=mask_areas)
 
     def test_invalid_mask_areas_length(self, device: str):
-        masks = torch.randn((3, 10), dtype=torch.float, device=device)
-        scores = torch.randn(3, dtype=torch.float, device=device)
+        masks = torch.rand((3, 10), dtype=torch.float, device=device)
+        scores = torch.rand(3, dtype=torch.float, device=device)
         mask_areas = torch.randn(2, dtype=torch.float, device=device)
 
         with pytest.raises(ValueError):
             mask_matrix_nms(masks, scores, mask_areas=mask_areas)
 
     def test_invalid_kernel_type(self, device: str):
-        masks = torch.randn((3, 10), dtype=torch.float, device=device)
-        scores = torch.randn(3, dtype=torch.float, device=device)
+        masks = torch.rand((3, 10), dtype=torch.float, device=device)
+        scores = torch.rand(3, dtype=torch.float, device=device)
 
         with pytest.raises(ValueError):
             mask_matrix_nms(masks, scores, kernel="unsupported_kernel")

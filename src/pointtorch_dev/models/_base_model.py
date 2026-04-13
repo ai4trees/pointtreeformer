@@ -817,7 +817,6 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 dataset_keys.append(f"{dataset_partition}/{dataset_id}")
 
             for dataset_key in dataset_keys:
-                print("dataset_id", dataset_id)
                 metric = cast(torch.nn.ModuleDict, self._metrics[metric_key])[dataset_key]
                 cast(Metric, metric).update(*metric_inputs, **metric_kwargs)
 

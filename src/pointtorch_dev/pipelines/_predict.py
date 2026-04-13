@@ -41,7 +41,7 @@ def predict(config: PredictConfig):
         input_files=file_paths, output_dir=config.output_dir, output_format=config.output_format
     )
 
-    torch.set_float32_matmul_precision("medium")
+    torch.set_float32_matmul_precision("high")
 
     trainer = Trainer(
         precision=config.precision,  # type: ignore[arg-type]

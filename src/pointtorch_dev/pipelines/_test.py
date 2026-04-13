@@ -54,7 +54,7 @@ def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-lo
             name=config.run_name,
         )
 
-    torch.set_float32_matmul_precision("medium")
+    torch.set_float32_matmul_precision("high")
 
     trainer = Trainer(
         precision=config.precision,  # type: ignore[arg-type]

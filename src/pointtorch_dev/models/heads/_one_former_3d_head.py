@@ -849,8 +849,10 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 batch_idx
             ]
 
+            batch_scores = torch.clamp(batch_scores[: -self.num_classes], 0, 1)
+
             instance_masks, current_instance_scores = self._predict_instances(
-                batch_mask_logits, batch_scores[: -self.num_classes], batch_voxel_to_point
+                batch_mask_logits, batch_scores, batch_voxel_to_point
             )
             instance_scores.append(current_instance_scores)
 

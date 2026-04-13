@@ -162,7 +162,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
             **model_config_dict,
         )
 
-    torch.set_float32_matmul_precision("medium")
+    torch.set_float32_matmul_precision("high")
 
     best_checkpoint_callback = ModelCheckpoint(
         dirpath=config.checkpoint_dir,
