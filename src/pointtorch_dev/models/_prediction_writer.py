@@ -81,3 +81,25 @@ class PredictionWriter(Callback):
         for dataset_id in np.unique(batch["dataset_id"], sorted=False):
             if pl_module.prediction_finished[dataset_partition][dataset_id]:
                 self.write_prediction(pl_module, dataset_partition, dataset_id)
+
+    def on_validation_batch_end(  # pylint: disable=too-many-positional-arguments
+        self,
+        trainer: Trainer,
+        pl_module: BaseModel,  # type: ignore[override]
+        outputs: Dict[str, torch.Tensor],  # type: ignore[override]
+        batch: Dict[str, torch.Tensor],
+        batch_idx: int,
+        dataloader_idx: int = 0,
+    ):
+        self.on_predict_batch_end(trainer, pl_module, outputs, batch, batch_idx, dataloader_idx=dataloader_idx)
+
+    def on_test_batch_end(  # pylint: disable=too-many-positional-arguments
+        self,
+        trainer: Trainer,
+        pl_module: BaseModel,  # type: ignore[override]
+        outputs: Dict[str, torch.Tensor],  # type: ignore[override]
+        batch: Dict[str, torch.Tensor],
+        batch_idx: int,
+        dataloader_idx: int = 0,
+    ):
+        self.on_predict_batch_end(trainer, pl_module, outputs, batch, batch_idx, dataloader_idx=dataloader_idx)

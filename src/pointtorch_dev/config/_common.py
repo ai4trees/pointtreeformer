@@ -122,12 +122,15 @@ class EvaluationConfig:
     ckpt_path: Union[str, Path] = MISSING
     log_dir: str = MISSING
     cache_dir: str = MISSING
+    num_sanity_val_steps: Optional[int] = 2
     subset: str = "test"
     precision: str = "16-mixed"
     seed: Optional[int] = 42
     instance_segmentation: Optional[InstanceSegmentationConfig] = None
     deterministic: str = "none"
     logger_type: str = "wandb"
+    output_dir: Optional[Union[str, Path]] = None
+    output_format: Optional[str] = None
 
 
 @dataclass
