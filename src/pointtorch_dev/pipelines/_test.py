@@ -8,6 +8,7 @@ from lightning.pytorch.loggers import CSVLogger, WandbLogger
 import torch
 
 from pointtorch_dev.config import EvaluationConfig
+from pointtorch_dev.models import Oneformer3D
 
 from ._common import create_data_module, create_prediction_data_loader, load_model_from_checkpoint
 
@@ -36,7 +37,8 @@ def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-lo
     )
     model.eval()
 
-    data_loader, _ = create_prediction_data_loader(config, model, data_module, "test")
+    data_loader_kwargs = {"return_instance_size_ratios": isinstance(model, Oneformer3D)}
+    data_loader, _ = create_prediction_data_loader(config, model, data_module, "test", **data_loader_kwargs)
 
     logger: Union[WandbLogger, CSVLogger]
     if config.logger_type == "wandb":

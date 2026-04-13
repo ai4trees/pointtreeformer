@@ -122,6 +122,7 @@ def create_prediction_data_loader(
     model: BaseModel,
     data_module: PointCloudDataModule,
     stage: Literal["predict", "test"],
+    **kwargs,
 ) -> Tuple[PanopticSegmentationLoader, List[Path]]:
     """
     Creates a dataloader for prediction or testing.
@@ -150,6 +151,7 @@ def create_prediction_data_loader(
             dataset=data_module.__class__.__name__.removesuffix("DataModule"),  # type: ignore[arg-type]
         ),
         **{field.name: getattr(config.dataloading, field.name) for field in fields(config.dataloading)},
+        **kwargs,
     }
 
     file_paths: List[Path]
