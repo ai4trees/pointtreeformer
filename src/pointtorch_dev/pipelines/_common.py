@@ -223,7 +223,7 @@ def register_checkpoint_safe_globals() -> None:
     torch.serialization.add_safe_globals(_checkpoint_safe_globals())  # type: ignore[arg-type]
 
 
-def _merge_configs(base_config: Any, override_config: Any) -> Any:
+def _merge_configs(base_config: Any, override_config: Any) -> Any:  # pylint: disable=too-many-branches
     """
     Merges a base configuration with an override configuration. Values from the override configurations that are not
     :code:`None` overwrite values in the base configuration.
@@ -262,7 +262,13 @@ def _merge_configs(base_config: Any, override_config: Any) -> Any:
             else:
                 base_value = getattr(merged_config, field.name)
             if base_value is not None:
-                value = _merge_configs(base_value, value)
+                if (
+                    type(base_value) is type(value)
+                    or is_dataclass(base_value)
+                    and base_value.__class__.__name__.removesuffix("Config")
+                    == value.__class__.__name__.removesuffix("InferenceConfig")
+                ):
+                    value = _merge_configs(base_value, value)
 
         if isinstance(base_config, dict):
             merged_config[field.name] = value
