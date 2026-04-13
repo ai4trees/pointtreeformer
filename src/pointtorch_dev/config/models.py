@@ -42,6 +42,7 @@ class ModelConfig:
     learning_rate_scheduler_min_lr: float = 0.0
     learning_rate_scheduler_power: float = 0.9
     learning_rate_scheduler_warmup: int = 0
+    log_metrics_per_file: bool = False
     metrics_device: str = "cpu"
     metrics_voxel_size: Optional[float] = None
     optimizer: str = "adam_w"
@@ -54,6 +55,7 @@ class InferenceModelConfig:
     Model configuration that can be used to override certain model settings during inference.
     """
 
+    log_metrics_per_file: bool = False
     metrics_device: Optional[str] = None
     metrics_voxel_size: Optional[float] = None
     save_input_dir: Optional[str] = None
