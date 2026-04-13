@@ -854,14 +854,17 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             instance_masks, current_instance_scores = self._predict_instances(
                 batch_mask_logits, batch_scores, batch_voxel_to_point
             )
-            instance_scores.append(current_instance_scores)
 
-            for instance_mask in instance_masks:
+            valid_mask = torch.zeros(len(instance_masks), dtype=torch.bool, device=instance_masks.device)
+
+            for idx, instance_mask in enumerate(instance_masks):
                 # Get the point indices for this instance
                 instance_indices = point_indices[batch_mask_indices[instance_mask]]
 
                 if len(instance_indices) > 0:
                     instance_proposals.append(instance_indices)
+                    valid_mask[idx] = True
+            instance_scores.append(current_instance_scores[valid_mask])
 
         if len(instance_scores) > 0:
             instance_scores_torch = torch.concatenate(instance_scores)
