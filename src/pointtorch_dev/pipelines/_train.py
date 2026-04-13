@@ -6,6 +6,7 @@ import os
 from typing import Any, Dict, List
 
 import torch
+import wandb
 from lightning.pytorch import Trainer, seed_everything
 from lightning.pytorch.callbacks import Callback, ModelCheckpoint
 from lightning.pytorch.loggers import WandbLogger
@@ -43,6 +44,9 @@ def _create_wandb_logger(config: TrainingConfig) -> WandbLogger:
     if config.wandb_run_id is not None:
         wandb_kwargs["id"] = config.wandb_run_id
         wandb_kwargs["resume"] = "allow"
+
+    if config.wandb_init_timeout is not None:
+        wandb_kwargs["settings"] = wandb.Settings(init_timeout=config.wandb_init_timeout)
 
     return WandbLogger(**wandb_kwargs)
 

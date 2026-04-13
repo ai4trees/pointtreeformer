@@ -80,6 +80,7 @@ class TrainingConfig:
     run_name: str = MISSING
     wandb_run_id: Optional[str] = None
     wandb_log_model: bool = False
+    wandb_init_timeout: Optional[float] = None
     task: str = MISSING
     dataset: DataModuleConfig = MISSING
     dataloading: DataloaderConfig = MISSING
