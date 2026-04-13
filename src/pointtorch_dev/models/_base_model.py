@@ -23,7 +23,8 @@ from .backbones import PointTransformerV3, UNet
 from .tile_mergers import DefaultTileMerger
 
 MetricConfig = TypedDict(
-    "MetricConfig", {"key": str, "metric": Union[Metric, MetricCollection], "input_keys": List[str]}
+    "MetricConfig",
+    {"key": str, "metric": Union[Metric, MetricCollection], "input_keys": List[str], "reduce_per_dataset": bool},
 )
 StateArrayConfig = TypedDict(
     "StateArrayConfig",
@@ -216,7 +217,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         setattr(self, f"state_dict_{key}", state_dict)
 
-    def add_metric(self, key: str, metric: Union[Metric, MetricCollection], input_keys: List[str]) -> None:
+    def add_metric(
+        self, key: str, metric: Union[Metric, MetricCollection], input_keys: List[str], reduce_per_dataset: bool
+    ) -> None:
         """
         Registers a metric to be computed when evaluating the model.
 
@@ -234,7 +237,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         if key in self._metric_config:
             raise ValueError(f"Metric {key} already exists.")
 
-        self._metric_config[key] = {"metric": metric, "input": input_keys}
+        self._metric_config[key] = {"metric": metric, "input": input_keys, "reduce_per_dataset": reduce_per_dataset}
         # metric initialization is deffered to _initialize_metrics method
         self._metrics[key] = torch.nn.ModuleDict()
 
@@ -805,13 +808,18 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 for key in metric_config["input"]
             ]
 
+            metric_kwargs = {}
+            if metric_config["reduce_per_dataset"]:
+                metric_kwargs["reduce"] = True
+
             dataset_keys = [f"{dataset_partition}/total"]
             if self._log_metrics_per_file:
                 dataset_keys.append(f"{dataset_partition}/{dataset_id}")
 
             for dataset_key in dataset_keys:
+                print("dataset_id", dataset_id)
                 metric = cast(torch.nn.ModuleDict, self._metrics[metric_key])[dataset_key]
-                cast(Metric, metric).update(*metric_inputs)
+                cast(Metric, metric).update(*metric_inputs, **metric_kwargs)
 
     def _log_metrics(self, dataset_partition: Literal["train", "val", "test"]) -> None:
         """

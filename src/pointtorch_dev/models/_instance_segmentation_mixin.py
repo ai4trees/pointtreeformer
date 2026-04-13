@@ -118,6 +118,7 @@ class InstanceSegmentationMixin:
                 "key": "instance_segmentation",
                 "metric": metric_collection,
                 "input_keys": ["instance_segmentation", "instance_segmentation_target"],
+                "reduce_per_dataset": True,
             }
         ]
 

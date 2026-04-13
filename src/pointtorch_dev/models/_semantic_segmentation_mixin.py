@@ -153,7 +153,12 @@ class SemanticSegmentationMixin:
         else:
             key = "semantic_segmentation"
 
-        return {"key": key, "metric": metric_collection, "input_keys": [key, f"{key}_target"]}
+        return {
+            "key": key,
+            "metric": metric_collection,
+            "input_keys": [key, f"{key}_target"],
+            "reduce_per_dataset": False,
+        }
 
     def semantic_segmentation_output_columns(self, with_coarse_segmentation: bool = False) -> List[Dict[str, str]]:
         """
