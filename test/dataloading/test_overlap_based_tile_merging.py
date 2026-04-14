@@ -17,15 +17,21 @@ class TestOverlapBasedTileMerging:
     def test_overlap_based_tile_merging(
         self, compute_overlap_only_for_overlapping_area: bool, merging_criterion: Literal["iou", "overlap_smaller"]
     ):
-        full_instance_ids = np.array([-1, -1, 0, 0, -1, -1, -1, -1, -1, 1, -1, 2, 2, 2], dtype=np.int64)
-        tile_instance_ids = np.array([1, 1, 1, 0, 0, 2, 2, 2, 2, -1], dtype=np.int64)
-        point_indices = np.array([1, 2, 3, 5, 6, 7, 8, 9, 10, 11], dtype=np.int64)
-        is_in_buffer = np.array([False, True, True, False, False, False, False, True, True, True], dtype=bool)
+        full_instance_ids = np.array([-1, -1, 0, 0, 0, 0, 0, -1, -1, -1, -1, -1, 1, -1, 2, 2, 2], dtype=np.int64)
+        tile_instance_ids = np.array([1, 1, 1, 1, 1, 1, 0, 0, 2, 2, 2, 2, -1], dtype=np.int64)
+        point_indices = np.array([1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14], dtype=np.int64)
+        is_in_buffer = np.array(
+            [False, True, True, False, False, False, False, False, False, False, True, True, True], dtype=bool
+        )
 
         if merging_criterion == "iou":
-            expected_merged_instance_ids = np.array([-1, 0, 0, 0, -1, 3, 3, 4, 4, 1, 4, 2, 2, 2], dtype=np.int64)
+            expected_merged_instance_ids = np.array(
+                [-1, 0, 0, 0, 0, 0, 0, -1, 3, 3, 4, 4, 1, 4, 2, 2, 2], dtype=np.int64
+            )
         else:
-            expected_merged_instance_ids = np.array([-1, 0, 0, 0, -1, 3, 3, 1, 1, 1, 1, 2, 2, 2], dtype=np.int64)
+            expected_merged_instance_ids = np.array(
+                [-1, 0, 0, 0, 0, 0, 0, -1, 3, 3, 1, 1, 1, 1, 2, 2, 2], dtype=np.int64
+            )
 
         merged_instance_ids = overlap_based_tile_merging(
             full_instance_ids,

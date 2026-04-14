@@ -8,7 +8,7 @@ import numpy as np
 import numpy.typing as npt
 
 
-def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-branches
+def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
     full_instance_ids: npt.NDArray,
     tile_instance_ids: npt.NDArray,
     point_indices: npt.NDArray,
@@ -83,6 +83,10 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         instance = point_indices[instance_mask]
 
         previous_instance_ids = full_instance_ids[instance]
+        if compute_overlap_only_for_overlapping_area:
+            previous_instance_ids_merge_area = previous_instance_ids[is_in_buffer[instance_mask]]
+        else:
+            previous_instance_ids_merge_area = previous_instance_ids
 
         if is_in_buffer[instance_mask].all():
             continue
@@ -91,12 +95,12 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         if (previous_instance_ids != invalid_instance_id).all():
             continue
 
-        if (previous_instance_ids == invalid_instance_id).all():
+        if (previous_instance_ids_merge_area == invalid_instance_id).all():
             full_instance_ids[instance] = next_instance_id
             next_instance_id += 1
             continue
 
-        overlapping_instance_ids, intersections = np.unique(previous_instance_ids, return_counts=True)
+        overlapping_instance_ids, intersections = np.unique(previous_instance_ids_merge_area, return_counts=True)
         intersections = intersections[overlapping_instance_ids != invalid_instance_id]
         overlapping_instance_ids = overlapping_instance_ids[overlapping_instance_ids != invalid_instance_id]
         intersections = intersections.astype(np.float32)
