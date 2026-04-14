@@ -1031,6 +1031,16 @@ class TestOneFormer3DHead:
                 **model_config,
             ).to(device)
 
+    def test_invalid_matcher(self, device, model_config):
+        model_config["matcher_config"] = HungarianMatcherConfig()
+        model_config["matcher_config"].type = "invalid"
+
+        with pytest.raises(ValueError):
+            OneFormer3DHead(
+                query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
+                **model_config,
+            ).to(device)
+
     def test_invalid_query_initializer_matcher_combination(self, device, model_config):
         model_config["matcher_config"] = One2ManyMatcherConfig()
 

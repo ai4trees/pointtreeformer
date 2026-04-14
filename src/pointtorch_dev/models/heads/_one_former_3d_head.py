@@ -66,8 +66,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         instance_mask_score_normalization_threshold: Threshold for computing the quality of predicted instance masks.
             The mask quality is computed by dividing the sum of all mask probability values that are above this
             threshold by the total sum of all mask probability values. The mask quality is then multiplied with the
-            instance confidence scores. If set to :code:`None`, no mask quality normalization is applied. Defaults to
-            0.01.
+            instance confidence scores. If set to :code:`None` or a non-positive value, no mask quality normalization is
+            applied. Defaults to 0.01.
         point_score_threshold: Minimum confidence score for including a point/voxel in an instance mask. Defaults to
             0.15.
         non_maximum_supression: Whether non-maximum suppression should be applied to the predicted instance masks.
@@ -110,6 +110,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
     Raises:
         ValueError: If no query initializers are specified.
         ValueError: If an unknown query initializer is specified.
+        ValueError: If an unknown query matcher is specified.
         ValueError: If a learned query initializer is used together with a matcher other than Hungarian matching.
         ValueError: If :code:`coarse_class_to_id` is :code:`None` and the specified query initializer type requires
             coarse semantic class mappings.
@@ -263,6 +264,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             self.matcher = SparseMatcher(**matcher_config_dict)
         elif self.matcher_type == "one2many":
             self.matcher = One2ManyMatcher()
+        else:
+            raise ValueError(f"Unsupported query matcher type: {self.matcher_type}.")
 
         self._semantic_loss_weight = semantic_loss_weight
 
@@ -423,7 +426,10 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         topk_mask_probs = topk_mask_logits.sigmoid()
 
         # Optionally normalize scores by mask quality (average probability over confident voxels)
-        if self.instance_mask_score_normalization_threshold is not None:
+        if (
+            self.instance_mask_score_normalization_threshold is not None
+            and self.instance_mask_score_normalization_threshold > 0
+        ):
             binary_mask_for_norm = topk_mask_probs > self.instance_mask_score_normalization_threshold
             mask_quality = (topk_mask_probs * binary_mask_for_norm).sum(1) / (binary_mask_for_norm.sum(1) + 1e-6)
             topk_scores = topk_scores * mask_quality
@@ -1305,7 +1311,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     target_instance_ids_points[batch_mask_points],
                     target_instance_ids_voxels[batch_mask_voxels],
                     mask_logits[batch_idx][: -self.num_classes, :],
-                    scores[batch_idx],
+                    scores[batch_idx][: -self.num_classes],
                     target_instance_size_ratios[batch_idx.item()],
                     batch_voxel_query_indices,
                     batch_voxel_to_point,
