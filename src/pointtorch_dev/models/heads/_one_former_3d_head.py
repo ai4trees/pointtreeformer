@@ -210,7 +210,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                         **query_initializer_config_dict,
                     )
                 )
-            if query_initializer_type == "crown_top":
+            elif query_initializer_type == "crown_top":
                 self.query_initializers.append(
                     CrownTopQueryInitializer(
                         input_channels=input_channels,
@@ -250,6 +250,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                         **query_initializer_config_dict,
                     )
                 )
+            else:
+                raise ValueError(f"Unknown query initializer type: {query_initializer_type}.")
 
         if "learned_queries" in self.query_initializer_types and self.matcher_type != "hungarian":
             raise ValueError("Learned query initializer requires Hungarian matcher.")
@@ -584,7 +586,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         else:
             downsampled_instance_embeddings = None
         if semantic_labels is not None:
-            downsampled_semantic_labels = majority_voting(semantic_labels, voxel_batch_indices)
+            downsampled_semantic_labels = majority_voting(semantic_labels[sorting_indices], voxel_batch_indices)
         else:
             downsampled_semantic_labels = None
 
