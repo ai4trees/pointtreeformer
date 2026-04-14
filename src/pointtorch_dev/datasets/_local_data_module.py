@@ -25,7 +25,7 @@ class LocalDataModule(PointCloudDataModule):
             data module.
         id_to_class: Mapping of numeric class IDs to class names for the unprocessed files. Defaults to :code:`None`.
         classes_with_instance_labels: A dictionary defining the semantic classes for which instance labels are
-        available. Defaults to :code:`None`.
+            available. Defaults to :code:`None`.
         classes_to_drop: Names of classes for which the points should be removed during preprocessing. Defaults to
             :code:`None`.
         semantic_segmentation_target_column: Name of the point cloud column containing the class IDs for semantic
@@ -157,17 +157,14 @@ class LocalDataModule(PointCloudDataModule):
         Args:
             split_name: String that is one of 'train', 'val', 'test'
 
-        Raises:
-            FileNotFoundError: If no valid point cloud files for the given split are found in the dataset directory.
-
         Returns:
-            Valid point cloud file paths
+            Valid point cloud file paths.
         """
 
         split_dir = self._unprocessed_dir / split_name
 
         if not split_dir.exists():
-            raise FileNotFoundError(f"Expected directory '{split_dir}' not found.")
+            return []
 
         reader = PointCloudReader()
         supported_extensions = reader.supported_file_formats()
@@ -177,9 +174,6 @@ class LocalDataModule(PointCloudDataModule):
             if file_path.is_file():
                 if file_path.suffix[1:].lower() in supported_extensions:
                     valid_files.append(file_path)
-
-        if len(valid_files) == 0:
-            raise FileNotFoundError(f"No valid point cloud files found in '{split_name}' split at '{split_dir}'.")
 
         return valid_files
 

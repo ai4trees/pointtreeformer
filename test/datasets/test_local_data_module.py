@@ -21,14 +21,6 @@ class TestLocalDataModule:
         shutil.rmtree(cache_dir)
 
     @pytest.fixture
-    def no_valid_files(self, unprocessed_dir: str):
-        unprocessed_dir = Path(unprocessed_dir)
-
-        train_dir = unprocessed_dir / "train"
-        train_dir.mkdir(parents=True)
-        (train_dir / "point_cloud.pdf").touch()
-
-    @pytest.fixture
     def valid_dataset_dir(self, unprocessed_dir: str, point_cloud: PointCloud):
         unprocessed_dir = Path(unprocessed_dir)
 
@@ -39,14 +31,10 @@ class TestLocalDataModule:
             point_cloud.to(str(file_path))
 
     def test_missing_file(self, unprocessed_dir: str, preprocessed_dir: str):
-        with pytest.raises(FileNotFoundError):
-            LocalDataModule(unprocessed_dir=str(unprocessed_dir), preprocessed_dir=str(preprocessed_dir))
+        local_dataset = LocalDataModule(unprocessed_dir=str(unprocessed_dir), preprocessed_dir=str(preprocessed_dir))
 
-    def test_no_valid_files(
-        self, no_valid_files, unprocessed_dir: str, preprocessed_dir: str
-    ):  # pylint: disable=unused-argument
-        with pytest.raises(FileNotFoundError):
-            LocalDataModule(unprocessed_dir=str(unprocessed_dir), preprocessed_dir=str(preprocessed_dir))
+        for subset in [None, "train", "val", "test"]:
+            assert len(local_dataset.file_paths(subset)) == 0
 
     def test_valid_dataset_initialization(
         self, valid_dataset_dir, unprocessed_dir: str, preprocessed_dir: str
