@@ -715,18 +715,19 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 ("state_dict", self._state_dict_config.keys()),
             ]:
                 for key in keys:
-                    state_object = getattr(self, f"{prefix}_{key}")[dataset_partition]
+                    state_partition = getattr(self, f"{prefix}_{key}")
+                    state_object = state_partition[dataset_partition]
 
                     if dataset_partition == current_dataset_partition:
-                        for dataset_id in state_object.get(dataset_partition, []):
+                        for dataset_id in list(state_object.keys()):
                             if self.prediction_finished[dataset_partition][dataset_id]:
-                                state_object[dataset_partition].pop(dataset_id)
+                                state_object.pop(dataset_id)
                     else:
-                        for dataset_id in state_object.get(dataset_partition, []):
+                        for dataset_id in state_object:
                             if not self.prediction_finished[dataset_partition][dataset_id]:
                                 raise RuntimeError(f"Encountered incomplete prediction state for {dataset_id}.")
 
-                        state_object[dataset_partition] = {}
+                        state_partition[dataset_partition] = {}
 
             if dataset_partition == current_dataset_partition:
                 dataset_ids = list(self.prediction_finished[dataset_partition].keys())

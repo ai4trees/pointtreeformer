@@ -81,9 +81,10 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
         tile_idx = 0
         for idx, (trees, split_dataset) in enumerate(self._trees):
             dataset = generate_test_point_cloud(trees, point_spacing=voxel_size)
-            self._dataset_sizes[f"test_{idx}"] = len(dataset[0])
 
             xyz, classification, instance_ids, instance_offsets, intensities, class_to_id, id_to_class = dataset
+
+            self._dataset_sizes[f"test_{idx}"] = len(xyz)
 
             if self._voxel_size is not None:
                 is_in_downsampled = np.zeros(len(xyz), dtype=bool)
@@ -135,7 +136,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                             id_to_class,
                         )
                     )
-                    self._is_in_buffer.append(is_in_buffer)
+                    self._is_in_buffer.append(is_in_buffer[mask])
                     self._point_indices.append(indices[mask])
                     self._dataset_idx[tile_idx] = idx
                     tile_idx += 1
@@ -221,7 +222,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
 
             is_in_buffer = self._is_in_buffer[tile_idx]
 
-            selected_indices = np.nonzero(is_in_downsampled)[0]
+            selected_indices = np.flatnonzero(is_in_downsampled)
 
             not_selected_indices = np.setdiff1d(np.arange(len(xyz), dtype=np.int64), selected_indices)
             not_selected_indices = not_selected_indices[np.logical_not(is_in_buffer[not_selected_indices])]
