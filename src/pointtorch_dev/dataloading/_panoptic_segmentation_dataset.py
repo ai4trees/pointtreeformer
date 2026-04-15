@@ -735,12 +735,11 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             for transform in self._transforms:
                 point_cloud = transform(point_cloud)
 
-        if self._stage == "train":
-            permutation = self._generator.permutation(len(point_cloud))  # type: ignore[union-attr]
-            point_cloud = cast(PointCloud, point_cloud.iloc[permutation])
-            is_in_buffer = is_in_buffer[permutation]
-            if is_in_center is not None:
-                is_in_center = is_in_center[permutation]
+        permutation = self._generator.permutation(len(point_cloud))  # type: ignore[union-attr]
+        point_cloud = cast(PointCloud, point_cloud.iloc[permutation])
+        is_in_buffer = is_in_buffer[permutation]
+        if is_in_center is not None:
+            is_in_center = is_in_center[permutation]
 
         if self._mask_column is not None:
             mask = point_cloud[self._mask_column].to_numpy(dtype=bool)

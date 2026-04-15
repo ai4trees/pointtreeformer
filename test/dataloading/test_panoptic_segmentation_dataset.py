@@ -1099,13 +1099,13 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         num_calls = 5
         tiles = [dataset[np.array([0.0, 1.0])] for _ in range(num_calls)]
 
-        # verify that the tile points have been shuffled even after all data augmentations, but only in train mode
+        # verify that the tile points have been shuffled even after all data augmentations
         # test for multiple calls to effectively guarantee that a shuffling can be observed like this
         shuffling_applied = any(
             not np.array_equal(np.arange(len(tiles[i]["indices"])), np.argsort(tiles[i]["indices"]))
             for i in range(num_calls)
         )
-        assert shuffling_applied == (stage == "train")
+        assert shuffling_applied
 
     def test_custom_random_generator(self, point_cloud: PointCloud, cache_dir: Path):
         dataset = PanopticSegmentationDataset(
@@ -1172,14 +1172,13 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         tiles_3 = get_tiles(seed=0, new_seed=42)
         tiles_4 = get_tiles(seed=None)
 
-        # in train mode, verify identical result for same seed and different result for random seed
-        # in test mode, verify identical result for same seed as well as random seed
+        # verify identical result for same seed and different result for random seed
         equal_same_seed = all(is_tile_equal(tiles_1[i], tiles_2[i]) for i in range(num_calls))
         equal_same_set_seed = all(is_tile_equal(tiles_1[i], tiles_3[i]) for i in range(num_calls))
         equal_random_seed = all(is_tile_equal(tiles_1[i], tiles_4[i]) for i in range(num_calls))
         assert equal_same_seed
         assert equal_same_set_seed
-        assert equal_random_seed == (stage != "train")
+        assert not equal_random_seed
 
     def test_empty_tile_train(self, point_cloud: PointCloud, cache_dir: Path):
         dataset = PanopticSegmentationDataset(
