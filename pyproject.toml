@@ -18,6 +18,7 @@ classifiers = [
 keywords = ["point cloud", "deep learning"]
 requires-python = ">=3.11"
 dependencies = [
+    "baybe",
     "certifi",
     "fire",
     "hydra-core",

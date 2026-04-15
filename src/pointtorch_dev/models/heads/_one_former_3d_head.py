@@ -186,6 +186,12 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         if len(query_initializers) == 0:
             raise ValueError("At least one query initializer must be configured.")
 
+        # ForestFormer3D should always be the last query initializer since it may use the queries of other query
+        # initializers as input
+        query_initializers = sorted(
+            query_initializers,
+            key=lambda initializer_config: initializer_config.type == "forest_former_3d",
+        )
         self.query_initializer_types = [query_initializer.type for query_initializer in query_initializers]
         if "treeiso_net" in self.query_initializer_types and coarse_class_to_id is None:
             raise ValueError("coarse_class_to_id must be specified for TreeisoNet query initializer.")
@@ -624,6 +630,20 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 if instance_embeddings is None:
                     raise ValueError("Instance embeddings must be provided for ForestFormer3D query initialization.")
 
+                other_query_indices: Optional[List[torch.Tensor]] = None
+
+                if any(query_indices_list is not None for query_indices_list in voxel_query_indices_list):
+                    other_query_indices_list: List[List[torch.Tensor]] = [[] for _ in range(batch_size)]
+                    for query_indices_list in voxel_query_indices_list:
+                        if query_indices_list is None:
+                            continue
+
+                        for batch_idx in range(batch_size):
+                            other_query_indices_list[batch_idx].append(query_indices_list[batch_idx])
+                    other_query_indices = [
+                        torch.cat(other_query_indices_list[batch_idx]) for batch_idx in range(batch_size)
+                    ]
+
                 queries, voxel_query_indices = query_initializer(
                     downsampled_features,
                     downsampled_instance_embeddings,
@@ -631,6 +651,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     downsampled_point_cloud_sizes,
                     semantic_labels=downsampled_semantic_labels,
                     input_xyz=xyz_downsampled,
+                    other_query_indices=other_query_indices,
                 )
             elif query_initializer_type == "treeiso_net":
                 if semantic_labels is None:

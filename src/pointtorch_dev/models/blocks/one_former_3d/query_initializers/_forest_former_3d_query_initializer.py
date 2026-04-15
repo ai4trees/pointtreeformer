@@ -2,11 +2,12 @@
 
 __all__ = ["ForestFormer3DQueryInitializer"]
 
-from typing import Any, cast, Dict, List, Optional, Tuple
+from typing import Any, cast, Collection, Dict, List, Literal, Optional, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
 import torch
+from baybe.utils.sampling_algorithms import farthest_point_sampling
 from pointtree.operations import create_digital_terrain_model, distance_to_dtm
 from torch import nn
 from torch_cluster import fps
@@ -253,7 +254,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
 
         return torch.tensor(query_counts, dtype=torch.float, device=xyz.device)
 
-    def forward(  # pylint: disable=too-many-locals, too-many-positional-arguments
+    def forward(  # pylint: disable=too-many-locals, too-many-positional-arguments, too-many-branches, too-many-statements
         self,
         backbone_features: torch.Tensor,
         instance_embeddings: torch.Tensor,
@@ -261,6 +262,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
         point_cloud_sizes: torch.Tensor,
         semantic_labels: Optional[torch.Tensor] = None,
         input_xyz: Optional[torch.Tensor] = None,
+        other_query_indices: Optional[List[torch.Tensor]] = None,
     ) -> Tuple[List[torch.Tensor], List[torch.Tensor]]:
         """
         Generate queries using the ForestFormer3D initializer.
@@ -274,6 +276,9 @@ class ForestFormer3DQueryInitializer(nn.Module):
                 if :code:`target_classes` (constructor argument) or :code:`adaptive_num_instance_queries` is set.
             input_xyz: xyz-coordinates of the input points. Required if :code:`adaptive_num_instance_queries`
                 (constructor argument) is set.
+            other_query_indices: Indices of points already selected as a query by other query initializers. These points
+                are used to initialize the farthest-point sampling used in this query initialier, so that these points
+                are not selected as query again.
 
         Returns: A tuple with the following elements:
             - :code:`queries`: Query embedding vectors. The last :code:`num_classes` queries are semantic queries.
@@ -309,8 +314,6 @@ class ForestFormer3DQueryInitializer(nn.Module):
         device = backbone_features.device
         batch_size = len(point_cloud_sizes)
 
-        queries: List[torch.Tensor] = []
-
         if self._adaptive_num_instance_queries:
             if input_xyz is None:
                 raise ValueError("input_xyz must be provided if adaptive_num_instance_queries is enabled.")
@@ -332,10 +335,12 @@ class ForestFormer3DQueryInitializer(nn.Module):
             if semantic_labels is None:
                 raise ValueError("Semantic segmentation labels must be provided if target class IDs are specified.")
 
-            filtered_indices = torch.where(torch.isin(semantic_labels, self.target_class_ids))[0]
+            filter_mask = torch.isin(semantic_labels, self.target_class_ids)
+            filtered_indices = torch.where(filter_mask)[0]
             filtered_batch_indices = batch_indices[filtered_indices]
             filtered_point_cloud_sizes = torch.bincount(filtered_batch_indices, minlength=batch_size)
         else:
+            filter_mask = torch.ones(len(batch_indices), dtype=torch.bool, device=device)
             filtered_indices = torch.arange(len(batch_indices), dtype=torch.long, device=device)
             filtered_batch_indices = batch_indices
             filtered_point_cloud_sizes = point_cloud_sizes
@@ -346,33 +351,95 @@ class ForestFormer3DQueryInitializer(nn.Module):
 
         num_non_empty_batch_items = int(non_empty_batch_items.sum().item())
 
-        if num_non_empty_batch_items > 0:
+        if num_non_empty_batch_items == 0:
+            queries = [self.query_embedding.weight.clone() for _ in range(batch_size)]
+            selected_indices_list = [torch.empty((0,), dtype=torch.long, device=device) for _ in range(batch_size)]
+
+            return queries, selected_indices_list
+
+        queries = []
+        selected_indices_list = []
+        if other_query_indices is None:
             sampling_ratios = torch.zeros(num_non_empty_batch_items, dtype=torch.float, device=device)
             sampling_ratios = torch.minimum(
                 num_instance_queries[non_empty_batch_items] / filtered_point_cloud_sizes[non_empty_batch_items],
                 torch.ones(num_non_empty_batch_items, dtype=torch.float, device=device),
             )
 
-            selected_indices = fps(
+            selected_indices_torch = fps(
                 instance_embeddings[filtered_indices],
                 cast(torch.Tensor, make_labels_consecutive(filtered_batch_indices)),
                 ratio=sampling_ratios,
             )
-            selected_indices = filtered_indices[selected_indices]
+            selected_indices_torch = filtered_indices[selected_indices_torch]
+
+            num_samples_per_batch_item = torch.bincount(batch_indices[selected_indices_torch], minlength=batch_size)
+
+            instance_queries = self.query_projection(backbone_features[selected_indices_torch])
+            instance_queries_list = list(torch.split(instance_queries, num_samples_per_batch_item.cpu().tolist()))
+
+            selected_indices_list = list(torch.split(selected_indices_torch, num_samples_per_batch_item.cpu().tolist()))
+            batch_boundaries = torch.cumsum(point_cloud_sizes, dim=0)
+
+            for batch_idx in range(batch_size):
+                queries.append(torch.cat((instance_queries_list[batch_idx], self.query_embedding.weight), dim=0))
+                if batch_idx > 0:
+                    selected_indices_list[batch_idx] = (
+                        selected_indices_list[batch_idx] - batch_boundaries[batch_idx - 1]
+                    )
+
         else:
-            selected_indices = torch.empty((0,), dtype=torch.long, device=device)
+            for batch_idx in range(batch_size):
+                if not non_empty_batch_items[batch_idx]:
+                    queries.append(self.query_embedding.weight.clone())
+                    selected_indices_list.append(torch.empty((0,), dtype=torch.long, device=device))
+                    continue
 
-        num_samples_per_batch_item = torch.bincount(batch_indices[selected_indices], minlength=batch_size)
+                batch_item_mask = torch.nonzero(batch_indices == batch_idx, as_tuple=False).flatten()
+                batch_backbone_features = backbone_features[batch_item_mask]
+                batch_instance_embeddings = instance_embeddings[batch_item_mask]
+                batch_filter_mask = filter_mask[batch_item_mask]
 
-        instance_queries = self.query_projection(backbone_features[selected_indices])
-        instance_queries_list = list(torch.split(instance_queries, num_samples_per_batch_item.cpu().tolist()))
+                filtered_indices_batch_item = torch.arange(
+                    point_cloud_sizes[batch_idx].item(), dtype=torch.long, device=device
+                )[batch_filter_mask]
 
-        selected_indices_list = list(torch.split(selected_indices, num_samples_per_batch_item.cpu().tolist()))
-        batch_boundaries = torch.cumsum(point_cloud_sizes, dim=0)
+                other_queries_mask = np.zeros(cast(int, point_cloud_sizes[batch_idx].item()), dtype=bool)
+                other_queries_mask[other_query_indices[batch_idx].cpu().numpy()] = True
+                other_queries_mask = other_queries_mask[filtered_indices_batch_item.cpu().numpy()]
+                initialization: Union[Literal["farthest", "random"], Collection[int]]
+                initialization = np.flatnonzero(other_queries_mask).tolist()
 
-        for batch_idx in range(batch_size):
-            queries.append(torch.cat((instance_queries_list[batch_idx], self.query_embedding.weight), dim=0))
-            if batch_idx > 0:
-                selected_indices_list[batch_idx] = selected_indices_list[batch_idx] - batch_boundaries[batch_idx - 1]
+                num_queries_batch_item = min(
+                    int(num_instance_queries[batch_idx].item()),
+                    len(filtered_indices_batch_item) - len(initialization),
+                )
+                if num_queries_batch_item == 0:
+                    queries.append(self.query_embedding.weight.clone())
+                    selected_indices_list.append(torch.empty((0,), dtype=torch.long, device=device))
+                    continue
+
+                num_samples = num_queries_batch_item
+                if len(initialization) == 0:
+                    initialization = "farthest"
+                else:
+                    # BayBE includes initialization indices in its returned sample, so request enough total samples
+                    # and remove the seeded indices afterwards to obtain only newly selected queries.
+                    num_samples = min(num_queries_batch_item + len(initialization), len(filtered_indices_batch_item))
+
+                selected_indices = farthest_point_sampling(
+                    batch_instance_embeddings[filtered_indices_batch_item].cpu().numpy(),
+                    n_samples=num_samples,
+                    initialization=initialization,
+                )
+                if initialization != "farthest":
+                    selected_indices = np.setdiff1d(selected_indices, initialization)  # type: ignore[assignment]
+
+                selected_indices_torch = torch.tensor(selected_indices, dtype=torch.long, device=device)
+                selected_indices_batch_item = filtered_indices_batch_item[selected_indices_torch]
+                selected_indices_list.append(selected_indices_batch_item)
+
+                instance_queries = self.query_projection(batch_backbone_features[selected_indices_batch_item])
+                queries.append(torch.cat((instance_queries, self.query_embedding.weight), dim=0))
 
         return queries, selected_indices_list

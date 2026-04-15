@@ -14,8 +14,11 @@ class TestForestFormer3DQueryInitializer:
     """Tests for pointtorch_dev.models.blocks.oneformer_3d.query_initializers.ForestFormer3DQueryInitializer."""
 
     @pytest.mark.parametrize("use_semantic_labels", (True, False))
+    @pytest.mark.parametrize("use_other_queries", (True, False))
     @pytest.mark.parametrize("device", ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",))
-    def test_query_initialization(self, use_semantic_labels: bool, device: str):  # pylint: disable=too-many-locals
+    def test_query_initialization(
+        self, use_semantic_labels: bool, use_other_queries: bool, device: str
+    ):  # pylint: disable=too-many-locals
         num_input_points = 7
         input_channels = 32
         embeddding_dim = 64
@@ -48,8 +51,21 @@ class TestForestFormer3DQueryInitializer:
         else:
             semantic_labels = None
 
+        if use_other_queries:
+            other_query_indices = [
+                torch.tensor([0], dtype=torch.long, device=device),
+                torch.tensor([1], dtype=torch.long, device=device),
+            ]
+        else:
+            other_query_indices = None
+
         queries, selected_indices = query_initializer(
-            backbone_features, instance_embeddings, batch_indices, point_cloud_sizes, semantic_labels=semantic_labels
+            backbone_features,
+            instance_embeddings,
+            batch_indices,
+            point_cloud_sizes,
+            semantic_labels=semantic_labels,
+            other_query_indices=other_query_indices,
         )
 
         assert len(queries) == batch_size
@@ -58,7 +74,7 @@ class TestForestFormer3DQueryInitializer:
         assert queries[0].shape == (num_instance_queries + num_classes, embeddding_dim)
         assert queries[1].shape == (num_instance_queries + num_classes, embeddding_dim)
 
-        if use_semantic_labels:
+        if use_semantic_labels or use_other_queries:
             assert sorted(selected_indices[0].cpu().tolist()) == [1, 2]
             assert np.isin(selected_indices[1].cpu().numpy(), [0, 2]).sum() == 1
             assert 3 in selected_indices[1].cpu().numpy()
@@ -66,6 +82,99 @@ class TestForestFormer3DQueryInitializer:
             assert 0 in selected_indices[0]
             assert 1 in selected_indices[0] or 2 in selected_indices[0]
             assert 1 in selected_indices[1]
+
+    @pytest.mark.parametrize("num_points_not_covered_by_other_queries", (0, 1, 3))
+    @pytest.mark.parametrize("device", ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",))
+    def test_other_queries(
+        self, num_points_not_covered_by_other_queries: int, device: str
+    ):  # pylint: disable=too-many-locals
+        num_input_points = 8
+        input_channels = 32
+        embeddding_dim = 64
+        num_classes = 3
+        num_instance_queries = 2
+        class_to_id = {"non-tree": 0, "tree": 1}
+        target_classes = ["tree"]
+
+        query_initializer = ForestFormer3DQueryInitializer(
+            input_channels,
+            embeddding_dim,
+            num_classes,
+            num_instance_queries,
+            class_to_id=class_to_id,
+            target_classes=target_classes,
+        ).to(device)
+
+        backbone_features = torch.randn((num_input_points, input_channels), dtype=torch.float, device=device)
+        instance_embeddings = torch.tensor(
+            [
+                [0, 1, 0, 0],
+                [0, 0, 0, 0],
+                [0.1, 0, 0, 0],
+                [0, 0, 0, 0],
+                [9, 0, 0, 0],
+                [1, 0, 0, 0],
+                [3, 0, 0, 0],
+                [0, 0, 0, 0],
+            ],
+            dtype=torch.float,
+            device=device,
+        )
+        batch_indices = torch.tensor([0, 0, 0, 1, 1, 1, 1, 2], dtype=torch.long, device=device)
+        point_cloud_sizes = torch.tensor([3, 4, 1], dtype=torch.long, device=device)
+        batch_size = len(point_cloud_sizes)
+
+        semantic_labels = torch.tensor([1, 1, 1, 1, 1, 1, 1, 0], dtype=torch.long, device=device)
+
+        other_query_indices = None
+        if num_points_not_covered_by_other_queries == 0:
+            other_query_indices = [
+                torch.tensor([0, 1, 2], dtype=torch.long, device=device),
+                torch.tensor([0, 1, 2, 3], dtype=torch.long, device=device),
+                torch.tensor([], dtype=torch.long, device=device),
+            ]
+        elif num_points_not_covered_by_other_queries == 1:
+            other_query_indices = [
+                torch.tensor([0, 2], dtype=torch.long, device=device),
+                torch.tensor([0, 1, 3], dtype=torch.long, device=device),
+                torch.tensor([], dtype=torch.long, device=device),
+            ]
+        elif num_points_not_covered_by_other_queries == 3:
+            other_query_indices = [
+                torch.tensor([], dtype=torch.long, device=device),
+                torch.tensor([0], dtype=torch.long, device=device),
+                torch.tensor([], dtype=torch.long, device=device),
+            ]
+
+        queries, selected_indices = query_initializer(
+            backbone_features,
+            instance_embeddings,
+            batch_indices,
+            point_cloud_sizes,
+            semantic_labels=semantic_labels,
+            other_query_indices=other_query_indices,
+        )
+
+        print("selected_indices", selected_indices)
+
+        assert len(queries) == batch_size
+        assert len(selected_indices) == batch_size
+
+        if num_points_not_covered_by_other_queries == 0:
+            assert queries[0].shape == (num_classes, embeddding_dim)
+            assert queries[1].shape == (num_classes, embeddding_dim)
+            assert len(selected_indices[0]) == 0
+            assert len(selected_indices[1]) == 0
+        elif num_points_not_covered_by_other_queries == 1:
+            assert queries[0].shape == (1 + num_classes, embeddding_dim)
+            assert queries[1].shape == (1 + num_classes, embeddding_dim)
+            assert sorted(selected_indices[0].cpu().tolist()) == [1]
+            assert sorted(selected_indices[1].cpu().tolist()) == [2]
+        elif num_points_not_covered_by_other_queries == 3:
+            assert queries[0].shape == (num_instance_queries + num_classes, embeddding_dim)
+            assert queries[1].shape == (num_instance_queries + num_classes, embeddding_dim)
+            assert 0 not in selected_indices[1]
+        assert queries[2].shape == (num_classes, embeddding_dim)
 
     @pytest.mark.parametrize(
         "empty_xyz, empty_terrain, empty_understory",
@@ -142,9 +251,6 @@ class TestForestFormer3DQueryInitializer:
             semantic_labels=semantic_labels,
             input_xyz=input_xyz,
         )
-
-        print("queries", queries)
-        print("selected_indices", selected_indices)
 
         assert len(queries) == 1
         assert queries[0].shape == (expected_num_instance_queries + num_classes, 64)
