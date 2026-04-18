@@ -2,17 +2,17 @@
 
 __all__ = ["ForestFormer3DQueryInitializer"]
 
-from typing import Any, cast, Collection, Dict, List, Literal, Optional, Tuple, Union
+from typing import Any, cast, Dict, List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
 import torch
-from baybe.utils.sampling_algorithms import farthest_point_sampling
 from pointtree.operations import create_digital_terrain_model, distance_to_dtm
 from torch import nn
 from torch_cluster import fps
 
 from pointtorch.operations.torch import make_labels_consecutive
+from pointtorch_dev.operations.torch import farthest_point_sampling
 
 
 class ForestFormer3DQueryInitializer(nn.Module):
@@ -404,38 +404,28 @@ class ForestFormer3DQueryInitializer(nn.Module):
                     point_cloud_sizes[batch_idx].item(), dtype=torch.long, device=device
                 )[batch_filter_mask]
 
-                other_queries_mask = np.zeros(cast(int, point_cloud_sizes[batch_idx].item()), dtype=bool)
-                other_queries_mask[other_query_indices[batch_idx].cpu().numpy()] = True
-                other_queries_mask = other_queries_mask[filtered_indices_batch_item.cpu().numpy()]
-                initialization: Union[Literal["farthest", "random"], Collection[int]]
-                initialization = np.flatnonzero(other_queries_mask).tolist()
+                other_queries_mask = torch.zeros(
+                    cast(int, point_cloud_sizes[batch_idx].item()), device=device, dtype=torch.bool
+                )
+                other_queries_mask[other_query_indices[batch_idx]] = True
+                other_queries_mask = other_queries_mask[filtered_indices_batch_item]
+                initialization = torch.nonzero(other_queries_mask, as_tuple=False).flatten()
 
                 num_queries_batch_item = min(
                     int(num_instance_queries[batch_idx].item()),
-                    len(filtered_indices_batch_item) - len(initialization),
+                    max(0, len(filtered_indices_batch_item) - len(initialization)),
                 )
                 if num_queries_batch_item == 0:
                     queries.append(self.query_embedding.weight.clone())
                     selected_indices_list.append(torch.empty((0,), dtype=torch.long, device=device))
                     continue
 
-                num_samples = num_queries_batch_item
-                if len(initialization) == 0:
-                    initialization = "farthest"
-                else:
-                    # BayBE includes initialization indices in its returned sample, so request enough total samples
-                    # and remove the seeded indices afterwards to obtain only newly selected queries.
-                    num_samples = min(num_queries_batch_item + len(initialization), len(filtered_indices_batch_item))
-
-                selected_indices = farthest_point_sampling(
-                    batch_instance_embeddings[filtered_indices_batch_item].cpu().numpy(),
-                    n_samples=num_samples,
-                    initialization=initialization,
+                selected_indices_torch = farthest_point_sampling(
+                    batch_instance_embeddings[filtered_indices_batch_item],
+                    k=num_queries_batch_item,
+                    initialization=initialization if len(initialization) > 0 else None,
+                    include_initialization_in_output=False,
                 )
-                if initialization != "farthest":
-                    selected_indices = np.setdiff1d(selected_indices, initialization)  # type: ignore[assignment]
-
-                selected_indices_torch = torch.tensor(selected_indices, dtype=torch.long, device=device)
                 selected_indices_batch_item = filtered_indices_batch_item[selected_indices_torch]
                 selected_indices_list.append(selected_indices_batch_item)
 
