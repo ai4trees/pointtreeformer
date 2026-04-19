@@ -141,6 +141,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
 
     Raises:
         ValueError:
+              | If :code:`input_paths` is empty.
               | If :code:`batch_size` is not a positive integer.
               | If :code:`input_tile_width` is not a positive number.
               | If :code:`input_buffer_width` is a negative number.
@@ -195,6 +196,9 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         tree_mixing_config: Optional[TreeMixingConfig] = None,
         **dataset_kwargs,
     ):
+        if len(input_paths) == 0:
+            raise ValueError("Input paths are empty.")
+
         if batch_size <= 0:
             raise ValueError(f"Batch size must be positive: {batch_size}.")
 
