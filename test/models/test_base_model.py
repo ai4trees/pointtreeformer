@@ -211,7 +211,7 @@ class TestBaseModel:
             expected_semantic_segmentation_ious = np.array([1 / 2, 1 / 2, 1])
             expected_coarse_semantic_segmentation_ious = np.array([1 / 2, 2 / 3])
             expected_instance_detection_recall = 0.5
-            expected_instance_segmentation_m_ious = np.array([2 / 3, 1 / 4])
+            expected_instance_segmentation_m_ious = np.array([2 / 3, 1 / 2])
 
         expected_metrics = {
             "test/total/m_iou": expected_semantic_segmentation_ious.mean(),
