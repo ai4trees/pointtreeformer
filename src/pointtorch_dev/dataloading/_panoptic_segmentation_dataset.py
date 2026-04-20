@@ -569,7 +569,16 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                         tiles.append(PointCloud(hdf_store.get(key)))
 
         if len(tiles) == 0:
-            return PointCloud({"x": [], "y": [], "z": []}, identifier=self.dataset_id)
+            columns = [
+                "x",
+                "y",
+                "z",
+                self._semantic_segmentation_target_column,
+                self._instance_segmentation_target_column,
+                *self._columns,
+                *self._extra_columns,
+            ]
+            return PointCloud([], columns=columns, identifier=self.dataset_id)
         concat_tiles = pd.concat(tiles)
         if self._stage != "train":  # beware duplicate points due to applied buffer
             concat_tiles = concat_tiles.drop_duplicates(subset=["point_indices"], ignore_index=True)
@@ -854,6 +863,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
               | :math:`N` = number of points in the cropped point cloud tile
               | :math:`D` = number of point features
         """
+
+        if len(point_cloud) == 0:
+            return point_cloud, np.empty((0,), dtype=bool), np.empty((0,), dtype=bool)
 
         xy = point_cloud.xyz()[:, :2] - center_point
 
