@@ -13,7 +13,7 @@ env:
 jobs:
   sphinx:
     name: Build documentation
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     container:
       image: josafatburmeister/pointtorch:cpu
       volumes:
