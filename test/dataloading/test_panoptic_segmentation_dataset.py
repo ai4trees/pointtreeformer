@@ -519,7 +519,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             return_instance_size_ratios=return_instance_size_ratios,
         )
 
-        tile = dataset[np.array([0.0, 0.2])]
+        tile = dataset[np.array([0.0, 0.1])]
 
         if downsampled:
             expected_instance_size_ratios = {start_instance_id: 0.5}
