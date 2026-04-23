@@ -270,7 +270,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         batch_indices: torch.Tensor,
         point_cloud_sizes: torch.Tensor,
         batch: Dict[str, Union[List[str], torch.Tensor]],
-        buffer_mask: torch.Tensor,
+        buffer_mask: Optional[torch.Tensor],
     ) -> Dict[str, Any]:
         r"""
         Forward pass of the model. Must be overwritten in subclasses to implement model-specific behaviour.
@@ -282,6 +282,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             batch: Dictionary containing the model inputs and during training and evaluation also targets.
                 May be used to retrieve additional model inputs or add additional model targets to the output.
             buffer_mask: Boolean mask indicating which points are located in the buffer area of the input point clouds.
+                Only provided if a buffer region exists.
 
         Returns:
             A dictionary containing the model predictions. The keys depend on the task and the model architecture.
@@ -315,13 +316,13 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
 
             | where
             |
-            | :math:`N = \text{ number of points }`
-            | :math:`D = \text{ number of input feature channels }`
-            | :math:`B = \text{ batch size}`
-            | :math:`C = \text{ number of semantic classes }`
-            | :math:`C' = \text{ number of coarse semantic classes }`
-            | :math:`O = \text{ number of offset dimensions }`
-            | :math:`E = \text{ number of embedding dimensions }`
+            | :math:`N` = number of points
+            | :math:`D` = number of input feature channels
+            | :math:`B` = batch size
+            | :math:`C` = number of semantic classes
+            | :math:`C'` = number of coarse semantic classes
+            | :math:`O` = number of offset dimensions
+            | :math:`E` = number of embedding dimensions
         """
 
         device = points.device
@@ -373,7 +374,9 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
                     *args, semantic_segmentation_labels=semantic_segmentation_labels
                 )
                 for instance_proposal in current_instance_proposals:
-                    if buffer_mask[instance_proposal].all():
+                    if buffer_mask is not None and buffer_mask[instance_proposal].all():
+                        continue
+                    if len(instance_proposal) == 0:
                         continue
                     instance_proposals.append(instance_proposal)
                     instance_proposal_sizes.append(len(instance_proposal))
@@ -438,7 +441,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             loss = loss + local_loss
             loss_dict["score_net"] = local_loss
 
-        if not self._include_buffer_in_loss:
+        if not self._include_buffer_in_loss and "is_in_buffer" in batch:
             center_indices = torch.nonzero(
                 cast(torch.Tensor, torch.logical_not(cast(torch.Tensor, batch["is_in_buffer"])))
             ).view(-1)

@@ -14,9 +14,8 @@ class TestDefaultTileMerger:
     """Tests for pointtorch_dev.models.tile_mergers.DefaultTileMerger."""
 
     @pytest.mark.parametrize("use_torch", (True, False))
-    @pytest.mark.parametrize("use_buffer", (True, False))
     @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
-    def test_merge_tiles(self, use_torch: bool, use_buffer: bool, device: str):
+    def test_merge_tiles(self, use_torch: bool, device: str):
 
         state_array_segmentation = np.array([1, 2, 1, 3, 2, 0, 0, 3, 3, 0], np.int64)
         state_array_key = "segmentation"
@@ -26,10 +25,7 @@ class TestDefaultTileMerger:
             "indices": torch.tensor([5, 2, 4, 6, 9]),
         }
 
-        if use_buffer:
-            tile_dict["is_in_buffer"] = torch.tensor([False, True, True, False, False], device=device)
-        else:
-            tile_dict["is_in_center"] = torch.tensor([True, False, False, True, True], device=device)
+        tile_dict["is_in_center"] = torch.tensor([True, False, False, True, True], device=device)
 
         if use_torch:
             tile_dict[state_array_key] = torch.from_numpy(tile_dict[state_array_key]).to(device)

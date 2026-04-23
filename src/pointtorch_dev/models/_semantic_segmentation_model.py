@@ -109,7 +109,7 @@ class SemanticSegmentationModel(BaseModel, SemanticSegmentationMixin):
         batch_indices: torch.Tensor,
         point_cloud_sizes: torch.Tensor,
         batch: Dict[str, Union[List[str], torch.Tensor]],
-        buffer_mask: torch.Tensor,  # pylint: disable=unused-argument
+        buffer_mask: Optional[torch.Tensor],  # pylint: disable=unused-argument
     ) -> Dict[str, torch.Tensor]:
         r"""
         Forward pass of the model.
@@ -119,6 +119,7 @@ class SemanticSegmentationModel(BaseModel, SemanticSegmentationMixin):
             batch_indices: Indices indicating to which input point cloud each point in the batch belongs.
             point_cloud_sizes: Number of points contained in each input point cloud.
             buffer_mask: Boolean mask indicating which points are located in the buffer area of the input point clouds.
+                Only provided if a buffer region exists.
 
         Returns: A dictionary containing the model predictions with the following keys:
             - :code:`"semantic_segmentation"`: Semantic segmentation logits
@@ -182,7 +183,7 @@ class SemanticSegmentationModel(BaseModel, SemanticSegmentationMixin):
         loss = torch.tensor(0.0, device=device, dtype=torch.float)
         loss_dict: Dict[str, torch.Tensor] = {}
 
-        if not self._include_buffer_in_loss:
+        if not self._include_buffer_in_loss and "is_in_buffer" in batch:
             center_indices = torch.nonzero(
                 cast(torch.Tensor, torch.logical_not(cast(torch.Tensor, batch["is_in_buffer"])))
             ).view(-1)

@@ -239,7 +239,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         batch_indices: torch.Tensor,
         point_cloud_sizes: torch.Tensor,
         batch: Dict[str, Any],
-        buffer_mask: torch.Tensor,
+        buffer_mask: Optional[torch.Tensor],
     ) -> Dict[str, Union[torch.Tensor, Dict[str, Any]]]:
         r"""
         Forward pass of the model.
@@ -251,6 +251,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             batch: Dictionary containing the model inputs and during training and evaluation also targets.
                 May be used to retrieve additional model inputs or add additional model targets to the output.
             buffer_mask: Boolean mask indicating which points are located in the buffer area of the input point clouds.
+                Only provided if a buffer region exists.
 
         Returns: A dictionary containing the model predictions with the following keys:
             - :code:`"oneformer_3d"`: Dictionary containing the outputs of the OneFormer3D head
@@ -553,7 +554,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             instance_queries_point_cloud["instance_score"] = np.full(
                 len(instance_queries_point_cloud), fill_value=0, dtype=np.float32
             )
-            query_col_idx = cast(int, point_cloud.columns.get_loc("is_query"))
+            query_col_idx = cast(int, instance_queries_point_cloud.columns.get_loc("is_query"))
             instance_id_col_idx = cast(int, instance_queries_point_cloud.columns.get_loc("instance_id"))
             instance_score_col_idx = cast(int, instance_queries_point_cloud.columns.get_loc("instance_score"))
 

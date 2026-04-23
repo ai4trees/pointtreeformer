@@ -129,11 +129,7 @@ class DefaultTileMerger:
         """
         tile_labels = tile_dict_np[state_array_key]
 
-        if "is_in_center" in tile_dict_np:
-            is_in_center = tile_dict_np["is_in_center"]
-        else:
-            is_in_center = ~tile_dict_np["is_in_buffer"]
-
+        is_in_center = tile_dict_np["is_in_center"]
         point_indices = tile_dict_np["indices"]
         tile_labels_without_buffer = tile_labels[is_in_center]
         point_indices_without_buffer = point_indices[is_in_center]

@@ -156,6 +156,10 @@ class TestBaseModel:
                 "batch_indices_not_selected": torch.zeros(2, dtype=torch.long, device=device),
                 "point_cloud_sizes": torch.tensor([5], dtype=torch.long, device=device),
                 "point_cloud_sizes_not_selected": torch.tensor([2], dtype=torch.long, device=device),
+                "is_in_center": torch.ones(5, dtype=torch.bool, device=device),
+                "is_in_center_not_selected": torch.ones(2, dtype=torch.bool, device=device),
+                "is_in_overlap": torch.zeros(5, dtype=torch.bool, device=device),
+                "is_in_overlap_not_selected": torch.zeros(2, dtype=torch.bool, device=device),
                 "is_in_buffer": torch.zeros(5, dtype=torch.bool, device=device),
                 "is_in_buffer_not_selected": torch.zeros(2, dtype=torch.bool, device=device),
             }
@@ -311,6 +315,10 @@ class TestBaseModel:
             "batch_indices_not_selected": torch.empty((0,), dtype=torch.long),
             "point_cloud_sizes": torch.tensor([2], dtype=torch.long),
             "point_cloud_sizes_not_selected": torch.tensor([0], dtype=torch.long),
+            "is_in_center": torch.ones(2, dtype=torch.bool),
+            "is_in_center_not_selected": torch.empty((0,), dtype=torch.bool),
+            "is_in_overlap": torch.zeros(2, dtype=torch.bool),
+            "is_in_overlap_not_selected": torch.empty((0,), dtype=torch.bool),
             "is_in_buffer": torch.zeros(2, dtype=torch.bool),
             "is_in_buffer_not_selected": torch.empty((0,), dtype=torch.bool),
         }

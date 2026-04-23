@@ -12,7 +12,7 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
     full_instance_ids: npt.NDArray,
     tile_instance_ids: npt.NDArray,
     point_indices: npt.NDArray,
-    is_in_buffer: npt.NDArray,
+    is_in_overlap: npt.NDArray,
     *,
     compute_overlap_only_for_overlapping_area: bool = True,
     invalid_instance_id: int = -1,
@@ -31,10 +31,10 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         full_instance_ids: Instance IDs of the full point cloud. Must be consecutive and start with 0.
         tile_instance_ids: Instance IDs of the new tile, including its buffer region.
         point_indices: Indices of the points in the new tile with respect to the full point cloud.
-        is_in_buffer: Boolean masking indicating which points are in the buffer region of the tile (i.e., the area that
-            is not exclusively contained in the current tile).
+        is_in_overlap: Boolean masking indicating which points are in regions of the tile that overlap with neighboring
+            tiles.
         compute_overlap_only_for_overlapping_area: Whether the overlap between instances should be computed only for the
-            area in which the point cloud tile overlaps with the existing predictions (:code:`is_in_buffer`) instead of
+            area in which the point cloud tile overlaps with the existing predictions (:code:`is_in_overlap`) instead of
             for the entire point cloud. Setting this option to :code:`False` corresponds to the setting used in the
             ForAINet pipeline. Defaults to :code:`True`.
         invalid_instance_id: ID assigned to points not (yet) assigned to any instance. Must be either zero or a negative
@@ -51,7 +51,7 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         - :attr:`full_instance_ids`: :math:`(N)`
         - :attr:`tile_instance_ids`: :math:`(N_i)`
         - :attr:`point_indices`: :math:`(N_i)`
-        - :attr:`is_in_buffer`: :math:`(N_i)`
+        - :attr:`is_in_overlap`: :math:`(N_i)`
 
         | where
         |
@@ -62,10 +62,10 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
     max_id = full_instance_ids.max()
 
     if compute_overlap_only_for_overlapping_area:
-        buffer_point_indices = point_indices[is_in_buffer]
-        previous_instance_ids_buffer = full_instance_ids[buffer_point_indices]
+        buffer_point_indices = point_indices[is_in_overlap]
+        previous_instance_ids_overlap = full_instance_ids[buffer_point_indices]
         instance_sizes = np.bincount(
-            previous_instance_ids_buffer[previous_instance_ids_buffer != invalid_instance_id], minlength=max_id + 1
+            previous_instance_ids_overlap[previous_instance_ids_overlap != invalid_instance_id], minlength=max_id + 1
         )
     else:
         instance_sizes = np.bincount(full_instance_ids[full_instance_ids != invalid_instance_id], minlength=max_id + 1)
@@ -84,11 +84,11 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
 
         previous_instance_ids = full_instance_ids[instance]
         if compute_overlap_only_for_overlapping_area:
-            previous_instance_ids_merge_area = previous_instance_ids[is_in_buffer[instance_mask]]
+            previous_instance_ids_merge_area = previous_instance_ids[is_in_overlap[instance_mask]]
         else:
             previous_instance_ids_merge_area = previous_instance_ids
 
-        if is_in_buffer[instance_mask].all():
+        if is_in_overlap[instance_mask].all():
             continue
 
         # all points of the instance are already assingned
@@ -106,7 +106,7 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         intersections = intersections.astype(np.float32)
 
         if compute_overlap_only_for_overlapping_area:
-            current_instance_size = is_in_buffer[instance_mask].sum()
+            current_instance_size = is_in_overlap[instance_mask].sum()
         else:
             current_instance_size = len(instance)
         previous_instance_sizes = instance_sizes[overlapping_instance_ids].astype(np.float32)

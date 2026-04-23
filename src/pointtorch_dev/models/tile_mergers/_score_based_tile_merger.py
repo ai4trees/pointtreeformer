@@ -77,6 +77,9 @@ class ScoreBasedTileMerger(DefaultTileMerger):
             | where
             |
             | :math:`N` = number of points in the point cloud
+
+        Raises:
+            ValueError: If the tile to merge does not include a buffer region.
         """
 
         if state_array_key != "instance_segmentation":
@@ -88,6 +91,9 @@ class ScoreBasedTileMerger(DefaultTileMerger):
                 extra_state_arrays=extra_state_arrays,
                 extra_state_dicts=extra_state_dicts,
             )
+
+        if "is_in_buffer" not in tile_dict_np:
+            raise ValueError("Score-based merging requires tiles with a buffer region.")
 
         tile_labels = tile_dict_np[state_array_key]
         is_in_buffer = tile_dict_np["is_in_buffer"]

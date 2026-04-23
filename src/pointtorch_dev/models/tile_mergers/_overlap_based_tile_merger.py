@@ -82,6 +82,9 @@ class OverlapBasedTileMerger(DefaultTileMerger):
             | where
             |
             | :math:`N` = number of points in the point cloud
+
+        Raises:
+            ValueError: If no buffer mask is included in the tile dictionary.
         """
 
         if state_array_key != "instance_segmentation":
@@ -94,21 +97,26 @@ class OverlapBasedTileMerger(DefaultTileMerger):
                 extra_state_dicts=extra_state_dicts,
             )
 
+        if "is_in_overlap" not in tile_dict_np:
+            raise ValueError("An overlap mask must be provided when using an overlap-based tile merger.")
+
         tile_labels = tile_dict_np[state_array_key]
-        non_center_mask = ~tile_dict_np["is_in_center"]
+
         point_indices = tile_dict_np["indices"]
 
-        if self._discard_buffer:
+        overlap_mask = tile_dict_np["is_in_overlap"]
+
+        if self._discard_buffer and "is_in_buffer" in tile_dict_np:
             non_buffer_mask = ~tile_dict_np["is_in_buffer"]
             tile_labels = tile_labels[non_buffer_mask]
             point_indices = point_indices[non_buffer_mask]
-            non_center_mask = non_center_mask[non_buffer_mask]
+            overlap_mask = overlap_mask[non_buffer_mask]
 
         return overlap_based_tile_merging(
             state_array,
             tile_labels,
             point_indices,
-            is_in_buffer=non_center_mask,  # for the merging the entire non-center area is used as the buffer
+            is_in_overlap=overlap_mask,
             compute_overlap_only_for_overlapping_area=self._compute_overlap_only_for_overlapping_area,
             invalid_instance_id=self._invalid_instance_id,
             merging_criterion=self._merging_criterion,

@@ -375,7 +375,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         batch_indices: torch.Tensor,
         point_cloud_sizes: torch.Tensor,
         batch: Dict[str, Union[List[str], torch.Tensor]],
-        buffer_mask: torch.Tensor,
+        buffer_mask: Optional[torch.Tensor],
     ) -> Dict[str, Any]:
         r"""
         Forward pass of the model. Must be overwritten in subclasses to implement model-specific behaviour.
@@ -480,9 +480,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         # thus, we have to manually empty the cache to prevent out-of-memory errors
         torch.cuda.empty_cache()
 
-        batch.update(self(points, batch["batch_indices"], batch["point_cloud_sizes"], batch, batch["is_in_buffer"]))
-
-        self.save_inputs(batch, batch_idx, dataloader_idx=dataloader_idx)
+        batch.update(self(points, batch["batch_indices"], batch["point_cloud_sizes"], batch, batch.get("is_in_buffer")))
 
         loss = None
         if stage in ["train", "validate", "test"] and not (stage == "validate" and dataset_partition == "train"):
@@ -500,15 +498,12 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 f"{dataset_partition}/loss", loss.detach(), on_step=True, batch_size=len(batch["point_cloud_sizes"])
             )
 
-        if stage != "train":
-            if "is_in_center" not in batch:
-                batch["is_in_center"] = torch.logical_not(cast(torch.Tensor, batch["is_in_buffer"]))
-                batch["is_in_center_not_selected"] = torch.logical_not(
-                    cast(torch.Tensor, batch["is_in_buffer_not_selected"])
-                )
-
+        if stage != "train" or self._save_input_dir is not None:
             batch = self.postprocess_predictions(batch, batch_idx, dataloader_idx=dataloader_idx)
 
+        self.save_inputs(batch, batch_idx, dataloader_idx=dataloader_idx)
+
+        if stage != "train":
             batch_interpolated = self.interpolate_predictions(batch, dataset_partition)
 
             del batch
@@ -939,15 +934,19 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             :code:`is_target` is :code:`True` are not included in the output.
 
             In addition to the state array keys, the dictionary also includes the keys :code:`is_in_center`,
-            :code:`is_in_buffer` and :code:`point_indices`, whose values are retrieved from the input batch and
-            concatenated for selected and non-selected points. Furthermore, the :code:`dataset_id` list and they keys
-            corresponding to the state dictionaries are copied from the input batch to the output.
+            :code:`is_in_overlap` (only if included in the batch), :code:`is_in_buffer` (only if included in the batch)
+            and :code:`point_indices`, whose values are retrieved from the input batch and concatenated for selected and
+            non-selected points. Furthermore, the :code:`dataset_id` list and they keys corresponding to the state
+            dictionaries are copied from the input batch to the output.
         """
 
         output_batch = {"dataset_id": batch["dataset_id"]}
 
         interpolate_keys = []
-        concatenate_keys = ["is_in_center", "is_in_buffer", "indices"]
+        concatenate_keys = ["is_in_center", "indices"]
+        for key in ["is_in_overlap", "is_in_buffer"]:
+            if key in batch:
+                concatenate_keys.append(key)
 
         for key, config in self._state_array_config.items():
             if config["is_target"]:
@@ -1225,8 +1224,11 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
                     labels = batch[key][batch_item_mask].cpu().numpy()
 
+                    not_selected_key = f"{key}_not_selected"
                     if batch_item_mask_not_selected is not None:
-                        labels = np.concatenate([labels, batch[key][batch_item_mask_not_selected].cpu().numpy()])
+                        labels = np.concatenate(
+                            [labels, batch[not_selected_key][batch_item_mask_not_selected].cpu().numpy()]
+                        )
 
                     point_cloud[key.replace("segmentation", "seg")] = labels
 
@@ -1291,7 +1293,10 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             merged_point_cloud[key] = state_array[dataset_partition][dataset_id][has_prediction]
 
         tile_point_cloud["is_in_center"] = tile_dict["is_in_center"].cpu().numpy().astype(np.uint8)
-        tile_point_cloud["is_in_buffer"] = tile_dict["is_in_buffer"].cpu().numpy().astype(np.uint8)
+
+        for key in ["is_in_overlap", "is_in_buffer"]:
+            if key in tile_dict:
+                tile_point_cloud[key] = tile_dict[key].cpu().numpy().astype(np.uint8)
 
         tile_output_path.parent.mkdir(exist_ok=True, parents=True)
         merged_output_path.parent.mkdir(exist_ok=True, parents=True)

@@ -84,6 +84,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         return_not_selected_points: Whether points not selected as model input should be included in the tiles. Defaults
             to :code:`None`, which means that points not selected as input are included in the tiles only when
             :code:`stage` is not :code:`"train"`.
+        return_overlap_mask: Whether a boolean mask should returned that indicates which points of a tile lie in regions
+            that overlap with neighboring tiles. Defaults to :code:`None`, which means that the boolean mask is returned
+            when :code:`stage` is not :code:`"train"`.
         semantic_segmentation_target_column: Name of the point cloud column containing the ground truth class IDs for
             semantic segmentation. Defaults to `"classification"`.
         transforms: List of callables each applying a transformation to a given point cloud tile. Defaults to
@@ -144,6 +147,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         return_instance_offsets: bool = False,
         return_instance_size_ratios: bool = False,
         return_not_selected_points: Optional[bool] = None,
+        return_overlap_mask: Optional[bool] = None,
         semantic_segmentation_target_column: str = "classification",
         transforms: Optional[List[Callable]] = None,
         tree_mixer: Optional[TreeMixer] = None,
@@ -159,6 +163,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         self._max_points_per_tile = max_points_per_tile
         self._return_instance_offsets = return_instance_offsets
         self._return_instance_size_ratios = return_instance_size_ratios
+        self._return_overlap_mask = return_overlap_mask if return_overlap_mask is not None else stage != "train"
 
         self._mask_column = mask_column
         self._instance_segmentation_target_column = instance_segmentation_target_column
@@ -646,19 +651,25 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
               are kept at maximum.
             - :code:`"indices"`: Indices of the points in the tile with respect to the entire point cloud.
             - :code:`"is_in_center"`: A boolean array indicating which elements of :code:`points` are in the center
-              region of the tile. Only provided if :code:`center_width` (constructor argument) is not :code:`None`.
-            - :code:`"is_in_buffer"`: A boolean array indicating which elements of :code:`points` are in the buffer
               region of the tile.
+            - :code:`"is_in_overlap"`: A boolean array indicating which elements of :code:`points` are in region that
+              overlap with neighboring tiles. Only provided if :code:`return_overlap_mask` (constructor argument) is
+              :code:`True`.
+            - :code:`"is_in_buffer"`: A boolean array indicating which elements of :code:`points` are in the buffer
+              region of the tile.  Only provided if :code:`buffer_width` (constructor argument) is not zero.
             - :code:`"points_not_selected"`: Coordinates and features of points in the tile that were discarded because
               the number of points in the tile is greater than :code:`max_points_per_tile` or they were masked by
               :code:`mask_column`.
             - :code:`"indices_not_selected"`: Indices of points in the tile that were discarded because the number of
               points in the tile is greater than :code:`max_points_per_tile`.
             - :code:`"is_in_center_not_selected"`: A boolean array indicating which elements of
-              :code:`points_not_selected` are in the center region of the tile. Only provided if :code:`center_width`
-              (constructor argument) is not :code:`None`.
-            - :code:`"is_in_buffer"`: A boolean array indicating which elements of :code:`points_not_selected` are in
-              the buffer region of the tile.
+              :code:`points_not_selected` are in the center region of the tile.
+            - :code:`"is_in_overlap_not_selected"`: A boolean array indicating which elements of
+              :code:`points_not_selected` are in region that overlap with neighboring tiles. Only provided if
+              :code:`return_overlap_mask` (constructor argument) is :code:`True`.
+            - :code:`"is_in_buffer_not_selected"`: A boolean array indicating which elements of
+              :code:`points_not_selected` are in the buffer region of the tile. Only provided if :code:`buffer_width`
+              (constructor argument) is not zero.
             - :code:`"semantic_segmentation_target"`: Ground-truth semantic class ID of each point in the tile. The key
               is only provided if :code:`task` is :code:`"semantic_segmentation"` or :code:`"panoptic_segmentation"` and
               :code:`stage` != :code:`"predict"`.
@@ -715,7 +726,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         reachable_tiles = self._fetch_tiles(query_point)
 
-        point_cloud, is_in_buffer, is_in_center = self._crop_input_tile(reachable_tiles, query_point, rotation_seed)
+        point_cloud, is_in_center, is_in_overlap, is_in_buffer = self._crop_input_tile(
+            reachable_tiles, query_point, rotation_seed
+        )
 
         instance_sizes: Optional[Dict[int, int]] = None
 
@@ -738,7 +751,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             if instance_sizes is not None:
                 instance_sizes.update(dict(zip(switched_ids, inserted_instance_sizes)))
 
-            point_cloud, is_in_buffer, is_in_center = self._crop_input_tile(point_cloud, query_point, rotation_seed)
+            point_cloud, is_in_center, is_in_overlap, is_in_buffer = self._crop_input_tile(
+                point_cloud, query_point, rotation_seed
+            )
 
         if len(point_cloud) > 0 and self._transforms is not None:
             for transform in self._transforms:
@@ -746,9 +761,11 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         permutation = self._generator.permutation(len(point_cloud))  # type: ignore[union-attr]
         point_cloud = cast(PointCloud, point_cloud.iloc[permutation])
-        is_in_buffer = is_in_buffer[permutation]
-        if is_in_center is not None:
-            is_in_center = is_in_center[permutation]
+        is_in_center = is_in_center[permutation]
+        if is_in_overlap is not None:
+            is_in_overlap = is_in_overlap[permutation]
+        if is_in_buffer is not None:
+            is_in_buffer = is_in_buffer[permutation]
 
         if self._mask_column is not None:
             mask = point_cloud[self._mask_column].to_numpy(dtype=bool)
@@ -757,36 +774,41 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         # The voxel grid used for point cloud downsampling is not guaranteed to align
         # with tile boundaries. As a result, a voxel may contain points both inside
-        # and outside a tile's buffer region, while the selected representative point
-        # lies within the buffer.
+        # and outside a tile's center region, while the selected representative point
+        # lies outside the center region.
         #
         # Consequently, after downsampling, some tiles may contain no points in their
-        # non-buffer region even though relevant points existed before downsampling.
+        # center region even though relevant points existed before downsampling.
         #
         # During inference, such tiles must still be processed to ensure predictions
         # cover the full-resolution point cloud.
-        if self._mask_column is not None and self._stage != "train" and mask[~is_in_buffer].sum() == 0:
+        if (
+            self._mask_column is not None
+            and self._stage != "train"
+            and is_in_buffer is not None
+            and mask[~is_in_buffer].sum() == 0
+        ):
             mask = np.ones(len(point_cloud), dtype=bool)
 
         if self._max_points_per_tile is not None and mask.sum() > self._max_points_per_tile:
-            non_buffer_points_masked = ~is_in_buffer[mask]
-            non_buffer_points_to_draw = math.ceil(
-                self._max_points_per_tile * non_buffer_points_masked.sum() / len(non_buffer_points_masked)
+            center_points_masked = is_in_center[mask]
+            center_points_to_draw = math.ceil(
+                self._max_points_per_tile * center_points_masked.sum() / len(center_points_masked)
             )
-            buffer_points_to_draw = max(self._max_points_per_tile - non_buffer_points_to_draw, 0)
+            buffer_points_to_draw = max(self._max_points_per_tile - center_points_to_draw, 0)
 
-            non_buffer_mask = np.logical_and(~is_in_buffer, mask)
-            non_buffer_draw_mask = np.ones(non_buffer_mask.sum(), dtype=bool)
-            non_buffer_draw_mask[non_buffer_points_to_draw:] = False
-            mask[non_buffer_mask] = non_buffer_draw_mask
+            center_mask = np.logical_and(is_in_center, mask)
+            center_draw_mask = np.ones(center_mask.sum(), dtype=bool)
+            center_draw_mask[center_points_to_draw:] = False
+            mask[center_mask] = center_draw_mask
 
-            buffer_mask = np.logical_and(is_in_buffer, mask)
-            buffer_draw_mask = np.ones(buffer_mask.sum(), dtype=bool)
-            buffer_draw_mask[buffer_points_to_draw:] = False
-            mask[buffer_mask] = buffer_draw_mask
+            non_center_mask = np.logical_and(~is_in_center, mask)
+            non_center_draw_mask = np.ones(non_center_mask.sum(), dtype=bool)
+            non_center_draw_mask[buffer_points_to_draw:] = False
+            mask[non_center_mask] = non_center_draw_mask
 
         return self._create_model_input_dict(
-            point_cloud, is_in_buffer, is_in_center, mask, instance_sizes=instance_sizes
+            point_cloud, is_in_center, is_in_overlap, is_in_buffer, mask, instance_sizes=instance_sizes
         )
 
     def _compute_instance_offsets(self, points: PointCloud, instance_ids: npt.NDArray) -> npt.NDArray:
@@ -834,7 +856,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
     def _crop_input_tile(
         self, point_cloud: PointCloud, center_point: npt.NDArray, rotation_seed: int
-    ) -> Tuple[PointCloud, npt.NDArray, Optional[npt.NDArray]]:
+    ) -> Tuple[PointCloud, npt.NDArray, Optional[npt.NDArray], Optional[npt.NDArray]]:
         r"""
         Selects and extracts a tile from the given point cloud using this dataset's :code:`tile_width` and
         :code:`buffer_width` (constructor arguments) around the given center point. If :code:`self._stage` is
@@ -846,11 +868,17 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             center_point: The point at which to center the tile to extract.
             rotation_seed: Seed for randomly sampling the tile rotation angle during training.
 
-        Returns: A tuple with two elements:
+        Returns: A tuple with the following elements:
             :code:`tile`: Extracted point cloud tile
+            :code:`is_in_center`: A boolean array indicating which tile points lie in the center region of the tile.
+                The extent of the center region is defined by :code:`center_width` or :code:`tile_width` if
+                :code:`center_width` is :code:`None`.
+            :code:`is_in_overlap`: A boolean array indicating which tile points lie in regions that overlap with
+                neighboring tiles. The width of the overlap is defined by the difference between :code:`tile_width` and
+                :code:`center_width` and by :code:`bufer_width`. If :code:`return_overlap_mask` (constructor argument)
+                is :code:`False`, :code:`None` is returned instead.
             :code:`is_in_buffer`: A boolean array indicating which tile points lie in the buffer region of the tile.
-            :code:`is_in_center`: A boolean array indicating which tile points lie in the center region of the tile. If
-                :code:`center_width` (constructor argument) is :code:`None`, :code:`None` is returned instead.
+                If :code:`buffer_width` is zero, :code:`None` is returned instead.
 
         Shape:
             - :code:`query_point`: :math:`(2)`
@@ -865,7 +893,15 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         """
 
         if len(point_cloud) == 0:
-            return point_cloud, np.empty((0,), dtype=bool), np.empty((0,), dtype=bool)
+            is_in_overlap = None
+            is_in_buffer = None
+
+            if self._buffer_width > 0:
+                is_in_buffer = np.empty((0,), dtype=bool)
+            if self._return_overlap_mask:
+                is_in_overlap = np.empty((0,), dtype=bool)
+
+            return point_cloud, np.empty((0,), dtype=bool), is_in_overlap, is_in_buffer
 
         xy = point_cloud.xyz()[:, :2] - center_point
 
@@ -883,20 +919,30 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         point_cloud = cast(PointCloud, point_cloud[is_in_tile].copy())
         xy = xy[is_in_tile]
 
-        is_in_buffer = cast(npt.NDArray, (np.abs(xy) > self._query_radius).any(axis=-1))
-
-        is_in_center = None
-
+        center_radius = self._center_radius if self._center_radius is not None else self._query_radius
+        overlap_radius = self._query_radius - self._buffer_width
         if self._center_radius is not None:
-            is_in_center = cast(npt.NDArray, (np.abs(xy) <= self._center_radius).all(axis=-1))
+            overlap_radius = overlap_radius - (self._query_radius - self._center_radius)
 
-        return point_cloud, is_in_buffer, is_in_center
+        is_in_center = cast(npt.NDArray, (np.abs(xy) <= center_radius).all(axis=-1))
 
-    def _create_model_input_dict(  # pylint: disable=too-many-locals, too-many-branches
+        is_in_overlap = None
+        is_in_buffer = None
+
+        if self._return_overlap_mask:
+            is_in_overlap = cast(npt.NDArray, (np.abs(xy) >= overlap_radius).any(axis=-1))
+
+        if self._buffer_width > 0:
+            is_in_buffer = cast(npt.NDArray, (np.abs(xy) > self._query_radius).any(axis=-1))
+
+        return point_cloud, is_in_center, is_in_overlap, is_in_buffer
+
+    def _create_model_input_dict(  # pylint: disable=too-many-locals, too-many-branches, too-many-positional-arguments
         self,
         point_cloud: PointCloud,
-        is_in_buffer: npt.NDArray,
-        is_in_center: Optional[npt.NDArray],
+        is_in_center: npt.NDArray,
+        is_in_overlap: Optional[npt.NDArray],
+        is_in_buffer: Optional[npt.NDArray],
         mask: npt.NDArray,
         *,
         instance_sizes: Optional[Dict[int, int]] = None,
@@ -907,8 +953,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         Args:
             point_cloud: Point cloud from which to create the model input tile.
-            is_in_buffer: Boolean mask to indicate which points lie in the buffer region of the tile.
             is_in_center: Boolean mask to indicate which points lie in the center region of the tile.
+            is_in_overlap: Boolean mask to indicate which points lie in regions that overlap with neighboring tiles.
+            is_in_buffer: Boolean mask to indicate which points lie in the buffer region of the tile.
             mask: Boolean mask to indicate the points and their data to be included in the model input tile. If
                 :code:`self._return_not_selected_points` is :code:`True`, the inverse of this mask is included
                 separately in the model input tile.
@@ -926,7 +973,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             | :math:`N` = number of points
         """
 
-        if mask[~is_in_buffer].sum() == 0:
+        if is_in_buffer is not None and mask[~is_in_buffer].sum() == 0 or mask.sum() == 0:
             empty_tile: Dict[str, Union[str, npt.NDArray, Dict[int, float]]] = {
                 "points": np.empty((0, 3), dtype=np.float32),
                 "indices": np.empty((0,), dtype=np.int64),
@@ -943,23 +990,30 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                 instance_size_ratios[int(instance_id)] = float(tile_instance_size / total_instance_size)
             tile["instance_size_ratios"] = instance_size_ratios
 
-        data_to_return = [["", point_cloud[mask], is_in_buffer[mask], None]]
+        data_to_return = [["", point_cloud[mask], is_in_center[mask], None, None]]
 
         if self._return_not_selected_points:
-            data_to_return.append(["_not_selected", point_cloud[~mask], is_in_buffer[~mask], None])
+            data_to_return.append(["_not_selected", point_cloud[~mask], is_in_center[~mask], None, None])
 
-        if is_in_center is not None:
-            data_to_return[0][-1] = is_in_center[mask]
+        if is_in_overlap is not None:
+            data_to_return[0][-2] = is_in_overlap[mask]
             if self._return_not_selected_points:
-                data_to_return[1][-1] = is_in_center[~mask]
+                data_to_return[1][-2] = is_in_overlap[~mask]
 
-        for suffix, _point_cloud, _is_in_buffer, _is_in_center in data_to_return:
+        if is_in_buffer is not None:
+            data_to_return[0][-1] = is_in_buffer[mask]
+            if self._return_not_selected_points:
+                data_to_return[1][-1] = is_in_buffer[~mask]
+
+        for suffix, _point_cloud, _is_in_center, _is_in_overlap, _is_in_buffer in data_to_return:
 
             tile[f"points{suffix}"] = _point_cloud[self._columns].to_numpy(dtype=np.float32)
             tile[f"indices{suffix}"] = _point_cloud["point_indices"].to_numpy(dtype=np.int64)
-            tile[f"is_in_buffer{suffix}"] = _is_in_buffer
-            if _is_in_center is not None:
-                tile[f"is_in_center{suffix}"] = _is_in_center
+            tile[f"is_in_center{suffix}"] = _is_in_center
+            if _is_in_overlap is not None:
+                tile[f"is_in_overlap{suffix}"] = _is_in_overlap
+            if _is_in_buffer is not None:
+                tile[f"is_in_buffer{suffix}"] = _is_in_buffer
 
             for column in self._extra_columns:
                 tile[f"{column}{suffix}"] = _point_cloud[column].to_numpy()

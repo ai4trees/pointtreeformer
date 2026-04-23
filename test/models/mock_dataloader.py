@@ -73,7 +73,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
         ]
         self._tiles = []
         self._point_indices: List[np.NDArray] = []
-        self._is_in_buffer: List[np.NDArray] = []
+        self._is_in_center: List[np.NDArray] = []
         self._dataset_sizes = {}
         self._dataset_idx = {}
         self._class_distribution = np.zeros(3, dtype=np.int64)
@@ -113,9 +113,9 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                 split_border_2 = width_x * (0.3 if self._add_buffer else 0.5)
 
                 split_masks = [xyz[:, 0] <= split_border_1, xyz[:, 0] > split_border_2]
-                buffer_masks = [xyz[:, 0] > width_x * 0.5, xyz[:, 0] <= width_x * 0.5]
+                center_masks = [xyz[:, 0] <= width_x * 0.5, xyz[:, 0] > width_x * 0.5]
 
-                for mask, is_in_buffer in zip(split_masks, buffer_masks):
+                for mask, is_in_center in zip(split_masks, center_masks):
                     instance_size_ratios = {}
 
                     for instance_id in np.unique(instance_ids[mask]):
@@ -136,7 +136,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                             id_to_class,
                         )
                     )
-                    self._is_in_buffer.append(is_in_buffer[mask])
+                    self._is_in_center.append(is_in_center[mask])
                     self._point_indices.append(indices[mask])
                     self._dataset_idx[tile_idx] = idx
                     tile_idx += 1
@@ -156,7 +156,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                     )
                 )
                 self._point_indices.append(np.arange(len(xyz), dtype=np.int64))
-                self._is_in_buffer.append(np.zeros(len(xyz), dtype=bool))
+                self._is_in_center.append(np.ones(len(xyz), dtype=bool))
                 self._dataset_idx[tile_idx] = idx
                 tile_idx += 1
 
@@ -220,12 +220,13 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
             if self._instance_target_as_feature:
                 points = np.column_stack([points, instance_ids])
 
-            is_in_buffer = self._is_in_buffer[tile_idx]
+            is_in_center = self._is_in_center[tile_idx]
+            is_in_overlap = ~is_in_center
 
             selected_indices = np.flatnonzero(is_in_downsampled)
 
             not_selected_indices = np.setdiff1d(np.arange(len(xyz), dtype=np.int64), selected_indices)
-            not_selected_indices = not_selected_indices[np.logical_not(is_in_buffer[not_selected_indices])]
+            not_selected_indices = not_selected_indices[np.logical_not(is_in_overlap[not_selected_indices])]
 
             tiles.append(
                 {
@@ -240,8 +241,10 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                     "points_not_selected": points[not_selected_indices],
                     "indices": indices[selected_indices],
                     "indices_not_selected": indices[not_selected_indices],
-                    "is_in_buffer": is_in_buffer[selected_indices],
-                    "is_in_buffer_not_selected": is_in_buffer[not_selected_indices],
+                    "is_in_center": is_in_center[selected_indices],
+                    "is_in_center_not_selected": is_in_center[not_selected_indices],
+                    "is_in_overlap": is_in_overlap[selected_indices],
+                    "is_in_overlap_not_selected": is_in_overlap[not_selected_indices],
                     "semantic_segmentation_target": classification[selected_indices],
                     "semantic_segmentation_target_not_selected": classification[not_selected_indices],
                     "instance_segmentation_target": instance_ids[selected_indices],
