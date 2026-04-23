@@ -389,8 +389,12 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         return queries, voxel_query_indices
 
     def _predict_instances(  # pylint: disable=too-many-locals
-        self, mask_logits: torch.Tensor, scores: torch.Tensor, voxel_to_point: torch.Tensor
-    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        self,
+        mask_logits: torch.Tensor,
+        scores: torch.Tensor,
+        voxel_to_point: torch.Tensor,
+        return_mask_probabilities: bool,
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
         r"""
         Predict instance masks and scores.
 
@@ -398,10 +402,14 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             mask_logits: Raw mask logits for each query at the voxel level.
             scores: Confidence scores for each query.
             voxel_to_point: Indices indicating to which voxel each point belongs.
+            return_mask_probabilities: Whether probabilistic instance masks should be returned.
 
-        Returns: A Tuple of two tensors:
+        Returns: A tuple of with the following elements:
             instance_masks: Point-wise binary masks for each detected instance.
             instance_scores: Confidence score for each instance.
+            instance_mask_probabilities: Probabilitic instance masks. Each mask element is a probability value in
+                [0, 1].
+            selected_query_indices: Indices of the instance queries that produced the returned instance masks
 
         Shape:
             - :code:`mask_logits`: :math:`(Q, V)`
@@ -410,6 +418,9 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             - Output tuple:
                 - :code:`instance_masks`: :math:`(I, N)`
                 - :code:`instance_scores`: :math:`(I,)`
+                - :code:`selected_query_indices`: :math:`(I)`
+                - :code:`instance_mask_probabilities`: :math:`(I, N)`. If :code:`return_mask_probabilities` is
+                  :code:`False`, :code:`None` is returned instead.
             |
             | where
             |
@@ -430,6 +441,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         topk_scores, topk_query_indices = scores.topk(k, sorted=False)
         topk_mask_logits = mask_logits[topk_query_indices]
         topk_mask_probs = topk_mask_logits.sigmoid()
+        selected_query_indices = topk_query_indices
 
         # Optionally normalize scores by mask quality (average probability over confident voxels)
         if (
@@ -441,9 +453,10 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             topk_scores = topk_scores * mask_quality
 
         if self.non_maximum_supression:
-            topk_scores, topk_mask_probs, _ = mask_matrix_nms(
+            topk_scores, topk_mask_probs, selected_indices = mask_matrix_nms(
                 topk_mask_probs, topk_scores, filter_threshold=self.min_instance_score, kernel=self.matrix_nms_kernel
             )
+            selected_query_indices = selected_query_indices[selected_indices]
 
         # Binarize voxel-level masks, then map voxel -> point
         topk_masks_voxel = topk_mask_probs > self.point_score_threshold
@@ -453,14 +466,20 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         keep_by_score = topk_scores >= self.min_instance_score
         topk_scores = topk_scores[keep_by_score]
         topk_masks = topk_masks[keep_by_score]
+        selected_query_indices = selected_query_indices[keep_by_score]
 
         # Filter very small instances by minimum point count
         num_points_per_instance = topk_masks.sum(1)
         keep_by_size = num_points_per_instance >= self.min_points_per_instance
         topk_scores = topk_scores[keep_by_size]
         topk_masks = topk_masks[keep_by_size]
+        selected_query_indices = selected_query_indices[keep_by_size]
 
-        return topk_masks, topk_scores
+        topk_mask_probabilities = None
+        if return_mask_probabilities:
+            topk_mask_probabilities = topk_mask_probs[keep_by_score][keep_by_size][:, voxel_to_point]
+
+        return topk_masks, topk_scores, selected_query_indices, topk_mask_probabilities
 
     def _predict_semantic(self, semantic_mask_logits: torch.Tensor, voxel_to_point: torch.Tensor) -> torch.Tensor:
         r"""
@@ -831,8 +850,9 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             ],
         ],
         batch_indices: torch.Tensor,
+        return_mask_probabilities: bool = False,
         **kwargs,  # pylint: disable=unused-argument
-    ) -> Tuple[List[torch.Tensor], torch.Tensor]:
+    ) -> Tuple[List[torch.Tensor], torch.Tensor, List[torch.Tensor], List[Optional[torch.Tensor]]]:
         r"""
         Returns instance proposals as list of point indices for each instance.
 
@@ -840,27 +860,38 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             oneformer_3d_output: Output from the OneFormer3DHead forward pass. See the documentation of the forward
                 method for more details.
             batch_indices: Indices indicating to which input point cloud each point in the batch belongs.
+            return_mask_probabilities: Whether probabilistic instance masks should be returned.
 
         Returns: A tuple with the following elements:
             - :code:`instance_proposals`: List of instance proposals where each proposal is represented by the indices
               of the points belonging to the respective instance.
             - :code:`instance_scores`: Predicted quality score for each instance proposal.
+            - :code:`selected_query_indices`: :math:`(I)`
+            - :code:`instance_mask_probabilities`: :math:`(I, N)`. If :code:`return_mask_probabilities` is
+                :code:`False`, :code:`None` is returned instead.
 
         Shape:
             - :attr:`batch_indices`: :math:`(N)`
             - Output:
-                - :code:`instance_proposals`: :math:`(N_1, ..., N_I)`.
+                - :code:`instance_proposals`: List of length :math:`I` with elements of shape :math:`(N_i)`.
                 - :code:`instance_scores`: :math:`(I)`.
+                - :code:`selected_query_indices`: List of length :math:`B` with elements of shape :math:`(I_j)`.
+                - :code:`instance_mask_probabilities`: List of length :math:`B` with elements of shape :math:`(N_j)`.
 
               |
               | where
               |
+              | :math:`B` = batch size
               | :math:`N` = number of points
               | :math:`N_i` = number of points belonging to the i-th instance
+              | :math:`I_j` = number of instances belonging to the j-th batch item
+              | :math:`N_i` = number of points belonging to the j-th batch item
               | :math:`I` = number of instances
         """
         instance_proposals = []
         instance_scores = []
+        instance_mask_probabilities = []
+        selected_query_indices = []
 
         point_indices = torch.arange(len(batch_indices), dtype=torch.long, device=batch_indices.device)
 
@@ -880,9 +911,14 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
             batch_scores = torch.clamp(batch_scores[: -self.num_classes], 0, 1)
 
-            instance_masks, current_instance_scores = self._predict_instances(
-                batch_mask_logits, batch_scores, batch_voxel_to_point
+            instance_masks, current_instance_scores, selected_indices, instance_mask_probs = self._predict_instances(
+                batch_mask_logits,
+                batch_scores,
+                batch_voxel_to_point,
+                return_mask_probabilities=return_mask_probabilities,
             )
+            instance_mask_probabilities.append(instance_mask_probs)
+            selected_query_indices.append(selected_indices)
 
             valid_mask = torch.zeros(len(instance_masks), dtype=torch.bool, device=instance_masks.device)
 
@@ -900,7 +936,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         else:
             instance_scores_torch = torch.empty(0, dtype=torch.float, device=batch_indices.device)
 
-        return instance_proposals, instance_scores_torch
+        return instance_proposals, instance_scores_torch, selected_query_indices, instance_mask_probabilities
 
     def get_instance_masks(
         self, instance_ids: torch.Tensor, selected_instance_ids: Optional[torch.Tensor] = None

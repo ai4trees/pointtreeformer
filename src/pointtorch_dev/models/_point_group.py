@@ -493,7 +493,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
 
         return loss, loss_dict
 
-    def postprocess_predictions(self, batch: Dict[str, Any]) -> Dict[str, Any]:
+    def postprocess_predictions(self, batch: Dict[str, Any], batch_idx: int, dataloader_idx: int = 0) -> Dict[str, Any]:
         """
         A hook that is called during validation, testing, and prediction steps after calling the :code:`forward` and
         :code:`compute_loss`.
@@ -510,6 +510,10 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         Args:
             batch: A dictionary containing the ground-truth information and the outputs of the forward method for the
                 current batch (modified in place).
+            batch_idx: Index of the input batch within the dataset.
+            dataloader_idx: Index of the dataloader. During validation or sanity checking, index 0 is expected to
+                correspond to the training set and index 1 to the validation set if :code:`compute_train_metrics` is
+                :code:`True`. Otherwise, it is expected that there is only one dataloader.
 
         Returns: Updated batch dictionary with the following keys added:
             - :code:`"instance_segmentation"`: Predicted instance IDs

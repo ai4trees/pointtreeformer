@@ -84,6 +84,8 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         optimizer: Optimizer type: :code:`"adam"` | :code:`"adam_w"` | :code:`"sgd"`. Defaults to :code:`"adam_w"`.
         save_input_dir: Path of a directory in which the model inputs should be saved as files. This option is provided
             for debugging purposes and disabled by default.
+        save_intermediate_results_dir: Path of a directory in which intermediate results of the model should be saved as
+            files. This option is provided for debugging purposes and disabled by default.
         seed: Integer seed to be used for seeding random processes. Defaults to :code:`None`, which means that random
             processes are not seeded.
         weight_decay: Weight decay applied by the optimizer. Defaults to :code:`0.0`.
@@ -101,6 +103,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
     Raises:
         ValueError: If the specified task is not supported by the model architecture.
+        ValueError: If :code:`metrics_voxel_size` is not :code:`None` but :code:`input_files` is :code:`None`.
     """
 
     supported_tasks: List[Literal["semantic_segmentation", "instance_segmentation", "panoptic_segmentation"]] = []
@@ -123,6 +126,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         metrics_voxel_size: Optional[float] = None,
         optimizer: Literal["adam", "adam_w", "sgd"] = "adam_w",
         save_input_dir: Optional[Union[str, Path]] = None,
+        save_intermediate_results_dir: Optional[Union[str, Path]] = None,
         seed: Optional[int] = None,
         weight_decay: float = 0.0,
     ):
@@ -153,6 +157,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         self._compute_train_metrics = compute_train_metrics
         self._log_metrics_per_file = log_metrics_per_file
         self._save_input_dir = save_input_dir
+        self._save_intermediate_results_dir = save_intermediate_results_dir
 
         self.prediction_finished: Dict[str, Dict[str, bool]] = {}
         self._has_prediction: Dict[str, Dict[str, np.ndarray]] = {}
@@ -424,7 +429,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         return loss, loss_dict
 
-    def postprocess_predictions(self, batch: Dict[str, Any]) -> Dict[str, Any]:
+    def postprocess_predictions(self, batch: Dict[str, Any], batch_idx: int, dataloader_idx: int = 0) -> Dict[str, Any]:
         """
         A hook that is called during validation, testing, and prediction steps after calling the :code:`forward` and
         :code:`compute_loss`. It can be used to implement post-processing steps that need to be applied to the model
@@ -433,6 +438,10 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         Args:
             batch: A dictionary containing the ground-truth information and the outputs of the forward method for the
                 current batch (can be modified in place).
+            batch_idx: Index of the input batch within the dataset.
+            dataloader_idx: Index of the dataloader. During validation or sanity checking, index 0 is expected to
+                correspond to the training set and index 1 to the validation set if :code:`compute_train_metrics` is
+                :code:`True`. Otherwise, it is expected that there is only one dataloader.
 
         Returns:
             Updated batch dictionary.
@@ -498,7 +507,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                     cast(torch.Tensor, batch["is_in_buffer_not_selected"])
                 )
 
-            batch = self.postprocess_predictions(batch)
+            batch = self.postprocess_predictions(batch, batch_idx, dataloader_idx=dataloader_idx)
 
             batch_interpolated = self.interpolate_predictions(batch, dataset_partition)
 
@@ -517,7 +526,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                     if stage != "predict":
                         self._initialize_metrics(dataset_partition, dataset_id)
 
-            self._store_predictions(batch_interpolated, dataset_partition)
+            self._store_predictions(batch_interpolated, dataset_partition, batch_idx)
 
             if stage != "predict":
                 for dataset_id in dataset_ids:
@@ -1091,6 +1100,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         self,
         batch_interpolated: Dict[str, Union[List[str], List[torch.Tensor]]],
         dataset_partition: Literal["train", "val", "test", "predict"],
+        batch_idx: int,
     ) -> None:
         """
         Merges the predictions and targets for the point cloud tiles in the current batch with those for the previously
@@ -1118,6 +1128,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             for key in self._tile_merger.additional_state_dicts():
                 extra_state_dicts[key] = getattr(self, f"state_dict_{key}")[dataset_partition][dataset_id]
 
+            tile_dict = {key: val[i] for key, val in batch_interpolated.items()}
             for key, config in self._state_array_config.items():
                 if dataset_partition == "predict" and config["is_target"]:
                     continue
@@ -1126,10 +1137,12 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 state_array[dataset_partition][dataset_id] = self._tile_merger(
                     key,
                     state_array[dataset_partition][dataset_id],
-                    {key: val[i] for key, val in batch_interpolated.items()},
+                    tile_dict,
                     extra_state_arrays=extra_state_arrays,
                     extra_state_dicts=extra_state_dicts,
                 )
+
+            self.save_tile_merging_intermediate_results(tile_dict, dataset_partition, dataset_id, batch_idx, i)
 
     def _load_xyz(self, dataset_id: str) -> npt.NDArray:
         """
@@ -1165,8 +1178,8 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         return xyz
 
-    def save_inputs(
-        self, batch: Dict[str, Any], batch_idx: int, dataloader_idx: int = 0, output_format: str = "laz"
+    def save_inputs(  # pylint: disable=too-many-locals
+        self, batch: Dict[str, Any], batch_idx: int, dataloader_idx: int = 0, output_format: str = "ply"
     ) -> None:
         """
         Saves model inputs to files. This method is mainly intended to be used for debugging purposes.
@@ -1188,15 +1201,105 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         save_input_dir_path.mkdir(exist_ok=True, parents=True)
         for idx in torch.unique(batch["batch_indices"]):
-            batch_item_indices = torch.nonzero(batch["batch_indices"] == idx).flatten()
-            point_cloud = PointCloud(batch["points"][batch_item_indices].cpu().numpy(), columns=self.input_columns)
+            batch_item_mask = torch.nonzero(batch["batch_indices"] == idx).flatten()
+            batch_item_mask_not_selected = None
+            if "batch_indices_not_selected" in batch:
+                batch_item_mask_not_selected = torch.nonzero(batch["batch_indices_not_selected"] == idx).flatten()
 
-            for key, config in self._state_array_config.items():
-                if not config["is_target"]:
-                    continue
-                point_cloud[key.replace("segmentation", "seg")] = batch[key][batch_item_indices].cpu().numpy()
+            points = batch["points"][batch_item_mask].cpu().numpy()
+            is_input = np.ones(len(points), dtype=np.uint8)
+
+            if batch_item_mask_not_selected is not None:
+                points = np.concatenate(
+                    [points, batch["points_not_selected"][batch_item_mask_not_selected].cpu().numpy()]
+                )
+                is_input = np.concatenate([is_input, np.zeros(len(batch_item_mask_not_selected), dtype=np.uint8)])
+
+            point_cloud = PointCloud(points, columns=self.input_columns)
+            point_cloud["is_input"] = is_input
+
+            if stage != "predict":
+                for key, config in self._state_array_config.items():
+                    if not config["is_target"]:
+                        continue
+
+                    labels = batch[key][batch_item_mask].cpu().numpy()
+
+                    if batch_item_mask_not_selected is not None:
+                        labels = np.concatenate([labels, batch[key][batch_item_mask_not_selected].cpu().numpy()])
+
+                    point_cloud[key.replace("segmentation", "seg")] = labels
 
             point_cloud.to(save_input_dir_path / f"input_{dataloader_idx}_{batch_idx}_{idx}.{output_format}")
+
+    def save_tile_merging_intermediate_results(  # pylint: disable=too-many-positional-arguments, too-many-locals
+        self,
+        tile_dict: Dict[str, Any],
+        dataset_partition: Literal["train", "val", "test", "predict"],
+        dataset_id: str,
+        batch_idx: int,
+        tile_idx: int,
+        output_format: str = "ply",
+    ) -> None:
+        """
+        Saves intermediate results of the tile merging process to files. This method is mainly intended to be used for
+        debugging purposes.
+
+        Args:
+            tile_dict: Dictionary containing the model inputs and outputs for the current tile.
+            dataset_partition: Subset the current tile belongs to: :code:`"train"` | :code:`"val"` | :code:`"test"` |
+                :code:`"predict"`.
+            dataset_id: Unique identifier of the point cloud the tile belongs to.
+            batch_idx: Index of the input batch.
+            tile_idx: Index of the current tile within the batch.
+            output_format: Output file format.
+        """
+
+        if self._save_intermediate_results_dir is None:
+            return
+
+        xyz = self._load_xyz(dataset_id)
+
+        tile_xyz = xyz[tile_dict["indices"].cpu().numpy()]
+
+        tile_point_cloud = PointCloud(tile_xyz, columns=["x", "y", "z"])
+        has_prediction = self._has_prediction[dataset_partition][dataset_id]
+        merged_point_cloud = PointCloud(xyz[has_prediction], columns=["x", "y", "z"])
+
+        tile_output_path = (
+            Path(self._save_intermediate_results_dir)
+            / "tile_merging"
+            / dataset_partition
+            / dataset_id
+            / f"tile_{batch_idx}_{tile_idx}.{output_format}"
+        )
+        merged_output_path = (
+            Path(self._save_intermediate_results_dir)
+            / "tile_merging"
+            / dataset_partition
+            / dataset_id
+            / f"merged_{batch_idx}_{tile_idx}.{output_format}"
+        )
+
+        for key, config in self._state_array_config.items():
+            if config["is_target"]:
+                continue
+
+            state_array = getattr(self, f"state_array_{key}")
+
+            tile_point_cloud[key] = tile_dict[key].cpu().numpy()
+            merged_point_cloud[key] = state_array[dataset_partition][dataset_id][has_prediction]
+
+        tile_point_cloud["is_in_center"] = tile_dict["is_in_center"].cpu().numpy().astype(np.uint8)
+        tile_point_cloud["is_in_buffer"] = tile_dict["is_in_buffer"].cpu().numpy().astype(np.uint8)
+
+        tile_output_path.parent.mkdir(exist_ok=True, parents=True)
+        merged_output_path.parent.mkdir(exist_ok=True, parents=True)
+
+        if len(tile_point_cloud) > 0:
+            tile_point_cloud.to(tile_output_path)
+        if len(merged_point_cloud) > 0:
+            merged_point_cloud.to(merged_output_path)
 
     def on_save_checkpoint(self, checkpoint: Dict[str, Any]) -> None:
         """

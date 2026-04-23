@@ -215,7 +215,7 @@ class SemanticSegmentationModel(BaseModel, SemanticSegmentationMixin):
         return loss, loss_dict
 
     def postprocess_predictions(
-        self, batch: Dict[str, Union[List[str], torch.Tensor]]
+        self, batch: Dict[str, Union[List[str], torch.Tensor]], batch_idx: int, dataloader_idx: int = 0
     ) -> Dict[str, Union[List[str], torch.Tensor]]:
         """
         A hook that is called during validation, testing, and prediction steps after calling the :code:`forward` and
@@ -227,6 +227,10 @@ class SemanticSegmentationModel(BaseModel, SemanticSegmentationMixin):
         Args:
             batch: A dictionary containing the ground-truth information and the outputs of the forward method for the
                 current batch (modified in place).
+            batch_idx: Index of the input batch within the dataset.
+            dataloader_idx: Index of the dataloader. During validation or sanity checking, index 0 is expected to
+                correspond to the training set and index 1 to the validation set if :code:`compute_train_metrics` is
+                :code:`True`. Otherwise, it is expected that there is only one dataloader.
 
         Returns:
             Updated batch dictionary with key :code:`"semantic_segmentation"` updated and

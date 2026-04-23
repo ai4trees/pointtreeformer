@@ -3,9 +3,12 @@
 __all__ = ["Oneformer3D"]
 
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union, cast
 
+import numpy as np
 import numpy.typing as npt
+from pointtorch import PointCloud
 import torch
 
 from pointtorch_dev.config import (
@@ -47,6 +50,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             task.
         sampling_class_weight: Weighting scheme used for sampling of model inputs: :code:`"unweighted"` |
             :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
+        save_intermediate_results_dir: Path of a directory in which intermediate results of the model should be saved as
+            files. This option is provided for debugging purposes and disabled by default.
         tile_merger: Merging strategy to be used to merge predicted instances from neighboring tiles. Defaults to
             :code:`None`, which means that a score-based merger is used.
 
@@ -76,10 +81,13 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None,
         instance_segmentation_config: Optional[InstanceSegmentationConfig] = None,
         sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
+        save_intermediate_results_dir: Optional[Union[str, Path]] = None,
         tile_merger: Optional[TileMergerConfig] = None,
         **kwargs,
     ):
-        super().__init__(backbone_model, epochs, task, **kwargs)
+        super().__init__(
+            backbone_model, epochs, task, save_intermediate_results_dir=save_intermediate_results_dir, **kwargs
+        )
 
         self.save_hyperparameters()
 
@@ -366,7 +374,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         elif self.current_epoch == self.warmup_epochs:
             self._unfreeze_oneformer_3d_head()
 
-    def postprocess_predictions(self, batch: Dict[str, Any]) -> Dict[str, Any]:
+    def postprocess_predictions(self, batch: Dict[str, Any], batch_idx: int, dataloader_idx: int = 0) -> Dict[str, Any]:
         """
         A hook that is called during validation, testing, and prediction steps after calling the :code:`forward` and
         :code:`compute_loss`.
@@ -383,6 +391,10 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         Args:
             batch: A dictionary containing the ground-truth information and the outputs of the forward method for the
                 current batch (modified in place).
+            batch_idx: Index of the input batch within the dataset.
+            dataloader_idx: Index of the dataloader. During validation or sanity checking, index 0 is expected to
+                correspond to the training set and index 1 to the validation set if :code:`compute_train_metrics` is
+                :code:`True`. Otherwise, it is expected that there is only one dataloader.
 
         Returns: Updated batch dictionary with the following keys added:
             - :code:`"instance_segmentation"`: Predicted instance IDs
@@ -415,8 +427,22 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                     self.coarse_semantic_seg_head.class_remapping[batch["semantic_segmentation_target_not_selected"]]
                 )
 
-        instance_proposals, instance_scores = self.oneformer_3d_head.get_instance_proposals(
-            batch["oneformer_3d"], batch["batch_indices"]
+        instance_proposals, instance_scores, selected_query_indices, instance_mask_probabilities = (
+            self.oneformer_3d_head.get_instance_proposals(
+                batch["oneformer_3d"],
+                batch["batch_indices"],
+                return_mask_probabilities=self._save_intermediate_results_dir is not None,
+            )
+        )
+
+        self.save_instance_mask_intermediate_results(
+            batch,
+            instance_proposals,
+            instance_scores,
+            instance_mask_probabilities,
+            selected_query_indices,
+            self.dataset_partition(dataloader_idx=dataloader_idx),
+            batch_idx,
         )
 
         instance_ids = torch.full(
@@ -440,3 +466,138 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         batch["instance_scores"] = [instance_scores_dict[batch_idx] for batch_idx in range(batch_size)]
 
         return batch
+
+    def save_instance_mask_intermediate_results(  # pylint: disable=too-many-positional-arguments, too-many-locals
+        self,
+        batch: Dict[str, Any],
+        instance_proposals: List[torch.Tensor],
+        instance_scores: torch.Tensor,
+        instance_mask_probabilities: List[Optional[torch.Tensor]],
+        selected_query_indices: List[torch.Tensor],
+        dataset_partition: Literal["train", "val", "test", "predict"],
+        batch_idx: int,
+        output_format: str = "ply",
+    ):
+        """
+        Saves intermediate results of the instance mask generation. This method is mainly intended to be used for
+        debugging purposes.
+
+        Args:
+            batch: Dictionary containing the model inputs and outputs for the current batch.
+            instance_proposals: List of instance proposals. Each instance proposal is a tensor containing the indices
+                of the points belonging to the respective instance.
+            instance_scores: Quality score for each instance proposal.
+            instance_mask_probabilities: Probabilistic instance masks output by the model.
+            selected_query_indices: Indices of the instance queres that produced the instance proposals and masks.
+            dataset_partition: Subset the current batch belongs to: :code:`"train"` | :code:`"val"` | :code:`"test"` |
+                :code:`"predict"`.
+            batch_idx: Index of the current batch.
+            output_format: Output file format.
+
+        Shape:
+            - :attr:`instance_proposals`: List with elements of shape :math:`(N_j)`
+            - :attr:`instance_scores`: :math:`(I)`
+            - :attr:`instance_mask_probabilities`: List of elements with shape :math:`(I_i, N_i)`
+            - :attr:`selected_query_indices`: List of elements of shape :math:`(I_i)`
+
+            | where
+            |
+            | :math:`N_j` = number of points belonging to instance j
+            | :math:`N_i` = number of points in the i-th batch item
+            | :math:`I` = number of instances across all batch items
+            | :math:`I_i` = number of instances in the i-th batch item
+        """
+
+        if self._save_intermediate_results_dir is None:
+            return
+
+        dataset_ids = batch["dataset_id"]
+        xyz = batch["points"][:, :3].cpu().numpy()
+        point_to_voxel = batch["oneformer_3d"]["point_to_voxel"].cpu().numpy()
+
+        batch_size = len(dataset_ids)
+        batch_indices = batch["batch_indices"].cpu().numpy()
+        batch_indices_voxel = batch_indices[point_to_voxel]
+        point_cloud_boundaries = np.cumsum(batch["point_cloud_sizes"].cpu().numpy())
+
+        point_to_voxel_per_batch_item = []
+
+        for idx in range(batch_size):
+            offset = 0 if idx == 0 else point_cloud_boundaries[idx - 1]
+            point_to_voxel_per_batch_item.append(point_to_voxel[batch_indices_voxel == idx] - offset)
+
+        # all query indices on voxel level
+        voxel_query_indices = batch["oneformer_3d"]["voxel_query_indices"]
+        # query indices on point level
+        point_query_indices = [
+            point_to_voxel_per_batch_item[idx][query_indices.cpu().numpy()]
+            for idx, query_indices in enumerate(voxel_query_indices)
+        ]
+        selected_point_query_indices = [
+            query_indices[selected_query_indices[idx].cpu().numpy()]
+            for idx, query_indices in enumerate(point_query_indices)
+        ]
+
+        for tile_idx in np.unique(batch_indices):
+            batch_item_mask = np.flatnonzero(batch_indices == tile_idx)
+
+            point_cloud = PointCloud(xyz[batch_item_mask], columns=["x", "y", "z"])
+            point_cloud["is_query"] = np.full(len(point_cloud), fill_value=-1, dtype=np.int32)
+            instance_queries_point_cloud = PointCloud(
+                xyz[batch_item_mask][point_query_indices[tile_idx]], columns=["x", "y", "z"]
+            )
+            instance_queries_point_cloud["point_idx"] = point_query_indices[tile_idx]
+            instance_queries_point_cloud["instance_id"] = np.full(
+                len(instance_queries_point_cloud), fill_value=-1, dtype=np.int32
+            )
+            instance_queries_point_cloud["instance_score"] = np.full(
+                len(instance_queries_point_cloud), fill_value=0, dtype=np.float32
+            )
+            query_col_idx = cast(int, point_cloud.columns.get_loc("is_query"))
+            instance_id_col_idx = cast(int, instance_queries_point_cloud.columns.get_loc("instance_id"))
+            instance_score_col_idx = cast(int, instance_queries_point_cloud.columns.get_loc("instance_score"))
+
+            local_instance_idx = 0
+            for instance_idx, (instance_proposal, instance_score) in enumerate(
+                zip(instance_proposals, instance_scores)
+            ):
+                instance_proposal_np = instance_proposal.cpu().numpy()
+                instance_batch_idx = batch_indices[instance_proposal_np[0]]
+
+                if instance_batch_idx != tile_idx:
+                    continue
+
+                instance_id = self._instance_seg_config.invalid_instance_id + 1 + instance_idx
+
+                instance_mask = np.zeros(len(batch_indices), dtype=np.uint8)
+                instance_mask[instance_proposal_np] = 1
+                instance_mask = instance_mask[batch_item_mask]
+
+                point_cloud[f"instance_{instance_id}_{instance_score.item():.2f}"] = instance_mask
+                if instance_mask_probabilities[tile_idx] is not None:
+                    point_cloud[f"instance_{instance_id}_{instance_score.item():.2f}_prob"] = (
+                        instance_mask_probabilities[tile_idx].cpu().numpy()[local_instance_idx]
+                    )
+                query_point_idx = selected_point_query_indices[tile_idx][local_instance_idx]
+                point_cloud.iat[query_point_idx, query_col_idx] = instance_id
+
+                query_idx = int(selected_query_indices[tile_idx][local_instance_idx])
+                instance_queries_point_cloud.iat[query_idx, instance_id_col_idx] = instance_id
+                instance_queries_point_cloud.iat[query_idx, instance_score_col_idx] = instance_score.item()
+
+                local_instance_idx += 1
+
+            base_path = (
+                Path(self._save_intermediate_results_dir)
+                / "instance_proposals"
+                / dataset_partition
+                / dataset_ids[tile_idx]
+            )
+
+            point_cloud_path = base_path / f"tile_{batch_idx}_{tile_idx}.{output_format}"
+            point_cloud_path.parent.mkdir(exist_ok=True, parents=True)
+            point_cloud.to(point_cloud_path)
+
+            instance_queries_path = base_path / f"queries_{batch_idx}_{tile_idx}.{output_format}"
+            instance_queries_path.parent.mkdir(exist_ok=True, parents=True)
+            instance_queries_point_cloud.to(instance_queries_path)

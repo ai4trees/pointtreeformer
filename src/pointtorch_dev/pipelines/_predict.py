@@ -31,8 +31,8 @@ def predict(config: PredictConfig):
     model = load_model_from_checkpoint(
         config.ckpt_path,
         model_inference_config=config.model,
-        instance_segmentation_config=config.instance_segmentation,
         input_files=data_module.file_paths(downsampled=False),
+        instance_segmentation_config=config.instance_segmentation,
     )
     model.eval()
 

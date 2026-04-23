@@ -197,7 +197,7 @@ class TestBaseModel:
             logger=CSVLogger(log_dir, name="test"),
         )
 
-        model.postprocess_predictions = lambda batch: {
+        model.postprocess_predictions = lambda batch, batch_idx, dataloader_idx=0: {  # pylint: disable=unused-argument
             **batch,
             "semantic_segmentation": torch.tensor([0, 1, 2, 0, 0], dtype=torch.long, device=device),
             "coarse_semantic_segmentation": torch.tensor([0, 1, 1, 0, 0], dtype=torch.long, device=device),

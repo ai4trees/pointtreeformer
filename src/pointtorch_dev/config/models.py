@@ -60,6 +60,7 @@ class InferenceModelConfig:
     metrics_device: Optional[str] = None
     metrics_voxel_size: Optional[float] = None
     save_input_dir: Optional[str] = None
+    save_intermediate_results_dir: Optional[str] = None
 
 
 @dataclass

@@ -1,6 +1,6 @@
 """Tests for pointtorch_dev.models.heads.OneFormer3DHead."""  # pylint: disable=too-many-lines
 
-from typing import Any, Dict, Optional, List
+from typing import Any, cast, Dict, Optional, List
 from dataclasses import asdict
 
 import numpy as np
@@ -209,9 +209,11 @@ class TestOneFormer3DHead:
         else:
             assert len(head_output["voxel_query_indices"]) == len(point_cloud_sizes)
 
+    @pytest.mark.parametrize("return_mask_probabilities", (True, False))
     @pytest.mark.parametrize("max_instances", (20, 2))
     def test_get_instance_proposals(
         self,
+        return_mask_probabilities: bool,
         max_instances: int,
         device: str,
         model_config: Dict[str, Any],
@@ -285,9 +287,11 @@ class TestOneFormer3DHead:
             expected_instance_proposals = [[1, 2], [8, 9], [7, 10]]
             # the score of instance 3 is reduced through matrix-based NMS
             expected_instance_scores = [0.95, 0.6, 0.85]
+            expected_selected_query_indices = [np.array([0]), np.array([0, 1])]
         else:
             expected_instance_proposals = [[1, 2], [3, 4], [8, 9], [7, 10]]
             expected_instance_scores = [0.95, 0.59, 0.6, 0.85]
+            expected_selected_query_indices = [np.array([0, 3]), np.array([0, 1])]
 
         # create two points for each voxel
         expected_instance_proposals = [
@@ -297,7 +301,28 @@ class TestOneFormer3DHead:
             np.array(proposal, dtype=np.int64) for proposal in expected_instance_proposals
         ]
 
-        instance_proposals, instance_scores = head.get_instance_proposals(oneformer_3d_output, batch_indices)
+        instance_proposals, instance_scores, selected_query_indices, instance_mask_probabilities = (
+            head.get_instance_proposals(
+                oneformer_3d_output, batch_indices, return_mask_probabilities=return_mask_probabilities
+            )
+        )
+
+        for batch_idx, expected_selected_query_idx in enumerate(expected_selected_query_indices):
+            sorting_indices = np.argsort(selected_query_indices[batch_idx].cpu().numpy())
+            np.testing.assert_array_equal(
+                selected_query_indices[batch_idx].cpu().numpy()[sorting_indices],
+                expected_selected_query_idx,
+            )
+            if return_mask_probabilities:
+                expected_mask_probs = (
+                    torch.repeat_interleave(mask_probs[batch_idx], dim=-1, repeats=2)
+                    .cpu()
+                    .numpy()[expected_selected_query_idx]
+                )
+                np.testing.assert_array_equal(
+                    cast(torch.Tensor, instance_mask_probabilities)[batch_idx].cpu().numpy()[sorting_indices],
+                    expected_mask_probs,
+                )
 
         for instance_proposal, instance_score in zip(instance_proposals, instance_scores):
             matched = False
@@ -369,7 +394,7 @@ class TestOneFormer3DHead:
             "voxel_to_point": torch.arange(num_voxels, dtype=torch.long, device=device),
         }
 
-        instance_proposals, instance_scores = head.get_instance_proposals(oneformer_3d_output, batch_indices)
+        instance_proposals, instance_scores, _, _ = head.get_instance_proposals(oneformer_3d_output, batch_indices)
 
         assert len(instance_proposals) == 1
         assert len(instance_scores) == 1
