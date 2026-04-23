@@ -30,7 +30,7 @@ class PredictionWriter(Callback):
         self._output_dir = Path(output_dir) if isinstance(output_dir, str) else output_dir
         self._output_format = output_format
 
-    def write_prediction(self, pl_module: BaseModel, dataset_partition: str, datset_id: str) -> None:
+    def write_prediction(self, pl_module: BaseModel, dataset_partition: str, dataset_id: str) -> None:
         """
         Writes predictions for a point cloud to a file.
 
@@ -38,7 +38,7 @@ class PredictionWriter(Callback):
             pl_module: Model for which to save the predictions.
             dataset_partition: Data subset for which to save the predictions: :code:`"train"` | :code:`"val"` |
                 :code:`"test"` | :code:`"predict"`.
-            datset_id: ID of the dataset for which to save the predictions.
+            dataset_id: ID of the dataset for which to save the predictions.
 
         Raises:
             ValueError: If the prediction for the specified dataset is incomplete.
@@ -46,7 +46,7 @@ class PredictionWriter(Callback):
 
         current_file_path = None
         for file_path in self._input_files:
-            matches = re.findall(r".*" + datset_id + r"\.[a-zA-Z]+", str(file_path))
+            matches = re.findall(r".*" + dataset_id + r"\.[a-zA-Z]+", str(file_path))
             if len(matches) > 0:
                 current_file_path = file_path
                 break
@@ -54,17 +54,17 @@ class PredictionWriter(Callback):
         point_cloud = read(current_file_path)
         point_cloud.drop("is_in_downsampled", axis=1, inplace=True)
 
-        if not pl_module.prediction_finished[dataset_partition][datset_id]:
+        if not pl_module.prediction_finished[dataset_partition][dataset_id]:
             raise ValueError("PredictionWriter was called before all points were predicted.")
 
         for column_name, state_key in pl_module.output_columns().items():
-            prediction = getattr(pl_module, f"state_array_{state_key}")[dataset_partition][datset_id]
+            prediction = getattr(pl_module, f"state_array_{state_key}")[dataset_partition][dataset_id]
             point_cloud[column_name] = prediction
 
         file_extension = (
             f".{self._output_format}" if self._output_format is not None else Path(current_file_path).suffix
         )
-        file_path = self._output_dir / f"{datset_id}{file_extension}"
+        file_path = self._output_dir / f"{dataset_id}{file_extension}"
         file_path.parent.mkdir(parents=True, exist_ok=True)
         point_cloud.to(file_path)
 

@@ -4,12 +4,13 @@ __all__ = ["BaseModel", "MetricConfig", "StateArrayConfig", "StateDictConfig"]
 
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Dict, List, Literal, NotRequired, Optional, Tuple, Type, TypedDict, Union, cast
+import re
+from typing import Any, Dict, List, Literal, NotRequired, Optional, Sequence, Tuple, Type, TypedDict, Union, cast
 
 from lightning.pytorch import LightningModule
 import numpy as np
 import numpy.typing as npt
-from pointtorch import PointCloud
+from pointtorch import PointCloud, read
 from pointtorch.operations.numpy import voxel_downsampling
 from pointtorch.operations.torch import knn_search
 from timm.scheduler import CosineLRScheduler, PolyLRScheduler
@@ -62,6 +63,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             :code:`"instance_segmentation"`.
         compute_train_metrics: Whether evaluation metrics should be computed for the training set. Defaults to
             :code:`True`.
+        input_files: List of input files included in the datasets to be processed by the model. Must be provided when
+            :code:`metrics_voxel_size` is not :code:`None` so that the model can access and load the full point clouds
+            based on their file ID.
         learning_rate: Learning rate. Defaults to :math:`10^{-4}`.
         learning_rate_scheduler: Type of learning rate scheduler to use: :code:`"cosine_annealing"` |
             :code:`"polynomial"` | :code:`None`. Defaults to :code:`None`, which means that no learning rate
@@ -108,6 +112,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         task: Literal["semantic_segmentation", "instance_segmentation", "panoptic_segmentation"],
         *,
         compute_train_metrics: bool = True,
+        input_files: Optional[Sequence[Union[str, Path]]] = None,
         learning_rate: float = 0.0001,
         learning_rate_scheduler: Optional[Literal["cosine_annealing", "polynomial"]] = None,
         learning_rate_scheduler_min_lr: float = 0.0,
@@ -126,8 +131,12 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         if task not in self.__class__.supported_tasks:
             raise ValueError(f"{self.__class__.__name__} does not support {task}.")
 
+        if metrics_voxel_size is not None and input_files is None:
+            raise ValueError("Input file paths must be provided when metrics_voxel_size is set.")
+
         self.save_hyperparameters()
 
+        self._input_files = input_files
         self._base_seed = seed
         self._metrics_device = metrics_device
         self._metrics_voxel_size = metrics_voxel_size
@@ -147,7 +156,6 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         self.prediction_finished: Dict[str, Dict[str, bool]] = {}
         self._has_prediction: Dict[str, Dict[str, np.ndarray]] = {}
-        self._xyz: Dict[str, Dict[str, npt.NDArray]] = {}
 
         self._state_array_config: Dict[str, Dict[str, Any]] = {}
         self._state_dict_config: Dict[str, Dict[str, Any]] = {}
@@ -465,8 +473,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         batch.update(self(points, batch["batch_indices"], batch["point_cloud_sizes"], batch, batch["is_in_buffer"]))
 
-        if self._save_input_dir is not None:
-            self.save_inputs(batch, batch_idx, dataloader_idx=dataloader_idx)
+        self.save_inputs(batch, batch_idx, dataloader_idx=dataloader_idx)
 
         loss = None
         if stage in ["train", "validate", "test"] and not (stage == "validate" and dataset_partition == "train"):
@@ -644,13 +651,8 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             dataset_size: Number of points in the point cloud to be processed.
         """
 
-        stage = getattr(self.trainer.state.stage, "value")
-
         self.prediction_finished[dataset_partition][dataset_id] = False
         self._has_prediction[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
-
-        if stage in ["sanity_check", "validate", "test"] and self._metrics_voxel_size is not None:
-            self._xyz[dataset_partition][dataset_id] = np.full((dataset_size, 3), fill_value=-1, dtype=np.float64)
 
         for key, config in self._state_array_config.items():
             if dataset_partition == "predict" and config["is_target"]:
@@ -682,7 +684,6 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         self.prediction_finished = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self._has_prediction = {"train": {}, "val": {}, "test": {}, "predict": {}}
-        self._xyz = {"train": {}, "val": {}, "test": {}, "predict": {}}
 
         for prefix, keys in [
             ("state_array", self._state_array_config.keys()),
@@ -735,11 +736,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                     if self.prediction_finished[dataset_partition][dataset_id]:
                         self.prediction_finished[dataset_partition].pop(dataset_id)
                         self._has_prediction[dataset_partition].pop(dataset_id)
-                        self._xyz[dataset_partition].pop(dataset_id, None)
             else:
                 self.prediction_finished[dataset_partition] = {}
                 self._has_prediction[dataset_partition] = {}
-                self._xyz[dataset_partition] = {}
 
     def _initialize_metrics(  # pylint: disable=too-many-branches
         self,
@@ -795,7 +794,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         downsampling_indices: Union[slice, npt.NDArray[np.int64]] = slice(None)
         if self._metrics_voxel_size is not None:
-            xyz = self._xyz[dataset_partition][dataset_id]
+            xyz = self._load_xyz(dataset_id)
 
             _, downsampling_indices, _ = voxel_downsampling(
                 xyz, self._metrics_voxel_size, point_aggregation="nearest_neighbor"
@@ -935,15 +934,11 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             concatenated for selected and non-selected points. Furthermore, the :code:`dataset_id` list and they keys
             corresponding to the state dictionaries are copied from the input batch to the output.
         """
-        stage = getattr(self.trainer.state.stage, "value")
 
         output_batch = {"dataset_id": batch["dataset_id"]}
 
         interpolate_keys = []
         concatenate_keys = ["is_in_center", "is_in_buffer", "indices"]
-
-        if stage in ["sanity_check", "validate", "test"] and self._metrics_voxel_size is not None:
-            concatenate_keys.append("points")
 
         for key, config in self._state_array_config.items():
             if config["is_target"]:
@@ -1105,8 +1100,8 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             batch_interpolated: Batch for which the predictions and targets are to be stored.
             dataset_partition: Subset the current point cloud belongs to: :code:`"train"` | :code:`"val"` |
                 :code:`"test"` | :code:`"predict"`.
+            batch_idx: Index of the input batch.
         """
-        stage = getattr(self.trainer.state.stage, "value")
 
         for i, dataset_id in enumerate(cast(List[str], batch_interpolated["dataset_id"])):
             point_indices = cast(torch.Tensor, batch_interpolated["indices"][i]).detach().cpu().numpy()
@@ -1115,11 +1110,6 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             self.prediction_finished[dataset_partition][dataset_id] = cast(
                 bool, self._has_prediction[dataset_partition][dataset_id].all()
             )
-
-            if stage in ["sanity_check", "validate", "test"] and self._metrics_voxel_size is not None:
-                self._xyz[dataset_partition][dataset_id][point_indices[is_in_center]] = (
-                    cast(torch.Tensor, batch_interpolated["points"][i])[is_in_center, :3].detach().cpu().numpy()
-                )
 
             extra_state_arrays = {}
             extra_state_dicts = {}
@@ -1140,6 +1130,40 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                     extra_state_arrays=extra_state_arrays,
                     extra_state_dicts=extra_state_dicts,
                 )
+
+    def _load_xyz(self, dataset_id: str) -> npt.NDArray:
+        """
+        Loads the xyz-coordinates of the point cloud with the given dataset ID.
+
+        Args:
+            dataset_id: Dataset ID of the point cloud to load.
+
+        Returns:
+            xyz-coordinates of the loaded point cloud.
+
+        Shape:
+            - Output: :math:`(N, 3)`
+
+            | where
+            |
+            | :math:`N` = number of points
+
+        Raises:
+            ValueError: If no file matching the dataset ID is found.
+        """
+        current_file_path = None
+        for file_path in cast(Sequence[Union[str, Path]], self._input_files):
+            matches = re.findall(r".*" + dataset_id + r"\.[a-zA-Z]+", str(file_path))
+            if len(matches) > 0:
+                current_file_path = file_path
+                break
+
+        if current_file_path is None:
+            raise ValueError(f"Could not find point cloud {dataset_id}")
+
+        xyz = read(current_file_path).xyz()
+
+        return xyz
 
     def save_inputs(
         self, batch: Dict[str, Any], batch_idx: int, dataloader_idx: int = 0, output_format: str = "laz"

@@ -47,6 +47,7 @@ class ModelConfig:
     metrics_voxel_size: Optional[float] = None
     optimizer: str = "adam_w"
     save_input_dir: Optional[str] = None
+    save_intermediate_results_dir: Optional[str] = None
 
 
 @dataclass

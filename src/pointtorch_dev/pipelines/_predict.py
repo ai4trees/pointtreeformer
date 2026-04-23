@@ -32,6 +32,7 @@ def predict(config: PredictConfig):
         config.ckpt_path,
         model_inference_config=config.model,
         instance_segmentation_config=config.instance_segmentation,
+        input_files=data_module.file_paths(downsampled=False),
     )
     model.eval()
 

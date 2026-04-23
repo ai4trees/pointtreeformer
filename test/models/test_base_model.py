@@ -8,6 +8,7 @@ from lightning.pytorch import Trainer, seed_everything
 from lightning.pytorch.loggers import CSVLogger
 import numpy as np
 import pandas as pd
+from pointtorch import PointCloud
 import pytest
 import torch
 
@@ -126,11 +127,19 @@ class TestBaseModel:
 
         seed_everything(42)
 
+        point_cloud = PointCloud(
+            [[0.10, 0.90, 0.20], [0.85, 0.15, 0.80], [0.25, 0.75, 0.10], [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]],
+            columns=["x", "y", "z"],
+        )
+        point_cloud.id = "point_cloud_1"
+        point_cloud_path = cache_dir / "point_cloud_1.ply"
+        point_cloud.to(point_cloud_path)
+
         data = [
             {
-                "dataset_id": ["point_cloud_1"],
+                "dataset_id": [point_cloud.id],
                 "points": torch.tensor(
-                    [[0.10, 0.90, 0.20], [0.85, 0.15, 0.80], [0.25, 0.75, 0.10], [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]],
+                    point_cloud.xyz(),
                     dtype=torch.float,
                     device=device,
                 ),
@@ -164,6 +173,7 @@ class TestBaseModel:
             task="panoptic_segmentation",
             semantic_segmentation_head=semantic_segmentation_head_config,
             coarse_semantic_segmentation_head=coarse_semantic_segmentation_head_config,
+            input_files=[point_cloud_path],
             instance_embedding_head=instance_embedding_head_config,
             class_distribution=dataloader.class_distribution(),
             id_to_class=dataloader.id_to_class(),
@@ -335,3 +345,15 @@ class TestBaseModel:
                 )
 
         assert actual_learning_rate == pytest.approx(expected_learning_rate)
+
+    def test_missing_input_file_paths(self):
+        with pytest.raises(ValueError):
+            SemanticSegmentationModel(
+                backbone_model=UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1),
+                class_distribution=np.array([1, 1], dtype=np.int64),
+                epochs=10,
+                id_to_class={0: "terrain", 1: "tree"},
+                task="semantic_segmentation",
+                metrics_voxel_size=0.01,
+                input_files=None,
+            )
