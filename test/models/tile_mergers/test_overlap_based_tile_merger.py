@@ -66,20 +66,27 @@ class TestOverlapBasedTileMerger:
         np.testing.assert_array_equal(state_array_semantic, expected_state_array_semantic)
 
     @pytest.mark.parametrize("discard_buffer", [True, False])
+    @pytest.mark.parametrize("drop_instances_in_overlap", [True, False])
     @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
-    def test_discard_buffer(self, discard_buffer: bool, device: str):
-        tile_merger = OverlapBasedTileMerger(discard_buffer=discard_buffer)
+    def test_discard_buffer(self, discard_buffer: bool, drop_instances_in_overlap: bool, device: str):
+        tile_merger = OverlapBasedTileMerger(
+            discard_buffer=discard_buffer, drop_instances_in_overlap=drop_instances_in_overlap
+        )
 
         state_array_instance = np.array([-1, -1, -1])
 
         tile_dict = {
             "instance_segmentation": np.array([0, 0, 1]),
             "is_in_center": torch.tensor([True, False, False], device=device),
-            "is_in_overlap": torch.tensor([False, False, True], device=device),
+            "is_in_overlap": torch.tensor([False, True, True], device=device),
+            "is_in_buffer": torch.tensor([False, False, True], device=device),
             "indices": torch.tensor([0, 1, 2], device=device),
         }
 
-        expected_state_array = np.array([0, 0, -1])
+        if discard_buffer or drop_instances_in_overlap:
+            expected_state_array = np.array([0, 0, -1])
+        else:
+            expected_state_array = np.array([0, 0, 1])
 
         state_array_result = tile_merger.merge_tiles("instance_segmentation", state_array_instance, tile_dict)
 

@@ -210,10 +210,12 @@ class TestOneFormer3DHead:
             assert len(head_output["voxel_query_indices"]) == len(point_cloud_sizes)
 
     @pytest.mark.parametrize("return_mask_probabilities", (True, False))
+    @pytest.mark.parametrize("return_query_scores", (True, False))
     @pytest.mark.parametrize("max_instances", (20, 2))
     def test_get_instance_proposals(
         self,
         return_mask_probabilities: bool,
+        return_query_scores: bool,
         max_instances: int,
         device: str,
         model_config: Dict[str, Any],
@@ -269,6 +271,11 @@ class TestOneFormer3DHead:
         # create two points for each voxel
         voxel_to_point = torch.repeat_interleave(voxel_to_point, repeats=2)
 
+        # convert voxel to point masks
+        expected_mask_probs = [
+            torch.repeat_interleave(voxel_mask, dim=-1, repeats=2).cpu().numpy() for voxel_mask in mask_probs
+        ]
+
         oneformer_3d_output = {
             "decoder_output": {
                 "mask_logits": mask_logits,
@@ -284,57 +291,70 @@ class TestOneFormer3DHead:
         if max_instances == 2:
             # the two highest scoring instances are selected in the first place
             # for the first batch item, instance 1 removes instance 3 by NMS
-            expected_instance_proposals = [[1, 2], [8, 9], [7, 10]]
-            # the score of instance 3 is reduced through matrix-based NMS
-            expected_instance_scores = [0.95, 0.6, 0.85]
+            expected_instance_proposals = [
+                [np.array([1, 2], dtype=np.int64)],
+                [np.array([1, 2], dtype=np.int64), np.array([0, 3], dtype=np.int64)],
+            ]
+            expected_instance_scores = [[0.95], [0.6, 0.85]]
             expected_selected_query_indices = [np.array([0]), np.array([0, 1])]
         else:
-            expected_instance_proposals = [[1, 2], [3, 4], [8, 9], [7, 10]]
-            expected_instance_scores = [0.95, 0.59, 0.6, 0.85]
+            expected_instance_proposals = [
+                [np.array([1, 2], dtype=np.int64), np.array([3, 4], dtype=np.int64)],
+                [np.array([1, 2], dtype=np.int64), np.array([0, 3], dtype=np.int64)],
+            ]
+            expected_instance_scores = [[0.95, 0.59], [0.6, 0.85]]
             expected_selected_query_indices = [np.array([0, 3]), np.array([0, 1])]
 
         # create two points for each voxel
         expected_instance_proposals = [
-            list(np.array(proposal) * 2) + list(np.array(proposal) * 2 + 1) for proposal in expected_instance_proposals
-        ]
-        expected_instance_proposals_torch = [
-            np.array(proposal, dtype=np.int64) for proposal in expected_instance_proposals
+            [np.concatenate((proposal * 2, proposal * 2 + 1)) for proposal in batch_proposals]
+            for batch_proposals in expected_instance_proposals
         ]
 
-        instance_proposals, instance_scores, selected_query_indices, instance_mask_probabilities = (
+        instance_masks_binary, instance_scores, selected_query_indices, instance_mask_probabilities, query_scores = (
             head.get_instance_proposals(
-                oneformer_3d_output, batch_indices, return_mask_probabilities=return_mask_probabilities
+                oneformer_3d_output,
+                batch_indices,
+                return_mask_probabilities=return_mask_probabilities,
+                return_query_scores=return_query_scores,
             )
         )
 
-        for batch_idx, expected_selected_query_idx in enumerate(expected_selected_query_indices):
+        for batch_idx, expected_selected_query_indices_batch in enumerate(expected_selected_query_indices):
+            assert len(instance_masks_binary[batch_idx]) == len(expected_instance_proposals[batch_idx])
+            assert len(instance_masks_binary[batch_idx]) == len(instance_scores[batch_idx])
+            assert len(instance_masks_binary[batch_idx]) == len(selected_query_indices[batch_idx])
+
             sorting_indices = np.argsort(selected_query_indices[batch_idx].cpu().numpy())
             np.testing.assert_array_equal(
                 selected_query_indices[batch_idx].cpu().numpy()[sorting_indices],
-                expected_selected_query_idx,
+                expected_selected_query_indices_batch,
             )
             if return_mask_probabilities:
-                expected_mask_probs = (
-                    torch.repeat_interleave(mask_probs[batch_idx], dim=-1, repeats=2)
-                    .cpu()
-                    .numpy()[expected_selected_query_idx]
-                )
+                assert isinstance(instance_mask_probabilities[batch_idx], torch.Tensor)
+                assert len(instance_masks_binary[batch_idx]) == len(instance_mask_probabilities[batch_idx])
+
                 np.testing.assert_array_equal(
-                    cast(torch.Tensor, instance_mask_probabilities)[batch_idx].cpu().numpy()[sorting_indices],
-                    expected_mask_probs,
+                    instance_mask_probabilities[batch_idx].cpu().numpy()[sorting_indices],
+                    expected_mask_probs[batch_idx][expected_selected_query_indices_batch],
                 )
 
-        for instance_proposal, instance_score in zip(instance_proposals, instance_scores):
-            matched = False
-            expected_idx = -1
-            for expected_idx, expected_instance_proposal in enumerate(expected_instance_proposals_torch):
-                if sorted(instance_proposal.cpu().numpy()) == sorted(expected_instance_proposal):
-                    matched = True
-                    break
-            assert matched
-            assert instance_score.item() == pytest.approx(expected_instance_scores[expected_idx], abs=0.001)
+            np.testing.assert_array_equal(
+                instance_masks_binary[batch_idx].cpu().numpy()[sorting_indices],
+                (expected_mask_probs[batch_idx][expected_selected_query_indices_batch] > 0.5).astype(bool),
+            )
+            np.testing.assert_almost_equal(
+                instance_scores[batch_idx].cpu().numpy()[sorting_indices],
+                expected_instance_scores[batch_idx],
+                decimal=4,
+            )
 
-    def test_get_instance_proposals_score_normalization(self, device: str, model_config: Dict[str, Any]):
+            if return_query_scores:
+                assert query_scores[batch_idx] is not None
+
+    def test_get_instance_proposals_score_normalization(  # pylint: disable=too-many-locals
+        self, device: str, model_config: Dict[str, Any]
+    ):
         model_config["max_instances"] = 20
         model_config["min_points_per_instance"] = 2
         model_config["min_instance_score"] = 0.5
@@ -377,9 +397,13 @@ class TestOneFormer3DHead:
             torch.tensor([0.9] * 4, dtype=torch.float, device=device).unsqueeze(1),
         ]
 
-        expected_instance_proposal = np.array([0, 6], dtype=np.int64)
-        expected_quality_score = 0.9
-        expected_instance_score = np.array([0.9 * expected_quality_score], dtype=np.float64)
+        expected_instance_mask = np.array([True, False, False, False, False, False, True], dtype=np.int64)
+        expected_quality_scores = [np.array([0.4, 0.9], dtype=np.float64), np.array([0.35], dtype=np.float64)]
+        expected_instance_scores = [np.array([0.9, 0.9], dtype=np.float64), np.array([0.9], dtype=np.float64)]
+        expected_query_scores = [
+            quality_scores * instance_scores
+            for quality_scores, instance_scores in zip(expected_quality_scores, expected_instance_scores)
+        ]
 
         num_voxels = mask_logits[0].shape[1] + mask_logits[1].shape[1]
         batch_indices = torch.tensor(
@@ -394,12 +418,22 @@ class TestOneFormer3DHead:
             "voxel_to_point": torch.arange(num_voxels, dtype=torch.long, device=device),
         }
 
-        instance_proposals, instance_scores, _, _ = head.get_instance_proposals(oneformer_3d_output, batch_indices)
+        instance_masks_binary, instance_scores, _, _, query_scores = head.get_instance_proposals(
+            oneformer_3d_output, batch_indices, return_mask_probabilities=False, return_query_scores=True
+        )
 
-        assert len(instance_proposals) == 1
-        assert len(instance_scores) == 1
-        np.testing.assert_array_equal(expected_instance_proposal, instance_proposals[0].cpu().numpy())
-        np.testing.assert_almost_equal(expected_instance_score, instance_scores.cpu().numpy(), decimal=5)
+        assert len(instance_masks_binary[0]) == 1
+        assert len(instance_scores[0]) == 1
+        assert len(instance_masks_binary[1]) == 0
+        assert len(instance_scores[1]) == 0
+        np.testing.assert_array_equal(instance_masks_binary[0][0].cpu().numpy(), expected_instance_mask)
+        np.testing.assert_almost_equal(instance_scores[0].cpu().numpy(), expected_query_scores[0][1], decimal=5)
+
+        for batch_idx, expected_query_scores_batch_item in enumerate(expected_query_scores):
+            assert query_scores[batch_idx] is not None
+            np.testing.assert_almost_equal(
+                cast(torch.Tensor, query_scores[batch_idx]).cpu().numpy(), expected_query_scores_batch_item, decimal=5
+            )
 
     def test_get_instance_proposals_invalid_inputs(self, device: str, model_config: Dict[str, Any]):
         head = OneFormer3DHead(

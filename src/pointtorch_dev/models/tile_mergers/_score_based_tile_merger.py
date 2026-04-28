@@ -122,8 +122,7 @@ class ScoreBasedTileMerger(DefaultTileMerger):
 
         return merged_instance_ids
 
-    @staticmethod
-    def additional_state_dicts() -> List[str]:
+    def additional_state_dicts(self) -> List[str]:
         """
         Returns:
             Names of additional necessary state dictionaries that should be provided by the caller to

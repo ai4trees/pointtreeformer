@@ -48,12 +48,18 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             query initializer is used. Defaults to :code:`None`.
         instance_segmentation_config: Configuration object containing settings specific to the instance segmentation
             task.
+        mask_write_resolution: Strategy for resolving overlapping instance masks within a batch item.
+            :code:`"prefer_higher_score"` writes instances in ascending score order so higher-scoring instances are
+            written last and can overwrite lower-scoring masks. :code:`"point_probability"` resolves overlaps point-wise
+            based on the predicted instance mask probabilities.
         sampling_class_weight: Weighting scheme used for sampling of model inputs: :code:`"unweighted"` |
             :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
         save_intermediate_results_dir: Path of a directory in which intermediate results of the model should be saved as
             files. This option is provided for debugging purposes and disabled by default.
         tile_merger: Merging strategy to be used to merge predicted instances from neighboring tiles. Defaults to
-            :code:`None`, which means that a score-based merger is used.
+            :code:`None`, which means that a score-based merger is used. When the configured tile merger requires mask
+            probabilities, an additional per-point output :code:`"instance_probabilities"` is generated during
+            post-processing.
 
     Raises:
         ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and crown top / ForestFormer3D / treeX query
@@ -62,6 +68,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         ValueError: If :code:`instance_embedding_head` is :code:`None` and ForestFormer3D query initialization is used.
         ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and TreeisoNet query initialization is used.
         ValueError: If an invalid tile merger is specified.
+        ValueError: If :code:`mask_write_resolution` is set to an invalid value.
 
     For additional keyword arguments, see the documentation of :code:`pointtorch_dev.models.BaseModel`.
     """
@@ -80,6 +87,9 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None,
         instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None,
         instance_segmentation_config: Optional[InstanceSegmentationConfig] = None,
+        mask_write_resolution: Literal[  # pylint: disable=unused-argument
+            "prefer_higher_score", "point_probability"
+        ] = "prefer_higher_score",
         sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
         save_intermediate_results_dir: Optional[Union[str, Path]] = None,
         tile_merger: Optional[TileMergerConfig] = None,
@@ -88,6 +98,9 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         super().__init__(
             backbone_model, epochs, task, save_intermediate_results_dir=save_intermediate_results_dir, **kwargs
         )
+
+        if mask_write_resolution not in ["prefer_higher_score", "point_probability"]:
+            raise ValueError(f"Invalid value for mask_write_resolution: {mask_write_resolution}")
 
         self.save_hyperparameters()
 
@@ -111,6 +124,11 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 f"Invalid merging strategy '{type(tile_merger)}' for OneFormer3D.\n"
                 f"Available strategies: {', '.join([key.__name__ for key in tile_mergers])}."
             )
+        self._use_mask_probabilities_for_tile_merging = False
+        if isinstance(tile_merger, OverlapBasedTileMergerConfig) and (
+            tile_merger.instance_write_resolution == "probability" or tile_merger.use_soft_overlap
+        ):
+            self._use_mask_probabilities_for_tile_merging = True
 
         self._id_to_class = id_to_class
         self._class_to_id = self.class_to_id(id_to_class)
@@ -203,6 +221,9 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         for state_config in self.instance_segmentation_state(self._instance_seg_config.invalid_instance_id):
             self.add_state_array(**state_config)
+
+        if self._use_mask_probabilities_for_tile_merging:
+            self.add_state_array("instance_probabilities", default=0.0, dtype=np.float32)
 
         for metric_config in self.instance_segmentation_metrics(
             detection_matching_method,  # type: ignore[arg-type]
@@ -375,7 +396,12 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         elif self.current_epoch == self.warmup_epochs:
             self._unfreeze_oneformer_3d_head()
 
-    def postprocess_predictions(self, batch: Dict[str, Any], batch_idx: int, dataloader_idx: int = 0) -> Dict[str, Any]:
+    def postprocess_predictions(  # pylint: disable=too-many-locals
+        self,
+        batch: Dict[str, Any],
+        batch_idx: int,
+        dataloader_idx: int = 0,
+    ) -> Dict[str, Any]:
         """
         A hook that is called during validation, testing, and prediction steps after calling the :code:`forward` and
         :code:`compute_loss`.
@@ -400,6 +426,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         Returns: Updated batch dictionary with the following keys added:
             - :code:`"instance_segmentation"`: Predicted instance IDs
             - :code:`"instance_scores"`: Quality scores of the predicted instances
+            - :code:`"instance_probabilities"`: Per-point probabilities of the written instances, if required for tile
+              merging
             - :code:`"coarse_semantic_segmentation_target_not_selected"`: Coarse semantic segmentation labels for points
               not selected as model input, if semantic segmentation labels are provided in :code:`batch`
 
@@ -407,6 +435,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             - Output:
                 - :code:`instance_segmentation`: :math:`(N)`
                 - :code:`instance_scores`: :math:`(I)`
+                - :code:`instance_probabilities`: :math:`(N)`
                 - :code:`coarse_semantic_segmentation_target_not_selected`: :math:`(N')`
 
             | where
@@ -428,20 +457,28 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                     self.coarse_semantic_seg_head.class_remapping[batch["semantic_segmentation_target_not_selected"]]
                 )
 
-        instance_proposals, instance_scores, selected_query_indices, instance_mask_probabilities = (
+        return_mask_probabilities = (
+            self.hparams["mask_write_resolution"] == "point_probability"
+            or self._use_mask_probabilities_for_tile_merging
+            or self._save_intermediate_results_dir is not None
+        )
+
+        instance_masks, instance_scores, selected_query_indices, instance_mask_probabilities, query_scores = (
             self.oneformer_3d_head.get_instance_proposals(
                 batch["oneformer_3d"],
                 batch["batch_indices"],
-                return_mask_probabilities=self._save_intermediate_results_dir is not None,
+                return_mask_probabilities=return_mask_probabilities,
+                return_query_scores=self._save_intermediate_results_dir is not None,
             )
         )
 
         self.save_instance_mask_intermediate_results(
             batch,
-            instance_proposals,
+            instance_masks,
             instance_scores,
             instance_mask_probabilities,
             selected_query_indices,
+            query_scores,
             self.dataset_partition(dataloader_idx=dataloader_idx),
             batch_idx,
         )
@@ -456,14 +493,55 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         batch_size = len(batch["point_cloud_sizes"])
         instance_scores_dict: Dict[int, Dict[int, float]] = {batch_idx: {} for batch_idx in range(batch_size)}
 
-        for instance_idx, (instance_proposal, instance_score) in enumerate(zip(instance_proposals, instance_scores)):
-            instance_id = self._instance_seg_config.invalid_instance_id + 1 + instance_idx
-            instance_ids[instance_proposal] = instance_id
+        best_instance_probabilities = None
+        if (
+            self.hparams["mask_write_resolution"] == "point_probability"
+            or self._use_mask_probabilities_for_tile_merging
+        ):
+            best_instance_probabilities = torch.full(
+                (len(batch["points"]),), fill_value=-1, dtype=batch["points"].dtype, device=batch["points"].device
+            )
 
-            batch_idx = batch["batch_indices"][instance_proposal[0]].item()
-            instance_scores_dict[batch_idx][instance_id] = instance_score.item()
+        instance_offset = 0
+        for instance_batch_idx in range(batch_size):
+            batch_mask_indices = torch.nonzero(batch["batch_indices"] == instance_batch_idx).flatten()
+            for local_instance_idx in torch.argsort(instance_scores[instance_batch_idx], stable=True):
+                local_instance_idx = int(local_instance_idx.item())
+                instance_id = self._instance_seg_config.invalid_instance_id + 1 + instance_offset + local_instance_idx
+
+                instance_score = instance_scores[instance_batch_idx][local_instance_idx].item()
+                local_instance_mask = instance_masks[instance_batch_idx][local_instance_idx]
+                instance_proposal = batch_mask_indices[local_instance_mask]
+                instance_scores_dict[instance_batch_idx][instance_id] = instance_score
+
+                if best_instance_probabilities is not None:
+                    instance_point_probabilities = cast(torch.Tensor, instance_mask_probabilities[instance_batch_idx])[
+                        local_instance_idx
+                    ][local_instance_mask]
+
+                if self.hparams["mask_write_resolution"] == "point_probability":
+                    best_instance_probabilities = cast(torch.Tensor, best_instance_probabilities)
+                    instance_point_probabilities = cast(
+                        torch.Tensor, instance_point_probabilities  # pylint: disable=possibly-used-before-assignment
+                    )
+                    update_mask = instance_point_probabilities >= best_instance_probabilities[instance_proposal]
+                    update_indices = instance_proposal[update_mask]
+                    instance_ids[update_indices] = instance_id
+                    best_instance_probabilities[update_indices] = instance_point_probabilities[update_mask].to(
+                        best_instance_probabilities.dtype
+                    )
+                else:
+                    instance_ids[instance_proposal] = instance_id
+                    if best_instance_probabilities is not None:
+                        best_instance_probabilities[instance_proposal] = instance_point_probabilities.to(
+                            best_instance_probabilities.dtype
+                        )
+
+            instance_offset += len(instance_scores[instance_batch_idx])
 
         batch["instance_segmentation"] = instance_ids
+        if self._use_mask_probabilities_for_tile_merging:
+            batch["instance_probabilities"] = best_instance_probabilities
         batch["instance_scores"] = [instance_scores_dict[batch_idx] for batch_idx in range(batch_size)]
 
         return batch
@@ -471,10 +549,11 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
     def save_instance_mask_intermediate_results(  # pylint: disable=too-many-positional-arguments, too-many-locals
         self,
         batch: Dict[str, Any],
-        instance_proposals: List[torch.Tensor],
-        instance_scores: torch.Tensor,
+        instance_masks: List[torch.Tensor],
+        instance_scores: List[torch.Tensor],
         instance_mask_probabilities: List[Optional[torch.Tensor]],
         selected_query_indices: List[torch.Tensor],
+        query_scores: List[Optional[torch.Tensor]],
         dataset_partition: Literal["train", "val", "test", "predict"],
         batch_idx: int,
         output_format: str = "ply",
@@ -485,27 +564,26 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         Args:
             batch: Dictionary containing the model inputs and outputs for the current batch.
-            instance_proposals: List of instance proposals. Each instance proposal is a tensor containing the indices
-                of the points belonging to the respective instance.
-            instance_scores: Quality score for each instance proposal.
+            instance_masks: List of point-wise instance masks for each batch item.
+            instance_scores: Quality scores of the instance masks for each batch item.
             instance_mask_probabilities: Probabilistic instance masks output by the model.
             selected_query_indices: Indices of the instance queres that produced the instance proposals and masks.
+            query_scores: Predicted query scores for all instance queries, including discarded ones.
             dataset_partition: Subset the current batch belongs to: :code:`"train"` | :code:`"val"` | :code:`"test"` |
                 :code:`"predict"`.
             batch_idx: Index of the current batch.
             output_format: Output file format.
 
         Shape:
-            - :attr:`instance_proposals`: List with elements of shape :math:`(N_j)`
-            - :attr:`instance_scores`: :math:`(I)`
+            - :attr:`instance_masks`: List with elements of shape :math:`(I_i, N_i)`
+            - :attr:`instance_scores`: List with elements of shape :math:`(I_i)`
             - :attr:`instance_mask_probabilities`: List of elements with shape :math:`(I_i, N_i)`
             - :attr:`selected_query_indices`: List of elements of shape :math:`(I_i)`
+            - :attr:`query_scores`: List of elements of shape :math:`(Q_i)`
 
             | where
             |
-            | :math:`N_j` = number of points belonging to instance j
             | :math:`N_i` = number of points in the i-th batch item
-            | :math:`I` = number of instances across all batch items
             | :math:`I_i` = number of instances in the i-th batch item
         """
 
@@ -538,6 +616,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             query_indices[selected_query_indices[idx].cpu().numpy()]
             for idx, query_indices in enumerate(point_query_indices)
         ]
+        instance_offsets = np.cumsum([0] + [len(scores) for scores in instance_scores[:-1]])
 
         for tile_idx in np.unique(batch_indices):
             batch_item_mask = np.flatnonzero(batch_indices == tile_idx)
@@ -551,28 +630,20 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             instance_queries_point_cloud["instance_id"] = np.full(
                 len(instance_queries_point_cloud), fill_value=-1, dtype=np.int32
             )
-            instance_queries_point_cloud["instance_score"] = np.full(
-                len(instance_queries_point_cloud), fill_value=0, dtype=np.float32
-            )
-            query_col_idx = cast(int, instance_queries_point_cloud.columns.get_loc("is_query"))
+            if query_scores is not None:
+                instance_queries_point_cloud["instance_score"] = query_scores[tile_idx].cpu().numpy()
+            query_col_idx = cast(int, point_cloud.columns.get_loc("is_query"))
             instance_id_col_idx = cast(int, instance_queries_point_cloud.columns.get_loc("instance_id"))
             instance_score_col_idx = cast(int, instance_queries_point_cloud.columns.get_loc("instance_score"))
 
-            local_instance_idx = 0
-            for instance_idx, (instance_proposal, instance_score) in enumerate(
-                zip(instance_proposals, instance_scores)
-            ):
-                instance_proposal_np = instance_proposal.cpu().numpy()
-                instance_batch_idx = batch_indices[instance_proposal_np[0]]
-
-                if instance_batch_idx != tile_idx:
-                    continue
-
-                instance_id = self._instance_seg_config.invalid_instance_id + 1 + instance_idx
-
-                instance_mask = np.zeros(len(batch_indices), dtype=np.uint8)
-                instance_mask[instance_proposal_np] = 1
-                instance_mask = instance_mask[batch_item_mask]
+            sorting_indices = np.argsort(instance_scores[tile_idx].detach().cpu().numpy(), kind="stable")
+            for local_instance_idx in sorting_indices:
+                local_instance_idx = int(local_instance_idx)
+                instance_score = instance_scores[tile_idx][local_instance_idx]
+                instance_id = (
+                    self._instance_seg_config.invalid_instance_id + 1 + instance_offsets[tile_idx] + local_instance_idx
+                )
+                instance_mask = instance_masks[tile_idx][local_instance_idx].cpu().numpy().astype(np.uint8)
 
                 point_cloud[f"instance_{instance_id}_{instance_score.item():.2f}"] = instance_mask
                 if instance_mask_probabilities[tile_idx] is not None:
@@ -585,8 +656,6 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 query_idx = int(selected_query_indices[tile_idx][local_instance_idx])
                 instance_queries_point_cloud.iat[query_idx, instance_id_col_idx] = instance_id
                 instance_queries_point_cloud.iat[query_idx, instance_score_col_idx] = instance_score.item()
-
-                local_instance_idx += 1
 
             base_path = (
                 Path(self._save_intermediate_results_dir)

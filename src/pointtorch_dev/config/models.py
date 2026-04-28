@@ -72,6 +72,7 @@ class OneFormer3DModelConfig(ModelConfig):
     oneformer_3d_head: OneFormer3DHeadConfig = MISSING
     coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None
     instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None
+    mask_write_resolution: str = "prefer_higher_score"
     tile_merger: Optional[TileMergerConfig] = None
 
 
@@ -82,6 +83,7 @@ class OneFormer3DInferenceModelConfig(InferenceModelConfig):
     """
 
     oneformer_3d_head: Optional[OneFormer3DHeadInferenceConfig] = None
+    mask_write_resolution: str = "prefer_higher_score"
     tile_merger: Optional[TileMergerConfig] = None
 
 

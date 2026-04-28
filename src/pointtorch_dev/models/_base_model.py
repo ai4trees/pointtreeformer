@@ -1132,6 +1132,15 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 if dataset_partition == "predict" and config["is_target"]:
                     continue
 
+                if "is_in_overlap" in tile_dict:
+                    point_indices = cast(torch.Tensor, tile_dict["indices"]).cpu().numpy()
+                    tile_dict["is_in_overlap"] = torch.from_numpy(
+                        np.logical_and(
+                            cast(torch.Tensor, tile_dict["is_in_overlap"]).cpu().numpy(),
+                            self._has_prediction[dataset_partition][dataset_id][point_indices],
+                        )
+                    ).to(cast(torch.Tensor, tile_dict["is_in_overlap"]).device)
+
                 state_array = getattr(self, f"state_array_{key}")
                 state_array[dataset_partition][dataset_id] = self._tile_merger(
                     key,

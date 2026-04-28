@@ -45,12 +45,10 @@ class TestDefaultTileMerger:
             Testing tile merger with dummies as additional state arrays/dicts.
             """
 
-            @staticmethod
-            def additional_state_arrays():
+            def additional_state_arrays(self):
                 return ["dummy"]
 
-            @staticmethod
-            def additional_state_dicts():
+            def additional_state_dicts(self):
                 return ["dummy"]
 
         tile_merger = TestTileMerger()

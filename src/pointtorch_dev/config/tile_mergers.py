@@ -37,4 +37,7 @@ class OverlapBasedTileMergerConfig(TileMergerConfig):
     merging_criterion: str = "overlap_smaller"
     merging_threshold: float = 0.1
     compute_overlap_only_for_overlapping_area: bool = True
+    drop_instances_in_overlap: bool = False
     discard_buffer: bool = False
+    instance_write_resolution: str = "preserve_existing"
+    use_soft_overlap: bool = False

@@ -2,7 +2,7 @@
 
 __all__ = ["OverlapBasedTileMerger"]
 
-from typing import Dict, Literal, Union, Optional, Any
+from typing import Dict, Literal, Union, Optional, Any, List
 import numpy.typing as npt
 import torch
 
@@ -13,6 +13,11 @@ from ._default_tile_merger import DefaultTileMerger
 class OverlapBasedTileMerger(DefaultTileMerger):
     """
     Tile merger class that uses an overlap-based approach to merge instances.
+
+    The merger can optionally use per-point instance probabilities for two purposes:
+    1. To resolve write conflicts when a point already has an assigned instance ID.
+    2. To compute a soft overlap score instead of a binary overlap value when matching new instances to
+       already existing instances.
 
     Args:
         invalid_instance_id: ID assigned to points not (yet) assigned to any instance. Must be either zero or
@@ -25,8 +30,19 @@ class OverlapBasedTileMerger(DefaultTileMerger):
         compute_overlap_only_for_overlapping_area: Whether the overlap between instances should be computed only for the
             area in which the point cloud tile overlaps with the existing predictions (instead of for the entire point
             cloud). Defaults to :code:`True`.
+        drop_instances_in_overlap: Whether instances should be discarded if they are fully contained in the area where
+            the tile overlaps with neighboring tiles. Defaults to :code:`False`.
         discard_buffer: Whether to discard points lying in the buffer zone and instead use points outside the
             center zone as the merging buffer. Defaults to :code:`False`.
+        instance_write_resolution: Strategy for writing instance IDs to points that already have an assigned instance
+            ID. :code:`"preserve_existing"`: writes only to previously unassigned points | :code:`"probability"`:
+            updates a point if the new instance probability is higher than the stored one. Defaults to
+            :code:`"preserve_existing"`.
+        use_soft_overlap: Whether to compute overlap values from mask probabilities instead of binary masks. Defaults to
+            :code:`False`.
+        instance_probability_key: Name of the state array containing per-point instance probabilities.
+            Defaults to :code:`"instance_probabilities"`. Only relevant if :code:`instance_write_resolution` is
+            :code:`probability` or :code:`use_soft_overlap` is :code:`True`.
     """
 
     def __init__(
@@ -36,13 +52,21 @@ class OverlapBasedTileMerger(DefaultTileMerger):
         merging_criterion: Literal["iou", "overlap_smaller"] = "overlap_smaller",
         merging_threshold: float = 0.1,
         compute_overlap_only_for_overlapping_area: bool = True,
+        drop_instances_in_overlap: bool = False,
         discard_buffer: bool = False,
+        instance_write_resolution: Literal["preserve_existing", "probability"] = "preserve_existing",
+        use_soft_overlap: bool = False,
+        instance_probability_key: str = "instance_probabilities",
     ):
         self._invalid_instance_id = invalid_instance_id
         self._merging_criterion: Literal["iou", "overlap_smaller"] = merging_criterion
         self._merging_threshold = merging_threshold
         self._discard_buffer = discard_buffer
+        self._drop_instances_in_overlap = drop_instances_in_overlap
         self._compute_overlap_only_for_overlapping_area = compute_overlap_only_for_overlapping_area
+        self._instance_write_resolution = instance_write_resolution
+        self._use_soft_overlap = use_soft_overlap
+        self._instance_probability_key = instance_probability_key
 
     def _merge_tiles(
         self,
@@ -84,8 +108,13 @@ class OverlapBasedTileMerger(DefaultTileMerger):
             | :math:`N` = number of points in the point cloud
 
         Raises:
-            ValueError: If no buffer mask is included in the tile dictionary.
+            ValueError: If no overlap mask is included in the tile dictionary.
         """
+
+        if state_array_key == self._instance_probability_key:
+            # the instance probability state array is merged together with the instance ID array and does not need a
+            # separate merging pass
+            return state_array
 
         if state_array_key != "instance_segmentation":
             return super()._merge_tiles(
@@ -101,6 +130,11 @@ class OverlapBasedTileMerger(DefaultTileMerger):
             raise ValueError("An overlap mask must be provided when using an overlap-based tile merger.")
 
         tile_labels = tile_dict_np[state_array_key]
+        tile_instance_probabilities = None
+        full_instance_probabilities = None
+        if self._instance_write_resolution == "probability" or self._use_soft_overlap:
+            tile_instance_probabilities = tile_dict_np[self._instance_probability_key]
+            full_instance_probabilities = extra_state_arrays[self._instance_probability_key]  # type: ignore[index]
 
         point_indices = tile_dict_np["indices"]
 
@@ -109,6 +143,8 @@ class OverlapBasedTileMerger(DefaultTileMerger):
         if self._discard_buffer and "is_in_buffer" in tile_dict_np:
             non_buffer_mask = ~tile_dict_np["is_in_buffer"]
             tile_labels = tile_labels[non_buffer_mask]
+            if tile_instance_probabilities is not None:
+                tile_instance_probabilities = tile_instance_probabilities[non_buffer_mask]
             point_indices = point_indices[non_buffer_mask]
             overlap_mask = overlap_mask[non_buffer_mask]
 
@@ -117,8 +153,27 @@ class OverlapBasedTileMerger(DefaultTileMerger):
             tile_labels,
             point_indices,
             is_in_overlap=overlap_mask,
+            full_instance_probabilities=full_instance_probabilities,
+            tile_instance_probabilities=tile_instance_probabilities,
             compute_overlap_only_for_overlapping_area=self._compute_overlap_only_for_overlapping_area,
+            drop_instances_in_overlap=self._drop_instances_in_overlap,
+            instance_write_resolution=self._instance_write_resolution,
             invalid_instance_id=self._invalid_instance_id,
             merging_criterion=self._merging_criterion,
             merging_threshold=self._merging_threshold,
+            use_soft_overlap=self._use_soft_overlap,
         )
+
+    def additional_state_arrays(self) -> List[str]:
+        """
+        Returns:
+            Names of additionally necessary state arrays that should be provided by the caller to
+            :code:`merge_tiles`.
+
+            The instance probability state array is required if probability-based write resolution or soft overlap is
+            enabled.
+        """
+
+        if self._instance_write_resolution == "probability" or self._use_soft_overlap:
+            return [self._instance_probability_key]
+        return []

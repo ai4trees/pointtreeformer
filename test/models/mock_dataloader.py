@@ -245,6 +245,8 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                     "is_in_center_not_selected": is_in_center[not_selected_indices],
                     "is_in_overlap": is_in_overlap[selected_indices],
                     "is_in_overlap_not_selected": is_in_overlap[not_selected_indices],
+                    "is_in_buffer": is_in_overlap[selected_indices],
+                    "is_in_buffer_not_selected": is_in_overlap[not_selected_indices],
                     "semantic_segmentation_target": classification[selected_indices],
                     "semantic_segmentation_target_not_selected": classification[not_selected_indices],
                     "instance_segmentation_target": instance_ids[selected_indices],

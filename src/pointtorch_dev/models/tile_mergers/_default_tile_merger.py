@@ -172,8 +172,7 @@ class DefaultTileMerger:
             if len(missing) > 0:
                 raise KeyError(f"Missing required extra_state_dict keys: {missing}.")
 
-    @staticmethod
-    def additional_state_arrays() -> List[str]:
+    def additional_state_arrays(self) -> List[str]:
         """
         Returns:
             Names of additionally necessary state arrays that should be provided by the caller to
@@ -182,8 +181,7 @@ class DefaultTileMerger:
 
         return []
 
-    @staticmethod
-    def additional_state_dicts() -> List[str]:
+    def additional_state_dicts(self) -> List[str]:
         """
         Returns:
             Names of additionally necessary state dictionaries that should be provided by the caller to
