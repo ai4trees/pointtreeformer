@@ -36,7 +36,9 @@ def predict(config: PredictConfig):
     )
     model.eval()
 
-    data_loader, file_paths = create_prediction_data_loader(config, model, data_module, "predict")
+    data_loader, file_paths = create_prediction_data_loader(
+        config, model, data_module, "predict", cache_dir=config.cache_dir
+    )
 
     prediction_writer = PredictionWriter(
         input_files=file_paths, output_dir=config.output_dir, output_format=config.output_format
