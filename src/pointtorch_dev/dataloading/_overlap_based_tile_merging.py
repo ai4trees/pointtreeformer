@@ -7,6 +7,8 @@ from typing import cast, Literal, Optional
 import numpy as np
 import numpy.typing as npt
 
+from pointtorch.operations.numpy import make_labels_consecutive
+
 
 def _write_instance_ids(
     indices: npt.NDArray,
@@ -282,5 +284,12 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
                 full_instance_probabilities=full_instance_probabilities,
             ):
                 next_instance_id += 1
+
+    full_instance_ids = cast(
+        npt.NDArray,
+        make_labels_consecutive(
+            full_instance_ids, start_id=invalid_instance_id + 1, ignore_id=invalid_instance_id, inplace=True
+        ),
+    )
 
     return full_instance_ids
