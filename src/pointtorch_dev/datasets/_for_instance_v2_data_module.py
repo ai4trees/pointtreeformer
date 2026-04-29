@@ -277,7 +277,11 @@ class ForInstanceV2DataModule(PointCloudDataModule):
             File paths of the unprocessed point cloud files to be used for training.
         """
 
-        return [Path(self._unprocessed_dir) / file for file in self._file_sizes() if Path(file).stem.endswith("_train")]
+        return [
+            Path(self._unprocessed_dir) / file
+            for file in self._file_sizes()
+            if Path(file).stem.endswith("_train")  # pylint: disable=no-member
+        ]
 
     def _unprocessed_val_file_paths(self) -> List[Path]:
         """
@@ -285,7 +289,11 @@ class ForInstanceV2DataModule(PointCloudDataModule):
             File paths of the unprocessed point cloud files to be used for validation.
         """
 
-        return [Path(self._unprocessed_dir) / file for file in self._file_sizes() if Path(file).stem.endswith("_val")]
+        return [
+            Path(self._unprocessed_dir) / file
+            for file in self._file_sizes()
+            if Path(file).stem.endswith("_val")  # pylint: disable=no-member
+        ]
 
     def _unprocessed_test_file_paths(self) -> List[Path]:
         """
@@ -293,4 +301,8 @@ class ForInstanceV2DataModule(PointCloudDataModule):
             File paths of the unprocessed point cloud files to be used for testing.
         """
 
-        return [Path(self._unprocessed_dir) / file for file in self._file_sizes() if Path(file).stem.endswith("_test")]
+        return [
+            Path(self._unprocessed_dir) / file
+            for file in self._file_sizes()
+            if Path(file).stem.endswith("_test")  # pylint: disable=no-member
+        ]

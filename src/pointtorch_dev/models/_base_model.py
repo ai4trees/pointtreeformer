@@ -138,7 +138,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         if metrics_voxel_size is not None and input_files is None:
             raise ValueError("Input file paths must be provided when metrics_voxel_size is set.")
 
-        self.save_hyperparameters()
+        self.save_hyperparameters(ignore=["input_files", "save_input_dir", "save_intermediate_results_dir"])
 
         self._input_files = input_files
         self._base_seed = seed

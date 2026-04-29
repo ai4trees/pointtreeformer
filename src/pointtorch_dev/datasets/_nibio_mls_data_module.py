@@ -295,7 +295,7 @@ class NibioMlsDataModule(PointCloudDataModule):
         subset = Path(file_id).parent.stem
         if subset not in self._exclude_partial_instances_subsets:
             return point_cloud
-        plot = Path(file_id).stem.split("_", maxsplit=1)[0]
+        plot = Path(file_id).stem.split("_", maxsplit=1)[0]  # pylint: disable=no-member
 
         files_of_same_plot = [file for file in self._file_sizes() if plot in file]
         point_clouds = [

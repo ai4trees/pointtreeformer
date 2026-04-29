@@ -176,15 +176,15 @@ def create_prediction_data_loader(
     return dataloader, file_paths
 
 
-def _checkpoint_safe_globals() -> List[type]:
+def _checkpoint_safe_globals() -> List[Any]:
     """
     Collects config classes that may appear in checkpoints and need to be allowlisted for safe loading.
 
     Returns:
-        List of classes to allowlist for :code:`torch.serialization.safe_globals`.
+        List of globals to allowlist for :code:`torch.serialization.safe_globals`.
     """
 
-    safe_globals: List[type] = []
+    safe_globals: List[Any] = []
     modules = [
         importlib.import_module("pointtorch_dev.config"),
         importlib.import_module("pointtorch_dev.config.backbone_models"),
@@ -199,7 +199,7 @@ def _checkpoint_safe_globals() -> List[type]:
             if obj.__module__.startswith("pointtorch_dev.config") and obj not in safe_globals:
                 safe_globals.append(obj)
 
-    numpy_safe_globals: List[type] = [np.ndarray, np.dtype]
+    numpy_safe_globals: List[Any] = [np.ndarray, np.dtype]
 
     if hasattr(np, "_core"):
         numpy_safe_globals.append(np._core.multiarray._reconstruct)  # pylint: disable=protected-access
@@ -222,7 +222,7 @@ def register_checkpoint_safe_globals() -> None:
     :code:`Trainer.fit(..., ckpt_path=...)`.
     """
 
-    torch.serialization.add_safe_globals(_checkpoint_safe_globals())  # type: ignore[arg-type]
+    torch.serialization.add_safe_globals(_checkpoint_safe_globals())
 
 
 def _merge_configs(base_config: Any, override_config: Any) -> Any:  # pylint: disable=too-many-branches
@@ -240,21 +240,14 @@ def _merge_configs(base_config: Any, override_config: Any) -> Any:  # pylint: di
 
     Raises:
         TypeError: If :code:`base_config` is not a dataclass instance or a dictionary.
-        KeyError: If :code:`override_config` contains fields that are not contained in :code:`base_config`.
     """
 
     merged_config = deepcopy(base_config)
 
-    if is_dataclass(base_config):
-        valid_fields = [field.name for field in fields(base_config)]
-    elif isinstance(base_config, dict):
-        valid_fields = list(base_config.keys())
-    else:
+    if not is_dataclass(base_config) and not isinstance(base_config, dict):
         raise TypeError("Base config must be either a dataclass or a dictionary.")
 
     for field in fields(override_config):
-        if field.name not in valid_fields:
-            raise KeyError(f"Invalid config option in override_config: {field.name}.")
         value = getattr(override_config, field.name)
         if value is None:
             continue
@@ -300,7 +293,7 @@ def load_model_from_checkpoint(
         "PointGroup": PointGroup,
     }
 
-    with torch.serialization.safe_globals(_checkpoint_safe_globals()):  # type: ignore[arg-type]
+    with torch.serialization.safe_globals(_checkpoint_safe_globals()):
         ckpt = torch.load(ckpt_path, map_location="cpu")
         constructor_kwargs = ckpt["hyper_parameters"]
 
@@ -309,9 +302,8 @@ def load_model_from_checkpoint(
 
         constructor_kwargs.update(kwargs)
 
-        model = model_types[ckpt["model_type"]].load_from_checkpoint(  # pylint: disable=no-value-for-parameter
-            ckpt_path, **constructor_kwargs
-        )
+        model = model_types[ckpt["model_type"]](**constructor_kwargs)  # pylint: disable=no-value-for-parameter
+        model.load_state_dict(ckpt["state_dict"], strict=False)
 
     return model
 
