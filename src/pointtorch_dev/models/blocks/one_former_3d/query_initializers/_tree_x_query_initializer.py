@@ -42,6 +42,8 @@ class TreeXQueryInitializer(nn.Module):
             cloth simulation filtering algorithm is used to detect terrain points.
         tree_x_preset: Name of a treeX preset configuration to use: :code:`"original"` | :code:`"tls"` | :code:`"uls"`.
             If provided, preset parameters will be used as defaults.
+        include_stem_data_in_query: Whether the detected stem positions and diameters should be included in the inputs
+            of the MLP that generates the instance query embeddings.
         **tree_x_config: Additional treeX configuration parameters that override preset defaults.
 
     Raises:
@@ -59,6 +61,7 @@ class TreeXQueryInitializer(nn.Module):
         target_classes: Optional[List[str]] = None,
         terrain_classes: Optional[List[str]] = None,
         tree_x_preset: Optional[Literal["original", "tls", "uls"]] = None,
+        include_stem_data_in_query: bool = True,
         **tree_x_config,
     ):
         super().__init__()
@@ -86,8 +89,14 @@ class TreeXQueryInitializer(nn.Module):
         resolved_tree_x_config = self._build_tree_x_config(tree_x_preset, tree_x_config)
         self.tree_x = TreeXAlgorithm(**resolved_tree_x_config)
 
+        self._include_stem_data_in_query = include_stem_data_in_query
+        query_projection_input_channels = input_channels
+        if include_stem_data_in_query:
+            # backbone features + stem position + DBH are used as input
+            query_projection_input_channels += 4
+
         self.query_projection = nn.Sequential(
-            nn.Linear(input_channels + 4, embedding_dim),  # backbone features + stem position + DBH are used as input
+            nn.Linear(query_projection_input_channels, embedding_dim),
             nn.ReLU(),
             nn.Linear(embedding_dim, embedding_dim),
         )
@@ -357,15 +366,18 @@ class TreeXQueryInitializer(nn.Module):
                 selected_indices_list.append(torch.tensor([], dtype=torch.long, device=device))
                 continue
 
+            query_input = batch_voxel_features[selected_indices]
+
             # Create instance query embeddings from voxel features, stem positions, and diameters
-            query_input = torch.cat(
-                [
-                    batch_voxel_features[selected_indices],
-                    stem_xyz_torch,
-                    stem_diameters_torch.unsqueeze(-1),
-                ],
-                dim=-1,
-            )
+            if self._include_stem_data_in_query:
+                query_input = torch.cat(
+                    [
+                        query_input,
+                        stem_xyz_torch,
+                        stem_diameters_torch.unsqueeze(-1),
+                    ],
+                    dim=-1,
+                )
             instance_queries = self.query_projection(query_input)
 
             queries.append(torch.cat((instance_queries, self.query_embedding.weight), dim=0))

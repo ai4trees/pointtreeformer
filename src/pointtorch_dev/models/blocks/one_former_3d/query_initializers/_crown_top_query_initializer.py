@@ -46,6 +46,8 @@ class CrownTopQueryInitializer(nn.Module):
             :code:`True`.
         smooth_sigma: Standard deviation (:math:`\\sigma`) of the Gaussian blur filter used to smooth the canopy height
             model. Defaults to :code:`1`.
+        include_crown_data_in_query: Whether the detected crown top positions should be included in the inputs of the
+            MLP that generates the instance query embeddings.
 
     Raises:
         ValueError: If :code:`target_classes` is not :code:`None` but :code:`id_to_class` is :code:`None`.
@@ -65,6 +67,7 @@ class CrownTopQueryInitializer(nn.Module):
         min_tree_height: float = 2.5,
         smooth_canopy_height_model: bool = True,
         smooth_sigma: float = 1,
+        include_crown_data_in_query: bool = True,
     ):
         super().__init__()
 
@@ -83,8 +86,14 @@ class CrownTopQueryInitializer(nn.Module):
         else:
             self._target_class_ids = None
 
+        self._include_crown_data_in_query = include_crown_data_in_query
+
+        query_projection_input_channels = input_channels
+        if include_crown_data_in_query:
+            query_projection_input_channels += 3
+
         self.query_projection = PointMLP(
-            [input_channels + 3, embedding_dim, embedding_dim],
+            [query_projection_input_channels, embedding_dim, embedding_dim],
             activation_fn=nn.ReLU,
             bias=True,
             last_layer_bias=True,
@@ -337,13 +346,17 @@ class CrownTopQueryInitializer(nn.Module):
 
             selected_indices = torch.from_numpy(crown_top_indices).long().to(device)
 
-            query_input = torch.cat(
-                [
-                    batch_backbone_features[selected_indices],
-                    batch_xyz[selected_indices],
-                ],
-                dim=-1,
-            )
+            query_input = batch_backbone_features[selected_indices]
+
+            # Create instance query embeddings from voxel features, stem positions, and diameters
+            if self._include_crown_data_in_query:
+                query_input = torch.cat(
+                    [
+                        batch_backbone_features[selected_indices],
+                        batch_xyz[selected_indices],
+                    ],
+                    dim=-1,
+                )
 
             instance_queries = self.query_projection(query_input)
 

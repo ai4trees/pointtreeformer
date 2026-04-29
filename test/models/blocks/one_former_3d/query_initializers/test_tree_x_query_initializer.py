@@ -17,11 +17,12 @@ from test.models._generate_data import (  # pylint: disable=wrong-import-order
 class TestTreeXInitializer:
     """Tests for pointtorch_dev.models.blocks.oneformer_3d.query_initializers.TreeXQueryInitializer"""
 
+    @pytest.mark.parametrize("include_stem_data_in_query", (True, False))
     @pytest.mark.parametrize("num_stems", (0, 3))
     @pytest.mark.parametrize("num_classes", (0, 3))
     @pytest.mark.parametrize("device", ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",))
     def test_query_initializer(
-        self, num_stems: int, num_classes: int, device: str, mocker
+        self, include_stem_data_in_query: bool, num_stems: int, num_classes: int, device: str, mocker
     ):  # pylint: disable=too-many-locals
         embedding_dim = 32
         input_channels = 16
@@ -44,7 +45,10 @@ class TestTreeXInitializer:
             return_value=(dummy_stem_positions, dummy_stem_diameters, dummy_terrain_heights_at_stems),
         )
         query_initializer = TreeXQueryInitializer(
-            input_channels=input_channels, embedding_dim=embedding_dim, num_classes=num_classes
+            input_channels=input_channels,
+            embedding_dim=embedding_dim,
+            num_classes=num_classes,
+            include_stem_data_in_query=include_stem_data_in_query,
         ).to(device=device)
 
         queries, selected_indices_list = query_initializer(

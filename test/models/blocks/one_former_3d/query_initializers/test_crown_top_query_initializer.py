@@ -9,9 +9,12 @@ from pointtorch_dev.models.blocks.one_former_3d.query_initializers import CrownT
 class TestCrownTopQueryInitializer:
     """Tests for pointtorch_dev.models.blocks.oneformer_3d.query_initializers.CrownTopQueryInitializer."""
 
+    @pytest.mark.parametrize("include_crown_data_in_query", (True, False))
     @pytest.mark.parametrize("num_crowns", (4, 9))
     @pytest.mark.parametrize("device", ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",))
-    def test_query_initialization(self, num_crowns: int, device: str):  # pylint: disable=too-many-locals
+    def test_query_initialization(
+        self, include_crown_data_in_query: bool, num_crowns: int, device: str
+    ):  # pylint: disable=too-many-locals
         num_classes = 3
         num_batches = 2
         input_channels = 16
@@ -56,6 +59,7 @@ class TestCrownTopQueryInitializer:
             "min_tree_height": 2,
             "smooth_canopy_height_model": False,
             "smooth_sigma": 1,
+            "include_crown_data_in_query": include_crown_data_in_query,
         }
 
         query_initializer_with_semantic_labels = CrownTopQueryInitializer(

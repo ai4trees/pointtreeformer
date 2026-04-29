@@ -205,6 +205,7 @@ class TreeXQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     stem_search_circle_fitting_std_num_layers: Optional[int] = None
     stem_search_gam_buffer_width: Optional[float] = None
     stem_search_gam_max_radius_diff: Optional[float] = None
+    include_stem_data_in_query: bool = True
 
 
 @dataclass
@@ -221,6 +222,7 @@ class CrownTopQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     min_tree_height: float = 2.5
     smooth_canopy_height_model: bool = True
     smooth_sigma: float = 1
+    include_crown_data_in_query: bool = True
 
 
 @dataclass
