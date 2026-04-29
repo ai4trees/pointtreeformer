@@ -9,12 +9,13 @@ from pointtorch_dev.models.blocks.one_former_3d.query_initializers import Treeis
 class TestTreeisoNetQueryInitializer:
     """Tests for pointtorch_dev.models.blocks.oneformer_3d.query_initializers.TreeisoNetQueryInitializer"""
 
+    @pytest.mark.parametrize("use_stem_positions", (True, False))
     @pytest.mark.parametrize("feature_pooling_method", ("mean", "max", "sum"))
     @pytest.mark.parametrize("num_stems", (0, 4))
     @pytest.mark.parametrize("num_classes", (0, 4))
     @pytest.mark.parametrize("device", ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",))
     def test_query_initializer(  # pylint: disable=too-many-locals
-        self, feature_pooling_method: str, num_stems: int, num_classes: int, device: str
+        self, use_stem_positions: bool, feature_pooling_method: str, num_stems: int, num_classes: int, device: str
     ):
         num_batches = 2
         input_channels = 16
@@ -64,6 +65,7 @@ class TestTreeisoNetQueryInitializer:
             target_classes=["stem"],
             max_connection_distance=0.5,
             feature_pooling_method=feature_pooling_method,
+            use_stem_positions=use_stem_positions,
         ).to(device)
 
         queries, selected_indices_list = query_initializer(

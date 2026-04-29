@@ -29,12 +29,14 @@ class TreeisoNetQueryInitializer(nn.Module):
             referring to the input semantic labels.
         max_connection_distance: Maximum connectivity distance in grid cells for connected component analysis.
         use_stem_features: Whether to include pooled stem features in the instance query embeddings.
+        use_stem_positions: Whether to include the stem positions in the instance query embeddings.
         feature_pooling_method: Pooling method used to aggregate stem features per connected component: :code:`"mean"` |
             :code:`"max"` | :code:`"sum"`. Defaults to :code:`"max"`.
 
     Raises:
         ValueError: If :code:`target_classes` is empty.
         ValueError: If :code:`feature_pooling_method` is invalid.
+        ValueError: If both :code:`use_stem_features` and :code:`use_stem_positions` are set to :code:`False`.
     """
 
     def __init__(  # pylint: disable=too-many-positional-arguments
@@ -48,6 +50,7 @@ class TreeisoNetQueryInitializer(nn.Module):
         max_connection_distance: float,
         *,
         use_stem_features: bool = True,
+        use_stem_positions: bool = True,
         feature_pooling_method: Literal["max", "mean", "sum"] = "max",
         **kwargs,
     ):
@@ -57,33 +60,35 @@ class TreeisoNetQueryInitializer(nn.Module):
         self.grid_size = grid_size
         self.max_connection_distance = max_connection_distance
         self.use_stem_features = use_stem_features
+        self.use_stem_positions = use_stem_positions
         self.feature_pooling_method = feature_pooling_method
 
         if len(target_classes) == 0:
             raise ValueError("'target_classes' must contain at least one class.")
         if feature_pooling_method not in ["max", "mean", "sum"]:
             raise ValueError(f"Invalid feature pooling method: {feature_pooling_method}.")
+        if not use_stem_features and not use_stem_positions:
+            raise ValueError("Either use_stem_features or use_stem_positions must be True.")
 
         target_class_ids = [class_to_id[class_name] for class_name in target_classes]
         self.register_buffer("target_class_ids", torch.tensor(target_class_ids, dtype=torch.long))
 
+        query_projection_input_channels = 0
         if use_stem_features:
             self.stem_projection = nn.Sequential(
                 nn.Linear(input_channels, embedding_dim),
                 nn.ReLU(),
                 nn.Linear(embedding_dim, embedding_dim),
             )
-            self.query_projection = nn.Sequential(
-                nn.Linear(embedding_dim + 2, embedding_dim),
-                nn.ReLU(),
-                nn.Linear(embedding_dim, embedding_dim),
-            )
-        else:
-            self.query_projection = nn.Sequential(
-                nn.Linear(2, embedding_dim),
-                nn.ReLU(),
-                nn.Linear(embedding_dim, embedding_dim),
-            )
+            query_projection_input_channels += embedding_dim
+        if use_stem_positions:
+            query_projection_input_channels += 2
+
+        self.query_projection = nn.Sequential(
+            nn.Linear(query_projection_input_channels, embedding_dim),
+            nn.ReLU(),
+            nn.Linear(embedding_dim, embedding_dim),
+        )
 
         self.query_embedding = nn.Embedding(num_classes, embedding_dim)
 
@@ -267,6 +272,7 @@ class TreeisoNetQueryInitializer(nn.Module):
         )
         selected_indices = valid_indices[nearest_indices.flatten()]
 
+        query_inputs = []
         if self.use_stem_features:
             pooled_features = scatter(
                 valid_features,
@@ -276,9 +282,11 @@ class TreeisoNetQueryInitializer(nn.Module):
                 reduce=self.feature_pooling_method,
             )
             projected_features = self.stem_projection(pooled_features)
-            query_input = torch.cat([projected_features, centroids], dim=1)
-        else:
-            query_input = centroids
+            query_inputs.append(projected_features)
+        if self.use_stem_positions:
+            query_inputs.append(centroids)
+
+        query_input = torch.cat(query_inputs, dim=1)
 
         queries = self.query_projection(query_input)
 
