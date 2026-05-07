@@ -136,6 +136,8 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             instances from across the instances of all point clouds. Only relevant, if :code:`train` is :code:`True` and
             :code:`task` is :code:`"instance_segmentation"` or :code:`"panoptic_segmentation"`. Defaults to
             :code:`None`, which means that this data augmentation is not applied.
+        use_variable_batching: Whether batches with a variable number of tiles (and a fixed maximum number of points)
+            should be used. If set to :code:`False`, each batch will include exactly :code:`batch_size` tiles.
         dataset_kwargs: Additional keyword arguments to be passed to the :code:`PanopticSegmentationDataset` of each
             point cloud.
 
@@ -194,6 +196,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         semantic_segmentation_target_column: str = "classification",
         transforms: Optional[Sequence[Union[DataTransformConfig, Callable[[PointCloud], PointCloud]]]] = None,
         tree_mixing_config: Optional[TreeMixingConfig] = None,
+        use_variable_batching: bool = True,
         **dataset_kwargs,
     ):
         if len(input_paths) == 0:
@@ -228,6 +231,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         self._stage = stage
         self._in_memory = in_memory
         self._max_points_per_tile = max_points_per_tile
+        self._use_variable_batching = use_variable_batching
         if num_workers > 0:
             self._num_workers = num_workers
         elif num_workers == 0:
@@ -580,7 +584,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             Data loader for the dataset.
         """
 
-        if self._max_points_per_tile is not None:
+        if self._max_points_per_tile is not None and self._use_variable_batching:
             max_points_per_batch = self._max_points_per_tile * self._batch_size
             batch_size = None
         else:

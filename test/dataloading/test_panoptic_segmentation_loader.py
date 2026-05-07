@@ -78,7 +78,9 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         [("predict", {"include_neighboring_tiles": True}), ("train", {"include_neighboring_tiles": False})],
         indirect=["point_cloud_files"],
     )
-    @pytest.mark.parametrize("batch_size, max_points_per_tile", [(2, 20), (2, None)])
+    @pytest.mark.parametrize(
+        "batch_size, use_variable_batching, max_points_per_tile", [(2, True, 20), (2, False, 20), (2, False, None)]
+    )
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
     @pytest.mark.parametrize(
         "columns, extra_columns, mask_column", [(None, None, None), (["intensity"], ["intensity"], "mask")]
@@ -88,6 +90,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_loader(  # pylint: disable=too-many-positional-arguments, too-many-locals
         self,
         batch_size: int,
+        use_variable_batching: bool,
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         max_points_per_tile: Optional[int],
         point_cloud_files: List[Path],
@@ -120,6 +123,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             sampling_mode="regular",
             sampling_tile_width=1.0,
             semantic_segmentation_target_column="classification",
+            use_variable_batching=use_variable_batching,
         )
 
         tile_0 = loader[0]
@@ -159,7 +163,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
 
         expected_dims = 4 if columns is not None else 3
         # in the first case, all points of the mock dataset fit into one batch
-        expected_num_batch_items = num_tiles if max_points_per_tile is not None else 2
+        expected_num_batch_items = num_tiles if max_points_per_tile is not None and use_variable_batching else 2
         expected_num_batches = num_tiles // expected_num_batch_items
 
         num_batches = 0
