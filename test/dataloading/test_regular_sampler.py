@@ -27,48 +27,46 @@ class TestRegularSampler:
         )
         return points[:, : request.param]
 
-    @pytest.fixture
-    def class_labels(self) -> npt.NDArray:
-        return np.array([0, 1, 0, 1, 1, 0], dtype=np.int64)
-
     def test_sampling_no_weights(self, points: npt.NDArray):
-        sampler = RegularSampler(points, num_samples=3, radius=0.5)
-        sampled_indices = list(sampler)
+        num_samples = 1000
 
-        assert len(sampled_indices) == 3
+        sampler = RegularSampler(points, num_samples=num_samples, radius=0.5)
+        sampled_indices = np.array(list(sampler))
+
+        assert len(sampled_indices) == num_samples
+
+        samples_0_1 = np.isin(sampled_indices, [0, 1]).sum()
+        samples_2_3 = np.isin(sampled_indices, [2, 3]).sum()
+        samples_4_5 = np.isin(sampled_indices, [4, 5]).sum()
+
         # the sampled points should be spaced regularly
-        assert 0 not in sampled_indices or 1 not in sampled_indices
-        assert 2 not in sampled_indices or 3 not in sampled_indices
-        assert 4 not in sampled_indices or 5 not in sampled_indices
+        assert (samples_0_1 / num_samples) == pytest.approx(1 / 3, abs=0.01)
+        assert (samples_2_3 / num_samples) == pytest.approx(1 / 3, abs=0.01)
+        assert (samples_4_5 / num_samples) == pytest.approx(1 / 3, abs=0.01)
 
-        assert 0 in sampled_indices or 1 in sampled_indices
-        assert 2 in sampled_indices or 3 in sampled_indices
-        assert 4 in sampled_indices or 5 in sampled_indices
+    @pytest.mark.parametrize("num_points, num_samples", [(100000, 1000), (10, 1000)])
+    def test_sampling_with_weights(self, num_points: int, num_samples: int):
+        points = np.zeros((num_points, 3), dtype=np.float64)
+        points[:, 0] = np.arange(num_points, dtype=np.float64) * 2
 
-    def test_sampling_with_weights(self, points: npt.NDArray, class_labels: npt.NDArray):
-        indices = np.array([0, 2, 4], dtype=np.int64)
-        points = points[indices]
-        class_labels = class_labels[indices]
-        class_weights = np.array([1, 1], dtype=np.float64)
+        point_weights = np.ones(num_points, dtype=np.float64)
+        point_weights[: int(num_points / 2)] = 2
 
         sampler = RegularSampler(
             points,
-            num_samples=1000,
+            num_samples=num_samples,
             radius=0.5,
-            class_labels=class_labels,
-            class_weights=class_weights,
+            point_weights=point_weights,
             generator=np.random.default_rng(seed=42),
         )
-        sampled_indices = list(sampler)
+        sampled_indices = np.array(list(sampler))
 
-        percentage_point_1 = sampled_indices.count(0) / len(sampled_indices)
-        percentage_point_2 = sampled_indices.count(1) / len(sampled_indices)
-        percentage_point_3 = sampled_indices.count(2) / len(sampled_indices)
+        assert len(sampled_indices) == num_samples
 
-        # each class should have approximately the same number of samples
-        assert 0.25 == pytest.approx(percentage_point_1, abs=0.03)
-        assert 0.25 == pytest.approx(percentage_point_2, abs=0.03)
-        assert 0.5 == pytest.approx(percentage_point_3, abs=0.03)
+        samples_class_1 = (sampled_indices < int(num_points / 2)).sum()
+
+        # the sampled points should be spaced regularly
+        assert (samples_class_1 / num_samples) == pytest.approx(2 / 3, abs=0.01)
 
     def test_balance_regular_sampling_and_weights(self):
         points = np.array(
@@ -88,14 +86,14 @@ class TestRegularSampler:
         )
         class_labels = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1], dtype=np.int64)
         class_weights = np.array([1, 2], dtype=np.float64)
+        point_weights = class_weights[class_labels]
 
         sampler = RegularSampler(
             points,
             num_samples=10000,
             radius=2,
-            class_labels=class_labels,
-            class_weights=class_weights,
             generator=np.random.default_rng(seed=42),
+            point_weights=point_weights,
         )
         sampled_indices = np.array(list(sampler))
 
@@ -118,13 +116,13 @@ class TestRegularSampler:
         points = np.array([[0, 0, 0], [5, 5, 0]], dtype=np.float64)
         class_labels = np.array([1, 1], dtype=np.int64)
         class_weights = np.array([10, 1], dtype=np.float64)
+        point_weights = class_weights[class_labels]
 
         sampler = RegularSampler(
             points,
             num_samples=1000,
             radius=0.5,
-            class_labels=class_labels,
-            class_weights=class_weights,
+            point_weights=point_weights,
         )
         sampled_indices = list(sampler)
 
@@ -216,31 +214,21 @@ class TestRegularSampler:
         with pytest.raises(ValueError):
             RegularSampler(points, num_samples=3, radius=-1.0)
 
-    def test_invalid_class_labels_or_weights_not_specified(self, points: npt.NDArray, class_labels: npt.NDArray):
-        with pytest.raises(ValueError):
-            RegularSampler(points, num_samples=3, radius=0.5, class_labels=class_labels, class_weights=None)
-
-        class_weights = np.array([1, 2], dtype=np.float64)
-        with pytest.raises(ValueError):
-            RegularSampler(points, num_samples=3, radius=0.5, class_labels=None, class_weights=class_weights)
-
-    def test_invalid_class_labels(self, points: npt.NDArray, class_labels: npt.NDArray):
-        class_weights = np.array([1, 2], dtype=np.float64)
-        invalid_class_labels = np.array([[1, 0], [0, 0], [1, 1], [0, 0], [0, 1], [1, 1]])
-        with pytest.raises(ValueError):
-            RegularSampler(
-                points, num_samples=3, radius=0.5, class_labels=invalid_class_labels, class_weights=class_weights
-            )
+    def test_invalid_class_weights(self, points: npt.NDArray):
+        point_weights = np.full(len(points), fill_value=-1, dtype=np.float64)
 
         with pytest.raises(ValueError):
-            RegularSampler(
-                points, num_samples=3, radius=0.5, class_labels=class_labels[:-2], class_weights=class_weights
-            )
+            RegularSampler(points, num_samples=3, radius=0.5, point_weights=point_weights)
 
-    def test_invalid_class_weights(self, points: npt.NDArray, class_labels: npt.NDArray):
-        invalid_weights = np.array([[1.0, 0.5], [0.5, 1.0]])
+        point_weights = np.zeros(len(points), dtype=np.float64)
+
         with pytest.raises(ValueError):
-            RegularSampler(points, num_samples=3, radius=0.5, class_labels=class_labels, class_weights=invalid_weights)
+            RegularSampler(points, num_samples=3, radius=0.5, point_weights=point_weights)
+
+        point_weights = np.random.rand(len(points) + 1)
+
+        with pytest.raises(ValueError):
+            RegularSampler(points, num_samples=3, radius=0.5, point_weights=point_weights)
 
     def test_invalid_dim(self, points: npt.NDArray):
         with pytest.raises(ValueError):

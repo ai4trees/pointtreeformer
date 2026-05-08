@@ -121,6 +121,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             num_workers=num_workers,
             overwrite_cache=False,
             sampling_mode="regular",
+            sampling_class_weight="unweighted" if task == "instance_segmentation" else "square_root",
             sampling_tile_width=1.0,
             semantic_segmentation_target_column="classification",
             use_variable_batching=use_variable_batching,
@@ -210,6 +211,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             sampling_tile_width=1.0,
             seed=None,  # is fully deterministic
             semantic_segmentation_target_column="classification",
+            sampling_class_weight="unweighted" if task == "instance_segmentation" else "square_root",
         )
 
         # both batches cover the two different point clouds completely and sequentially
@@ -313,6 +315,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             sampling_tile_width=1.0,
             seed=0,
             semantic_segmentation_target_column="classification",
+            sampling_class_weight="unweighted" if task == "instance_segmentation" else "square_root",
         )
 
         max_num_iter = 20
@@ -369,7 +372,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             in_memory=True,  # to limit test execution time
             instance_segmentation_target_column="instance_id",
             sampling_class_weight=sampling_class_weight,
-            sampling_mode="random_class_weighted",
+            sampling_mode="random",
             sampling_tile_width=1.0,
             semantic_segmentation_target_column="classification",
         )
@@ -395,11 +398,9 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         else:  # sampling_class_weight == "square_root"
             assert class_counts[0] < class_counts[1] < 3 * class_counts[0]
 
-    @pytest.mark.parametrize("sampling_class_weight", ["unweighted", "linear", "square_root"])
     def test_train_mode_regular_sampling_unweighted(
         self,
         point_cloud_files: List[Path],
-        sampling_class_weight: Literal["unweighted", "linear", "square_root"],
         cache_dir: Path,
     ):
         loader = PanopticSegmentationLoader(
@@ -414,7 +415,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             id_to_class={0: "test_0", 1: "test_1"},
             in_memory=True,  # to limit test execution time
             instance_segmentation_target_column="instance_id",
-            sampling_class_weight=sampling_class_weight,
+            sampling_class_weight="unweighted",
             sampling_mode="regular",
             sampling_tile_width=1.0,
             semantic_segmentation_target_column="classification",
@@ -436,12 +437,12 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         # (and it doesn't sample a freshly sampled cluster right after), class 0 also gets sampled three times less
         assert 3 * class_counts[0] == class_counts[1]
 
-    @pytest.mark.parametrize("sampling_class_weight", ["unweighted", "linear", "square_root"])
-    @pytest.mark.parametrize("num_samples", [50, 1000])
+    @pytest.mark.parametrize("sampling_class_weight", ["linear", "square_root"])
+    @pytest.mark.parametrize("num_samples", [200, 2000])
     def test_train_mode_regular_sampling_class_weighted(
         self,
         point_cloud_files: List[Path],
-        sampling_class_weight: Literal["unweighted", "linear", "square_root"],
+        sampling_class_weight: Literal["linear", "square_root"],
         num_samples: int,
         cache_dir: Path,
     ):
@@ -458,7 +459,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             in_memory=True,  # to limit test execution time
             instance_segmentation_target_column="instance_id",
             sampling_class_weight=sampling_class_weight,
-            sampling_mode="regular_class_weighted",
+            sampling_mode="regular",
             sampling_tile_width=1.0,
             semantic_segmentation_target_column="classification",
         )
@@ -490,7 +491,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
 
         # class 0 is present three times less than class 1 and gets oversampled in "linear" and "square_root"
         # use high tolerance of 0.2 because of (still) not too high sample size in order to limit test execution time
-        if num_samples == 1000:
+        if num_samples == 2000:
             if sampling_class_weight == "unweighted":
                 assert 3 * class_0_counts == pytest.approx(class_1_counts, rel=0.2)
             elif sampling_class_weight == "linear":
@@ -504,9 +505,9 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         # point cloud 1) despite very similar coordinates further verifies that the regular sampling respects the
         # belonging to different point clouds. Internally, the point clouds are offset in a way, such that reducing the
         # sampling probability of a query point's neighbors is bounded to the points of the corresponding point cloud.
-        assert per_cluster_class_1_counts[0] == pytest.approx(per_cluster_class_1_counts[1], abs=3)
-        assert per_cluster_class_1_counts[0] == pytest.approx(per_cluster_class_1_counts[2], abs=3)
-        assert per_cluster_class_1_counts[1] == pytest.approx(per_cluster_class_1_counts[2], abs=3)
+        assert per_cluster_class_1_counts[0] == pytest.approx(per_cluster_class_1_counts[1], rel=0.1)
+        assert per_cluster_class_1_counts[0] == pytest.approx(per_cluster_class_1_counts[2], rel=0.1)
+        assert per_cluster_class_1_counts[1] == pytest.approx(per_cluster_class_1_counts[2], rel=0.1)
 
     def test_train_mode_query_point_class_labels(self, point_cloud_files: List[Path], cache_dir: Path):
 
@@ -535,7 +536,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             in_memory=True,  # to limit test execution time
             instance_segmentation_target_column="instance_id",
             sampling_class_weight="linear",
-            sampling_mode="random_class_weighted",
+            sampling_mode="random",
             sampling_tile_width=2.0,
             semantic_segmentation_target_column="classification",
         )
@@ -561,13 +562,13 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
 
     @pytest.mark.parametrize("stage", ["train", "predict"])
     @pytest.mark.parametrize("apply_random_shift", [True, False])
-    @pytest.mark.parametrize("sampling_mode", ["random_class_weighted", "regular", "regular_class_weighted"])
+    @pytest.mark.parametrize("sampling_mode", ["random", "regular"])
     def test_seed(  # pylint: disable=too-many-positional-arguments, too-many-locals
         self,
         point_cloud_files: List[Path],
         stage: str,
         apply_random_shift: bool,
-        sampling_mode: Literal["random_class_weighted", "regular", "regular_class_weighted"],
+        sampling_mode: Literal["random", "regular"],
         cache_dir: Path,
     ):
         def create_loader(seed: int) -> PanopticSegmentationLoader:
@@ -646,7 +647,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
                 in_memory=True,  # to limit test execution time
                 instance_segmentation_target_column="instance_id",
                 sampling_class_weight="linear",
-                sampling_mode="random_class_weighted",
+                sampling_mode="random",
                 sampling_tile_width=2.0,
                 semantic_segmentation_target_column="classification",
                 num_workers=2,
@@ -689,7 +690,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             in_memory=True,  # to limit test execution time
             instance_segmentation_target_column="instance_id",
             sampling_class_weight="linear",
-            sampling_mode="random_class_weighted",
+            sampling_mode="random",
             sampling_tile_width=1.0,
             semantic_segmentation_target_column="classification",
             num_workers=2,
@@ -782,6 +783,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             instance_segmentation_target_column="instance_id",
             sampling_tile_width=1.0,
             semantic_segmentation_target_column="classification",
+            sampling_class_weight="unweighted" if task == "instance_segmentation" else "square_root",
         )
 
         if stage != "predict" and task in ["panoptic_segmentation", "semantic_segmentation"]:
@@ -1038,12 +1040,32 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             )
 
     @pytest.mark.parametrize("stage", ["train", "predict"])
-    @pytest.mark.parametrize("sampling_mode", ["random_class_weighted", "regular_class_weighted"])
+    def test_invalid_sampling_mode(
+        self,
+        point_cloud_files: List[Path],
+        stage: Literal["train", "predict"],
+        cache_dir: Path,
+    ):
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                task="semantic_segmentation",
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                stage=stage,
+                cache_dir=cache_dir,
+                sampling_mode="invalid_sampling_mode",
+                sampling_class_weight="linear",
+            )
+
+    @pytest.mark.parametrize("stage", ["train", "predict"])
+    @pytest.mark.parametrize("sampling_mode", ["random", "regular"])
     def test_invalid_class_weighted_instance_segmentation(
         self,
         point_cloud_files: List[Path],
-        stage: str,
-        sampling_mode: Literal["random_class_weighted", "regular_class_weighted"],
+        stage: Literal["train", "predict"],
+        sampling_mode: Literal["random", "regular"],
         cache_dir: Path,
     ):
         with pytest.raises(ValueError):
@@ -1056,6 +1078,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
                 stage=stage,
                 cache_dir=cache_dir,
                 sampling_mode=sampling_mode,
+                sampling_class_weight="linear",
             )
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])

@@ -1,5 +1,5 @@
 """PyTorch sampler with the objective of sampling points with good spatial coverage, optionally further influenced
-by class-based weighting."""
+by per-point weighting."""
 
 __all__ = ["RegularSampler"]
 
@@ -14,13 +14,13 @@ from torch.utils.data import Sampler
 class RegularSampler(Sampler):
     r"""
     PyTorch sampler that regularly samples points from a given set. The probability of sampling an already sampled
-    point is reduced as well as that of its neighbors. Optionally, class weights and class labels can be provided to
-    further influence point sampling.
+    point is reduced as well as that of its neighbors. Optionally, per-point weights can be provided to further
+    influence point sampling.
 
     The regular sampling was originally proposed in `Thomas, Hugues. Learning New Representations for 3D Point Cloud \
     Semantic Segmentation. Diss. Université Paris Sciences et Lettres, 2019. \
     <https://pastel.hal.science/tel-02458455v1/file/2019PSLEM048_archivage.pdf>`__ This implementation extends the
-    original approach with an optional class-based weighting.
+    original approach with an optional weighting term per point.
 
     Args:
         points: The point set from which to sample. Only the first (up to) three dimensions per point are interpreted as
@@ -28,12 +28,8 @@ class RegularSampler(Sampler):
         num_samples: The number of samples to be drawn from the point set in one iteration.
         radius: The radius used to determine the neighbors of a sampled point in order to reduce their probability of
             being sampled afterwards.
-        class_labels: Class labels for each point. Defaults to :code:`None`, which means that no class-based weighting
-            is used. Must not be :code:`None`, if :code:`class_weights` is not None.
-        class_weights: Weights to indicate a class's importance. The higher the weight the higher the
-            sampling probability of that class. To balance all classes, all entries of the weights array must be set to
-            the same value. Defaults to :code:`None`, which means that no class-based weighting is used. Must not be
-            :code:`None`, if :code:`class_labels` is not None.
+        point_weights: Importance weights for each point. The higher the weight, the higher the sampling priority of
+            the respective point. Defaults to :code:`None`, which means that no additional weighting is used.
         dim: Number of coordinate dimensions to be used for the input points, neighborhood queries and sampled points.
             Defaults to :code:`2`. The actual dimension used is the minimum of :code:`dim` and number of coordinate
             dimensions of :code:`points`.
@@ -47,23 +43,20 @@ class RegularSampler(Sampler):
             | If :code:`points` does not consist of two dimensions.
             | If :code:`num_samples` is not a positive integer.
             | If :code:`radius` is not a positive number.
-            | If :code:`class_labels` is given but :code:`class_weights` is not, or vice versa.
-            | If :code:`class_labels` is given and does not consist of one dimension or does not
+            | If :code:`point_weights` is given and does not consist of one dimension or does not
               have the same length as :code:`points`.
-            | If :code:`class_weights` is given and does not consist of one dimension.
+            | If :code:`point_weights` is given and does contain negative values or only zero values.
             | If :code:`dim` is not a positive integer.
             | If :code:`p` is a number smaller than one.
 
     Shape:
         - :code:`points`: :math:`(N, D)`
-        - :code:`class_labels`: :math:`(N)`
-        - :code:`class_weights`: :math:`(C)`
+        - :code:`point_weights`: :math:`(N)`
 
           | where
           |
-          | :math:`N = \text{ number of points }`
-          | :math:`C = \text{ number of classes }`
-          | :math:`D = \text{ number of coordinate dimensions }`
+          | :math:`N` = number of points
+          | :math:`D` = number of coordinate dimensions
     """
 
     def __init__(
@@ -72,8 +65,7 @@ class RegularSampler(Sampler):
         num_samples: int,
         radius: float,
         *,
-        class_labels: Optional[npt.NDArray] = None,
-        class_weights: Optional[npt.NDArray] = None,
+        point_weights: Optional[npt.NDArray] = None,
         dim: int = 2,
         generator: Optional[np.random.Generator] = None,
         p: float = 2.0,
@@ -89,17 +81,15 @@ class RegularSampler(Sampler):
         if radius <= 0:
             raise ValueError(f"Radius must be a positive number: {radius}.")
 
-        if (class_labels is None) != (class_weights is None):
-            raise ValueError("Class labels and class weights must be either both None or both set.")
-
-        if class_labels is not None and (class_labels.ndim != 1 or len(class_labels) != len(points)):
+        if point_weights is not None and (point_weights.ndim != 1 or len(point_weights) != len(points)):
             raise ValueError(
-                f"Class label array must have one dimension and same length as points array:"
-                f"ndim {class_labels.ndim}, lengths {len(class_labels), len(points)}."
+                f"Point weights array must have one dimension and same length as points array: "
+                f"ndim {point_weights.ndim}, lengths {len(point_weights), len(points)}."
             )
-
-        if class_weights is not None and (class_weights.ndim != 1):
-            raise ValueError(f"Class weights array must have one dimension, given: {class_weights.ndim}.")
+        if point_weights is not None and (point_weights < 0).any():
+            raise ValueError("Point weights must be non-negative.")
+        if point_weights is not None and not (point_weights > 0).any():
+            raise ValueError("At least one point weight must be positive.")
 
         if dim < 1:
             raise ValueError(f"Number of coordinate dimensions must be at least one, given: {dim}.")
@@ -108,16 +98,10 @@ class RegularSampler(Sampler):
             raise ValueError(f"Minkowski p-norm for neighborhood queries must be at least one, given: {p}.")
 
         self._points = points[:, :dim]
-        self._class_labels = class_labels
 
-        if class_weights is not None:
-            # set weights of classes that are absent in the labels to zero, so that these classes cannot be sampled
-            class_weights *= np.isin(
-                np.arange(len(class_weights)), np.unique(class_labels, sorted=False)  # type: ignore[arg-type]
-            )
-            self._class_weights = class_weights / class_weights.sum()
-        else:
-            self._class_weights = None
+        self._point_weights = None
+        if point_weights is not None:
+            self._point_weights = point_weights / point_weights.sum()
 
         self._num_samples = num_samples
         self._radius = radius
@@ -130,20 +114,21 @@ class RegularSampler(Sampler):
         """
         Returns an iterator over the sampler, which involves freshly sampling the points' initial potentials. Each call
         to the iterator yields the index of the next drawn point, thereby also updating the potentials of the drawn
-        point and of its neighbors. In case of class-based weighting, the selection comprises first to sample a class
-        and then a point whose label matches the class.
+        point and of its neighbors. If point weights are provided, points with larger weights are prioritized by
+        comparing weight-adjusted potentials.
         """
 
-        potentials = self._generator.uniform(0, 1e-3, len(self._points))
+        eps = 1e-6
+
+        if self._point_weights is None:
+            potentials = self._generator.uniform(0, eps, len(self._points))
+        else:
+            potentials = self._generator.exponential(scale=1.0 / self._point_weights)
+
         drawn_samples = 0
 
         while drawn_samples < self._num_samples:
-            if self._class_weights is not None:
-                selected_class = self._generator.choice(len(self._class_weights), p=self._class_weights)
-                live_potentials = np.where(self._class_labels == selected_class, potentials, np.inf)
-            else:
-                live_potentials = potentials
-            selected_idx = int(np.argmin(live_potentials))
+            selected_idx = int(np.argmin(potentials))
 
             selected_point = self._points[selected_idx]
             indices = np.array(self._kd_tree.query_ball_point(selected_point, self._radius, p=self._p))
@@ -152,6 +137,8 @@ class RegularSampler(Sampler):
             squared_dists = (squared_dists**2).sum(axis=-1)
 
             tukey_weights = (1 - squared_dists / self._radius**2) ** 2
+            if self._point_weights is not None:
+                tukey_weights = tukey_weights / self._point_weights[indices]
             potentials[indices] += tukey_weights
             drawn_samples += 1
 

@@ -11,7 +11,7 @@ from typing import Any, cast, Callable, Dict, Iterator, List, Literal, Optional,
 import numpy as np
 import numpy.typing as npt
 import torch
-from torch.utils.data import Dataset, Sampler, SequentialSampler, WeightedRandomSampler
+from torch.utils.data import Dataset, RandomSampler, Sampler, SequentialSampler, WeightedRandomSampler
 
 from pointtorch import PointCloud, read
 from pointtorch_dev.config.transforms import (
@@ -107,13 +107,10 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             query points: :code:`"unweighted"` | :code:`"linear"` | :code:`"square_root"`. Determines the importance of
             each query point as model input tile center by considering the highest class weight of all points in its
             local query tile, where those weights depend on the global class frequencies. Defaults to
-            :code:`"square_root"`.
+            :code:`"unweighted"`.
         sampling_mode: If :code:`stage` == :code:`"train"`, the method of sampling query points as model input tile
-            centers: :code:`"random_class_weighted"` | :code:`"regular"` | :code:`"regular_class_weighted"`. In case of
-            :code:`"random_class_weighted"` uses weighted random sampling, otherwise a regular sampling approach. If
-            `"class_weighted"` is part of the name, the sampling is influenced by the global class frequencies. The
-            specific weighting of classes is specified through :code:`sampling_class_weight`. Defaults to
-            :code:`"regular"`.
+            centers: :code:`"random"` | :code:`"regular"`. If :code:`sampling_class_weight` != :code:`"unweighted"`,
+            sampling is weighted by the global class frequencies. Defaults to :code:`"random"`.
         sampling_radius: If :code:`stage` == :code:`"train"` and :code:`sampling_mode` is :code:`"regular"` or
             :code:`"regular_class_weighted"`, radius to use for computing the neighboring query points of a newly
             sampled query point. Subsequently, the probability of later selecting these neighbors in the regular
@@ -153,6 +150,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
               | If :code:`mask_column` is specified, but not present in the given point cloud's columns.
               | If :code:`id_to_class` is not specified in the :code:`semantic_segmentation` or
                 :code:`panoptic_segmentation` task.
+              | If :code:`sampling_mode` is invalid.
               | If any of :code:`max_points_per_tile`, :code:`max_shift`, :code:`sampling_radius` or
                 :code:`sampling_tile_width` is specified, but not a positive number.
               | If :code:`task` is :code:`instance_segmentation` and :code:`sampling_mode` is
@@ -188,8 +186,8 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         max_shift: Optional[float] = None,
         num_workers: int = 1,
         overwrite_cache: bool = False,
-        sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
-        sampling_mode: Literal["random_class_weighted", "regular", "regular_class_weighted"] = "regular",
+        sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "unweighted",
+        sampling_mode: Literal["random", "regular"] = "random",
         sampling_radius: Optional[float] = None,
         sampling_tile_width: Optional[float] = None,
         seed: Optional[int] = None,
@@ -220,8 +218,13 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         if max_shift is not None and max_shift < 0:
             raise ValueError(f"If specified, maximum shift must be non-negative: {max_shift}.")
 
-        if task == "instance_segmentation" and sampling_mode in ["random_class_weighted", "regular_class_weighted"]:
-            raise ValueError(f"Sampling mode {sampling_mode} is not applicable for instance segmentation.")
+        if sampling_mode not in ["random", "regular"]:
+            raise ValueError(f"Invalid sampling mode: {sampling_mode}.")
+
+        if task == "instance_segmentation" and sampling_class_weight != "unweighted":
+            raise ValueError(
+                f"Weighted sampling ({sampling_class_weight}) is not applicable for instance segmentation."
+            )
 
         if sampling_tile_width is not None and sampling_tile_width <= 0:
             raise ValueError(f"If specified, sampling tile width must be positive: {sampling_tile_width}.")
@@ -310,7 +313,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
 
         self._query_points: npt.NDArray = np.concatenate(query_points_per_dataset, axis=0)
         self._offset_query_points: Optional[npt.NDArray] = None
-        if stage == "train" and sampling_mode in ["regular", "regular_class_weighted"]:
+        if stage == "train" and sampling_mode == "regular":
             self._offset_query_points = self._compute_offset_query_points()
 
         self._sampling_tile_class_counts: Optional[npt.NDArray] = None
@@ -595,9 +598,10 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         if self._stage == "train":
             class_labels: Optional[npt.NDArray] = None
             class_weights: Optional[npt.NDArray] = None
+            point_weights: Optional[npt.NDArray] = None
 
             if self._task in ["semantic_segmentation", "panoptic_segmentation"] and (
-                self._sampling_mode in ["random_class_weighted", "regular_class_weighted"]
+                self._sampling_class_weight != "unweighted"
             ):
                 assert self._global_class_counts is not None and self._sampling_tile_class_counts is not None
 
@@ -605,30 +609,33 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
 
                 per_point_class_weights = np.expand_dims(class_weights, axis=0).repeat(len(self._query_points), axis=0)
                 class_labels = ((self._sampling_tile_class_counts > 0) * per_point_class_weights).argmax(axis=-1)
+                point_weights = class_weights[class_labels]
 
-            if self._sampling_mode == "random_class_weighted":
-                point_weights = class_weights[class_labels].tolist()  # type: ignore[index]
-                sampler = WeightedRandomSampler(
-                    weights=point_weights,
-                    # add some additional samples since some samples may be empty (those are skipped) and the
-                    # final control over the number of samples lies in the VariablePointCloudLoader
-                    num_samples=self._num_samples + int(np.ceil(self._num_samples / 3)),
-                    replacement=True,
-                    generator=torch_generator,
-                )
-            else:  # self._sampling_mode in ["regular", "regular_class_weighted"]
-                if self._sampling_mode == "regular_class_weighted":
-                    class_weights = class_weights * self._global_class_counts  # type: ignore[operator]
+            if self._sampling_mode == "random":
+                if point_weights is not None:
+                    sampler = WeightedRandomSampler(
+                        weights=point_weights,  # type: ignore[arg-type]
+                        # add some additional samples since some samples may be empty (those are skipped) and the
+                        # final control over the number of samples lies in the VariablePointCloudLoader
+                        num_samples=self._num_samples + int(np.ceil(self._num_samples / 3)),
+                        replacement=True,
+                        generator=torch_generator,
+                    )
                 else:
-                    class_labels, class_weights = None, None
+                    sampler = RandomSampler(
+                        np.arange(len(self._query_points), dtype=np.int64),
+                        num_samples=self._num_samples + int(np.ceil(self._num_samples / 3)),
+                        replacement=True,
+                        generator=torch_generator,
+                    )
+            else:  # self._sampling_mode == "regular"
                 sampler = RegularSampler(
                     points=self._offset_query_points,  # type: ignore[arg-type]
                     # add some additional samples since some samples may be empty (those are skipped) and the
                     # final control over the number of samples lies in the VariablePointCloudLoader
                     num_samples=self._num_samples + int(np.ceil(self._num_samples / 3)),
                     radius=self._sampling_radius,
-                    class_labels=class_labels,
-                    class_weights=class_weights,
+                    point_weights=point_weights,
                     dim=2,
                     generator=numpy_generator,
                 )

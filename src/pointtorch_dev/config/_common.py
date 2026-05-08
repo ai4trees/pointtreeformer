@@ -37,8 +37,8 @@ class DataloaderConfig:
     max_shift: Optional[float] = None
     min_instance_proportion_per_tile: Optional[float] = None
     num_workers: int = 1
-    sampling_class_weight: str = "square_root"
-    sampling_mode: str = "regular"
+    sampling_class_weight: str = "unweighted"
+    sampling_mode: str = "random"
     sampling_radius: Optional[float] = None
     sampling_tile_width: Optional[float] = None
     transforms: Optional[List[Any]] = None
