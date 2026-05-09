@@ -4,8 +4,8 @@ __all__ = ["PanopticSegmentationDataset"]
 
 import hashlib
 import math
-import sys
 from pathlib import Path
+import sys
 from typing import Callable, cast, Dict, List, Literal, Optional, Tuple, Union
 
 import numpy as np
@@ -920,9 +920,11 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         xy = xy[is_in_tile]
 
         center_radius = self._center_radius if self._center_radius is not None else self._query_radius
-        overlap_radius = self._query_radius - self._buffer_width
+
         if self._center_radius is not None:
-            overlap_radius = overlap_radius - (self._query_radius - self._center_radius)
+            overlap_radius = self._center_radius - (self._query_radius - self._center_radius)
+        else:
+            overlap_radius = self._query_radius
 
         is_in_center = cast(npt.NDArray, (np.abs(xy) <= center_radius).all(axis=-1))
 

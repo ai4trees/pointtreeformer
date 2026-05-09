@@ -306,10 +306,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             expected_indices_not_selected = np.array([1, 3], dtype=np.int64)
             expected_points_not_selected = point_cloud.iloc[expected_indices_not_selected][selected_features].to_numpy()
             expected_is_in_center_not_selected = np.array([True, True])
-            if center_width is not None:
-                expected_is_in_overlap_not_selected = np.array([False, True])
-            else:
-                expected_is_in_overlap_not_selected = np.array([False, False])
+            expected_is_in_overlap_not_selected = np.array([False, False])
             np.testing.assert_array_equal(
                 expected_indices_not_selected, tile["indices_not_selected"][tile_sort_indices]
             )
@@ -754,7 +751,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             point_cloud,
             cache_dir=cache_dir,
             task="panoptic_segmentation",
-            tile_width=2,
+            tile_width=2.1,
             buffer_width=0.6,
             center_width=center_width,
             return_overlap_mask=True,
@@ -775,13 +772,17 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         if center_width is None:
             expected_is_in_center = ~expected_is_in_buffer
+            expected_is_in_overlap = np.array([True, False, True])
+            if move_to_to_tile_corner and stage == "train":
+                expected_is_in_overlap = np.array([True, False, True])
+            else:
+                expected_is_in_overlap = np.array([False, False, True])
         else:
             expected_is_in_center = np.array([False, True, False])
+            expected_is_in_overlap = np.array([True, False, True])
+
         np.testing.assert_array_equal(tile["is_in_center"][tile_sort_indices], expected_is_in_center)
-        np.testing.assert_array_equal(
-            tile["is_in_overlap"][tile_sort_indices],
-            np.array([True, False, True]),
-        )
+        np.testing.assert_array_equal(tile["is_in_overlap"][tile_sort_indices], expected_is_in_overlap)
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"])
     @pytest.mark.parametrize("stage", ["train", "predict"])
