@@ -771,7 +771,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         """
 
         if self._downsampling_voxel_size is None:
-            return point_cloud, np.empty((0,), dtype=np.int64)
+            return point_cloud, np.arange(len(point_cloud), dtype=np.int64)
 
         _, indices, _ = voxel_downsampling(
             point_cloud.xyz(), self._downsampling_voxel_size, point_aggregation="nearest_neighbor"
