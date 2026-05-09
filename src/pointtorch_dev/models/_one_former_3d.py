@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Literal, Optional, Tuple, Union, cast
 import numpy as np
 import numpy.typing as npt
 from pointtorch import PointCloud
+from pointtorch.operations.numpy import make_labels_consecutive
 import torch
 
 from pointtorch_dev.config import (
@@ -20,6 +21,7 @@ from pointtorch_dev.config import (
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
 from pointtorch_dev.config.tile_mergers import (
     TileMergerConfig,
+    ForAiNetOverlapBasedTileMergerConfig,
     OverlapBasedTileMergerConfig,
     ScoreBasedTileMergerConfig,
 )
@@ -28,7 +30,7 @@ from ._base_model import BaseModel
 from ._instance_segmentation_mixin import InstanceSegmentationMixin
 from ._semantic_segmentation_mixin import SemanticSegmentationMixin
 from .heads import CoarseClassificationHead, InstanceEmbeddingHead, OneFormer3DHead
-from .tile_mergers import ScoreBasedTileMerger, OverlapBasedTileMerger
+from .tile_mergers import ForAiNetOverlapBasedTileMerger, ScoreBasedTileMerger, OverlapBasedTileMerger
 
 
 class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin):
@@ -107,6 +109,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         self._instance_seg_config = instance_segmentation_config or InstanceSegmentationConfig()
 
         tile_mergers = {
+            ForAiNetOverlapBasedTileMergerConfig: ForAiNetOverlapBasedTileMerger,
             OverlapBasedTileMergerConfig: OverlapBasedTileMerger,
             ScoreBasedTileMergerConfig: ScoreBasedTileMerger,
         }
@@ -545,6 +548,41 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         batch["instance_scores"] = [instance_scores_dict[batch_idx] for batch_idx in range(batch_size)]
 
         return batch
+
+    def _store_predictions(  # pylint: disable=too-many-locals
+        self,
+        batch_interpolated: Dict[str, Union[List[str], List[torch.Tensor]]],
+        dataset_partition: Literal["train", "val", "test", "predict"],
+        batch_idx: int,
+    ) -> None:
+        """
+        Merges the predictions and targets for the point cloud tiles in the current batch with those for the previously
+        processed point cloud tiles and stores them in the corresponding state arrays.
+
+        Args:
+            batch_interpolated: Batch for which the predictions and targets are to be stored.
+            dataset_partition: Subset the current point cloud belongs to: :code:`"train"` | :code:`"val"` |
+                :code:`"test"` | :code:`"predict"`.
+            batch_idx: Index of the input batch.
+        """
+        super()._store_predictions(batch_interpolated, dataset_partition, batch_idx)
+
+        for dataset_id in batch_interpolated["dataset_id"]:
+            dataset_id = cast(str, dataset_id)
+            if self.prediction_finished[dataset_partition][dataset_id]:
+                invalid_instance_id = self._instance_seg_config.invalid_instance_id
+
+                state_array_instance_segmentation = cast(
+                    Dict[str, Dict[str, npt.NDArray]], self.state_array_instance_segmentation
+                )
+
+                state_array_instance_segmentation[dataset_partition][dataset_id] = (
+                    make_labels_consecutive(  # type: ignore[assignment]
+                        state_array_instance_segmentation[dataset_partition][dataset_id],
+                        start_id=invalid_instance_id + 1,
+                        ignore_id=invalid_instance_id,
+                    )
+                )
 
     def save_instance_mask_intermediate_results(  # pylint: disable=too-many-positional-arguments, too-many-locals
         self,

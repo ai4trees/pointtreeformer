@@ -2,6 +2,7 @@
 
 from ._collate_functions import *
 from ._overlap_based_tile_merging import *
+from ._for_ai_net_overlap_based_tile_merging import *
 from ._panoptic_segmentation_dataset import *
 from ._panoptic_segmentation_loader import *
 from ._regular_sampler import *

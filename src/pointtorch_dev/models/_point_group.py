@@ -9,6 +9,7 @@ import numpy as np
 import numpy.typing as npt
 from pointtorch.operations.numpy import (
     compute_pairwise_ious,
+    make_labels_consecutive,
     non_max_suppression,
     resolve_instance_overlaps,
 )
@@ -25,6 +26,7 @@ from pointtorch_dev.config import (
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
 from pointtorch_dev.config.tile_mergers import (
     TileMergerConfig,
+    ForAiNetOverlapBasedTileMergerConfig,
     OverlapBasedTileMergerConfig,
     ScoreBasedTileMergerConfig,
 )
@@ -40,7 +42,12 @@ from .heads import (
 from ._base_model import BaseModel
 from ._instance_segmentation_mixin import InstanceSegmentationMixin
 from ._semantic_segmentation_mixin import SemanticSegmentationMixin
-from .tile_mergers import ScoreBasedTileMerger, OverlapBasedTileMerger, DefaultTileMerger
+from .tile_mergers import (
+    ForAiNetOverlapBasedTileMerger,
+    ScoreBasedTileMerger,
+    OverlapBasedTileMerger,
+    DefaultTileMerger,
+)
 
 
 class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin):
@@ -116,6 +123,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
 
         if task != "semantic_segmentation":
             tile_mergers = {
+                ForAiNetOverlapBasedTileMergerConfig: ForAiNetOverlapBasedTileMerger,
                 OverlapBasedTileMergerConfig: OverlapBasedTileMerger,
                 ScoreBasedTileMergerConfig: ScoreBasedTileMerger,
             }
@@ -128,6 +136,10 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             if type(tile_merger) in tile_mergers:
                 if isinstance(tile_merger, ScoreBasedTileMergerConfig) and score_net is None:
                     raise ValueError("A score-based tile merger was configured but no ScoreNet.")
+                if isinstance(tile_merger, OverlapBasedTileMergerConfig) and (
+                    tile_merger.instance_write_resolution == "probability" or tile_merger.use_soft_overlap
+                ):
+                    raise ValueError("Probabilistic mask resolution and soft overlaps are not supported by PointGroup.")
                 tile_merger_config["invalid_instance_id"] = self._instance_seg_config.invalid_instance_id
                 self._tile_merger = tile_mergers[type(tile_merger)](**tile_merger_config)
             else:
@@ -670,3 +682,38 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             instance_scores_list = [instance_scores_dict[batch_idx] for batch_idx in range(batch_size)]
 
         return torch.from_numpy(full_instance_ids_np).to(points.device), instance_scores_list
+
+    def _store_predictions(  # pylint: disable=too-many-locals
+        self,
+        batch_interpolated: Dict[str, Union[List[str], List[torch.Tensor]]],
+        dataset_partition: Literal["train", "val", "test", "predict"],
+        batch_idx: int,
+    ) -> None:
+        """
+        Merges the predictions and targets for the point cloud tiles in the current batch with those for the previously
+        processed point cloud tiles and stores them in the corresponding state arrays.
+
+        Args:
+            batch_interpolated: Batch for which the predictions and targets are to be stored.
+            dataset_partition: Subset the current point cloud belongs to: :code:`"train"` | :code:`"val"` |
+                :code:`"test"` | :code:`"predict"`.
+            batch_idx: Index of the input batch.
+        """
+        super()._store_predictions(batch_interpolated, dataset_partition, batch_idx)
+
+        for dataset_id in batch_interpolated["dataset_id"]:
+            dataset_id = cast(str, dataset_id)
+            if self.prediction_finished[dataset_partition][dataset_id]:
+                invalid_instance_id = self._instance_seg_config.invalid_instance_id
+
+                state_array_instance_segmentation = cast(
+                    Dict[str, Dict[str, npt.NDArray]], self.state_array_instance_segmentation
+                )
+
+                state_array_instance_segmentation[dataset_partition][dataset_id] = (
+                    make_labels_consecutive(  # type: ignore[assignment]
+                        state_array_instance_segmentation[dataset_partition][dataset_id],
+                        start_id=invalid_instance_id + 1,
+                        ignore_id=invalid_instance_id,
+                    )
+                )

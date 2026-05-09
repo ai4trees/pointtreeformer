@@ -29,7 +29,7 @@ class InstanceSegmentationMixin:
 
         Args:
             invalid_instance_id: Instance ID that is assigned to points not belonging to any instance and used as the
-            default value for initializing the state arrays.
+                default value for initializing the state arrays.
 
         Returns:
             List of state configuration objects.

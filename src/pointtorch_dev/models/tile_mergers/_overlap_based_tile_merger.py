@@ -23,21 +23,31 @@ class OverlapBasedTileMerger(DefaultTileMerger):
         invalid_instance_id: ID assigned to points not (yet) assigned to any instance. Must be either zero or
             a negative number. Defaults to `-1`.
         merging_criterion: Criterion that should be used to decide whether to merge two instances: :code:`"iou"`: the
-            intersection over union of two instances is considered | :code:`"overlap_smaller"`: the overlap with the
-            smaller of the two instances is considered. Defaults to :code:`"overlap_smaller"`.
+            intersection over union of two instances is considered. :code:`"overlap_smaller"`: the overlap with the
+            smaller of the two instances is considered. :code:`iou_overlap_smaller`: The maximum of both criteria is
+            considered. Defaults to :code:`"overlap_smaller"`.
         merging_threshold: Threshold value for the minimum overlap of instances at which the instances are merged.
             Defaults to `0.1`.
+        allow_multiple_matches: Whether the matching should allow a new instance to merge with multiple existing
+            instances if the respective values for the merging criterion are above the merging threshold. When multiple
+            merge operations from the same tile touch the same original existing instances, they are consolidated during
+            the deferred write stage so they end up in one shared final instance.
+        attenuate_buffer: Factor by which to decay point probabilities within the buffer area. Only relevant if
+            :code:`use_soft_overlap` is :code:`True` or :code:`instance_write_resolution` is :code:`"probability"`.
         compute_overlap_only_for_overlapping_area: Whether the overlap between instances should be computed only for the
             area in which the point cloud tile overlaps with the existing predictions (instead of for the entire point
             cloud). Defaults to :code:`True`.
-        drop_instances_in_overlap: Whether instances should be discarded if they are fully contained in the area where
-            the tile overlaps with neighboring tiles. Defaults to :code:`False`.
-        discard_buffer: Whether to discard points lying in the buffer zone and instead use points outside the
-            center zone as the merging buffer. Defaults to :code:`False`.
+        discard_buffer_threshold: If not :code:`None` and not a negative number, tile instances with more than this
+            fraction of their points in the buffer are discarded before merging. If set to :code:`None`, all instances
+            in the buffer are kept. Defaults to :code:`None`.
+        min_points_per_instance: Minimum number of points required for an instance to remain after all merge operations
+            of a tile have been applied. Instances with fewer points are discarded. Defaults to :code:`None`.
         instance_write_resolution: Strategy for writing instance IDs to points that already have an assigned instance
             ID. :code:`"preserve_existing"`: writes only to previously unassigned points | :code:`"probability"`:
             updates a point if the new instance probability is higher than the stored one. Defaults to
             :code:`"preserve_existing"`.
+        overlap_smaller_containment_attenuation: Whether containment-based attenuation should be applied for
+            :code:`"overlap_smaller"`-based matches. Defaults to :code:`True`.
         use_soft_overlap: Whether to compute overlap values from mask probabilities instead of binary masks. Defaults to
             :code:`False`.
         instance_probability_key: Name of the state array containing per-point instance probabilities.
@@ -49,22 +59,28 @@ class OverlapBasedTileMerger(DefaultTileMerger):
         self,
         *,
         invalid_instance_id: int = -1,
-        merging_criterion: Literal["iou", "overlap_smaller"] = "overlap_smaller",
+        merging_criterion: Literal["iou", "overlap_smaller", "iou_overlap_smaller"] = "iou_overlap_smaller",
         merging_threshold: float = 0.1,
+        allow_multiple_matches: bool = True,
+        attenuate_buffer: Optional[float] = None,
         compute_overlap_only_for_overlapping_area: bool = True,
-        drop_instances_in_overlap: bool = False,
-        discard_buffer: bool = False,
+        discard_buffer_threshold: Optional[float] = None,
+        min_points_per_instance: Optional[int] = None,
         instance_write_resolution: Literal["preserve_existing", "probability"] = "preserve_existing",
+        overlap_smaller_containment_attenuation: bool = True,
         use_soft_overlap: bool = False,
         instance_probability_key: str = "instance_probabilities",
     ):
         self._invalid_instance_id = invalid_instance_id
-        self._merging_criterion: Literal["iou", "overlap_smaller"] = merging_criterion
+        self._merging_criterion: Literal["iou", "overlap_smaller", "iou_overlap_smaller"] = merging_criterion
         self._merging_threshold = merging_threshold
-        self._discard_buffer = discard_buffer
-        self._drop_instances_in_overlap = drop_instances_in_overlap
+        self._allow_multiple_matches = allow_multiple_matches
+        self._attenuate_buffer = attenuate_buffer
+        self._discard_buffer_threshold = discard_buffer_threshold
+        self._min_points_per_instance = min_points_per_instance
         self._compute_overlap_only_for_overlapping_area = compute_overlap_only_for_overlapping_area
         self._instance_write_resolution = instance_write_resolution
+        self._overlap_smaller_containment_attenuation = overlap_smaller_containment_attenuation
         self._use_soft_overlap = use_soft_overlap
         self._instance_probability_key = instance_probability_key
 
@@ -129,38 +145,32 @@ class OverlapBasedTileMerger(DefaultTileMerger):
         if "is_in_overlap" not in tile_dict_np:
             raise ValueError("An overlap mask must be provided when using an overlap-based tile merger.")
 
-        tile_labels = tile_dict_np[state_array_key]
         tile_instance_probabilities = None
         full_instance_probabilities = None
         if self._instance_write_resolution == "probability" or self._use_soft_overlap:
             tile_instance_probabilities = tile_dict_np[self._instance_probability_key]
             full_instance_probabilities = extra_state_arrays[self._instance_probability_key]  # type: ignore[index]
 
-        point_indices = tile_dict_np["indices"]
-
         overlap_mask = tile_dict_np["is_in_overlap"]
-
-        if self._discard_buffer and "is_in_buffer" in tile_dict_np:
-            non_buffer_mask = ~tile_dict_np["is_in_buffer"]
-            tile_labels = tile_labels[non_buffer_mask]
-            if tile_instance_probabilities is not None:
-                tile_instance_probabilities = tile_instance_probabilities[non_buffer_mask]
-            point_indices = point_indices[non_buffer_mask]
-            overlap_mask = overlap_mask[non_buffer_mask]
 
         return overlap_based_tile_merging(
             state_array,
-            tile_labels,
-            point_indices,
+            tile_dict_np[state_array_key],
+            tile_dict_np["indices"],
             is_in_overlap=overlap_mask,
+            is_in_buffer=tile_dict_np.get("is_in_buffer"),
             full_instance_probabilities=full_instance_probabilities,
             tile_instance_probabilities=tile_instance_probabilities,
             compute_overlap_only_for_overlapping_area=self._compute_overlap_only_for_overlapping_area,
-            drop_instances_in_overlap=self._drop_instances_in_overlap,
+            discard_buffer_threshold=self._discard_buffer_threshold,
+            attenuate_buffer=self._attenuate_buffer,
+            min_points_per_instance=self._min_points_per_instance,
             instance_write_resolution=self._instance_write_resolution,
             invalid_instance_id=self._invalid_instance_id,
             merging_criterion=self._merging_criterion,
             merging_threshold=self._merging_threshold,
+            allow_multiple_matches=self._allow_multiple_matches,
+            overlap_smaller_containment_attenuation=self._overlap_smaller_containment_attenuation,
             use_soft_overlap=self._use_soft_overlap,
         )
 

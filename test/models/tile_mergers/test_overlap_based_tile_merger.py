@@ -1,6 +1,6 @@
 """Tests for pointtorch_dev.models.tile_mergers.OverlapBasedTileMerger."""
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import numpy as np
 import torch
@@ -29,7 +29,7 @@ class TestOverlapBasedTileMerger:
     def test_instance_merging(self, merger_arguments: Dict[str, Any], device: str):
         tile_merger = OverlapBasedTileMerger(**merger_arguments)
 
-        state_array_instance = np.array([0, 1, 0, 0, 1, -1, -1, 1, 2, -1])
+        state_array_instance = np.array([0, 1, 0, 0, 1, -2, -2, 1, 2, -2])
 
         tile_dict = {
             "instance_segmentation": np.array([0, 0, 1, 1, 1]),
@@ -65,15 +65,12 @@ class TestOverlapBasedTileMerger:
 
         np.testing.assert_array_equal(state_array_semantic, expected_state_array_semantic)
 
-    @pytest.mark.parametrize("discard_buffer", [True, False])
-    @pytest.mark.parametrize("drop_instances_in_overlap", [True, False])
+    @pytest.mark.parametrize("discard_buffer_threshold", [0.75, None])
     @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
-    def test_discard_buffer(self, discard_buffer: bool, drop_instances_in_overlap: bool, device: str):
-        tile_merger = OverlapBasedTileMerger(
-            discard_buffer=discard_buffer, drop_instances_in_overlap=drop_instances_in_overlap
-        )
+    def test_discard_buffer(self, discard_buffer_threshold: Optional[float], device: str):
+        tile_merger = OverlapBasedTileMerger(discard_buffer_threshold=discard_buffer_threshold)
 
-        state_array_instance = np.array([-1, -1, -1])
+        state_array_instance = np.array([-2, -2, -2])
 
         tile_dict = {
             "instance_segmentation": np.array([0, 0, 1]),
@@ -83,7 +80,7 @@ class TestOverlapBasedTileMerger:
             "indices": torch.tensor([0, 1, 2], device=device),
         }
 
-        if discard_buffer or drop_instances_in_overlap:
+        if discard_buffer_threshold is not None:
             expected_state_array = np.array([0, 0, -1])
         else:
             expected_state_array = np.array([0, 0, 1])

@@ -4,10 +4,12 @@ __all__ = [
     "TileMergerConfig",
     "ScoreBasedTileMergerConfig",
     "OverlapBasedTileMergerConfig",
+    "ForAiNetOverlapBasedTileMergerConfig",
 ]
 
 
 from dataclasses import dataclass
+from typing import Optional
 
 
 @dataclass
@@ -31,13 +33,25 @@ class ScoreBasedTileMergerConfig(TileMergerConfig):
 @dataclass
 class OverlapBasedTileMergerConfig(TileMergerConfig):
     """
-    Configuration for the overlap-based tile merger.
+    Configuration for the extended overlap-based tile merger.
     """
 
-    merging_criterion: str = "overlap_smaller"
-    merging_threshold: float = 0.1
+    merging_criterion: str = "iou"
+    merging_threshold: float = 0.5
+    attenuate_buffer: Optional[float] = None
+    allow_multiple_matches: bool = True
     compute_overlap_only_for_overlapping_area: bool = True
-    drop_instances_in_overlap: bool = False
-    discard_buffer: bool = False
+    discard_buffer_threshold: Optional[float] = 0.8
     instance_write_resolution: str = "preserve_existing"
     use_soft_overlap: bool = False
+    min_points_per_instance: Optional[int] = None
+    overlap_smaller_containment_attenuation: bool = True
+
+
+@dataclass
+class ForAiNetOverlapBasedTileMergerConfig(TileMergerConfig):
+    """
+    Configuration for the overlap-based tile merger from ForAINet.
+    """
+
+    merging_threshold: float = 0.3

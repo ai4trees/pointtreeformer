@@ -159,8 +159,11 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         self._save_input_dir = save_input_dir
         self._save_intermediate_results_dir = save_intermediate_results_dir
 
-        self.prediction_finished: Dict[str, Dict[str, bool]] = {}
+        # stores whether a point was covered by any tile, including buffer areas
         self._has_prediction: Dict[str, Dict[str, np.ndarray]] = {}
+        # stores whether a point has received a prediction from the central area of a tile
+        self._has_prediction_in_center: Dict[str, Dict[str, np.ndarray]] = {}
+        self.prediction_finished: Dict[str, Dict[str, bool]] = {}
 
         self._state_array_config: Dict[str, Dict[str, Any]] = {}
         self._state_dict_config: Dict[str, Dict[str, Any]] = {}
@@ -655,8 +658,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             dataset_size: Number of points in the point cloud to be processed.
         """
 
-        self.prediction_finished[dataset_partition][dataset_id] = False
         self._has_prediction[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
+        self._has_prediction_in_center[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
+        self.prediction_finished[dataset_partition][dataset_id] = False
 
         for key, config in self._state_array_config.items():
             if dataset_partition == "predict" and config["is_target"]:
@@ -686,8 +690,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         Resets state arrays and dictionaries.
         """
 
-        self.prediction_finished = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self._has_prediction = {"train": {}, "val": {}, "test": {}, "predict": {}}
+        self._has_prediction_in_center = {"train": {}, "val": {}, "test": {}, "predict": {}}
+        self.prediction_finished = {"train": {}, "val": {}, "test": {}, "predict": {}}
 
         for prefix, keys in [
             ("state_array", self._state_array_config.keys()),
@@ -738,11 +743,13 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 dataset_ids = list(self.prediction_finished[dataset_partition].keys())
                 for dataset_id in dataset_ids:
                     if self.prediction_finished[dataset_partition][dataset_id]:
-                        self.prediction_finished[dataset_partition].pop(dataset_id)
                         self._has_prediction[dataset_partition].pop(dataset_id)
+                        self._has_prediction_in_center[dataset_partition].pop(dataset_id)
+                        self.prediction_finished[dataset_partition].pop(dataset_id)
             else:
-                self.prediction_finished[dataset_partition] = {}
                 self._has_prediction[dataset_partition] = {}
+                self._has_prediction_in_center[dataset_partition] = {}
+                self.prediction_finished[dataset_partition] = {}
 
     def _initialize_metrics(  # pylint: disable=too-many-branches
         self,
@@ -1115,9 +1122,10 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         for i, dataset_id in enumerate(cast(List[str], batch_interpolated["dataset_id"])):
             point_indices = cast(torch.Tensor, batch_interpolated["indices"][i]).detach().cpu().numpy()
             is_in_center = cast(torch.Tensor, batch_interpolated["is_in_center"][i]).detach().cpu().numpy()
-            self._has_prediction[dataset_partition][dataset_id][point_indices[is_in_center]] = True
+            self._has_prediction[dataset_partition][dataset_id][point_indices] = True
+            self._has_prediction_in_center[dataset_partition][dataset_id][point_indices[is_in_center]] = True
             self.prediction_finished[dataset_partition][dataset_id] = cast(
-                bool, self._has_prediction[dataset_partition][dataset_id].all()
+                bool, self._has_prediction_in_center[dataset_partition][dataset_id].all()
             )
 
             extra_state_arrays = {}
