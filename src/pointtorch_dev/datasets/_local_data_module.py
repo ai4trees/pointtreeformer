@@ -3,7 +3,7 @@
 __all__ = ["LocalDataModule"]
 
 from pathlib import Path
-from typing import Optional, Literal, Dict, List
+from typing import Optional, Literal, Dict, List, Union
 
 from pointtorch.io import PointCloudReader
 from ._point_cloud_data_module import PointCloudDataModule
@@ -59,8 +59,8 @@ class LocalDataModule(PointCloudDataModule):
 
     def __init__(  # pylint: disable=too-many-arguments, too-many-locals
         self,
-        unprocessed_dir: str,
-        preprocessed_dir: str,
+        unprocessed_dir: Union[str, Path],
+        preprocessed_dir: Union[str, Path],
         *,
         id_to_class: Optional[Dict[int, str]] = None,
         classes_with_instance_labels: Optional[Dict[str, List[str]]] = None,
@@ -79,6 +79,7 @@ class LocalDataModule(PointCloudDataModule):
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
         seed: Optional[int] = None,
+        **kwargs,  # pylint: disable=unused-argument
     ) -> None:
         self.unprocessed_id_to_class = id_to_class if id_to_class is not None else {}
         self.unprocessed_classes_with_instance_labels = (

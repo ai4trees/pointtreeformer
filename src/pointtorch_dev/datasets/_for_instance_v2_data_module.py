@@ -4,7 +4,7 @@ __all__ = ["ForInstanceV2DataModule"]
 
 import os
 from pathlib import Path
-from typing import Dict, List, Literal, Optional
+from typing import Dict, List, Literal, Optional, Union
 
 from pointtorch.io import download_file, unzip
 from ._point_cloud_data_module import PointCloudDataModule
@@ -48,8 +48,8 @@ class ForInstanceV2DataModule(PointCloudDataModule):
 
     def __init__(  # pylint: disable=too-many-arguments, too-many-locals
         self,
-        unprocessed_dir: str,
-        preprocessed_dir: str,
+        unprocessed_dir: Union[str, Path],
+        preprocessed_dir: Union[str, Path],
         *,
         classes_to_drop: Optional[List[str]] = None,
         semantic_segmentation_target_column: str = "classification",

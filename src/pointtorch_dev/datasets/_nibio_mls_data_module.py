@@ -4,7 +4,7 @@ __all__ = ["NibioMlsDataModule"]
 
 from pathlib import Path
 import shutil
-from typing import cast, Dict, List, Literal, Optional
+from typing import cast, Dict, List, Literal, Optional, Union
 
 import numpy as np
 import pandas as pd
@@ -58,8 +58,8 @@ class NibioMlsDataModule(PointCloudDataModule):
 
     def __init__(  # pylint: disable=too-many-arguments, too-many-locals
         self,
-        unprocessed_dir: str,
-        preprocessed_dir: str,
+        unprocessed_dir: Union[str, Path],
+        preprocessed_dir: Union[str, Path],
         *,
         classes_to_drop: Optional[List[str]] = None,
         semantic_segmentation_target_column: str = "classification",

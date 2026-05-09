@@ -4,7 +4,7 @@ __all__ = ["ForInstanceV1DataModule"]
 
 import os
 from pathlib import Path
-from typing import Dict, List, Literal, Optional, Tuple
+from typing import Dict, List, Literal, Optional, Tuple, Union
 
 import numpy as np
 import pandas
@@ -60,8 +60,8 @@ class ForInstanceV1DataModule(PointCloudDataModule):
 
     def __init__(  # pylint: disable=too-many-arguments, too-many-locals
         self,
-        unprocessed_dir: str,
-        preprocessed_dir: str,
+        unprocessed_dir: Union[str, Path],
+        preprocessed_dir: Union[str, Path],
         *,
         buffer_width: float = 2.5,
         classes_to_drop: Optional[List[str]] = None,
@@ -80,6 +80,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
         val_size: float = 0.25,
         drop_unlabeled_instances: bool = True,
         url: str = "https://zenodo.org/records/8287792/files/FORinstance_dataset.zip",
+        **kwargs,  # pylint: disable=unused-argument
     ) -> None:
         super().__init__(
             unprocessed_dir,
@@ -155,8 +156,9 @@ class ForInstanceV1DataModule(PointCloudDataModule):
 
     def _unprocessed_invalid_instance_id(self) -> Optional[int]:
         """
-        ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset does
-            not contain labels for instance segmentation, :code:`None` is returned.
+        Returns:
+            ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset
+            does not contain labels for instance segmentation, :code:`None` is returned.
         """
 
         return 0
