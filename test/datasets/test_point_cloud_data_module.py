@@ -146,6 +146,22 @@ class TestPointCloudDataModule:
                 np.array([0, 0, 3, 3, 3, 0, 3, 3, 3]),
                 "TreeRenamed",
             ),
+            (
+                {
+                    "remap_classes": {
+                        "Tree": ["Stem", "Live branches", "Woody branches"],
+                        "Non-Tree": ["Terrain", "Low vegetation"],
+                    },
+                    "class_order": ["Non-Tree", "Tree"],
+                    "classes_to_drop": ["Unclassified", "Out points"],
+                },
+                {
+                    0: "Non-Tree",
+                    1: "Tree",
+                },
+                np.array([0, 1, 1, 1, 1, 1, 1]),
+                "Tree",
+            ),
         ],
         indirect=["for_instance_data_module"],
     )

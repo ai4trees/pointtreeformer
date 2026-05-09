@@ -29,6 +29,8 @@ class EvoDataModule(PointCloudDataModule):
             Only used when :code:`split` is :code:`"plotwise"`. Defaults to 2.5 m.
         classes_to_drop: Names of classes for which the points should be removed during preprocessing. Defaults to
             :code:`None`.
+        class_order: List of class names after preprocessing defining the order in which to arrange the classes.
+            Defaults to :code:`None`.
         semantic_segmentation_target_column: Name of the point cloud column containing the class IDs for semantic
             segmentation.
         columns: Names of the point cloud columns to be kept during preprocessing. If set to `None`, all point cloud
@@ -71,6 +73,7 @@ class EvoDataModule(PointCloudDataModule):
         *,
         buffer_width: float = 2.5,
         classes_to_drop: Optional[List[str]] = None,
+        class_order: Optional[List[str]] = None,
         semantic_segmentation_target_column: str = "classification",
         columns: Optional[List[str]] = None,
         columns_to_normalize: Optional[List[str]] = None,
@@ -89,6 +92,7 @@ class EvoDataModule(PointCloudDataModule):
             unprocessed_dir,
             preprocessed_dir,
             classes_to_drop=classes_to_drop,
+            class_order=class_order,
             semantic_segmentation_target_column=semantic_segmentation_target_column,
             columns=columns,
             columns_to_normalize=columns_to_normalize,

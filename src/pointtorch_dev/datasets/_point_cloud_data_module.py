@@ -60,6 +60,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             data module.
         classes_to_drop: Names of classes for which the points should be removed during preprocessing. Defaults to
             :code:`None`.
+        class_order: List that defines the ordering of the semantic classes have after remapping. Defaults to
+            :code:`None`.
         semantic_segmentation_target_column: Name to be given to the point cloud column containing the class IDs for
             semantic segmentation, if the dataset contains such labels. Defaults to `"classification"`.
         columns: Names of the point cloud columns to be kept during preprocessing. If set to :code:`None`, all point
@@ -87,6 +89,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         preprocessed_dir: Union[str, Path],
         *,
         classes_to_drop: Optional[List[str]] = None,
+        class_order: Optional[List[str]] = None,
         semantic_segmentation_target_column: str = "classification",
         columns: Optional[List[str]] = None,
         columns_to_normalize: Optional[List[str]] = None,
@@ -107,6 +110,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         self._classes_to_drop = classes_to_drop
         self._downsampling_voxel_size = downsampling_voxel_size
         self._remap_classes = remap_classes
+        self._class_order = class_order
         self._columns = columns
         self._columns_to_normalize = columns_to_normalize
         self._features_to_add = features_to_add
@@ -386,12 +390,29 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
                     aggregated_class_name = remap_classes_inverse[class_name]
                     if not aggregated_class_name in new_aggregated_class_ids:
                         new_aggregated_class_ids[aggregated_class_name] = new_class_id
-                        remapped_class_map[new_class_id] = class_name
+                        remapped_class_map[new_class_id] = aggregated_class_name
                         class_id_remapping[old_class_id] = new_class_id
                         new_class_id += 1
                     else:
                         remapped_class_map[new_aggregated_class_ids[aggregated_class_name]] = aggregated_class_name
                         class_id_remapping[old_class_id] = new_aggregated_class_ids[aggregated_class_name]
+
+        class_to_id_remapped = {class_name: class_id for class_id, class_name in remapped_class_map.items()}
+        if self._class_order is not None:
+            reordered_class_map = {}
+            reordered_class_id_remapping = np.full(
+                max_class_id + 1,
+                dtype=np.int64,
+                fill_value=-1,
+            )
+
+            for class_id, class_name in enumerate(self._class_order):
+                reordered_class_map[class_id] = class_name
+                class_mask = class_id_remapping == class_to_id_remapped[class_name]
+                reordered_class_id_remapping[class_mask] = class_id
+        else:
+            reordered_class_map = remapped_class_map
+            reordered_class_id_remapping = class_id_remapping
 
         for class_name, subclass_names in self._unprocessed_classes_with_instance_labels().items():
             if self._classes_to_drop is not None and class_name in self._classes_to_drop:
@@ -408,7 +429,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             if len(remapped_subclass_names) > 0:
                 remapped_classes_with_instance_labels[remapped_class_name] = remapped_subclass_names
 
-        return remapped_class_map, class_id_remapping, remapped_classes_with_instance_labels
+        return reordered_class_map, reordered_class_id_remapping, remapped_classes_with_instance_labels
 
     def _custom_preprocessing(
         self, point_cloud: PointCloud, file_id: str  # pylint: disable=unused-argument
@@ -522,6 +543,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             self._remap_classes is None
             and self._classes_to_drop is None
             and (self._class_id_mapping == np.arange(len(self._class_id_mapping))).all()
+            and self._class_order is None
         ):
             return point_cloud
 
@@ -888,6 +910,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             str(self._downsampling_voxel_size),
             str(self._features_to_add),
             str(self._remap_classes),
+            str(self._class_order),
         ]
         data_module_properties.extend(str(x) for x in self._preprocessing_settings.values())
 
