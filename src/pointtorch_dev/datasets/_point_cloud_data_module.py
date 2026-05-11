@@ -759,24 +759,27 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         return point_cloud
 
-    def _downsample(self, point_cloud: PointCloud) -> Tuple[PointCloud, npt.NDArray]:
+    def _downsample(self, point_cloud: PointCloud) -> Tuple[PointCloud, npt.NDArray, npt.NDArray]:
         """
         Downsamples a point cloud using the voxel size defined by :code:`self._downsampling_voxel_size`.
 
         Args:
             point_cloud: Point cloud to be downsampled.
 
-        Returns:
-            The downsampled point cloud and the original indices of the points kept during downsampling.
+        Returns: A tuple with the following elements:
+            - :code:`downsampled_point_cloud`: The downsampled point cloud.
+            - :code:`downsampling_indices` The indices of the points kept during downsampling with respect to the
+              original point cloud.
+            - :code:`voxel_indices`. Index of the voxel in which each point from the original point cloud is located.
         """
 
         if self._downsampling_voxel_size is None:
-            return point_cloud, np.arange(len(point_cloud), dtype=np.int64)
+            return point_cloud, np.arange(len(point_cloud), dtype=np.int64), np.arange(len(point_cloud), dtype=np.int64)
 
-        _, indices, _ = voxel_downsampling(
+        _, indices, voxel_indices = voxel_downsampling(
             point_cloud.xyz(), self._downsampling_voxel_size, point_aggregation="nearest_neighbor"
         )
-        return point_cloud.iloc[indices], indices
+        return point_cloud.iloc[indices], indices, voxel_indices
 
     def _prepare_dataset(self) -> None:
         """
@@ -871,12 +874,13 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         point_cloud = self._add_features(point_cloud)
         point_cloud = self._normalize_columns(point_cloud, min_max_values)
 
-        downsampled_point_cloud, indices = self._downsample(point_cloud)
+        downsampled_point_cloud, indices, inverse_indices = self._downsample(point_cloud)
 
         is_in_downsampled = np.zeros(len(point_cloud), dtype=bool)
         is_in_downsampled[indices] = True
 
         point_cloud["is_in_downsampled"] = is_in_downsampled
+        point_cloud["voxel_index"] = inverse_indices
 
         file_path_full.parent.mkdir(parents=True, exist_ok=True)
         point_cloud.to(file_path_full)

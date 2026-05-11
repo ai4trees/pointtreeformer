@@ -8,6 +8,7 @@ from typing import Dict, List, Literal, Optional
 
 import mock
 import numpy as np
+import numpy.typing as npt
 import pytest
 from pytest_httpserver import HTTPServer
 
@@ -169,7 +170,7 @@ class TestPointCloudDataModule:
         self,
         for_instance_data_module: ForInstanceV1DataModule,
         expected_class_map: Dict[int, str],
-        expected_classification: np.ndarray,
+        expected_classification: npt.NDArray,
         expected_renamed_tree_class_name: Optional[str],
     ):
         assert expected_class_map == for_instance_data_module.class_map()
@@ -253,7 +254,7 @@ class TestPointCloudDataModule:
             for_instance_data_module.id_to_class(10)
 
     @pytest.mark.parametrize(
-        "for_instance_data_module, expected_points_downsampled",
+        "for_instance_data_module, expected_points_downsampled, expected_voxel_indices",
         [
             (
                 {"downsampling_voxel_size": 1},
@@ -266,6 +267,7 @@ class TestPointCloudDataModule:
                         [5, 10, 0, 5, 4, 2],
                     ]
                 ),
+                np.array([0, 0, 1, 1, 3, 2, 3, 4, 4]),
             ),
         ],
         indirect=["for_instance_data_module"],
@@ -273,7 +275,8 @@ class TestPointCloudDataModule:
     def test_downsampling(
         self,
         for_instance_data_module: ForInstanceV1DataModule,
-        expected_points_downsampled: np.ndarray,
+        expected_points_downsampled: npt.NDArray,
+        expected_voxel_indices: npt.NDArray,
         point_cloud: PointCloud,
     ):
         # drop unlabeled tree instances
@@ -284,20 +287,22 @@ class TestPointCloudDataModule:
 
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
         assert len(point_cloud) == len(preprocessed_point_cloud)
+        assert preprocessed_point_cloud["is_in_downsampled"].sum() == len(expected_points_downsampled)
+        np.testing.assert_array_equal(preprocessed_point_cloud["voxel_index"].to_numpy(), expected_voxel_indices)
 
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=True)[1])
-        np.testing.assert_array_equal(expected_points_downsampled, preprocessed_point_cloud.to_numpy())
+        np.testing.assert_array_equal(preprocessed_point_cloud.to_numpy(), expected_points_downsampled)
 
     @pytest.mark.parametrize(
         "for_instance_data_module, expected_columns",
         [
             (
                 {"semantic_segmentation_target_column": "semantic_target"},
-                ["x", "y", "z", "intensity", "semantic_target", "instance_id", "is_in_downsampled"],
+                ["x", "y", "z", "intensity", "semantic_target", "instance_id", "is_in_downsampled", "voxel_index"],
             ),
             (
                 {"instance_segmentation_target_column": "segment_id"},
-                ["x", "y", "z", "intensity", "classification", "segment_id", "is_in_downsampled"],
+                ["x", "y", "z", "intensity", "classification", "segment_id", "is_in_downsampled", "voxel_index"],
             ),
         ],
         indirect=["for_instance_data_module"],
@@ -344,12 +349,18 @@ class TestPointCloudDataModule:
     @pytest.mark.parametrize(
         "for_instance_data_module, expected_columns",
         [
-            ({"columns": None}, ["x", "y", "z", "intensity", "classification", "instance_id", "is_in_downsampled"]),
+            (
+                {"columns": None},
+                ["x", "y", "z", "intensity", "classification", "instance_id", "is_in_downsampled", "voxel_index"],
+            ),
             (
                 {"columns": ["intensity"]},
-                ["x", "y", "z", "intensity", "classification", "instance_id", "is_in_downsampled"],
+                ["x", "y", "z", "intensity", "classification", "instance_id", "is_in_downsampled", "voxel_index"],
             ),
-            ({"columns": ["x", "y", "z"]}, ["x", "y", "z", "classification", "instance_id", "is_in_downsampled"]),
+            (
+                {"columns": ["x", "y", "z"]},
+                ["x", "y", "z", "classification", "instance_id", "is_in_downsampled", "voxel_index"],
+            ),
         ],
         indirect=["for_instance_data_module"],
     )
@@ -367,7 +378,7 @@ class TestPointCloudDataModule:
         indirect=["for_instance_data_module"],
     )
     def test_instance_id_remapping(
-        self, for_instance_data_module: ForInstanceV1DataModule, expected_instance_ids: np.ndarray
+        self, for_instance_data_module: ForInstanceV1DataModule, expected_instance_ids: npt.NDArray
     ):
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
 
@@ -391,7 +402,7 @@ class TestPointCloudDataModule:
         indirect=["for_instance_data_module"],
     )
     def test_column_normalization(
-        self, for_instance_data_module: ForInstanceV1DataModule, expected_intensity: np.ndarray
+        self, for_instance_data_module: ForInstanceV1DataModule, expected_intensity: npt.NDArray
     ):
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=False)[1])
         np.testing.assert_array_equal(expected_intensity, preprocessed_point_cloud["intensity"].to_numpy())
