@@ -54,8 +54,14 @@ class TestPointCloudDataModule:
 
     @pytest.mark.parametrize("for_instance_data_module", [{"seed": 0}], indirect=["for_instance_data_module"])
     @pytest.mark.parametrize("resolution", ["full_resolution", "downsampled"])
-    def test_preprocessed_file_paths(self, for_instance_data_module: ForInstanceV1DataModule, resolution: str):
+    def test_preprocessed_file_ids_and_file_paths(
+        self, for_instance_data_module: ForInstanceV1DataModule, resolution: str
+    ):
         downsampled = resolution == "downsampled"
+        train_file_ids = for_instance_data_module.file_ids(subset="train")
+        val_file_ids = for_instance_data_module.file_ids(subset="val")
+        test_file_ids = for_instance_data_module.file_ids(subset="test")
+
         preprocessed_train_file_paths = [
             Path(path).as_posix()
             for path in for_instance_data_module.file_paths(subset="train", downsampled=downsampled)
@@ -67,6 +73,10 @@ class TestPointCloudDataModule:
             Path(path).as_posix()
             for path in for_instance_data_module.file_paths(subset="test", downsampled=downsampled)
         ]
+
+        assert sorted(train_file_ids) == ["subset1/file_1_train_75", "subset2/file_1"]
+        assert sorted(val_file_ids) == ["subset1/file_1_val_25", "subset2/file_2"]
+        assert sorted(test_file_ids) == ["subset1/file_2", "subset2/file_3"]
 
         r = re.compile(f".*/{resolution}/subset1/file_1_train_75.h5")
         assert len(list(filter(r.match, preprocessed_train_file_paths))) == 1

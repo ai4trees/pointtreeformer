@@ -220,6 +220,30 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         return file_paths
 
+    def file_ids(self, subset: Optional[Literal["train", "val", "test"]] = None) -> List[str]:
+        """
+        Args:
+            subset: Subset for which to return the file IDs. If set to :code:`None`, the file IDs of all point cloud
+            files included in the data module are returned. Defaults to :code:`None`.
+
+        Returns:
+            File IDs of the point cloud files included in the data module in the same order as the paths returned by
+            :code:`file_paths()`.
+        """
+
+        file_paths = []
+
+        if subset is None or subset == "train":
+            file_paths.extend(self._unprocessed_train_file_paths())
+        if subset is None or subset == "val":
+            file_paths.extend(self._unprocessed_val_file_paths())
+        if subset is None or subset == "test":
+            file_paths.extend(self._unprocessed_test_file_paths())
+
+        file_ids = [file_path.relative_to(self._unprocessed_dir).with_suffix("").as_posix() for file_path in file_paths]
+
+        return file_ids
+
     def file_paths(
         self, subset: Optional[Literal["train", "val", "test"]] = None, downsampled: bool = True
     ) -> List[Path]:
@@ -232,7 +256,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
                 Defaults to `True`.
 
         Returns:
-            File paths of the preprocessed point cloud files.
+            File paths of the preprocessed point cloud files in the same order as the paths returned by
+            :code:`file_ids()`.
         """
 
         unprocessed_file_paths = []
