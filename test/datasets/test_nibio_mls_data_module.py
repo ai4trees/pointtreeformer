@@ -36,6 +36,7 @@ class TestNibioMlsDataModule:
                     [0.5, 10, 0, 2, 4, 3],
                     [5, 10, 0, 5, 4, 2],
                     [5, 10, 0, 5, 4, 2],
+                    [6, 10, 0, 5, 2, 0],
                 ]
             ),
             columns=["x", "y", "z", "intensity", "label", "treeID"],
@@ -159,9 +160,9 @@ class TestNibioMlsDataModule:
 
         train_point_cloud = read(data_module.file_paths(subset="train")[0])
         if exclude_partial_instances_threshold is not None:
-            assert len(train_point_cloud["instance_id"].to_numpy()) == 8
-        else:
             assert len(train_point_cloud["instance_id"].to_numpy()) == 9
+        else:
+            assert len(train_point_cloud["instance_id"].to_numpy()) == 10
 
         val_point_cloud = read(data_module.file_paths(subset="val")[0])
         assert len(val_point_cloud["instance_id"].to_numpy()) == 9
@@ -170,3 +171,41 @@ class TestNibioMlsDataModule:
         test_point_cloud = read(data_module.file_paths(subset="test")[0])
         assert len(test_point_cloud["instance_id"].to_numpy()) == 9
         assert 1 in test_point_cloud["instance_id"].to_numpy()
+
+    @pytest.mark.parametrize("split_vegetation_class", (True, False))
+    def test_class_splitting(
+        self,
+        monkeypatch,
+        split_vegetation_class: bool,
+        unprocessed_dir: str,
+        preprocessed_dir: str,
+        file_server: HTTPServer,
+    ):
+        monkeypatch.setattr(
+            "pointtorch_dev.datasets.NibioMlsDataModule._file_sizes",
+            lambda _: {
+                "train/plot1_train.ply": 1,
+                "val/plot1_val.ply": 2,
+                "test/plot1_test.ply": 3,
+            },
+        )
+
+        data_module = NibioMlsDataModule(
+            unprocessed_dir,
+            preprocessed_dir,
+            url=file_server.url_for("/dataset.zip"),
+            num_processes=1,
+            split_vegetation_class=split_vegetation_class,
+            exclude_partial_instances_threshold=None,
+        )
+
+        point_cloud = read(data_module.file_paths(subset="train")[0])
+
+        semantic_segmentation_target = point_cloud["classification"]
+
+        if split_vegetation_class:
+            expected_semantic_segmentation_target = np.array([0, 0, 3, 4, 2, 0, 3, 3, 3, 1], dtype=np.int64)
+        else:
+            expected_semantic_segmentation_target = np.array([0, 0, 3, 1, 2, 0, 3, 3, 3, 1], dtype=np.int64)
+
+        np.testing.assert_array_equal(semantic_segmentation_target, expected_semantic_segmentation_target)

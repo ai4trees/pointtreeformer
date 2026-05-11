@@ -44,6 +44,9 @@ class NibioMlsDataModule(PointCloudDataModule):
             multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
             :code:`False`.
+        split_vegetation_class: Whether the "Vegetation" class of the dataset should be split into the classes
+            "Low vegetation" and "Crown". If set to :code:`True`, all points from the "Vegetation" class that have a
+            tree instance label, are labels as "Crown". Defaults to :code:`True`.
         remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The
             keys of the dictionary are the names of the renamed or aggregated class and the values are lists of original
             class names.
@@ -75,10 +78,13 @@ class NibioMlsDataModule(PointCloudDataModule):
         num_processes: int = 4,
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
+        split_vegetation_class: bool = True,
         exclude_partial_instances_threshold: Optional[float] = 0.6,
         exclude_partial_instances_subsets: Optional[List[Literal["train", "val", "test"]]] = None,
         url: str = "https://zenodo.org/records/12754726/files/NIBIO_MLS.zip?download=1",
     ) -> None:
+        self._split_vegetation_class = split_vegetation_class
+
         super().__init__(
             unprocessed_dir,
             preprocessed_dir,
@@ -103,6 +109,7 @@ class NibioMlsDataModule(PointCloudDataModule):
             self._exclude_partial_instances_subsets = exclude_partial_instances_subsets
         self._preprocessing_settings["exclude_partial_instances_threshold"] = self._exclude_partial_instances_threshold
         self._preprocessing_settings["exclude_partial_instances_subsets"] = self._exclude_partial_instances_subsets
+        self._preprocessing_settings["split_vegetation_class"] = self._split_vegetation_class
         self._url = url
 
         self.preprocess()
@@ -112,6 +119,15 @@ class NibioMlsDataModule(PointCloudDataModule):
         Returns:
             Mapping of numeric class IDs to class names for the unprocessed files.
         """
+
+        if self._split_vegetation_class:
+            return {
+                1: "Ground",
+                2: "Low vegetation",
+                3: "Lying deadwood",
+                4: "Stem",
+                5: "Crown",  # includes branches and leaves
+            }
 
         return {
             1: "Ground",
@@ -128,6 +144,9 @@ class NibioMlsDataModule(PointCloudDataModule):
             or a newly introduced name for a class that results from the aggregation of several semantic classes. The
             values of the dictionary are lists of semantic class names that form the aggregated classes.
         """
+
+        if self._split_vegetation_class:
+            return {"Tree": ["Stem", "Crown"]}
 
         return {"Tree": ["Vegetation", "Stem"]}
 
@@ -281,53 +300,71 @@ class NibioMlsDataModule(PointCloudDataModule):
 
         return [Path(self._unprocessed_dir) / file for file in self._file_sizes() if file.startswith("test/")]
 
-    def _custom_preprocessing(self, point_cloud: PointCloud, file_id: str) -> PointCloud:
+    def _custom_preprocessing(  # pylint: disable=too-many-locals
+        self, point_cloud: PointCloud, file_id: str
+    ) -> PointCloud:
         """
-        Custom preprocessing step that filters out incomplete instances based on
-        :code:`exclude_partial_instances_threshold` (constructor argument).
+        Custom preprocessing step that runs the following preprocessing steps:
+             - | It splits the "Vegetation" class into "Low vegetation" and "Crown" if :code:`split_vegetation_class`
+               | (constructor argument) is :code:`True`.
+             - | It filters out incomplete instances if :code:`exclude_partial_instances_threshold` (constructor
+               | argument) is a value greater than zero.
 
-        Args:
-            point_cloud: Point cloud to preprocess.
-            file_id: ID of the point cloud to preprocess.
+         Args:
+             point_cloud: Point cloud to preprocess.
+             file_id: ID of the point cloud to preprocess.
 
-        Returns:
-            The point cloud.
+         Returns:
+             The point cloud.
         """
-        if self._exclude_partial_instances_threshold is None:
-            return point_cloud
 
-        subset = Path(file_id).parent.stem
-        if subset not in self._exclude_partial_instances_subsets:
-            return point_cloud
-        plot = Path(file_id).stem.split("_", maxsplit=1)[0]  # pylint: disable=no-member
+        if self._split_vegetation_class:
+            vegetation_class_id = 2
+            crown_class_id = 5
+            semantic_segmentation_target = point_cloud[self._unprocessed_semantic_segmentation_target_column()]
+            instance_segmentation_target = point_cloud[self._unprocessed_instance_segmentation_target_column()]
+            point_cloud.loc[
+                np.logical_and(
+                    semantic_segmentation_target == vegetation_class_id,
+                    instance_segmentation_target != self._unprocessed_invalid_instance_id(),
+                ),
+                self._unprocessed_semantic_segmentation_target_column(),
+            ] = crown_class_id
 
-        files_of_same_plot = [file for file in self._file_sizes() if plot in file]
-        point_clouds = [
-            read(self._unprocessed_dir / file) if file != file_id else point_cloud for file in files_of_same_plot
-        ]
+        if self._exclude_partial_instances_threshold is not None:
+            subset = Path(file_id).parent.stem
+            if subset not in self._exclude_partial_instances_subsets:
+                return point_cloud
+            plot = Path(file_id).stem.split("_", maxsplit=1)[0]  # pylint: disable=no-member
 
-        full_point_cloud = cast(PointCloud, pd.concat(point_clouds))
-        full_instance_ids = full_point_cloud[self._unprocessed_instance_segmentation_target_column()].to_numpy()
+            files_of_same_plot = [file for file in self._file_sizes() if plot in file]
+            point_clouds = [
+                read(self._unprocessed_dir / file) if file != file_id else point_cloud for file in files_of_same_plot
+            ]
 
-        instance_ids, instance_sizes = np.unique(
-            point_cloud[self._unprocessed_instance_segmentation_target_column()].to_numpy(),
-            return_counts=True,
-            sorted=False,
-        )
+            full_point_cloud = cast(PointCloud, pd.concat(point_clouds))
+            full_instance_ids = full_point_cloud[self._unprocessed_instance_segmentation_target_column()].to_numpy()
 
-        for instance_id, instance_size in zip(instance_ids, instance_sizes):
-            if instance_id == self._unprocessed_invalid_instance_id():
-                continue
+            instance_ids, instance_sizes = np.unique(
+                point_cloud[self._unprocessed_instance_segmentation_target_column()].to_numpy(),
+                return_counts=True,
+                sorted=False,
+            )
 
-            full_instance_size = (full_instance_ids == instance_id).sum()
+            for instance_id, instance_size in zip(instance_ids, instance_sizes):
+                if instance_id == self._unprocessed_invalid_instance_id():
+                    continue
 
-            if instance_size / full_instance_size < self._exclude_partial_instances_threshold:
-                point_cloud.drop(
-                    point_cloud.index[
-                        point_cloud[self._unprocessed_instance_segmentation_target_column()].to_numpy() == instance_id
-                    ],
-                    inplace=True,
-                )
-                point_cloud.reset_index()
+                full_instance_size = (full_instance_ids == instance_id).sum()
+
+                if instance_size / full_instance_size < self._exclude_partial_instances_threshold:
+                    point_cloud.drop(
+                        point_cloud.index[
+                            point_cloud[self._unprocessed_instance_segmentation_target_column()].to_numpy()
+                            == instance_id
+                        ],
+                        inplace=True,
+                    )
+                    point_cloud.reset_index()
 
         return point_cloud
