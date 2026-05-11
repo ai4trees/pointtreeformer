@@ -7,6 +7,7 @@ from ._random_mirror import *
 from ._random_rotate import *
 from ._random_scale import *
 from ._random_shift import *
+from ._remap_classes import *
 from ._scale import *
 from ._translate_to_origin import *
 from ._tree_mixer import *

@@ -8,7 +8,7 @@ from typing import Dict, List, Literal, Optional
 
 import numpy.typing as npt
 import torch
-from torch_scatter import scatter_sum  # type: ignore[attr-defined]
+from torch_scatter import scatter_sum
 
 from pointtorch_dev.losses.semantic_segmentation import (
     CrossEntropyLoss,
