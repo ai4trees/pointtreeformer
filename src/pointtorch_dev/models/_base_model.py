@@ -159,6 +159,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         self._save_input_dir = save_input_dir
         self._save_intermediate_results_dir = save_intermediate_results_dir
 
+        self._point_cloud: Dict[str, Dict[str, PointCloud]] = {}
         # stores whether a point was covered by any tile, including buffer areas
         self._has_prediction: Dict[str, Dict[str, np.ndarray]] = {}
         # stores whether a point has received a prediction from the central area of a tile
@@ -689,6 +690,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         """
         Resets state arrays and dictionaries.
         """
+        self._point_cloud = {"train": {}, "val": {}, "test": {}, "predict": {}}
 
         self._has_prediction = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self._has_prediction_in_center = {"train": {}, "val": {}, "test": {}, "predict": {}}
@@ -743,10 +745,12 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 dataset_ids = list(self.prediction_finished[dataset_partition].keys())
                 for dataset_id in dataset_ids:
                     if self.prediction_finished[dataset_partition][dataset_id]:
+                        self._point_cloud[dataset_partition].pop(dataset_id, None)
                         self._has_prediction[dataset_partition].pop(dataset_id)
                         self._has_prediction_in_center[dataset_partition].pop(dataset_id)
                         self.prediction_finished[dataset_partition].pop(dataset_id)
             else:
+                self._point_cloud[dataset_partition] = {}
                 self._has_prediction[dataset_partition] = {}
                 self._has_prediction_in_center[dataset_partition] = {}
                 self.prediction_finished[dataset_partition] = {}
@@ -805,7 +809,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         downsampling_indices: Union[slice, npt.NDArray[np.int64]] = slice(None)
         if self._metrics_voxel_size is not None:
-            xyz = self._load_xyz(dataset_id)
+            xyz = self.load_point_cloud(dataset_partition, dataset_id).xyz()
 
             _, downsampling_indices, _ = voxel_downsampling(
                 xyz, self._metrics_voxel_size, point_aggregation="nearest_neighbor"
@@ -947,10 +951,10 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             dictionaries are copied from the input batch to the output.
         """
 
-        output_batch = {"dataset_id": batch["dataset_id"]}
+        output_batch = {"dataset_id": batch["dataset_id"], "tile_center": batch["tile_center"]}
 
         interpolate_keys = []
-        concatenate_keys = ["is_in_center", "indices"]
+        concatenate_keys = ["points", "is_in_center", "indices"]
         for key in ["is_in_overlap", "is_in_buffer"]:
             if key in batch:
                 concatenate_keys.append(key)
@@ -1160,29 +1164,39 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
             self.save_tile_merging_intermediate_results(tile_dict, dataset_partition, dataset_id, batch_idx, i)
 
-    def _load_xyz(self, dataset_id: str) -> npt.NDArray:
+    def load_point_cloud(self, dataset_partition: str, dataset_id: str) -> PointCloud:
         """
-        Loads the xyz-coordinates of the point cloud with the given dataset ID.
+        Loads the point cloud with the given dataset ID if it is not yet loaded into memory.
 
         Args:
+            dataset_partition: Subset the current tile belongs to: :code:`"train"` | :code:`"val"` | :code:`"test"` |
+                :code:`"predict"`.
             dataset_id: Dataset ID of the point cloud to load.
 
         Returns:
-            xyz-coordinates of the loaded point cloud.
-
-        Shape:
-            - Output: :math:`(N, 3)`
-
-            | where
-            |
-            | :math:`N` = number of points
+            Loaded point cloud.
 
         Raises:
             ValueError: If no file matching the dataset ID is found.
         """
+
+        if dataset_id in self._point_cloud[dataset_partition]:
+            return self._point_cloud[dataset_partition][dataset_id]
+
         current_file_path = None
+
+        pattern_1 = rf".*{re.escape(dataset_id)}\.[a-zA-Z]+"
+        pattern_2 = None
+
+        # when using LearnFromAnyTree, the dataset IDs include the name of the subset
+        if "/" in dataset_id or "\\" in dataset_id:
+            dataset_dir, dataset_name = re.split(r"[\\/]", dataset_id, maxsplit=1)
+            pattern_2 = rf".*[\\/]{re.escape(dataset_dir)}[\\/].*[\\/]{re.escape(dataset_name)}\.[a-zA-Z]+"
+
         for file_path in cast(Sequence[Union[str, Path]], self._input_files):
-            matches = re.findall(r".*" + dataset_id + r"\.[a-zA-Z]+", str(file_path))
+            matches = re.findall(pattern_1, str(file_path))
+            if len(matches) == 0 and pattern_2 is not None:
+                matches = re.findall(pattern_2, str(file_path))
             if len(matches) > 0:
                 current_file_path = file_path
                 break
@@ -1190,9 +1204,11 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         if current_file_path is None:
             raise ValueError(f"Could not find point cloud {dataset_id}")
 
-        xyz = read(current_file_path).xyz()
+        point_cloud = read(current_file_path)
 
-        return xyz
+        self._point_cloud[dataset_partition][dataset_id] = point_cloud
+
+        return point_cloud
 
     def save_inputs(  # pylint: disable=too-many-locals
         self, batch: Dict[str, Any], batch_idx: int, dataloader_idx: int = 0, output_format: str = "ply"
@@ -1234,11 +1250,15 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             point_cloud = PointCloud(points, columns=self.input_columns)
             point_cloud["is_input"] = is_input
 
-            if stage != "predict":
-                for key, config in self._state_array_config.items():
-                    if not config["is_target"]:
-                        continue
+            keys_to_add = []
+            for key, config in self._state_array_config.items():
+                if config["is_target"]:
+                    keys_to_add.append(key)
 
+            if stage != "predict":
+                for key in keys_to_add:
+                    if key not in batch:
+                        continue
                     labels = batch[key][batch_item_mask].cpu().numpy()
 
                     not_selected_key = f"{key}_not_selected"
@@ -1277,7 +1297,14 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         if self._save_intermediate_results_dir is None:
             return
 
-        xyz = self._load_xyz(dataset_id)
+        base_path = Path(self._save_intermediate_results_dir) / "tile_merging" / dataset_partition / dataset_id
+        base_path.mkdir(exist_ok=True, parents=True)
+
+        tile_center_output_path = base_path / f"center_{batch_idx}_{tile_idx}.{output_format}"
+        tile_output_path = base_path / f"tile_{batch_idx}_{tile_idx}.{output_format}"
+        merged_output_path = base_path / f"merged_{batch_idx}_{tile_idx}.{output_format}"
+
+        xyz = self.load_point_cloud(dataset_partition, dataset_id).xyz()
 
         tile_xyz = xyz[tile_dict["indices"].cpu().numpy()]
 
@@ -1285,20 +1312,15 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         has_prediction = self._has_prediction[dataset_partition][dataset_id]
         merged_point_cloud = PointCloud(xyz[has_prediction], columns=["x", "y", "z"])
 
-        tile_output_path = (
-            Path(self._save_intermediate_results_dir)
-            / "tile_merging"
-            / dataset_partition
-            / dataset_id
-            / f"tile_{batch_idx}_{tile_idx}.{output_format}"
-        )
-        merged_output_path = (
-            Path(self._save_intermediate_results_dir)
-            / "tile_merging"
-            / dataset_partition
-            / dataset_id
-            / f"merged_{batch_idx}_{tile_idx}.{output_format}"
-        )
+        if "instance_segmentation_target" in tile_dict:
+            tile_point_cloud["instance_segmentation_target"] = tile_dict["instance_segmentation_target"].cpu().numpy()
+        if "semantic_segmentation_target" in tile_dict:
+            tile_point_cloud["semantic_segmentation_target"] = tile_dict["semantic_segmentation_target"].cpu().numpy()
+
+        tile_center = tile_dict["tile_center"].cpu().numpy()
+
+        tile_center_point = PointCloud([tile_center], columns=["x", "y"])
+        tile_center_point.to(tile_center_output_path)
 
         for key, config in self._state_array_config.items():
             if config["is_target"]:
@@ -1309,14 +1331,12 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             tile_point_cloud[key] = tile_dict[key].cpu().numpy()
             merged_point_cloud[key] = state_array[dataset_partition][dataset_id][has_prediction]
 
+        tile_point_cloud["indices"] = tile_dict["indices"].cpu().numpy()
         tile_point_cloud["is_in_center"] = tile_dict["is_in_center"].cpu().numpy().astype(np.uint8)
 
         for key in ["is_in_overlap", "is_in_buffer"]:
             if key in tile_dict:
                 tile_point_cloud[key] = tile_dict[key].cpu().numpy().astype(np.uint8)
-
-        tile_output_path.parent.mkdir(exist_ok=True, parents=True)
-        merged_output_path.parent.mkdir(exist_ok=True, parents=True)
 
         if len(tile_point_cloud) > 0:
             tile_point_cloud.to(tile_output_path)

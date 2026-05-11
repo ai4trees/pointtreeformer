@@ -146,6 +146,7 @@ class TestBaseModel:
                 "points_not_selected": torch.tensor(
                     [[0.11, 0.9, 0.2], [0.5, 0.5, 0.5]], dtype=torch.float, device=device
                 ),
+                "tile_center": point_cloud.xyz().mean(axis=0),
                 "semantic_segmentation_target": torch.tensor([0, 1, 2, 1, 1], dtype=torch.long, device=device),
                 "semantic_segmentation_target_not_selected": torch.tensor([0, 1], dtype=torch.long, device=device),
                 "instance_segmentation_target": torch.tensor([11, 11, 12, 12, 12], dtype=torch.long, device=device),

@@ -808,7 +808,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             mask[non_center_mask] = non_center_draw_mask
 
         return self._create_model_input_dict(
-            point_cloud, is_in_center, is_in_overlap, is_in_buffer, mask, instance_sizes=instance_sizes
+            point_cloud, query_point, is_in_center, is_in_overlap, is_in_buffer, mask, instance_sizes=instance_sizes
         )
 
     def _compute_instance_offsets(self, points: PointCloud, instance_ids: npt.NDArray) -> npt.NDArray:
@@ -942,6 +942,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
     def _create_model_input_dict(  # pylint: disable=too-many-locals, too-many-branches, too-many-positional-arguments
         self,
         point_cloud: PointCloud,
+        query_point: npt.NDArray,
         is_in_center: npt.NDArray,
         is_in_overlap: Optional[npt.NDArray],
         is_in_buffer: Optional[npt.NDArray],
@@ -955,6 +956,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         Args:
             point_cloud: Point cloud from which to create the model input tile.
+            query_point: The center point of the model input tile.
             is_in_center: Boolean mask to indicate which points lie in the center region of the tile.
             is_in_overlap: Boolean mask to indicate which points lie in regions that overlap with neighboring tiles.
             is_in_buffer: Boolean mask to indicate which points lie in the buffer region of the tile.
@@ -974,15 +976,20 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             |
             | :math:`N` = number of points
         """
+        query_point = query_point.reshape(-1).astype(np.float32)
 
         if is_in_buffer is not None and mask[~is_in_buffer].sum() == 0 or mask.sum() == 0:
             empty_tile: Dict[str, Union[str, npt.NDArray, Dict[int, float]]] = {
                 "points": np.empty((0, 3), dtype=np.float32),
+                "tile_center": query_point,
                 "indices": np.empty((0,), dtype=np.int64),
             }
             return empty_tile
 
-        tile: Dict[str, Union[str, npt.NDArray, Dict[int, float]]] = {"dataset_id": self.dataset_id}
+        tile: Dict[str, Union[str, npt.NDArray, Dict[int, float]]] = {
+            "dataset_id": self.dataset_id,
+            "tile_center": query_point,
+        }
 
         if instance_sizes is not None:
             instance_size_ratios = {}

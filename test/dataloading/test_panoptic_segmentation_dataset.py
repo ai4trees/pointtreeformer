@@ -287,6 +287,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         assert expected_dataset_id == tile["dataset_id"]
         np.testing.assert_almost_equal(cast(npt.NDArray, tile["points"][tile_sort_indices]), expected_points)
+        np.testing.assert_array_equal(tile["tile_center"], query_point[:2])
         np.testing.assert_array_equal(tile["indices"][tile_sort_indices], expected_indices)
         np.testing.assert_array_equal(tile["is_in_buffer"][tile_sort_indices], expected_is_in_buffer)
         np.testing.assert_array_equal(tile["is_in_center"][tile_sort_indices], expected_is_in_center)
@@ -758,7 +759,8 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             stage=stage,
         )
 
-        tile = dataset[np.array([0.0, 1.0])]
+        query_point = np.array([0.0, 1.0])
+        tile = dataset[query_point]
         tile_sort_indices = np.argsort(tile["indices"])
 
         # in train mode, a random rotation is applied to the tile that would move corner points from within (excludes
@@ -769,6 +771,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             else np.array([False, False, True])
         )
         np.testing.assert_array_equal(expected_is_in_buffer, tile["is_in_buffer"][tile_sort_indices])
+        np.testing.assert_array_equal(tile["tile_center"], query_point)
 
         if center_width is None:
             expected_is_in_center = ~expected_is_in_buffer

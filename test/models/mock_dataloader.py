@@ -230,7 +230,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
 
             tiles.append(
                 {
-                    "dataset_id": f"test_{self._dataset_idx[tile_idx]}",
+                    "dataset_id": f"test_{int(self._dataset_idx[tile_idx])}",
                     "point_cloud_sizes": np.array([len(selected_indices)], dtype=np.int64),
                     "point_cloud_sizes_not_selected": np.array([len(not_selected_indices)], dtype=np.int64),
                     "batch_indices": np.full(len(selected_indices), fill_value=batch_idx, dtype=np.int64),
@@ -239,6 +239,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                     ),
                     "points": points[selected_indices],
                     "points_not_selected": points[not_selected_indices],
+                    "tile_center": xyz.mean(axis=0),
                     "indices": indices[selected_indices],
                     "indices_not_selected": indices[not_selected_indices],
                     "is_in_center": is_in_center[selected_indices],
