@@ -6,6 +6,7 @@ from ._evo_data_module import *
 from ._forest_semantic_data_module import *
 from ._for_instance_v2_data_module import *
 from ._for_instance_v1_data_module import *
+from ._learn_from_any_tree_data_module import *
 from ._point_cloud_data_module import *
 from ._tree_learn_data_module import *
 from ._laut_x_data_module import *

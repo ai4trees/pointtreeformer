@@ -20,6 +20,7 @@ requires-python = ">=3.11"
 dependencies = [
     "certifi",
     "fire",
+    "h5py",
     "hydra-core",
     "inflection",
     "jakteristics",

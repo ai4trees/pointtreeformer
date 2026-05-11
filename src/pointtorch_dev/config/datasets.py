@@ -142,3 +142,24 @@ class TreeLearnDataModuleConfig(DataModuleConfig):
     buffer_width: float = 2.5
     train_val_split: str = "random"
     val_size: float = 0.25
+
+
+@dataclass
+class LearnFromAnyTreeLocalDataModuleConfig(LocalDataModuleConfig):
+    """
+    Configuration for local data modules to be used as part of a LearnFromAnyTree data module.
+    """
+
+    name: str = MISSING
+    labeling_type: str = MISSING
+
+
+@dataclass
+class LearnFromAnyTreeDataModuleConfig(DataModuleConfig):
+    """
+    LearnFromAnyTree data module configuration.
+    """
+
+    subsets: Optional[List[str]] = None
+    sampling_weight_per_labeling_type: Optional[Dict[str, float]] = None
+    local_datasets: Optional[List[LearnFromAnyTreeLocalDataModuleConfig]] = None
