@@ -3,7 +3,7 @@
 __all__ = ["UnsupervisedPretrainingDataset"]
 
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Union
+from typing import Callable, List, Optional, Union
 
 import numpy
 from pointtorch import PointCloud
@@ -30,6 +30,7 @@ class UnsupervisedPretrainingDataset(PanopticSegmentationDataset):
     def __init__(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals
         self,
         point_cloud: PointCloud,
+        dataset_id: str,
         tile_width: float,
         buffer_width: float,
         cache_dir: Union[str, Path],
@@ -38,7 +39,6 @@ class UnsupervisedPretrainingDataset(PanopticSegmentationDataset):
         extra_columns: Optional[List[str]] = None,
         generator: Optional[numpy.random.Generator] = None,
         get_instance_center: Optional[Callable[[PointCloud], numpy.typing.NDArray]] = None,
-        id_to_class: Optional[Dict[int, str]] = None,
         in_memory: bool = False,
         mask_column: Optional[str] = None,
         max_points_per_view: Optional[int] = None,
@@ -49,6 +49,7 @@ class UnsupervisedPretrainingDataset(PanopticSegmentationDataset):
     ):
         super().__init__(
             point_cloud,
+            dataset_id,
             task="unsupervised_pretraining",
             tile_width=tile_width,
             buffer_width=buffer_width,
@@ -58,7 +59,6 @@ class UnsupervisedPretrainingDataset(PanopticSegmentationDataset):
             extra_columns=extra_columns,
             generator=generator,
             get_instance_center=get_instance_center,
-            id_to_class=id_to_class,
             in_memory=in_memory,
             mask_column=mask_column,
             overwrite_cache=overwrite_cache,

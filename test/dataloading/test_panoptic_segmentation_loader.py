@@ -3,7 +3,7 @@
 from contextlib import nullcontext
 from pathlib import Path
 import shutil
-from typing import List, Literal, Optional
+from typing import cast, Dict, List, Literal, Optional
 
 import mock
 import numpy as np
@@ -32,7 +32,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         yield cache_dir
         shutil.rmtree(cache_dir)
 
-    @pytest.fixture(name="point_cloud_files")
+    @pytest.fixture
     def point_cloud_files(self, request, cache_dir: Path) -> List[Path]:
         kwargs = getattr(request, "param", {}).copy()
 
@@ -51,8 +51,8 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
                 [
                     [0, 0, 0, 1, 1, 0, 1],  # cluster 1 of point cloud 2
                     [0.1, 1.1, 0, 2, 1, 0, 1],
-                    [10.1, 10.9, 0, 1, 1, -1, 1],  # cluster 2 of point cloud 2
-                    [10.1, 11.1, 0, 2, 1, 1, 1],
+                    [13.1, 10.9, 0, 1, 1, -1, 1],  # cluster 2 of point cloud 2
+                    [13.1, 11.1, 0, 2, 1, 1, 1],
                     [0.1, 2.9, 0, 2, 1, 0, 1],  # cluster 3 of point cloud 2
                     [0.1, 3.1, 0, 2, 1, 0, 1],
                 ],
@@ -72,6 +72,80 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             point_cloud.to(file_path)
             files.append(file_path)
         return files
+
+    @pytest.fixture
+    def file_ids(self, cache_dir: Path, point_cloud_files: List[Path]) -> List[str]:
+        return [str(file_path.relative_to(cache_dir).with_suffix("")) for file_path in point_cloud_files]
+
+    @pytest.fixture
+    def class_distribution(self) -> npt.NDArray:
+        return np.array([2, 6], dtype=np.int64)
+
+    @pytest.fixture
+    def point_cloud_files_with_heterogenous_labels(self, point_cloud_files: List[Path]) -> List[Path]:
+        file_paths: List[Path] = []
+        for idx, file_path in enumerate(point_cloud_files):
+            point_cloud = read(file_path)
+            if idx == 1:
+                semantic_labels = point_cloud["classification"].to_numpy()
+                print("semantic_labels", semantic_labels)
+                semantic_labels[1] = 2
+                semantic_labels[2:] = 3
+                point_cloud["classification"] = semantic_labels
+            updated_file_path = (
+                file_path.parent / f"{file_path.stem.replace("point_cloud", "point_cloud_heterogenous_labels")}.h5"
+            )
+            point_cloud.to(updated_file_path)
+            file_paths.append(updated_file_path)
+
+        return file_paths
+
+    @pytest.fixture
+    def file_ids_with_heterogenous_labels(
+        self, cache_dir: Path, point_cloud_files_with_heterogenous_labels: List[Path]
+    ) -> List[str]:
+        return [
+            str(file_path.relative_to(cache_dir).with_suffix(""))
+            for file_path in point_cloud_files_with_heterogenous_labels
+        ]
+
+    @pytest.fixture
+    def labeling_types(self):
+        return {"point_cloud_heterogenous_labels_0": "binary", "point_cloud_heterogenous_labels_1": "stem_crown"}
+
+    @pytest.fixture
+    def class_aggregation_per_labeling_type(self) -> Dict[str, Dict[str, List[str]]]:
+        return {
+            "stem_crown": {
+                "terrain": ["terrain"],
+                "low vegetation": ["low vegetation"],
+                "stem": ["stem"],
+                "crown": ["crown"],
+            },
+            "binary": {
+                "non-vegetation": ["terrain"],
+                "vegetation": ["low vegetation", "stem", "crown"],
+            },
+        }
+
+    @pytest.fixture
+    def class_to_id_per_labeling_type(self) -> Dict[str, Dict[str, int]]:
+        return {
+            "stem_crown": {
+                "terrain": 0,
+                "low vegetation": 1,
+                "stem": 2,
+                "crown": 3,
+            },
+            "binary": {
+                "non-vegetation": 0,
+                "vegetation": 1,
+            },
+        }
+
+    @pytest.fixture
+    def class_distribution_per_labeling_type(self) -> Dict[str, npt.NDArray]:
+        return {"stem_crown": np.array([0, 1, 1, 2], dtype=np.int64), "binary": np.array([2, 2], dtype=np.int64)}
 
     @pytest.mark.parametrize(
         "stage, point_cloud_files",
@@ -94,6 +168,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         max_points_per_tile: Optional[int],
         point_cloud_files: List[Path],
+        file_ids: List[str],
         columns: Optional[List[str]],
         extra_columns: Optional[List[str]],
         mask_column: Optional[str],
@@ -104,6 +179,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     ):
         loader = PanopticSegmentationLoader(
             point_cloud_files,
+            file_ids,
             task=task,
             input_tile_width=2.0,
             input_buffer_width=0.7,
@@ -113,6 +189,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             apply_random_shift=False,
             columns=columns,
             extra_columns=extra_columns,
+            class_distribution=np.array([10, 20]),
             id_to_class={0: "test_0", 1: "test_1"},
             input_tile_stride=input_tile_stride,
             instance_segmentation_target_column="instance_id",
@@ -192,6 +269,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_non_train_mode(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage: Literal["val", "test", "predict"],
         input_tile_stride: Optional[float],
@@ -199,12 +277,14 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     ):
         loader = PanopticSegmentationLoader(
             point_cloud_files,
+            file_ids,
             task=task,
             input_tile_width=2.0,
             input_buffer_width=0.7 if input_tile_stride else 1.0,
             batch_size=8 if input_tile_stride else 3,
             stage=stage,
             cache_dir=cache_dir,
+            class_distribution=np.array([10, 20]),
             id_to_class={0: "test_0", 1: "test_1"},
             input_tile_stride=input_tile_stride,
             instance_segmentation_target_column="instance_id",
@@ -264,18 +344,21 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_transforms(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
         cache_dir: Path,
         transforms: Optional[List[DataTransformConfig]],
         expected_points: npt.NDArray,
     ):
         loader = PanopticSegmentationLoader(
             point_cloud_files,
+            file_ids,
             task="panoptic_segmentation",
             input_tile_width=2.0,
             input_buffer_width=1.0,
             batch_size=2,
             stage="predict",
             cache_dir=cache_dir,
+            class_distribution=np.array([10, 20]),
             id_to_class={0: "test_0", 1: "test_1"},
             instance_segmentation_target_column="instance_id",
             semantic_segmentation_target_column="classification",
@@ -294,6 +377,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_train_mode_random_offsets(  # pylint: disable=too-many-positional-arguments, too-many-locals
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage,
         max_shift: Optional[float],
@@ -302,6 +386,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         input_tile_width = 2.0
         loader = PanopticSegmentationLoader(
             point_cloud_files,
+            file_ids,
             task=task,
             input_tile_width=input_tile_width,
             input_buffer_width=1.0,
@@ -309,6 +394,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             stage=stage,
             cache_dir=cache_dir,
             apply_random_shift=True,
+            class_distribution=np.array([10, 20]),
             id_to_class={0: "test_0", 1: "test_1"},
             instance_segmentation_target_column="instance_id",
             max_shift=max_shift,
@@ -344,9 +430,11 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             assert stage == "train" and max_shift != 0
 
     @pytest.mark.parametrize("sampling_class_weight", ["unweighted", "linear", "square_root"])
-    def test_train_mode_random_sampling_class_weighted(
+    def test_train_mode_random_sampling_class_weighted(  # pylint: disable=too-many-locals
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         sampling_class_weight: Literal["unweighted", "linear", "square_root"],
         cache_dir: Path,
     ):
@@ -361,6 +449,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
 
         loader = PanopticSegmentationLoader(
             point_cloud_files,
+            file_ids,
             task="panoptic_segmentation",
             input_tile_width=2.0,
             input_buffer_width=1.0,
@@ -368,6 +457,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             stage="train",
             cache_dir=cache_dir,
             apply_random_shift=False,
+            class_distribution=class_distribution,
             id_to_class={0: "test_0", 1: "test_1"},
             in_memory=True,  # to limit test execution time
             instance_segmentation_target_column="instance_id",
@@ -376,12 +466,27 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             sampling_tile_width=1.0,
             semantic_segmentation_target_column="classification",
         )
+
+        # class 0 is present three times less than class 1 and gets oversampled in "linear" and "square_root"
+        if sampling_class_weight == "linear":
+            expected_class_distribution = np.array([0.5, 0.5], dtype=np.float64)
+        elif sampling_class_weight == "square_root":
+            expected_class_distribution = np.array([np.sqrt(1), 3 / np.sqrt(3)], dtype=np.float64)
+            expected_class_distribution = expected_class_distribution / expected_class_distribution.sum()
+        else:
+            expected_class_distribution = np.array([1 / 4, 3 / 4], dtype=np.float64)
+
+        actual_class_distribution = loader.semantic_class_distribution()
+
+        assert actual_class_distribution is not None
+        np.testing.assert_almost_equal(actual_class_distribution["full"], expected_class_distribution)
+
         num_samples = 1000
         # further limit test execution time (no full recreations of the loader, etc.)
         loader._num_samples = num_samples  # pylint: disable=protected-access
 
         drawn_samples = 0
-        class_counts: List[int] = [0, 0]
+        class_counts = np.array([0, 0])
         for batch in loader:
             drawn_samples += len(batch["dataset_id"])
             for class_label in batch["semantic_segmentation_target"]:
@@ -389,22 +494,41 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
 
         assert num_samples == drawn_samples
 
-        # class 0 is present three times less than class 1 and gets oversampled in "linear" and "square_root"
-        # use high tolerance of 0.15 because of not too high sample size in order to limit test execution time
-        if sampling_class_weight == "unweighted":
-            assert class_counts[0] / class_counts[1] == pytest.approx(1 / 3, abs=0.15)
-        elif sampling_class_weight == "linear":
-            assert class_counts[0] / class_counts[1] == pytest.approx(1.0, abs=0.15)
-        else:  # sampling_class_weight == "square_root"
-            assert class_counts[0] < class_counts[1] < 3 * class_counts[0]
+        # use high tolerance because of not too high sample size in order to limit test execution time
+        np.testing.assert_allclose(class_counts / class_counts.sum(), expected_class_distribution, atol=0.05)
 
-    def test_train_mode_regular_sampling_unweighted(
+    @pytest.mark.parametrize("sampling_class_weight", ["unweighted", "linear", "square_root"])
+    @pytest.mark.parametrize("allow_partial_labels", [True, False])
+    @pytest.mark.parametrize(
+        "sampling_weight_per_labeling_type", [{"stem_crown": 1.0, "binary": 0.0}, {"stem_crown": 0.75, "binary": 0.25}]
+    )
+    def test_train_mode_random_sampling_class_weighted_with_heterogenous_labels(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self,
-        point_cloud_files: List[Path],
+        point_cloud_files_with_heterogenous_labels: List[Path],
+        file_ids_with_heterogenous_labels: List[str],
+        labeling_types: Dict[str, str],
+        class_distribution: npt.NDArray,
+        class_aggregation_per_labeling_type: Dict[str, Dict[str, List[str]]],
+        class_to_id_per_labeling_type: Dict[str, Dict[str, int]],
+        class_distribution_per_labeling_type: Dict[str, npt.NDArray],
+        sampling_class_weight: Literal["unweighted", "linear", "square_root"],
+        allow_partial_labels: bool,
+        sampling_weight_per_labeling_type: Dict[str, npt.NDArray],
         cache_dir: Path,
     ):
+
+        for point_cloud_file in point_cloud_files_with_heterogenous_labels:
+            # move points exactly to tile centers to ensure that no points fall outside a tile due to random rotation
+            point_cloud = read(point_cloud_file)
+            point_cloud.loc[0, ["x", "y"]] = [1, 1]
+            point_cloud.loc[1, ["x", "y"]] = [1, 1]
+            point_cloud.loc[2, ["x", "y"]] = [11, 11]
+            point_cloud.loc[3, ["x", "y"]] = [11, 11]
+            point_cloud.to(point_cloud_file)
+
         loader = PanopticSegmentationLoader(
-            point_cloud_files,
+            point_cloud_files_with_heterogenous_labels,
+            file_ids_with_heterogenous_labels,
             task="panoptic_segmentation",
             input_tile_width=2.0,
             input_buffer_width=1.0,
@@ -412,6 +536,148 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             stage="train",
             cache_dir=cache_dir,
             apply_random_shift=False,
+            class_distribution=class_distribution,
+            id_to_class={0: "terrain", 1: "low vegetation", 2: "stem", 3: "crown"},
+            in_memory=True,  # to limit test execution time
+            instance_segmentation_target_column="instance_id",
+            sampling_class_weight=sampling_class_weight,
+            sampling_mode="random",
+            sampling_tile_width=1.0,
+            semantic_segmentation_target_column="classification",
+            labeling_types=labeling_types,
+            class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+            class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+            class_distribution_per_labeling_type=class_distribution_per_labeling_type,
+            sampling_weight_per_labeling_type=sampling_weight_per_labeling_type,
+            allow_partial_labels=allow_partial_labels,
+            unlabeled_class_id=-1,
+        )
+
+        if sampling_class_weight == "linear":
+            if allow_partial_labels:
+                if sampling_weight_per_labeling_type["binary"] == 0:
+                    expected_class_distribution = {
+                        "stem_crown": np.array([0, 1 / 4, 1 / 4, 1 / 4]),
+                        "binary": np.array([1 / 4, 0]),
+                    }
+                else:
+                    expected_class_distribution = {
+                        "stem_crown": np.array(
+                            [
+                                0,
+                                1 / 4 * 0.75 + 1 / 12 * 0.25,
+                                1 / 4 * 0.75 + 1 / 12 * 0.25,
+                                1 / 4 * 0.75 + 2 / 12 * 0.25,
+                            ]
+                        ),
+                        "binary": np.array([1 / 4 * 0.75 + 1 / 2 * 0.25, 2 / 12 * 0.25]),
+                    }
+            else:
+                if sampling_weight_per_labeling_type["binary"] == 0:
+                    expected_class_distribution = {
+                        "stem_crown": np.array([0, 1 / 3, 1 / 3, 1 / 3]),
+                        "binary": np.array([0, 0]),
+                    }
+                else:
+                    expected_class_distribution = {
+                        "stem_crown": np.array(
+                            [
+                                0,
+                                1 / 3 * 0.75 + 1 / 12 * 0.25,
+                                1 / 3 * 0.75 + 1 / 12 * 0.25,
+                                1 / 3 * 0.75 + 2 / 12 * 0.25,
+                            ]
+                        ),
+                        "binary": np.array([1 / 2 * 0.25, 2 / 12 * 0.25]),
+                    }
+        elif sampling_class_weight == "square_root":
+            if allow_partial_labels:
+                class_weights_stem_crown_fine = np.array([0, 1, 1, 2 / np.sqrt(2)])
+                class_weights_binary_fine = np.array([2 / np.sqrt(2), 0])
+            else:
+                class_weights_stem_crown_fine = np.array([0, 1, 1, 2 / np.sqrt(2)])
+                class_weights_binary_fine = np.array([0, 0])
+
+            class_weights_stem_crown_coarse = np.array([0, 1 / np.sqrt(6), 1 / np.sqrt(6), 2 / np.sqrt(6)])
+            class_weights_binary_coarse = np.array([2 / np.sqrt(2), 2 / np.sqrt(6)])
+
+            class_dist_wood_leaf = sampling_weight_per_labeling_type["stem_crown"] * class_weights_stem_crown_fine / (
+                class_weights_stem_crown_fine.sum() + class_weights_binary_fine.sum()
+            ) + sampling_weight_per_labeling_type["binary"] * class_weights_stem_crown_coarse / (
+                class_weights_stem_crown_coarse.sum() + class_weights_binary_coarse.sum()
+            )
+
+            class_dist_binary = sampling_weight_per_labeling_type["stem_crown"] * class_weights_binary_fine / (
+                class_weights_stem_crown_fine.sum() + class_weights_binary_fine.sum()
+            ) + sampling_weight_per_labeling_type["binary"] * class_weights_binary_coarse / (
+                class_weights_stem_crown_coarse.sum() + class_weights_binary_coarse.sum()
+            )
+
+            expected_class_distribution = {
+                "stem_crown": class_dist_wood_leaf,
+                "binary": class_dist_binary,
+            }
+        else:
+            expected_class_distribution = {
+                "stem_crown": np.array([0, 1 / 8, 1 / 8, 2 / 8]),
+                "binary": np.array([2 / 8, 2 / 8]),
+            }
+
+        class_distribution = loader.semantic_class_distribution()
+
+        for labeling_type, current_expected_class_distribution in expected_class_distribution.items():
+            np.testing.assert_almost_equal(class_distribution[labeling_type], current_expected_class_distribution)
+        num_samples = 500
+        # further limit test execution time (no full recreations of the loader, etc.)
+        loader._num_samples = num_samples  # pylint: disable=protected-access
+
+        drawn_samples = 0
+        class_counts_binary = np.array([0, 0], dtype=np.float64)
+        class_counts_stem_crown = np.array([0, 0, 0, 0], dtype=np.float64)
+
+        for batch in loader:
+            drawn_samples += len(batch["dataset_id"])
+
+            binary_mask = np.zeros(len(batch["points"]), dtype=bool)
+            stem_crown_mask = np.zeros(len(batch["points"]), dtype=bool)
+
+            for batch_idx, dataset_id in enumerate(batch["dataset_id"]):
+                if labeling_types[cast(str, dataset_id)] == "binary":
+                    binary_mask[batch["batch_indices"] == batch_idx] = True
+                else:
+                    stem_crown_mask[batch["batch_indices"] == batch_idx] = True
+
+            for class_label in batch["semantic_segmentation_target"][binary_mask]:
+                class_counts_binary[int(class_label)] += 1
+
+            for class_label in batch["semantic_segmentation_target"][stem_crown_mask]:
+                class_counts_stem_crown[int(class_label)] += 1
+
+        assert num_samples == drawn_samples
+
+        class_dist_binary = class_counts_binary / (class_counts_stem_crown.sum() + class_counts_binary.sum())
+        class_dist_stem_crown = class_counts_stem_crown / (class_counts_stem_crown.sum() + class_counts_binary.sum())
+
+        np.testing.assert_almost_equal(class_dist_binary, expected_class_distribution["binary"], decimal=1)
+        np.testing.assert_almost_equal(class_dist_stem_crown, expected_class_distribution["stem_crown"], decimal=1)
+
+    def test_train_mode_regular_sampling_unweighted(
+        self,
+        point_cloud_files: List[Path],
+        file_ids: List[str],
+        cache_dir: Path,
+    ):
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            file_ids,
+            task="panoptic_segmentation",
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            stage="train",
+            cache_dir=cache_dir,
+            apply_random_shift=False,
+            class_distribution=np.array([10, 20]),
             id_to_class={0: "test_0", 1: "test_1"},
             in_memory=True,  # to limit test execution time
             instance_segmentation_target_column="instance_id",
@@ -439,15 +705,18 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
 
     @pytest.mark.parametrize("sampling_class_weight", ["linear", "square_root"])
     @pytest.mark.parametrize("num_samples", [200, 2000])
-    def test_train_mode_regular_sampling_class_weighted(
+    def test_train_mode_regular_sampling_class_weighted(  # pylint: disable=too-many-locals
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         sampling_class_weight: Literal["linear", "square_root"],
         num_samples: int,
         cache_dir: Path,
     ):
         loader = PanopticSegmentationLoader(
             point_cloud_files,
+            file_ids,
             task="panoptic_segmentation",
             input_tile_width=2.0,
             input_buffer_width=1.0,
@@ -455,6 +724,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             stage="train",
             cache_dir=cache_dir,
             apply_random_shift=False,
+            class_distribution=class_distribution,
             id_to_class={0: "test_0", 1: "test_1"},
             in_memory=True,  # to limit test execution time
             instance_segmentation_target_column="instance_id",
@@ -509,7 +779,9 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         assert per_cluster_class_1_counts[0] == pytest.approx(per_cluster_class_1_counts[2], rel=0.1)
         assert per_cluster_class_1_counts[1] == pytest.approx(per_cluster_class_1_counts[2], rel=0.1)
 
-    def test_train_mode_query_point_class_labels(self, point_cloud_files: List[Path], cache_dir: Path):
+    def test_train_mode_query_point_class_labels(
+        self, point_cloud_files: List[Path], file_ids: List[str], class_distribution: npt.NDArray, cache_dir: Path
+    ):
 
         for idx, point_cloud_file in enumerate(point_cloud_files):
             # move one point of each tile exactly to tile centers to ensure that no tiles are skipped because they
@@ -525,6 +797,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
 
         loader = PanopticSegmentationLoader(
             point_cloud_files,
+            file_ids,
             task="panoptic_segmentation",
             input_tile_width=2.0,
             input_buffer_width=1.0,
@@ -532,6 +805,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             stage="train",
             cache_dir=cache_dir,
             apply_random_shift=False,
+            class_distribution=class_distribution,
             id_to_class={0: "test_0", 1: "test_1"},
             in_memory=True,  # to limit test execution time
             instance_segmentation_target_column="instance_id",
@@ -540,11 +814,11 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             sampling_tile_width=2.0,
             semantic_segmentation_target_column="classification",
         )
-        num_samples = 1000
+        num_samples = 2000
         # further limit test execution time (no full recreations of the loader, etc.)
         loader._num_samples = num_samples  # pylint: disable=protected-access
 
-        dataset_counts: List[int] = [0, 0]
+        dataset_counts = np.array([0, 0], dtype=np.float64)
         for batch in loader:
             for dataset_id in batch["dataset_id"]:
                 dataset_counts[0 if "0" in dataset_id else 1] += 1
@@ -552,13 +826,29 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         assert dataset_counts[0] + dataset_counts[1] == num_samples
         assert dataset_counts[0] > dataset_counts[1]
 
-        # Here, class 0 is present 3 times and class 1 5 times, so their linear weights are 8/3 and 8/5, respectively.
-        # Because of taking as class label the class with the highest weight that is present in a sampling tile, both
-        # query points of point cloud 1 have label 0 (even for cluster 2), while those of point cloud 2 have label 1.
-        # The number of query points per label is the same, but the former two have a weight that is higher by
-        # (8/3) / (8/5) = 5/3. So, overall, points of point cloud 0 should be oversampled by a factor of 5/3.
+        # Here, class 0 is present 2 times and class 1 6 times, so their linear weights are 8/2 and 8/6, respectively.
+        # The weight of each sampling tile is obtained by averaging the class weights for all contained points,
+        # tile 1 of point cloud 1 - 2 points of class 0
+        # tile 2 of point cloud 1 - 1 point of class 0 and 1 point of class 1
+        # tile 1 of point cloud 2 - 2 points of class 1
+        # tile 2 of point cloud 2 - 2 points of class 1
         # use high tolerance of 0.1 because of not too high sample size in order to limit test execution time
-        assert dataset_counts[1] / dataset_counts[0] == pytest.approx(3 / 5, abs=0.1)
+
+        expected_class_weights = np.array([8 / 3, 8 / 5], dtype=np.float64)
+        expected_class_weights = expected_class_weights / expected_class_weights.sum()
+
+        expected_tile_weights = np.array(
+            [
+                expected_class_weights[0],
+                expected_class_weights.mean(),
+                expected_class_weights[1],
+                expected_class_weights[1],
+            ]
+        )
+        expected_tile_weights = expected_tile_weights / expected_tile_weights.sum()
+
+        assert dataset_counts[0] / dataset_counts.sum() == pytest.approx(expected_tile_weights[:2].sum(), abs=0.1)
+        assert dataset_counts[1] / dataset_counts.sum() == pytest.approx(expected_tile_weights[2:].sum(), abs=0.1)
 
     @pytest.mark.parametrize("stage", ["train", "predict"])
     @pytest.mark.parametrize("apply_random_shift", [True, False])
@@ -566,6 +856,8 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_seed(  # pylint: disable=too-many-positional-arguments, too-many-locals
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         stage: str,
         apply_random_shift: bool,
         sampling_mode: Literal["random", "regular"],
@@ -574,6 +866,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         def create_loader(seed: int) -> PanopticSegmentationLoader:
             return PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task="panoptic_segmentation",
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
@@ -581,6 +874,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
                 stage=stage,
                 cache_dir=cache_dir,
                 apply_random_shift=apply_random_shift,
+                class_distribution=class_distribution,
                 id_to_class={0: "test_0", 1: "test_1"},
                 in_memory=True,
                 instance_segmentation_target_column="instance_id",
@@ -616,7 +910,12 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
 
     @pytest.mark.parametrize("use_worker_init_fn", (True, False))
     def test_worker_init_fn_multiprocess_dataloading(
-        self, use_worker_init_fn: bool, point_cloud_files: List[Path], cache_dir: Path
+        self,
+        use_worker_init_fn: bool,
+        point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
+        cache_dir: Path,
     ):
         # Tests that copies of the dataloader in different worker processes are seeded differently in order to avoid
         # that each worker applies the same random shifts, augmentations, etc.
@@ -636,6 +935,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         with context:
             loader = PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task="panoptic_segmentation",
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
@@ -643,6 +943,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
                 stage="train",
                 cache_dir=cache_dir,
                 apply_random_shift=True,
+                class_distribution=class_distribution,
                 id_to_class={0: "test_0", 1: "test_1"},
                 in_memory=True,  # to limit test execution time
                 instance_segmentation_target_column="instance_id",
@@ -676,9 +977,12 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
                 else:
                     np.testing.assert_array_equal(offset_1.cpu().numpy(), offset_2.cpu().numpy())
 
-    def test_num_samples(self, point_cloud_files: List[Path], cache_dir: Path):
+    def test_num_samples(
+        self, point_cloud_files: List[Path], file_ids: List[str], class_distribution: npt.NDArray, cache_dir: Path
+    ):
         loader = PanopticSegmentationLoader(
             point_cloud_files,
+            file_ids,
             task="panoptic_segmentation",
             input_tile_width=2.0,
             input_buffer_width=1.0,
@@ -686,6 +990,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             stage="train",
             cache_dir=cache_dir,
             apply_random_shift=True,
+            class_distribution=class_distribution,
             id_to_class={0: "test_0", 1: "test_1"},
             in_memory=True,  # to limit test execution time
             instance_segmentation_target_column="instance_id",
@@ -706,16 +1011,25 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         assert expected_num_samples == num_samples
 
     @pytest.mark.parametrize("stage", ["train", "predict"])
-    def test_in_memory_loading(self, point_cloud_files: List[Path], cache_dir: Path, stage: str):
+    def test_in_memory_loading(
+        self,
+        point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
+        cache_dir: Path,
+        stage: str,
+    ):
         def create_loader() -> PanopticSegmentationLoader:
             return PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task="panoptic_segmentation",
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
                 batch_size=2,
                 stage=stage,
                 cache_dir=cache_dir,
+                class_distribution=class_distribution,
                 id_to_class={0: "test_0", 1: "test_1"},
                 in_memory=True,
                 instance_segmentation_target_column="instance_id",
@@ -766,12 +1080,16 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_semantic_class_distribution(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         cache_dir: Path,
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage: Literal["train", "val", "test", "predict"],
     ):
+        sampling_class_weight = "unweighted" if task == "instance_segmentation" else "square_root"
         loader = PanopticSegmentationLoader(
             point_cloud_files,
+            file_ids,
             task=task,
             input_tile_width=2.0,
             input_buffer_width=1.0,
@@ -779,16 +1097,22 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             stage=stage,
             cache_dir=cache_dir,
             apply_random_shift=False,
+            class_distribution=class_distribution,
             id_to_class={0: "test_0", 1: "test_1"},
             instance_segmentation_target_column="instance_id",
             sampling_tile_width=1.0,
             semantic_segmentation_target_column="classification",
-            sampling_class_weight="unweighted" if task == "instance_segmentation" else "square_root",
+            sampling_class_weight=sampling_class_weight,
         )
 
-        if stage != "predict" and task in ["panoptic_segmentation", "semantic_segmentation"]:
-            expected_class_distribution = np.array([2, 6], dtype=np.int64)
-            np.testing.assert_array_equal(expected_class_distribution, loader.semantic_class_distribution())
+        if stage == "train" and task in ["panoptic_segmentation", "semantic_segmentation"]:
+            if sampling_class_weight == "unweighted":
+                expected_class_distribution = np.array([2, 6], dtype=np.float64)
+            else:
+                expected_class_distribution = np.array([2 / np.sqrt(2), 6 / np.sqrt(6)], dtype=np.float64)
+
+            expected_class_distribution = expected_class_distribution / expected_class_distribution.sum()
+            np.testing.assert_almost_equal(loader.semantic_class_distribution()["full"], expected_class_distribution)
         else:  # stage == "predict" or task == "instance_segmentation"
             assert loader.semantic_class_distribution() is None
 
@@ -797,6 +1121,8 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_tree_mixer(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         cache_dir: Path,
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage: str,
@@ -804,6 +1130,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         tree_mixing_config = TreeMixingConfig(replace_probability_per_instance=1)
         loader = PanopticSegmentationLoader(
             point_cloud_files,
+            file_ids,
             task=task,
             input_tile_width=2.0,
             input_buffer_width=1.0,
@@ -811,6 +1138,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             stage=stage,
             cache_dir=cache_dir,
             apply_random_shift=False,
+            class_distribution=class_distribution,
             id_to_class={0: "test_0", 1: "test_1"},
             instance_segmentation_target_column="instance_id",
             sampling_tile_width=1.0,
@@ -829,6 +1157,67 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         instance_switched = any((0 not in tiles[i]["indices"] and 3 in tiles[i]["indices"]) for i in range(num_calls))
         assert instance_switched == (stage == "train" and task in ["panoptic_segmentation", "instance_segmentation"])
 
+    def test_tree_mixer_with_heterogenous_labels(
+        self,
+        point_cloud_files_with_heterogenous_labels: List[Path],
+        file_ids_with_heterogenous_labels: List[str],
+        labeling_types: Dict[str, str],
+        class_aggregation_per_labeling_type: Dict[str, Dict[str, List[str]]],
+        class_to_id_per_labeling_type: Dict[str, Dict[str, int]],
+        class_distribution_per_labeling_type: Dict[str, npt.NDArray],
+        cache_dir: Path,
+    ):
+        tree_mixing_config = TreeMixingConfig(
+            replace_probability_per_instance=1,
+            randomly_rotate_replacements=False,
+            rescale_to_replaced_instance=False,
+        )
+        loader = PanopticSegmentationLoader(
+            point_cloud_files_with_heterogenous_labels,
+            file_ids_with_heterogenous_labels,
+            task="panoptic_segmentation",
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            stage="train",
+            cache_dir=cache_dir,
+            apply_random_shift=False,
+            class_distribution=np.array([2, 6]),
+            id_to_class={0: "terrain", 1: "low vegetation", 2: "stem", 3: "crown"},
+            instance_segmentation_target_column="instance_id",
+            sampling_tile_width=2.0,
+            semantic_segmentation_target_column="classification",
+            transforms=[],
+            tree_mixing_config=tree_mixing_config,
+            labeling_types=labeling_types,
+            class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+            class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+            class_distribution_per_labeling_type=class_distribution_per_labeling_type,
+            unlabeled_class_id=-1,
+        )
+
+        num_calls = 30
+        tiles = [loader[0] for _ in range(num_calls)]
+
+        instance_switched = [(0 not in tiles[i]["indices"] and 3 in tiles[i]["indices"]) for i in range(num_calls)]
+
+        assert any(instance_switched)
+
+        tile_with_switched_instance = tiles[np.argmax(instance_switched)]
+
+        np.testing.assert_array_equal(
+            tile_with_switched_instance["instance_segmentation_target"], np.zeros(1, dtype=np.int64)
+        )
+        np.testing.assert_array_equal(
+            tile_with_switched_instance["semantic_segmentation_target"], np.ones(1, dtype=np.int64)
+        )
+
+        tiles = [loader[3] for _ in range(num_calls)]
+
+        labels_remapped = [(-1 in tiles[i]["semantic_segmentation_target"]) for i in range(num_calls)]
+
+        assert any(labels_remapped)
+
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
     @pytest.mark.parametrize("stage", ["train", "val", "test", "predict"])
     @pytest.mark.parametrize(
@@ -845,6 +1234,8 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_missing_required_columns(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage: Literal["train", "val", "test", "predict"],
         column_operation: Literal["drop", "rename"],
@@ -879,12 +1270,14 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         with expected_behavior:
             PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task=task,
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
                 batch_size=2,
                 stage=stage,
                 cache_dir=cache_dir,
+                class_distribution=class_distribution,
                 id_to_class={0: "test_0", 1: "test_1"},
                 mask_column=mask_column,
             )
@@ -894,6 +1287,8 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_invalid_batch_size(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage: str,
         cache_dir: Path,
@@ -901,12 +1296,14 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         with pytest.raises(ValueError):
             PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task=task,
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
                 batch_size=0,
                 stage=stage,
                 cache_dir=cache_dir,
+                class_distribution=class_distribution,
                 id_to_class={0: "test_0", 1: "test_1"},
             )
 
@@ -915,6 +1312,8 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_invalid_input_tile_width(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage: str,
         cache_dir: Path,
@@ -922,12 +1321,14 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         with pytest.raises(ValueError):
             PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task=task,
                 input_tile_width=-1.0,
                 input_buffer_width=1.0,
                 batch_size=2,
                 stage=stage,
                 cache_dir=cache_dir,
+                class_distribution=class_distribution,
                 id_to_class={0: "test_0", 1: "test_1"},
             )
 
@@ -936,6 +1337,8 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_invalid_input_buffer_width(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage: str,
         cache_dir: Path,
@@ -943,12 +1346,14 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         with pytest.raises(ValueError):
             PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task=task,
                 input_tile_width=2.0,
                 input_buffer_width=-1.0,
                 batch_size=2,
                 stage=stage,
                 cache_dir=cache_dir,
+                class_distribution=class_distribution,
                 id_to_class={0: "test_0", 1: "test_1"},
             )
 
@@ -957,6 +1362,8 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_invalid_max_points_per_tile(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage: str,
         cache_dir: Path,
@@ -964,12 +1371,14 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         with pytest.raises(ValueError):
             PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task=task,
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
                 batch_size=2,
                 stage=stage,
                 cache_dir=cache_dir,
+                class_distribution=class_distribution,
                 id_to_class={0: "test_0", 1: "test_1"},
                 max_points_per_tile=0,
             )
@@ -979,6 +1388,8 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_invalid_max_shift(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage: str,
         cache_dir: Path,
@@ -986,12 +1397,14 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         with pytest.raises(ValueError):
             PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task=task,
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
                 batch_size=2,
                 stage=stage,
                 cache_dir=cache_dir,
+                class_distribution=class_distribution,
                 id_to_class={0: "test_0", 1: "test_1"},
                 max_shift=-1.0,
             )
@@ -1001,6 +1414,8 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_invalid_sampling_tile_width(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage: str,
         cache_dir: Path,
@@ -1008,14 +1423,116 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         with pytest.raises(ValueError):
             PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task=task,
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
                 batch_size=2,
                 stage=stage,
                 cache_dir=cache_dir,
+                class_distribution=class_distribution,
                 id_to_class={0: "test_0", 1: "test_1"},
                 sampling_tile_width=-1.0,
+            )
+
+    def test_empty_input_paths(self, cache_dir: Path):
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                [],
+                [],
+                task="instance_segmentation",
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                stage="train",
+                cache_dir=cache_dir,
+            )
+
+    def test_different_number_of_input_paths_and_file_ids(
+        self,
+        point_cloud_files: List[Path],
+        file_ids: List[str],
+        cache_dir: Path,
+    ):
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                file_ids[:-1],
+                task="instance_segmentation",
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                stage="train",
+                cache_dir=cache_dir,
+            )
+
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation"])
+    def test_missing_class_distribution_for_train_mode(
+        self,
+        point_cloud_files: List[Path],
+        file_ids: List[str],
+        task: Literal["panoptic_segmentation", "semantic_segmentation"],
+        cache_dir: Path,
+    ):
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files,
+                file_ids,
+                task=task,
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                stage="train",
+                cache_dir=cache_dir,
+                id_to_class={0: "test_0", 1: "test_1"},
+            )
+
+    @pytest.mark.parametrize(
+        "missing_argument",
+        [
+            "class_aggregation_per_labeling_type",
+            "class_to_id_per_labeling_type",
+            "unlabeled_class_id",
+            "class_distribution_per_labeling_type",
+            "sampling_weight_per_labeling_type",
+        ],
+    )
+    def test_missing_heterogenous_label_arguments(
+        self,
+        point_cloud_files_with_heterogenous_labels: List[Path],
+        file_ids_with_heterogenous_labels: List[str],
+        labeling_types: Dict[str, str],
+        class_aggregation_per_labeling_type: Dict[str, Dict[str, List[str]]],
+        class_to_id_per_labeling_type: Dict[str, Dict[str, int]],
+        class_distribution_per_labeling_type: Dict[str, npt.NDArray],
+        missing_argument: str,
+        cache_dir: Path,
+    ):
+        kwargs = {
+            "class_aggregation_per_labeling_type": class_aggregation_per_labeling_type,
+            "class_to_id_per_labeling_type": class_to_id_per_labeling_type,
+            "class_distribution_per_labeling_type": class_distribution_per_labeling_type,
+            "sampling_weight_per_labeling_type": {"stem_crown": 0.5, "binary": 0.5},
+            "unlabeled_class_id": -1,
+        }
+        kwargs[missing_argument] = None
+
+        with pytest.raises(ValueError):
+            PanopticSegmentationLoader(
+                point_cloud_files_with_heterogenous_labels,
+                file_ids_with_heterogenous_labels,
+                task="panoptic_segmentation",
+                input_tile_width=2.0,
+                input_buffer_width=1.0,
+                batch_size=2,
+                stage="train",
+                cache_dir=cache_dir,
+                class_distribution=np.array([2, 6]),
+                id_to_class={0: "terrain", 1: "low vegetation", 2: "stem", 3: "crown"},
+                sampling_class_weight="linear",
+                semantic_segmentation_target_column="classification",
+                labeling_types=labeling_types,
+                **kwargs,
             )
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation"])
@@ -1023,6 +1540,8 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_missing_id_to_class(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         task: Literal["panoptic_segmentation", "semantic_segmentation"],
         stage: str,
         cache_dir: Path,
@@ -1030,12 +1549,14 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         with pytest.raises(ValueError):
             PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task=task,
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
                 batch_size=2,
                 stage=stage,
                 cache_dir=cache_dir,
+                class_distribution=class_distribution,
                 id_to_class=None,
             )
 
@@ -1043,18 +1564,22 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_invalid_sampling_mode(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         stage: Literal["train", "predict"],
         cache_dir: Path,
     ):
         with pytest.raises(ValueError):
             PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task="semantic_segmentation",
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
                 batch_size=2,
                 stage=stage,
                 cache_dir=cache_dir,
+                class_distribution=class_distribution,
                 sampling_mode="invalid_sampling_mode",
                 sampling_class_weight="linear",
             )
@@ -1064,6 +1589,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_invalid_class_weighted_instance_segmentation(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
         stage: Literal["train", "predict"],
         sampling_mode: Literal["random", "regular"],
         cache_dir: Path,
@@ -1071,6 +1597,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         with pytest.raises(ValueError):
             PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task="instance_segmentation",
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
@@ -1086,6 +1613,8 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
     def test_invalid_query_point_index(
         self,
         point_cloud_files: List[Path],
+        file_ids: List[str],
+        class_distribution: npt.NDArray,
         task: Literal["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"],
         stage: str,
         cache_dir: Path,
@@ -1093,23 +1622,26 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         with pytest.raises(KeyError):
             loader = PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task=task,
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
                 batch_size=2,
                 stage=stage,
                 cache_dir=cache_dir,
+                class_distribution=class_distribution,
                 id_to_class={0: "test_0", 1: "test_1"},
             )
             _ = loader[10]
 
-    def test_unsupervised_pretraining(self, point_cloud_files: List[Path], cache_dir: Path):
+    def test_unsupervised_pretraining(self, point_cloud_files: List[Path], file_ids: List[str], cache_dir: Path):
         num_global_views = 2
         num_local_views = 4
 
         view_generator = MultiViewGenerator(1.0)
         loader = PanopticSegmentationLoader(
             point_cloud_files,
+            file_ids,
             task="unsupervised_pretraining",
             input_tile_width=2.0,
             input_buffer_width=1.0,
@@ -1128,11 +1660,12 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
                 assert f"points_local_view_{i}" in batch
                 assert f"points_original_local_view_{i}" in batch
 
-    def test_invalid_view_generator(self, point_cloud_files: List[Path], cache_dir: Path):
+    def test_invalid_view_generator(self, point_cloud_files: List[Path], file_ids: List[str], cache_dir: Path):
 
         with pytest.raises(ValueError):
             PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task="unsupervised_pretraining",
                 input_tile_width=2.0,
                 input_buffer_width=1.0,
@@ -1146,6 +1679,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         with pytest.raises(ValueError):
             PanopticSegmentationLoader(
                 point_cloud_files,
+                file_ids,
                 task="unsupervised_pretraining",
                 input_tile_width=2.0,
                 input_buffer_width=1.0,

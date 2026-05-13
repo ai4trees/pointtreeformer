@@ -33,6 +33,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
     Args:
         point_cloud: The point cloud which the dataset should represent.
+        dataset_id: ID of the point cloud which the dataset should represent.
         task: Task for which the dataset is to be used: :code:`"panoptic_segmentation"` |
             :code:`"semantic_segmentation"` | :code:`"instance_segmentation"`.
         tile_width: Width of the tiles to be output by the dataset.
@@ -52,8 +53,6 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             default numpy random generator is used.
         get_instance_center: Callable that computes an instance center from a set of points of a given instance. The
             instance centers are used to compute the offset vectors to be predicted by a deep learning model.
-        id_to_class: A dictionary mapping the numerical ID of each semantic class to a string representation. Must be
-            given, if semantic class distribution should be computed. Defaults to :code:`None`.
         in_memory: Whether the internal point cloud tiles should be loaded into memory immediately in addition to being
             written to disk. If :code:`False`, can afterwards still be loaded into memory via the :code:`load_tiles`
             method. Defaults to :code:`False`.
@@ -123,6 +122,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
     def __init__(  # pylint: disable=too-many-arguments, too-many-locals, too-many-positional-arguments, too-many-statements
         self,
         point_cloud: PointCloud,
+        dataset_id: str,
         task: Literal[
             "panoptic_segmentation", "semantic_segmentation", "instance_segmentation", "unsupervised_pretraining"
         ],
@@ -136,7 +136,6 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         extra_columns: Optional[List[str]] = None,
         generator: Optional[np.random.Generator] = None,
         get_instance_center: Optional[Callable[[PointCloud], npt.NDArray]] = None,
-        id_to_class: Optional[Dict[int, str]] = None,
         in_memory: bool = False,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
@@ -210,14 +209,6 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             self._columns.extend(columns)
         self._extra_columns = [] if extra_columns is None else extra_columns
 
-        self._class_distribution: Optional[npt.NDArray] = None
-        if self._semantic_segmentation_target_column in point_cloud.columns and id_to_class is not None:
-            num_classes = len(id_to_class)
-            self._class_distribution = np.bincount(
-                point_cloud[self._semantic_segmentation_target_column],
-                minlength=num_classes,
-            ).astype(np.int64)
-
         self._tile_width_files = tile_width
         self._buffer_width_files = buffer_width if stage != "train" else 0.0
         self.tile_origin = point_cloud.xyz()[:, :2].min(axis=0)
@@ -225,7 +216,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         point_cloud_hash = self._hash_point_cloud(point_cloud)
         self._point_cloud_len = len(point_cloud)
-        self.dataset_id = str(point_cloud.identifier) if point_cloud.identifier is not None else point_cloud_hash
+        self.dataset_id = dataset_id
 
         tiles_dir = Path(cache_dir) / "tiles"
         tiles_dir.mkdir(parents=True, exist_ok=True)
@@ -1071,21 +1062,6 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         """
 
         self._tiles.clear()
-
-    def semantic_class_distribution(self) -> Optional[npt.NDArray]:
-        r"""
-        Returns the point cloud's frequency distribution of semantic classes, if classes are present, else
-        returns :code:`None`.
-
-        Shape:
-            - Output: :math:`(C)`
-
-              | where
-              |
-              | :math:`C` = number of classes
-        """
-
-        return self._class_distribution
 
     def instance_data(self) -> Tuple[Optional[npt.NDArray], Optional[npt.NDArray], Optional[npt.NDArray]]:
         r"""

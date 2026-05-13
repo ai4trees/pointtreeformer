@@ -11,7 +11,12 @@ import torch
 from pointtorch_dev.config import EvaluationConfig
 from pointtorch_dev.models import Oneformer3D, PredictionWriter
 
-from ._common import create_data_module, create_prediction_data_loader, load_model_from_checkpoint
+from ._common import (
+    create_data_module,
+    create_prediction_data_loader,
+    get_heterogeneous_label_kwargs,
+    load_model_from_checkpoint,
+)
 
 
 def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-locals
@@ -31,6 +36,10 @@ def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-lo
         seed=config.seed,
     )
 
+    heterogeneous_label_kwargs = get_heterogeneous_label_kwargs(
+        data_module, config.allow_partial_labels, subset=config.subset  # type: ignore[arg-type]
+    )
+
     model = load_model_from_checkpoint(
         config.ckpt_path,
         model_inference_config=config.model,
@@ -40,6 +49,7 @@ def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-lo
     model.eval()
 
     data_loader_kwargs = {"return_instance_size_ratios": isinstance(model, Oneformer3D)}
+    data_loader_kwargs.update(heterogeneous_label_kwargs)
     data_loader, file_paths = create_prediction_data_loader(config, model, data_module, "test", **data_loader_kwargs)
 
     logger: Union[WandbLogger, CSVLogger]

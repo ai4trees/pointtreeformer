@@ -1,4 +1,4 @@
-"""Data loader that wraps multiple point clouds and yields model input tiles centered at precomputed query points."""
+"""Data loader that wraps multiple point clouds and yields model input tiles centered at precomputed query points."""  # pylint: disable=too-many-lines
 
 __all__ = ["PanopticSegmentationLoader"]
 
@@ -31,6 +31,7 @@ from pointtorch_dev.transforms import (
     RandomRotate,
     RandomScale,
     RandomShift,
+    RemapClasses,
     TranslateToOrigin,
     TreeMixer,
 )
@@ -58,6 +59,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
 
     Args:
         input_paths: Paths of the point cloud files to be wrapped and used in the loader.
+        file_ids: File IDs of the input point cloud files. Must have the same length as :code:`input_file_paths`.
         task: Task for which the loader is to be used: :code:`"panoptic_segmentation"` | :code:`"semantic_segmentation"`
             | :code:`"instance_segmentation"`.
         input_tile_width: Width of the tiles that serve as model input. If :code:`stage` != :code:`"train"`, also used
@@ -75,6 +77,9 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         apply_random_shift: Whether each query point should be randomly and individually shifted from its original
             location before delegating to the corresponding dataset object. This can increase the model input variety.
             Only relevant, if :code:`stage` == :code:`"train"`. Defaults to :code:`True`.
+        class_distribution: Distribution of semantic classes in the input point clouds. Must be provided when
+            :code:`stage` is :code:`"train"` and :code:`task` is :code:`"semantic_segmentation"` or
+            :code:`panoptic_segmentation`.
         columns: Names of the point cloud columns to be provided in the model input tiles. Defaults to :code:`None`,
             which means that only the xyz-coordinates are provided.
         extra_columns: Names of point cloud columns to be provided as separate entries in the tiles. This should be used
@@ -102,20 +107,18 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         num_workers: Number of worker processes to be used for data loading. Defaults to `1`. If set to a negative
             number, the number of worker processes is set to the number of CPU cores. If set to `0`, one worker is used.
         overwrite_cache: Whether cached files should be ignored and overwritten. Defaults to :code:`False`.
-        sampling_class_weight: If :code:`stage` == :code:`"train"` and :code:`sampling_mode` is
-            :code:`"random_class_weighted"` or :code:`"regular_class_weighted"`, weighting scheme used for sampling
-            query points: :code:`"unweighted"` | :code:`"linear"` | :code:`"square_root"`. Determines the importance of
+        sampling_class_weight: If :code:`stage` == :code:`"train"`, weighting scheme used for sampling query points:
+            :code:`"unweighted"` | :code:`"linear"` | :code:`"square_root"`. Determines the importance of
             each query point as model input tile center by considering the highest class weight of all points in its
             local query tile, where those weights depend on the global class frequencies. Defaults to
             :code:`"unweighted"`.
         sampling_mode: If :code:`stage` == :code:`"train"`, the method of sampling query points as model input tile
             centers: :code:`"random"` | :code:`"regular"`. If :code:`sampling_class_weight` != :code:`"unweighted"`,
             sampling is weighted by the global class frequencies. Defaults to :code:`"random"`.
-        sampling_radius: If :code:`stage` == :code:`"train"` and :code:`sampling_mode` is :code:`"regular"` or
-            :code:`"regular_class_weighted"`, radius to use for computing the neighboring query points of a newly
-            sampled query point. Subsequently, the probability of later selecting these neighbors in the regular
-            sampling is reduced. Defaults to :code:`None`, which means that :code:`input_tile_width` * 2 / 3 is used as
-            radius.
+        sampling_radius: If :code:`stage` == :code:`"train"` and :code:`sampling_mode` is :code:`"regular"`, radius to
+            use for computing the neighboring query points of a newly sampled query point. Subsequently, the probability
+            of later selecting these neighbors in the regular sampling is reduced. Defaults to :code:`None`, which means
+            that :code:`input_tile_width` * 2 / 3 is used as radius.
         sampling_tile_width: If :code:`stage` == :code:`"train"`, width of the grid from which to select query points
             during the input sampling. Unless further shifted through :code:`apply_random_shift` being :code:`True`, the
             query points are located at the computed grid cells' center positions. Defaults to :code:`None`, which means
@@ -135,12 +138,39 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             :code:`None`, which means that this data augmentation is not applied.
         use_variable_batching: Whether batches with a variable number of tiles (and a fixed maximum number of points)
             should be used. If set to :code:`False`, each batch will include exactly :code:`batch_size` tiles.
+        labeling_types: Dictionary mapping point cloud IDs to labeling types in case the point clouds contain
+            heterogenous semantic labels. Only relevant if :code:`task` is :code:`"semantic_segmentation"` or
+            :code:`"panoptic_segmentation"`. Defaults to :code:`None`, indicating that all point clouds are labeled with
+            the same set of semantic classes.
+        allow_partial_labels: Whether the label remapping applied to heterogenous datasets should include data with only
+            partially compatible labels. If :code:`False`, only fully compatible labeling types are remapped. Defaults
+            to :code:`True`.
+        class_aggregation_per_labeling_type: Dictionary defining per-labeling-type class aggregations for datasets with
+            heterogeneous labels. The keys of the dictionary are the labeling type IDs and the values are dictionaries
+            mapping aggregated class names to lists containing the names of the aggregated subclasses. Defaults to
+            :code:`None`. Must be specified if :code:`labeling_types` is not :code:`None`.
+        class_distribution_per_labeling_type: Dictionary containing the per-labeling-type semantic class distributions
+            for datasets with heterogeneous labels. The keys of the dictionary are the labeling type IDs and the values
+            numpy arrays defining the class distribution. Defaults to :code:`None`. Must be specified if
+            :code:`labeling_types` is not :code:`None`.
+        class_to_id_per_labeling_type: Dictionary defining the per-labeling-type class-to-ID mappings for datasets with
+            heterogeneous labels. Defaults to :code:`None`. Must be specified if :code:`labeling_types` is not
+            :code:`None`.
+        sampling_weight_per_labeling_type: Dictionary defining the sampling weight for each labeling type in datasets
+            with heterogeneous labels. Defaults to :code:`None`. Must be specified if :code:`labeling_types` is not
+            :code:`None` and :code:`sampling_class_weight` != :code:`"unweighted"`. If a dataset contains
+            heterogeneous labels, the sampling class weights are computed separately for each labeling type and then
+            combined as a weighted sum using the weights defined by :code:`sampling_weight_per_labeling_type`.
+        unlabeled_class_id: Semantic class ID that should be assigned to points for which labels cannot be remapped when
+            using datasets with heterogenous semantic labels. Defaults to :code:`None`. Must be specified if
+            :code:`labeling_types` is not :code:`None`.
         dataset_kwargs: Additional keyword arguments to be passed to the :code:`PanopticSegmentationDataset` of each
             point cloud.
 
     Raises:
         ValueError:
               | If :code:`input_paths` is empty.
+              | If :code:`input_paths` and :code:`file_ids` have different lengths.
               | If :code:`batch_size` is not a positive integer.
               | If :code:`input_tile_width` is not a positive number.
               | If :code:`input_buffer_width` is a negative number.
@@ -150,12 +180,21 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
               | If :code:`mask_column` is specified, but not present in the given point cloud's columns.
               | If :code:`id_to_class` is not specified in the :code:`semantic_segmentation` or
                 :code:`panoptic_segmentation` task.
-              | If :code:`sampling_mode` is invalid.
+              | If :code:`class_distribution` is not specified when :code:`stage` is :code:`"train" and :code:`task` is
+                :code:`"semantic_segmentation"` or :code:`"panoptic_segmentation"` and the datasets include uniform
+                semantic segmentation labels.
               | If any of :code:`max_points_per_tile`, :code:`max_shift`, :code:`sampling_radius` or
                 :code:`sampling_tile_width` is specified, but not a positive number.
-              | If :code:`task` is :code:`instance_segmentation` and :code:`sampling_mode` is
-                :code:`random_class_weighted` or :code:`regular_class_weighted`.
+              | If :code:`task` is :code:`instance_segmentation` and :code:`sampling_class_weight` is not
+                :code:`"unweighted"`.
               | If :code:`task` is :code:`unsupervised_pretraining` and :code:`view_generator` is :code:`None`.
+              | If :code:`labeling_types` is not :code:`None` but :code:`class_aggregation_per_labeling_type,
+                :code:`class_to_id_per_labeling_type` or :code:`unlabeled_class_id` are :code:`None`.
+              | If :code:`labeling_types` is not :code:`None` and :code:`stage` == :code:`"train"` and
+                :code:`class_distribution_per_labeling_type` is :code:`None`.
+              | If :code:`labeling_types` is not :code:`None`, :code:`stage` == :code:`"train"`,
+                :code:`sampling_class_weight` != :code:`"unweighted"`, and
+                :code:`sampling_weight_per_labeling_type` is :code:`None`.
 
     Attributes:
         seed: If specified, integer seed used for seeding random processes.
@@ -164,6 +203,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
     def __init__(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals, too-many-branches, too-many-statements
         self,
         input_paths: Union[List[str], List[Path]],
+        file_ids: List[str],
         task: Literal[
             "panoptic_segmentation", "semantic_segmentation", "instance_segmentation", "unsupervised_pretraining"
         ],
@@ -174,6 +214,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         cache_dir: Union[str, Path],
         *,
         apply_random_shift: bool = True,
+        class_distribution: Optional[npt.NDArray] = None,
         columns: Optional[List[str]] = None,
         extra_columns: Optional[List[str]] = None,
         id_to_class: Optional[Dict[int, str]] = None,
@@ -194,9 +235,19 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         semantic_segmentation_target_column: str = "classification",
         transforms: Optional[Sequence[Union[DataTransformConfig, Callable[[PointCloud], PointCloud]]]] = None,
         tree_mixing_config: Optional[TreeMixingConfig] = None,
+        labeling_types: Optional[Dict[str, str]] = None,
+        allow_partial_labels: bool = True,
+        class_aggregation_per_labeling_type: Optional[Dict[str, Dict[str, List[str]]]] = None,
+        class_distribution_per_labeling_type: Optional[Dict[str, npt.NDArray]] = None,
+        class_to_id_per_labeling_type: Optional[Dict[str, Dict[str, int]]] = None,
+        sampling_weight_per_labeling_type: Optional[Dict[str, float]] = None,
+        unlabeled_class_id: Optional[int] = None,
         use_variable_batching: bool = True,
         **dataset_kwargs,
     ):
+        if len(input_paths) != len(file_ids):
+            raise ValueError("Input paths and file IDs must have the same length.")
+
         if len(input_paths) == 0:
             raise ValueError("Input paths are empty.")
 
@@ -212,22 +263,54 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         if id_to_class is None and task in ["semantic_segmentation", "panoptic_segmentation"]:
             raise ValueError(f"id_to_class must be specified for task '{task}'.")
 
+        if (
+            class_distribution is None
+            and stage == "train"
+            and task in ["semantic_segmentation", "panoptic_segmentation"]
+            and labeling_types is None
+        ):
+            raise ValueError("Class distribution must be provided for semantic / panoptic segmentation training.")
+
         if max_points_per_tile is not None and max_points_per_tile <= 0:
             raise ValueError(f"If specified, maximum points per tile must be positive: {max_points_per_tile}.")
 
         if max_shift is not None and max_shift < 0:
             raise ValueError(f"If specified, maximum shift must be non-negative: {max_shift}.")
 
-        if sampling_mode not in ["random", "regular"]:
-            raise ValueError(f"Invalid sampling mode: {sampling_mode}.")
-
         if task == "instance_segmentation" and sampling_class_weight != "unweighted":
-            raise ValueError(
-                f"Weighted sampling ({sampling_class_weight}) is not applicable for instance segmentation."
-            )
+            raise ValueError(f"Sampling mode {sampling_mode} is not applicable for instance segmentation.")
 
         if sampling_tile_width is not None and sampling_tile_width <= 0:
             raise ValueError(f"If specified, sampling tile width must be positive: {sampling_tile_width}.")
+
+        if labeling_types is not None and class_aggregation_per_labeling_type is None:
+            raise ValueError(
+                "When using heterogenous labels, the class aggregation of each labeling type must be provided."
+            )
+
+        if labeling_types is not None and class_to_id_per_labeling_type is None:
+            raise ValueError(
+                "When using heterogenous labels, the class to ID mapping of each labeling type must be provided."
+            )
+
+        if labeling_types is not None and unlabeled_class_id is None:
+            raise ValueError("An unlabeled class ID must be provided when using heterogenous labels.")
+
+        if labeling_types is not None and stage == "train" and class_distribution_per_labeling_type is None:
+            raise ValueError(
+                "When using heterogenous labels, the class distribution of each labeling type must be provided."
+            )
+
+        if (
+            labeling_types is not None
+            and stage == "train"
+            and sampling_weight_per_labeling_type is None
+            and sampling_class_weight != "unweighted"
+        ):
+            raise ValueError(
+                "When using heterogenous labels together with class-weighted sampling, the sampling weight of each "
+                + "labeling type must be provided."
+            )
 
         self._task = task
         self._batch_size = batch_size
@@ -251,7 +334,19 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         self._sampling_tile_width = sampling_tile_width if sampling_tile_width is not None else input_tile_width / 10
         self._num_classes = len(id_to_class) if id_to_class is not None else -1
         self._dataset_sizes: Dict[str, int] = {}
-        self._global_class_counts: Optional[npt.NDArray] = None
+        self._class_distribution = class_distribution
+        self._unlabeled_class_id = unlabeled_class_id
+
+        self._allow_partial_labels = allow_partial_labels
+        self._label_remappers: Optional[Dict[str, RemapClasses]] = None
+        self._has_heterogenous_labels = labeling_types is not None
+        if self._has_heterogenous_labels:
+            self._label_remappers = self._create_label_remappers(
+                cast(Dict[int, str], id_to_class),
+                cast(Dict[str, Dict[str, List[str]]], class_aggregation_per_labeling_type),
+                cast(Dict[str, Dict[str, int]], class_to_id_per_labeling_type),
+                cast(int, unlabeled_class_id),
+            )
 
         self._generator = np.random.default_rng(self._seed)
 
@@ -265,6 +360,12 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 invalid_instance_id=invalid_instance_id,
                 inplace=True,
                 generator=self._generator,
+                allow_partial_labels=allow_partial_labels,
+                id_to_class=id_to_class if self._has_heterogenous_labels else None,
+                class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+                class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+                unlabeled_class_id=unlabeled_class_id,
+                semantic_segmentation_target_column=semantic_segmentation_target_column,
                 **asdict(tree_mixing_config),
             )
         else:
@@ -278,7 +379,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 raise ValueError("View generator must be specified for unsupervised pretraining task.")
 
         with multiprocessing.Pool(processes=self._num_workers) as mp_pool:
-            results = mp_pool.map(
+            results = mp_pool.starmap(
                 partial(
                     self._create_dataset,
                     numpy_generator=self._generator,
@@ -287,16 +388,16 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                     cache_dir=cache_dir,
                     columns=columns,
                     extra_columns=extra_columns,
-                    id_to_class=id_to_class,
                     input_tile_stride=input_tile_stride,
                     instance_segmentation_target_column=instance_segmentation_target_column,
                     mask_column=mask_column,
                     overwrite_cache=overwrite_cache,
                     semantic_segmentation_target_column=semantic_segmentation_target_column,
                     transforms=transforms,
+                    labeling_types=labeling_types,
                     dataset_kwargs=dataset_kwargs,
                 ),
-                input_paths,
+                zip(input_paths, file_ids),
             )
 
         (
@@ -304,9 +405,10 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             num_samples_per_dataset,
             query_points_per_dataset,
             sampling_tile_class_counts_per_dataset,
+            aggr_sampling_tile_class_counts_per_dataset,
         ) = zip(*results)
 
-        self._datasets: List[PanopticSegmentationDataset] = datasets
+        self._datasets: List[PanopticSegmentationDataset] = cast(List[PanopticSegmentationDataset], datasets)
         self._dataset_end_indices = np.cumsum([len(x) for x in query_points_per_dataset])
         self._dataset_sizes = {dataset.dataset_id: len(dataset) for dataset in datasets}
         self._num_samples = int(np.sum(num_samples_per_dataset))
@@ -316,23 +418,102 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         if stage == "train" and sampling_mode == "regular":
             self._offset_query_points = self._compute_offset_query_points()
 
-        self._sampling_tile_class_counts: Optional[npt.NDArray] = None
+        self._sampling_tile_weights: Optional[npt.NDArray] = None
+        self._expected_class_distributions: Optional[Dict[str, npt.NDArray]] = None
         if stage == "train" and task in ["semantic_segmentation", "panoptic_segmentation"]:
-            self._sampling_tile_class_counts = np.concatenate(sampling_tile_class_counts_per_dataset, axis=0)
+            sampling_tile_class_counts = {}
+            aggr_sampling_tile_class_counts: Optional[Dict[str, npt.NDArray]] = (
+                {} if self._sampling_class_weight != "unweighted" else None
+            )
 
-        self._global_class_counts = None
-        if stage != "predict" and task in ["semantic_segmentation", "panoptic_segmentation"]:
-            semantic_class_counts_per_dataset = [dataset.semantic_class_distribution() for dataset in self._datasets]
-            self._global_class_counts = np.sum(semantic_class_counts_per_dataset, axis=0)
+            for labeling_type in self._label_remappers or ["full"]:
+                sampling_tile_class_counts_list = []
+                for sampling_tile_class_counts_i in sampling_tile_class_counts_per_dataset:
+                    sampling_tile_class_counts_list.append(sampling_tile_class_counts_i[labeling_type])
+                sampling_tile_class_counts[labeling_type] = np.concatenate(sampling_tile_class_counts_list)
+
+                if self._has_heterogenous_labels and aggr_sampling_tile_class_counts is not None:
+                    aggr_sampling_tile_class_counts_list = []
+                    for aggr_sampling_tile_class_counts_i in aggr_sampling_tile_class_counts_per_dataset:
+                        aggr_sampling_tile_class_counts_list.append(aggr_sampling_tile_class_counts_i[labeling_type])
+                    aggr_sampling_tile_class_counts[labeling_type] = np.concatenate(
+                        aggr_sampling_tile_class_counts_list
+                    )
+
+            if self._has_heterogenous_labels:
+                sampling_tile_weights, expected_class_distributions = (
+                    self._compute_sampling_tile_weights_heterogenous_labels(
+                        global_class_distribution_per_labeling_type=cast(
+                            Dict[str, npt.NDArray], class_distribution_per_labeling_type
+                        ),
+                        sampling_tile_class_counts_per_labeling_type=sampling_tile_class_counts,
+                        aggr_sampling_tile_class_counts_per_labeling_type=aggr_sampling_tile_class_counts,
+                        sampling_weight_per_labeling_type=cast(Dict[str, float], sampling_weight_per_labeling_type),
+                    )
+                )
+            else:
+                sampling_tile_weights, expected_class_distributions = (
+                    self._compute_sampling_tile_weights_uniform_labels(
+                        cast(npt.NDArray, class_distribution),
+                        cast(Dict[str, npt.NDArray], sampling_tile_class_counts)["full"],
+                    )
+                )
+
+            self._sampling_tile_weights = sampling_tile_weights
+            self._expected_class_distributions = expected_class_distributions
 
         if tree_mixer is not None:
-            tree_mixer.set_datasets(self._datasets)
+            labeling_types_list = None
+            if labeling_types is not None:
+                labeling_types_list = [labeling_types[file_id] for file_id in file_ids]
+            tree_mixer.set_datasets(self._datasets, labeling_types=labeling_types_list)
             for dataset in self._datasets:  # set explicitly, since multiprocessing would create copies of the mixer
                 dataset.tree_mixer = tree_mixer
 
-    def _create_dataset(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals
+    def _create_label_remappers(
+        self,
+        full_id_to_class: Dict[int, str],
+        class_aggregation_per_labeling_type: Dict[str, Dict[str, List[str]]],
+        class_to_id_per_labeling_type: Dict[str, Dict[str, int]],
+        unlabeled_class_id: int,
+    ) -> Dict[str, RemapClasses]:
+        """
+        Creates one :code:`RemapClasses` transform per labeling type for datasets with heterogenous semantic labels.
+
+        The returned transforms remap the class IDs of each labeling type to the respective target labeling type. Labels
+        that are not compatible with the target labeling type are set to :code:`unlabeled_class_id`.
+
+        Args:
+            full_id_to_class: Mapping from class IDs to class names for the most detailed label space.
+            class_aggregation_per_labeling_type: Mapping from labeling type IDs to the corresponding class aggregation.
+                Each class aggregation is defined by a dictionary mapping the class names to lists of the
+                names of the detailed classes to be aggregated.
+            class_to_id_per_labeling_type: Mapping from labeling type IDs to their class-to-ID mappings.
+            unlabeled_class_id: Class ID that should be assigned to unlabeled points or points whose semantic labels
+                cannot be remapped.
+
+        Returns:
+            Dictionary mapping each labeling type ID to a :code:`RemapClasses` transform.
+        """
+
+        full_class_to_id = {class_name: class_id for class_id, class_name in full_id_to_class.items()}
+
+        label_remappers = {}
+        for labeling_type, classes_to_aggregate in class_aggregation_per_labeling_type.items():
+            label_remappers[labeling_type] = RemapClasses(
+                full_class_to_id,
+                classes_to_aggregate=classes_to_aggregate,
+                class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+                class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+                unlabeled_class_id=unlabeled_class_id,
+            )
+
+        return label_remappers
+
+    def _create_dataset(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals, too-many-branches, too-many-statements
         self,
         file_path: Union[str, Path],
+        file_id: str,
         numpy_generator: np.random.Generator,
         input_tile_width: float,
         input_tile_stride: Optional[float],
@@ -340,14 +521,20 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         cache_dir: Union[str, Path],
         columns: Optional[List[str]],
         extra_columns: Optional[List[str]],
-        id_to_class: Optional[Dict[int, str]],
         instance_segmentation_target_column: str,
         mask_column: Optional[str],
         overwrite_cache: bool,
         semantic_segmentation_target_column: str,
         transforms: Optional[Sequence[Union[DataTransformConfig, Callable[[PointCloud], PointCloud]]]],
+        labeling_types: Optional[Dict[str, str]],
         dataset_kwargs: Dict[str, Any],
-    ) -> Tuple[PanopticSegmentationDataset, int, npt.NDArray, Optional[npt.NDArray]]:
+    ) -> Tuple[
+        PanopticSegmentationDataset,
+        int,
+        npt.NDArray,
+        Optional[Dict[str, npt.NDArray]],
+        Optional[Dict[str, npt.NDArray]],
+    ]:
         r"""
         Creates a :code:`PanopticSegmentationDataset` object wrapping the point cloud that is represented by the given
         file. All arguments not explicitly stated in this description are explained individually in this class'
@@ -355,14 +542,29 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
 
         Args:
             file_path: Path to a file representing a point cloud that is to be wrapped in the dataset.
+            file_id: File ID of the point cloud that should be used as the dataset ID.
             numpy_generator: Numpy random generator to be used for data shuffling and augmentation.
 
         Returns: A tuple with the following elements:
             - :code:`dataset`: The dataset object.
             - :code:`num_samples`: The number of samples to be drawn from the dataset.
             - :code:`query_points`: An array of the potential query points for model input tiles.
-            - :code:`sampling_tile_class_counts`: An array of the semantic class counts per sampling tile (length then
-              equal to the number of query points) if :code:`stage` == :code:`"train"`, else :code:`None`.
+            - :code:`class_distributions_per_tile`: A dictionary with the semantic class counts per
+              labeling type and sampling tile. The keys of the dictionary are the labeling type IDs (if the dataset has
+              uniform labels only a single key :code:`"full"` is present). The values of the dictionary are arrays
+              containing the class counts for each sampling tile. The class distributions are not aggregated, i.e., each
+              tile contributes its point counts only to the class distribution of its native labeling type. The
+              distribution is only provided when :code:`stage` is :code:`"train"` and :code:`task` is
+              :code:`"semantic_segmentation"` or :code:`"panoptic_segmentation"`. Otherwise, :code:`None` is returned
+              instead.
+            - :code:`aggr_class_distributions_per_tile`: A dictionary with the aggregated semantic class counts per
+              labeling type and sampling tile. The keys of the dictionary are the labeling type IDs (if the dataset has
+              uniform labels only a single key :code:`"full"` is present). The values of the dictionary are arrays
+              containing the class counts for each sampling tile. The class distributions are aggregated, i.e., each
+              tile contributes its point counts to the class distributions of all compatible labeling types. The
+              distribution is only provided if :code:`stage` is :code:`"train"` and :code:`task` is
+              :code:`"semantic_segmentation"` or :code:`"panoptic_segmentation"` and :code:`sampling_class_weight` is
+              not :code:`"unweighted"`. Otherwise, :code:`None` is returned instead.
 
             Note that the number of query points depends on whether the training stage is activated or any other stage.
 
@@ -376,13 +578,14 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         Shape:
             - Output:
                 - :code:`query_points`: :math:`(Q, D)`
-                - :code:`sampling_tile_class_counts`: :math:`(Q, C)`
+                - :code:`class_distributions_per_tile[labeling_type]`: :math:`(Q, C_l)`
+                - :code:`aggr_class_distributions_per_tile[labeling_type]`: :math:`(Q, C_l)`
 
               | where
               |
               | :math:`Q` = total number of query points
               | :math:`D` = number of coordinate dimensions
-              | :math:`C` = number of classes
+              | :math:`C_l` = number of classes in labeling type l
         """
 
         columns_to_load = ["x", "y", "z"]
@@ -406,13 +609,13 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         if self._task == "unsupervised_pretraining":
             dataset = UnsupervisedPretrainingDataset(
                 point_cloud,
+                file_id,
                 input_tile_width,
                 input_buffer_width,
                 cache_dir,
                 columns=columns,
                 extra_columns=extra_columns,
                 generator=numpy_generator,
-                id_to_class=id_to_class,
                 in_memory=self._stage == "train" and self._in_memory,
                 mask_column=mask_column,
                 max_points_per_view=self._max_points_per_tile,
@@ -424,6 +627,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         else:
             dataset = PanopticSegmentationDataset(  # type: ignore[assignment]
                 point_cloud,
+                file_id,
                 self._task,
                 input_tile_width,
                 input_buffer_width,
@@ -433,7 +637,6 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 columns=columns,
                 extra_columns=extra_columns,
                 generator=numpy_generator,
-                id_to_class=id_to_class,
                 in_memory=self._stage == "train" and self._in_memory,
                 instance_segmentation_target_column=instance_segmentation_target_column,
                 mask_column=mask_column,
@@ -456,28 +659,223 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
 
         num_samples = len(tile_indices)  # in all stages make number of samples based on input tile width
 
-        sampling_tile_class_counts: Optional[npt.NDArray] = None
-        if self._stage == "train":
+        class_distributions_per_tile = None
+        aggr_class_distributions_per_tile: Optional[Dict[str, npt.NDArray]] = None
+
+        if self._stage == "train":  # pylint: disable=too-many-nested-blocks
             tile_indices, query_points, point_indices_per_tile = tile_point_cloud(
                 point_cloud.xyz(),
                 self._sampling_tile_width,
                 dim=2,
                 point_origin=dataset.tile_origin,
-                return_points_per_tile=True,
+                return_points_per_tile=self._task in ["semantic_segmentation", "panoptic_segmentation"],
             )
 
             if self._task in ["semantic_segmentation", "panoptic_segmentation"]:
-                sampling_tile_class_counts = np.array(
-                    [
-                        np.bincount(
-                            point_cloud[semantic_segmentation_target_column].iloc[idx],
-                            minlength=self._num_classes,
+                point_indices_per_tile = cast(List[npt.NDArray], point_indices_per_tile)
+                if self._has_heterogenous_labels:
+                    class_distributions_per_tile = {}
+
+                    if self._sampling_class_weight != "unweighted":
+                        aggr_class_distributions_per_tile = {}
+                    else:
+                        aggr_class_distributions_per_tile = None
+
+                    for labeling_type, label_remapper in cast(Dict[str, RemapClasses], self._label_remappers).items():
+                        labeling_types = cast(Dict[str, str], labeling_types)
+
+                        num_classes = len(label_remapper.class_to_id())
+                        num_tiles = len(point_indices_per_tile)
+                        class_distribution_per_tile = np.zeros((num_tiles, num_classes), dtype=np.float64)
+
+                        if aggr_class_distributions_per_tile is not None:
+                            aggr_class_distribution_per_tile = np.zeros((num_tiles, num_classes), dtype=np.float64)
+
+                        for tile_idx, point_indices in enumerate(point_indices_per_tile):
+                            semantic_labels = (
+                                point_cloud[semantic_segmentation_target_column].iloc[point_indices].to_numpy()
+                            )
+
+                            if labeling_type == labeling_types[file_id]:
+                                class_distribution_per_tile[tile_idx] = np.bincount(
+                                    semantic_labels, minlength=num_classes
+                                )
+
+                            if aggr_class_distributions_per_tile is not None:
+                                remapped_semantic_labels = label_remapper(
+                                    semantic_labels,
+                                    labeling_types[file_id],
+                                    allow_partial_labels=self._allow_partial_labels,
+                                )
+                                remapped_semantic_labels = remapped_semantic_labels[
+                                    remapped_semantic_labels != self._unlabeled_class_id
+                                ]
+
+                                aggr_class_distribution_per_tile[tile_idx] = np.bincount(
+                                    remapped_semantic_labels, minlength=num_classes
+                                )
+
+                        class_distributions_per_tile[labeling_type] = class_distribution_per_tile
+                        if aggr_class_distributions_per_tile is not None:
+                            aggr_class_distributions_per_tile[labeling_type] = aggr_class_distribution_per_tile
+                else:
+                    num_classes = len(cast(npt.NDArray, self._class_distribution))
+
+                    class_distribution_per_tile = np.zeros((len(point_indices_per_tile), num_classes), dtype=np.float64)
+
+                    for tile_idx, point_indices in enumerate(point_indices_per_tile):
+                        semantic_labels = (
+                            point_cloud[semantic_segmentation_target_column].iloc[point_indices].to_numpy()
                         )
-                        for idx in cast(List[npt.NDArray], point_indices_per_tile)
-                    ]
+
+                        class_distribution_per_tile[tile_idx] = np.bincount(semantic_labels, minlength=num_classes)
+
+                    class_distributions_per_tile = {"full": class_distribution_per_tile}
+
+        return dataset, num_samples, query_points, class_distributions_per_tile, aggr_class_distributions_per_tile
+
+    def _compute_sampling_tile_weights_heterogenous_labels(  # pylint: disable=too-many-locals
+        self,
+        global_class_distribution_per_labeling_type: Dict[str, npt.NDArray],
+        sampling_tile_class_counts_per_labeling_type: Dict[str, npt.NDArray],
+        aggr_sampling_tile_class_counts_per_labeling_type: Optional[Dict[str, npt.NDArray]],
+        sampling_weight_per_labeling_type: Dict[str, float],
+    ) -> Tuple[npt.NDArray, Dict[str, npt.NDArray]]:
+        """
+        Computes sampling weights for query tiles when the wrapped datasets use heterogenous semantic labels.
+
+        If class-weighted sampling is enabled, the method computes per-class sampling weights based on the global class
+        distribution. Then, it computes per-labeling-type sampling weights for each tile from the aggregated class
+        counts of each tile. The per-labeling-type weights are then combined with
+        :code:`sampling_weight_per_labeling_type` and normalized to obtain the final tile sampling weights. If sampling
+        is unweighted, all tiles receive equal sampling weight.
+
+        The returned expected class distributions are computed in the native class space of each labeling type using the
+        tile sampling weights and the per-tile class counts. They are normalized jointly across all classes of all
+        labeling types, so the sum over all returned arrays is 1.
+
+        Args:
+            global_class_distribution_per_labeling_type: Mapping from labeling type IDs to the corresponding semantic
+                class distributions over the full dataset.
+            sampling_tile_class_counts_per_labeling_type: Mapping from labeling type IDs to per-tile class counts in
+                the native label space of the respective tile (each tile contributes its points only to the class counts
+                of a single labeling type).
+            aggr_sampling_tile_class_counts_per_labeling_type: Mapping from labeling type IDs to per-tile class counts
+                after remapping their labels to each labeling type (each tile contributes its points to the class
+                counts of all compatible labeling types). Only required if
+                :code:`self._sampling_class_weight != "unweighted"`.
+            sampling_weight_per_labeling_type: Relative contribution of each labeling type to the final sampling
+                weights. Only required if :code:`self._sampling_class_weight != "unweighted"`.
+
+        Returns:
+            A tuple with the following elements:
+            - :code:`sampling_tile_weights`: Normalized sampling weight for each sampling tile.
+            - :code:`expected_class_distributions`: Dictionary mapping each labeling type ID to the expected global
+              class fractions after sampling tiles according to :code:`sampling_tile_weights`. The class distribution is
+              not aggregated, i.e., points are only counted for their native labeling type. Across all classes of all
+              labeling types, the returned values sum to 1.
+        """
+        num_tiles = len(list(sampling_tile_class_counts_per_labeling_type.values())[0])
+
+        if self._sampling_class_weight != "unweighted":
+            sampling_tile_weights = np.zeros(num_tiles, dtype=np.float64)
+            for labeling_type, label_remapper in cast(Dict[str, RemapClasses], self._label_remappers).items():
+                global_class_distribution = label_remapper.aggregate_class_distributions(
+                    cast(dict, global_class_distribution_per_labeling_type),
+                    allow_partial_labels=self._allow_partial_labels,
+                )
+                class_weights = sampling_class_weights(
+                    self._sampling_class_weight,
+                    global_class_distribution,
                 )
 
-        return dataset, num_samples, query_points, sampling_tile_class_counts
+                aggr_sampling_tile_class_counts = cast(
+                    Dict[str, npt.NDArray], aggr_sampling_tile_class_counts_per_labeling_type
+                )[labeling_type]
+
+                aggr_sampling_tile_class_count_sums = aggr_sampling_tile_class_counts.sum(axis=-1, keepdims=True)
+                aggr_sampling_tile_class_fractions = np.divide(
+                    aggr_sampling_tile_class_counts,
+                    aggr_sampling_tile_class_count_sums,
+                    out=np.zeros_like(aggr_sampling_tile_class_counts, dtype=np.float64),
+                    where=aggr_sampling_tile_class_count_sums > 0,
+                )
+
+                sampling_tile_weights_for_labeling_type = (aggr_sampling_tile_class_fractions * class_weights).sum(
+                    axis=-1
+                )
+
+                sampling_tile_weight_sum = sampling_tile_weights_for_labeling_type.sum()
+                sampling_tile_weights_for_labeling_type = np.divide(
+                    sampling_tile_weights_for_labeling_type,
+                    sampling_tile_weight_sum,
+                    out=np.zeros_like(sampling_tile_weights_for_labeling_type, dtype=np.float64),
+                    where=sampling_tile_weight_sum > 0,
+                )
+
+                sampling_tile_weights += (
+                    sampling_tile_weights_for_labeling_type * sampling_weight_per_labeling_type[labeling_type]
+                )
+        else:
+            sampling_tile_weights = np.ones(num_tiles, dtype=np.float64)
+
+        sampling_tile_weight_sum = sampling_tile_weights.sum()
+        if sampling_tile_weight_sum <= 0:
+            raise ValueError("No sampling tile has a positive weight.")
+        sampling_tile_weights = sampling_tile_weights / sampling_tile_weight_sum
+
+        expected_class_distributions = {}
+        total_weight = 0
+
+        for labeling_type, label_remapper in cast(Dict[str, RemapClasses], self._label_remappers).items():
+            expected_class_distribution = (
+                sampling_tile_class_counts_per_labeling_type[labeling_type] * sampling_tile_weights.reshape(-1, 1)
+            ).sum(axis=0)
+            total_weight += expected_class_distribution.sum()
+
+            expected_class_distributions[labeling_type] = expected_class_distribution
+
+        for labeling_type, expected_class_distribution in expected_class_distributions.items():
+            expected_class_distributions[labeling_type] = expected_class_distribution / total_weight
+
+        return sampling_tile_weights, expected_class_distributions
+
+    def _compute_sampling_tile_weights_uniform_labels(
+        self, global_class_distribution: npt.NDArray, class_distribution_per_tile
+    ):
+        """
+        Computes sampling weights for query tiles when all datasets share the same semantic label space.
+
+        The method derives per-class sampling weights from the global class distribution and assigns each tile a
+        sampling weight proportional to the average sampling weights of its points. Then, it computes the expected class
+        distribution after sampling with these probabilities.
+
+        Args:
+            global_class_distribution: Global semantic class distribution over the full dataset.
+            class_distribution_per_tile: Per-tile semantic class counts.
+
+        Returns:
+            A tuple with the following elements:
+            - :code:`sampling_tile_weights`: Normalized sampling probability for each query tile.
+            - :code:`expected_class_distributions`: Dictionary containing the expected class distribution under the key
+              :code:`"full"` after sampling according to :code:`sampling_tile_weights`.
+        """
+        class_weights = sampling_class_weights(
+            self._sampling_class_weight,
+            global_class_distribution,
+        )
+
+        class_fractions_per_tile = class_distribution_per_tile / class_distribution_per_tile.sum(axis=-1, keepdims=True)
+
+        sampling_tile_weights = (class_fractions_per_tile * class_weights).sum(axis=-1)
+
+        sampling_tile_weights = sampling_tile_weights / sampling_tile_weights.sum()
+
+        expected_class_distribution = (class_distribution_per_tile * sampling_tile_weights.reshape(-1, 1)).sum(axis=0)
+
+        expected_class_distribution = expected_class_distribution / expected_class_distribution.sum()
+
+        return sampling_tile_weights, {"full": expected_class_distribution}
 
     def _create_transforms(
         self,
@@ -596,25 +994,10 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
 
         sampler: Sampler
         if self._stage == "train":
-            class_labels: Optional[npt.NDArray] = None
-            class_weights: Optional[npt.NDArray] = None
-            point_weights: Optional[npt.NDArray] = None
-
-            if self._task in ["semantic_segmentation", "panoptic_segmentation"] and (
-                self._sampling_class_weight != "unweighted"
-            ):
-                assert self._global_class_counts is not None and self._sampling_tile_class_counts is not None
-
-                class_weights = sampling_class_weights(self._sampling_class_weight, self._global_class_counts)
-
-                per_point_class_weights = np.expand_dims(class_weights, axis=0).repeat(len(self._query_points), axis=0)
-                class_labels = ((self._sampling_tile_class_counts > 0) * per_point_class_weights).argmax(axis=-1)
-                point_weights = class_weights[class_labels]
-
             if self._sampling_mode == "random":
-                if point_weights is not None:
+                if self._sampling_class_weight != "unweighted":
                     sampler = WeightedRandomSampler(
-                        weights=point_weights,  # type: ignore[arg-type]
+                        self._sampling_tile_weights,  # type: ignore[arg-type]
                         # add some additional samples since some samples may be empty (those are skipped) and the
                         # final control over the number of samples lies in the VariablePointCloudLoader
                         num_samples=self._num_samples + int(np.ceil(self._num_samples / 3)),
@@ -628,14 +1011,18 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                         replacement=True,
                         generator=torch_generator,
                     )
-            else:  # self._sampling_mode == "regular"
+            else:  # sampling_mode == "regular"
+                if self._sampling_class_weight != "unweighted":
+                    class_weights = self._sampling_tile_weights
+                else:
+                    class_weights = None
                 sampler = RegularSampler(
                     points=self._offset_query_points,  # type: ignore[arg-type]
                     # add some additional samples since some samples may be empty (those are skipped) and the
                     # final control over the number of samples lies in the VariablePointCloudLoader
                     num_samples=self._num_samples + int(np.ceil(self._num_samples / 3)),
                     radius=self._sampling_radius,
-                    point_weights=point_weights,
+                    point_weights=class_weights,
                     dim=2,
                     generator=numpy_generator,
                 )
@@ -733,20 +1120,33 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         for dataset in self._datasets:
             dataset.set_generator(self._generator)
 
-    def semantic_class_distribution(self) -> Optional[npt.NDArray]:
+    def semantic_class_distribution(self) -> Optional[Dict[str, npt.NDArray]]:
         r"""
-        Returns the frequency distribution of semantic classes across all point clouds that contain classes.
-        If no point cloud contains semantic classes, returns :code:`None`.
+        Returns the expected frequency distribution of semantic classes across the training samples provided by this
+        loader. The returned class distribution is computed based on :code:`sampling_mode` and
+        :code:`sampling_class_weight` (constructor arguments) and the exact distribution may slightly differ from the
+        expected distribution.
+
+        If heterogenous labels are used, each key of the returned dictionary is a labeling type ID and the values are
+        the global fractions of the classes in that labeling type. To avoid double counting, each point is only counted
+        for its native labeling type, although its labeling type may be compatible with other labeling types. The
+        returned values are normalized jointly, so that the values for all classes of all labeling types sum up to 1.
+
+        If uniformly labeled data are used, the returned dictionary has a single key :code:`"full"`, corresponding to
+        the expected global class distribution.
+
+        If :code:`stage` is not :code:`train` or :code:`task` is not :code:`"semantic_segmentation"` or
+        :code:`"panoptic_segmentation"`, :code:`None` is returned since no class distribution is computed in that case.
 
         Shape:
-            - Output: :math:`(C)`
+            - Output: The values of the dictionary have shape :math:`(C_i)`
 
               | where
               |
-              | :math:`C` = number of classes
+              | :math:`C_i` = number of classes for labeling type i
         """
 
-        return self._global_class_counts
+        return self._expected_class_distributions
 
     def dataset_size(self, dataset_id: str) -> Optional[int]:
         """

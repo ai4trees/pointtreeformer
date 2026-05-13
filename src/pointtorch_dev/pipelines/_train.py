@@ -17,7 +17,7 @@ from pointtorch_dev.config.models import OneFormer3DModelConfig, PointGroupModel
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
 from pointtorch_dev.models import BaseModel, Oneformer3D, PointGroup, SemanticSegmentationModel
 
-from ._common import create_data_module, register_checkpoint_safe_globals
+from ._common import create_data_module, get_heterogeneous_label_kwargs, register_checkpoint_safe_globals
 
 
 def _create_wandb_logger(config: TrainingConfig) -> WandbLogger:
@@ -69,6 +69,9 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         instance_segmentation_config=config.instance_segmentation,
         seed=config.seed,
     )
+    extra_columns = []
+    if config.tree_mixing is not None and config.model.save_intermediate_results_dir is not None:
+        extra_columns = ["instance_is_swapped"]
 
     dataloader_kwargs = {
         "task": config.task,
@@ -89,10 +92,19 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         **{field.name: getattr(config.dataloading, field.name) for field in fields(config.dataloading)},
     }
 
+    heterogeneous_label_kwargs = get_heterogeneous_label_kwargs(
+        data_module, config.allow_partial_labels, subset="train"
+    )
+
     train_data_loader = PanopticSegmentationLoader(
         input_paths=data_module.file_paths(subset="train"),
+        file_ids=data_module.file_ids(subset="train"),
         stage="train",
         id_to_class=data_module.class_map(),
+        class_distribution=data_module.class_distribution(subset="train", processing="preprocessed_downsampled"),
+        sampling_weight_per_labeling_type=getattr(config.dataset, "sampling_weight_per_labeling_type", None),
+        extra_columns=extra_columns,
+        **heterogeneous_label_kwargs,
         **dataloader_kwargs,
     )
 
@@ -101,27 +113,25 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
     if config.model.compute_train_metrics:
         train_data_loader_eval = PanopticSegmentationLoader(
             input_paths=data_module.file_paths(subset="train", downsampled=False),
+            file_ids=data_module.file_ids(subset="train"),
             stage="val",
             mask_column="is_in_downsampled",
             id_to_class=data_module.class_map(),
+            **heterogeneous_label_kwargs,
             **dataloader_kwargs,
         )
         evaluation_data_loaders.append(train_data_loader_eval)
 
     val_data_loader = PanopticSegmentationLoader(
         input_paths=data_module.file_paths(subset="val", downsampled=False),
+        file_ids=data_module.file_ids(subset="val"),
         stage="val",
         mask_column="is_in_downsampled",
         id_to_class=data_module.class_map(),
+        **heterogeneous_label_kwargs,
         **dataloader_kwargs,
     )
     evaluation_data_loaders.append(val_data_loader)
-
-    sampling_class_weight = (
-        config.dataloading.sampling_class_weight
-        if config.dataloading.sampling_mode in ["random_class_weighted", "regular_class_weighted"]
-        else "unweighted"
-    )
 
     model_config_dict = {field.name: getattr(config.model, field.name) for field in fields(config.model)}
     model_config_dict.pop("backbone_model")
@@ -133,15 +143,20 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         *data_module.file_paths(subset="val", downsampled=False),
     ]
 
+    class_distribution_per_labeling_type = train_data_loader.semantic_class_distribution()
+    if class_distribution_per_labeling_type is not None:
+        class_distribution = class_distribution_per_labeling_type.get("full")
+    else:
+        class_distribution = None
+
     model: BaseModel
     if isinstance(config.model, OneFormer3DModelConfig):
         model = Oneformer3D(
             backbone_model=config.model.backbone_model,
             tile_merger=config.model.tile_merger,
-            class_distribution=train_data_loader.semantic_class_distribution(),  # type: ignore[arg-type]
+            class_distribution=class_distribution,  # type: ignore[arg-type]
             instance_segmentation_config=config.instance_segmentation,
             task=config.task,  # type: ignore[arg-type]
-            sampling_class_weight=sampling_class_weight,  # type: ignore[arg-type]
             seed=config.seed,
             **model_config_dict,
         )
@@ -150,18 +165,16 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
             backbone_model=config.model.backbone_model,
             tile_merger=config.model.tile_merger,
             task=config.task,  # type: ignore[arg-type]
-            class_distribution=train_data_loader.semantic_class_distribution(),
+            class_distribution=class_distribution,
             instance_segmentation_config=config.instance_segmentation,
-            sampling_class_weight=sampling_class_weight,  # type: ignore[arg-type]
             seed=config.seed,
             **model_config_dict,
         )
     else:
         model = SemanticSegmentationModel(
             backbone_model=config.model.backbone_model,
-            class_distribution=train_data_loader.semantic_class_distribution(),  # type: ignore[arg-type]
+            class_distribution=class_distribution,  # type: ignore[arg-type]
             task=config.task,  # type: ignore[arg-type]
-            sampling_class_weight=sampling_class_weight,  # type: ignore[arg-type]
             seed=config.seed,
             **model_config_dict,
         )

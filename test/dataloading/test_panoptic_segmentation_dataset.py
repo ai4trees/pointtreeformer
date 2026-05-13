@@ -70,6 +70,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         ) -> PanopticSegmentationDataset:
             return PanopticSegmentationDataset(
                 point_cloud.iloc[:num_points],
+                dataset_id=point_cloud.identifier,
                 task="panoptic_segmentation",
                 tile_width=tile_width,
                 buffer_width=1,
@@ -135,6 +136,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         for _ in range(2):
             dataset = PanopticSegmentationDataset(
                 point_cloud,
+                dataset_id=point_cloud.identifier,
                 task="panoptic_segmentation",
                 tile_width=2,
                 buffer_width=1,
@@ -186,6 +188,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
     ):
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id=point_cloud.identifier,
             task="panoptic_segmentation",
             tile_width=2,
             buffer_width=1,
@@ -251,6 +254,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id=point_cloud.identifier,
             cache_dir=cache_dir,
             task=task,
             tile_width=2,
@@ -381,6 +385,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id=point_cloud.identifier,
             cache_dir=cache_dir,
             task=task,
             tile_width=2,
@@ -454,6 +459,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id=point_cloud.identifier,
             cache_dir=cache_dir,
             task=task,
             tile_width=2,
@@ -486,6 +492,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id=point_cloud.identifier,
             cache_dir=cache_dir,
             task=task,
             tile_width=0.5,
@@ -528,6 +535,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         dataset = PanopticSegmentationDataset(
             point_cloud if downsampled else point_cloud_full_resolution,
+            dataset_id=point_cloud.identifier,
             cache_dir=cache_dir,
             task=task,
             stage=stage,
@@ -576,6 +584,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         for _ in range(2):
             dataset = PanopticSegmentationDataset(
                 point_cloud,
+                dataset_id=point_cloud.identifier,
                 cache_dir=cache_dir,
                 task="panoptic_segmentation",
                 stage="train",
@@ -630,6 +639,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         for _ in range(2):
             dataset = PanopticSegmentationDataset(
                 point_cloud,
+                dataset_id=point_cloud.identifier,
                 cache_dir=cache_dir,
                 task="panoptic_segmentation",
                 stage="train",
@@ -684,6 +694,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         def create_dataset() -> PanopticSegmentationDataset:
             return PanopticSegmentationDataset(
                 point_cloud,
+                dataset_id=point_cloud.identifier,
                 cache_dir=cache_dir,
                 task="panoptic_segmentation",
                 stage="train",
@@ -709,36 +720,6 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         if in_memory:
             assert dataset.get_instances_by_id(np.array([0])) is not None
 
-    @pytest.mark.parametrize("task", ["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"])
-    @pytest.mark.parametrize("id_to_class", [None, {0: "class_0", 1: "class_1"}])
-    @pytest.mark.parametrize("use_semantic_segmentation_target_column", [True, False])
-    def test_semantic_class_distribution(  # pylint: disable=too-many-positional-arguments
-        self,
-        point_cloud: PointCloud,
-        cache_dir: Path,
-        task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
-        id_to_class: Optional[Dict[int, str]],
-        use_semantic_segmentation_target_column: bool,
-    ):
-        if not use_semantic_segmentation_target_column:
-            point_cloud.drop(columns="classification", inplace=True)
-
-        dataset = PanopticSegmentationDataset(
-            point_cloud,
-            cache_dir=cache_dir,
-            task=task,
-            tile_width=2,
-            buffer_width=1,
-            stage="train" if use_semantic_segmentation_target_column else "predict",
-            id_to_class=id_to_class,
-        )
-
-        if use_semantic_segmentation_target_column and id_to_class is not None:
-            expected_class_distribution = np.array([2, 3], dtype=np.int64)
-            np.testing.assert_array_equal(expected_class_distribution, dataset.semantic_class_distribution())
-        else:
-            assert dataset.semantic_class_distribution() is None
-
     @pytest.mark.parametrize("center_width", [None, 1.4])
     @pytest.mark.parametrize("stage", ["train", "predict"])
     @pytest.mark.parametrize("move_to_to_tile_corner", [True, False])
@@ -750,6 +731,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id=point_cloud.identifier,
             cache_dir=cache_dir,
             task="panoptic_segmentation",
             tile_width=2.1,
@@ -801,6 +783,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         extra_columns = ["intensity"]
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id=point_cloud.identifier,
             cache_dir=cache_dir,
             task=task,
             tile_width=2,
@@ -825,6 +808,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         with pytest.raises(ValueError):
             PanopticSegmentationDataset(
                 point_cloud,
+                dataset_id="test",
                 cache_dir=cache_dir,
                 task="panoptic_segmentation",
                 tile_width=2,
@@ -843,6 +827,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         with pytest.raises(ValueError):
             PanopticSegmentationDataset(
                 point_cloud,
+                dataset_id="test",
                 cache_dir=cache_dir,
                 task="panoptic_segmentation",
                 tile_width=2,
@@ -866,6 +851,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id="test",
             cache_dir=cache_dir,
             task="panoptic_segmentation",
             tile_width=2,
@@ -908,7 +894,13 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         with pytest.raises(ValueError):
             point_cloud.drop(column_to_drop, axis=1, inplace=True)
             PanopticSegmentationDataset(
-                point_cloud, cache_dir=cache_dir, task=task, tile_width=2, buffer_width=1, stage="train"
+                point_cloud,
+                dataset_id="test",
+                cache_dir=cache_dir,
+                task=task,
+                tile_width=2,
+                buffer_width=1,
+                stage="train",
             )
 
     @pytest.mark.parametrize("new_instance_id", [3, 1])
@@ -919,6 +911,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         with pytest.raises(ValueError):
             _ = PanopticSegmentationDataset(
                 point_cloud,
+                dataset_id="test",
                 cache_dir=cache_dir,
                 task="panoptic_segmentation",
                 tile_width=2,
@@ -930,6 +923,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         with pytest.raises(ValueError):
             PanopticSegmentationDataset(
                 point_cloud,
+                dataset_id="test",
                 cache_dir=cache_dir,
                 task="panoptic_segmentation",
                 tile_width=2,
@@ -943,6 +937,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         with pytest.raises(ValueError):
             dataset = PanopticSegmentationDataset(
                 point_cloud,
+                dataset_id="test",
                 cache_dir=cache_dir,
                 task="panoptic_segmentation",
                 tile_width=2,
@@ -958,6 +953,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id="test",
             cache_dir=cache_dir,
             task="panoptic_segmentation",
             tile_width=2,
@@ -996,6 +992,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         )
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id="test",
             cache_dir=cache_dir,
             task="panoptic_segmentation",
             tile_width=2,
@@ -1037,6 +1034,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
     def test_limited_tile_size(self, buffer_width: float, point_cloud: PointCloud, cache_dir: Path):
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id="test",
             cache_dir=cache_dir,
             task="panoptic_segmentation",
             tile_width=2,
@@ -1081,6 +1079,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id="test",
             cache_dir=cache_dir,
             task="panoptic_segmentation",
             tile_width=2,
@@ -1106,6 +1105,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id="test",
             cache_dir=cache_dir,
             task="panoptic_segmentation",
             tile_width=2,
@@ -1127,6 +1127,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id="test",
             cache_dir=cache_dir,
             task="panoptic_segmentation",
             tile_width=2,
@@ -1150,6 +1151,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
     def test_custom_random_generator(self, point_cloud: PointCloud, cache_dir: Path):
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id="test",
             cache_dir=cache_dir,
             task="panoptic_segmentation",
             tile_width=2,
@@ -1179,6 +1181,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             generator = np.random.default_rng(seed)
             dataset = PanopticSegmentationDataset(
                 point_cloud,
+                dataset_id="test",
                 cache_dir=cache_dir,
                 task="panoptic_segmentation",
                 tile_width=2,
@@ -1223,6 +1226,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
     def test_empty_tile_train(self, point_cloud: PointCloud, cache_dir: Path):
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id="test",
             cache_dir=cache_dir,
             task="panoptic_segmentation",
             tile_width=2,
@@ -1240,6 +1244,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
     def test_missing_instance_origins_and_shapes(self, point_cloud: PointCloud, cache_dir: Path):
         dataset = PanopticSegmentationDataset(
             point_cloud,
+            dataset_id="test",
             cache_dir=cache_dir,
             task="panoptic_segmentation",
             tile_width=2,
@@ -1260,6 +1265,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         with pytest.raises(ValueError):
             PanopticSegmentationDataset(
                 point_cloud,
+                dataset_id="test",
                 cache_dir=cache_dir,
                 center_width=-1,
                 task="panoptic_segmentation",
@@ -1273,6 +1279,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         with pytest.raises(ValueError):
             PanopticSegmentationDataset(
                 point_cloud,
+                dataset_id="test",
                 cache_dir=cache_dir,
                 center_width=3,
                 task="panoptic_segmentation",

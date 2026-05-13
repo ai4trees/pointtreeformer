@@ -1,6 +1,6 @@
 """Tests for pointtorch.transforms.TreeMixer."""
 
-from typing import List, Literal, Optional, Tuple
+from typing import Dict, List, Literal, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -67,7 +67,7 @@ class MockPanopticSegmentationDataset:
         ]
 
 
-class TestTreeMixer:
+class TestTreeMixer:  # pylint: disable=too-many-public-methods
     """Tests for pointtorch.transforms.TreeMixer."""
 
     @staticmethod
@@ -115,43 +115,89 @@ class TestTreeMixer:
         return before_unique_ids[changed_indices], dataset_indices, replacement_instance_ids
 
     @pytest.fixture
-    def datasets(self) -> List[MockPanopticSegmentationDataset]:
-        columns = ["x", "y", "z", "instance_id"]
+    def point_clouds(self) -> List[PointCloud]:
+        columns = ["x", "y", "z", "classification", "instance_id"]
         all_data = [
             [
-                [0, 0, 0, 0],  # instance 0
-                [0.1, 0.1, 0.1, 0],
-                [3, 3, 3, 1],  # instance 1
-                [3.1, 3.1, 3.1, 1],
-                [4.2, 4.2, 4.2, 1],
-                [4.3, 4.3, 4.3, 1],
-                [0.2, 0.2, 0.2, -1],  # points of no instance
-                [7, 7, 7, -1],
+                [0, 0, 0, 2, 0],  # instance 0
+                [0.1, 0.1, 0.1, 3, 0],
+                [3, 3, 3, 2, 1],  # instance 1
+                [3.1, 3.1, 3.1, 3, 1],
+                [4.2, 4.2, 4.2, 3, 1],
+                [4.3, 4.3, 4.3, 3, 1],
+                [0.2, 0.2, 0.2, 0, -1],  # points of no instance
+                [7, 7, 7, 1, -1],
             ],
             [
-                [6, 6, 6, 0],  # instance 2
-                [6.3, 6.3, 6.3, 0],
-                [7.2, 7.2, 7.2, 0],
-                [1, 1, 1, 1],  # instance 3
-                [1.5, 1.5, 1.5, 1],
-                [2, 2, 2, 1],
-                [4, 4, 4, 1],
-                [6, 6, 6, 1],
+                [6, 6, 6, 1, 0],  # instance 2
+                [6.3, 6.3, 6.3, 2, 0],
+                [7.2, 7.2, 7.2, 1, 0],
+                [1, 1, 1, 2, 1],  # instance 3
+                [1.5, 1.5, 1.5, 2, 1],
+                [2, 2, 2, 2, 1],
+                [4, 4, 4, 2, 1],
+                [6, 6, 6, 2, 1],
             ],
         ]
 
-        return [
-            MockPanopticSegmentationDataset(PointCloud(data, columns=columns, identifier=f"point_cloud_{idx}"))
-            for idx, data in enumerate(all_data)
-        ]
+        return [PointCloud(data, columns=columns, identifier=f"point_cloud_{idx}") for idx, data in enumerate(all_data)]
+
+    @pytest.fixture
+    def datasets(self, point_clouds: List[PointCloud]) -> List[MockPanopticSegmentationDataset]:
+        return [MockPanopticSegmentationDataset(point_cloud) for point_cloud in point_clouds]
 
     @pytest.fixture
     def input_point_cloud(self) -> PointCloud:
         return PointCloud(
-            [[3, 3, 3, 1], [7, 7, 7, -1], [0.1, 0.1, 0.1, 0]],  # from instance 1, no instance and instance 0
-            columns=["x", "y", "z", "instance_id"],
+            [[3, 3, 3, 1, 1], [7, 7, 7, 2, -1], [0.1, 0.1, 0.1, 1, 0]],  # from instance 1, no instance and instance 0
+            columns=["x", "y", "z", "classification", "instance_id"],
             identifier="point_cloud_0",
         )
+
+    @pytest.fixture
+    def id_to_class(self) -> Dict[int, str]:
+        return {
+            0: "terrain",
+            1: "low vegetation",
+            2: "stem",
+            3: "crown",
+        }
+
+    @pytest.fixture
+    def class_to_id_per_labeling_type(self) -> Dict[str, Dict[str, int]]:
+        return {
+            "stem_crown": {
+                "terrain": 0,
+                "low vegetation": 1,
+                "stem": 2,
+                "crown": 3,
+            },
+            "wood_leaf": {
+                "terrain": 0,
+                "wood": 1,
+                "leaf": 2,
+            },
+        }
+
+    @pytest.fixture
+    def class_aggregation_per_labeling_type(self) -> Dict[str, Dict[str, List[str]]]:
+        return {
+            "stem_crown": {
+                "terrain": ["terrain"],
+                "low vegetation": ["low vegetation"],
+                "stem": ["stem"],
+                "crown": ["crown"],
+            },
+            "wood_leaf": {"terrain": ["terrain"], "wood": ["stem"], "leaf": ["crown", "low vegetation"]},
+        }
+
+    @pytest.fixture
+    def labeling_types(self) -> List[str]:
+        return ["stem_crown", "wood_leaf"]
+
+    @pytest.fixture
+    def unlabeled_class_id(self) -> int:
+        return -1
 
     @pytest.mark.parametrize("inplace", [True, False])
     @pytest.mark.parametrize("instance_id_column", ["instance_id", "dummy_column"])
@@ -186,7 +232,8 @@ class TestTreeMixer:
         switched_ids = [result[1] for result in results]
         inserted_instance_sizes = [result[2] for result in results]
 
-        assert transformed_point_clouds[0].columns.tolist() == original_input_point_cloud.columns.tolist()
+        for column in original_input_point_cloud.columns:
+            assert column in transformed_point_clouds[0].columns
         assert len(switched_ids) == len(inserted_instance_sizes)
 
         # even with default mixing parameters, there should be some instance replacement applied over multiple calls
@@ -219,6 +266,7 @@ class TestTreeMixer:
                         != transformed_point_cloud[transformed_instance_mask].xyz()
                     ).any()
                 )
+                assert transformed_point_cloud.loc[transformed_instance_mask, "instance_is_swapped"].all()
 
                 replacement_dataset_indices = replacement_data[first_idx_with_replacements][1]
                 replacement_instance_ids = replacement_data[first_idx_with_replacements][2]
@@ -236,6 +284,7 @@ class TestTreeMixer:
                     original_input_point_cloud[original_instance_mask].xyz(),
                     transformed_point_cloud[transformed_instance_mask].xyz(),
                 )
+                assert not transformed_point_cloud.loc[transformed_instance_mask, "instance_is_swapped"].any()
 
         if inplace:
             transformed_point_clouds[0].equals(input_point_cloud)
@@ -477,6 +526,90 @@ class TestTreeMixer:
             cdist_factor = cdist_factor[cdist_factor != 0]  # focus on factor of non-zero values
             assert len(cdist_factor) == 0 or np.allclose(cdist_factor, cdist_factor[0])
 
+    def test_semantic_segmentation_label_remapping(  # pylint: disable=too-many-locals
+        self,
+        point_clouds: List[PointCloud],
+        datasets: List[MockPanopticSegmentationDataset],
+        input_point_cloud: PointCloud,
+        id_to_class: Dict[int, str],
+        class_to_id_per_labeling_type: Dict[str, Dict[str, int]],
+        class_aggregation_per_labeling_type: Dict[str, Dict[str, List[str]]],
+        labeling_types: List[str],
+        unlabeled_class_id: int,
+    ):
+        mixer = TreeMixer(
+            replace_probability_per_instance=1,
+            allow_partial_labels=True,
+            id_to_class=id_to_class,
+            class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+            class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+            unlabeled_class_id=unlabeled_class_id,
+        )
+        mixer.set_datasets(datasets, labeling_types=labeling_types)  # type: ignore[arg-type]
+        transformed_point_cloud, _, _ = mixer(input_point_cloud)
+
+        replaced_instance_ids, replacement_dataset_indices, replacement_instance_ids = self._replaced_instance_ids(
+            input_point_cloud, transformed_point_cloud
+        )
+
+        for replaced_instance_id, replacement_dataset_idx, replacement_instance_id in zip(
+            replaced_instance_ids, replacement_dataset_indices, replacement_instance_ids
+        ):
+            inserted_instance = transformed_point_cloud[transformed_point_cloud["instance_id"] == replaced_instance_id]
+
+            replacement_point_cloud = point_clouds[replacement_dataset_idx]
+            original_inserted_instance = replacement_point_cloud[
+                replacement_point_cloud["instance_id"] == replacement_instance_id
+            ]
+
+            if labeling_types[replacement_dataset_idx] == "wood_leaf":
+                wood_mask = original_inserted_instance["classification"].to_numpy() == 1
+                leaf_mask = original_inserted_instance["classification"].to_numpy() == 2
+                assert (inserted_instance.loc[leaf_mask, "classification"] == unlabeled_class_id).all()
+                assert (
+                    inserted_instance.loc[wood_mask, "classification"]
+                    == class_to_id_per_labeling_type["stem_crown"]["stem"]
+                ).all()
+            else:
+                np.testing.assert_array_equal(
+                    inserted_instance["classification"], original_inserted_instance["classification"]
+                )
+
+    def test_heterogenous_label_types_are_filtered_with_datasets(
+        self,
+        datasets: List[MockPanopticSegmentationDataset],
+        input_point_cloud: PointCloud,
+        id_to_class: Dict[int, str],
+        class_to_id_per_labeling_type: Dict[str, Dict[str, int]],
+        class_aggregation_per_labeling_type: Dict[str, Dict[str, List[str]]],
+        labeling_types: List[str],
+        unlabeled_class_id: int,
+    ):
+        empty_point_cloud = PointCloud(
+            [[0, 0, 0, 0, -1]],
+            columns=["x", "y", "z", "classification", "instance_id"],
+            identifier="empty_point_cloud",
+        )
+        datasets = [MockPanopticSegmentationDataset(empty_point_cloud)] + datasets
+
+        mixer = TreeMixer(
+            generator=np.random.default_rng(11),
+            replace_probability_per_instance=1,
+            randomly_rotate_replacements=False,
+            rescale_to_replaced_instance=False,
+            allow_partial_labels=True,
+            id_to_class=id_to_class,
+            class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+            class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+            unlabeled_class_id=unlabeled_class_id,
+        )
+        mixer.set_datasets(datasets, labeling_types=["wood_leaf"] + labeling_types)
+
+        transformed_point_cloud, _, _ = mixer(input_point_cloud)
+        inserted_instances = transformed_point_cloud[transformed_point_cloud["instance_is_swapped"] == 1]
+
+        assert set(inserted_instances["classification"]) == {-1, 2}
+
     def test_seed(self, datasets: List[MockPanopticSegmentationDataset], input_point_cloud: PointCloud):
         num_calls = 50
 
@@ -589,6 +722,31 @@ class TestTreeMixer:
         ]
         assert np.all(np.array(num_replacements) == 0)
 
+    def test_switch_out_uses_actual_instance_ids(
+        self,
+        datasets: List[MockPanopticSegmentationDataset],
+    ):
+        input_point_cloud = PointCloud(
+            [[3, 3, 3, 1, 1], [7, 7, 7, 2, -1]],
+            columns=["x", "y", "z", "classification", "instance_id"],
+            identifier="point_cloud_0",
+        )
+
+        mixer = TreeMixer(
+            replace_probability_per_instance=1,
+            randomly_rotate_replacements=False,
+            rescale_to_replaced_instance=False,
+        )
+        mixer.set_datasets(datasets)  # type: ignore[arg-type]
+
+        transformed_point_cloud, switched_ids, _ = mixer(input_point_cloud)
+
+        np.testing.assert_array_equal(switched_ids, np.array([1], dtype=np.int64))
+        np.testing.assert_array_equal(
+            np.unique(transformed_point_cloud["instance_id"]), np.array([-1, 1], dtype=np.int64)
+        )
+        assert len(transformed_point_cloud[transformed_point_cloud["instance_id"] == 1]) > 1
+
     def test_missing_instance_id_column_in_input(
         self, datasets: List[MockPanopticSegmentationDataset], input_point_cloud: PointCloud
     ):
@@ -627,3 +785,32 @@ class TestTreeMixer:
     def test_invalid_replace_probability_per_instance(self, replace_probability_per_instance: float):
         with pytest.raises(ValueError):
             TreeMixer(replace_probability_per_instance=replace_probability_per_instance)
+
+    def test_invalid_heterogenous_label_args(self):
+        with pytest.raises(ValueError):
+            TreeMixer(class_aggregation_per_labeling_type={"labeling_type_1": {"class_1": ["class_2"]}})
+
+    def test_missing_labeling_types(self, datasets: List[MockPanopticSegmentationDataset]):
+        tree_mixer = TreeMixer(
+            id_to_class={0: "class_0", 1: "class_1", 2: "class_2"},
+            class_aggregation_per_labeling_type={
+                "labeling_type_0": {"class_0_0": ["class_0"], "class_0_1": ["class_1"], "class_0_2": ["class_2"]},
+                "labeling_type_1": {"class_1_0": ["class_0"], "class_1_1": ["class_1", "class_2"]},
+            },
+            class_to_id_per_labeling_type={
+                "labeling_type_0": {"class_0_0": 0, "class_0_1": 1, "class_0_2": 2},
+                "labeling_type_1": {
+                    "class_1_0": 0,
+                    "class_1_1": 1,
+                },
+            },
+            unlabeled_class_id=-1,
+        )
+        with pytest.raises(ValueError):
+            tree_mixer.set_datasets(datasets)
+
+    def test_mismatched_dataset_and_labeling_type_lengths(self, datasets: List[MockPanopticSegmentationDataset]):
+        tree_mixer = TreeMixer()
+
+        with pytest.raises(ValueError):
+            tree_mixer.set_datasets(datasets, labeling_types=["labeling_type_0"])

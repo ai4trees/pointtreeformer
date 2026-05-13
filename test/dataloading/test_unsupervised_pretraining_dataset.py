@@ -40,6 +40,7 @@ class TestUnsupervisedPretrainingDataset:
 
         dataset = UnsupervisedPretrainingDataset(
             point_cloud=point_cloud,
+            dataset_id="test",
             tile_width=5.0,
             buffer_width=0.5,
             cache_dir=cache_dir,

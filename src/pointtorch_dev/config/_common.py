@@ -106,6 +106,7 @@ class TrainingConfig:
     check_val_every_n_epoch: Optional[int] = 1
     save_checkpoint_every_n_epochs: Optional[int] = None
     keep_all_checkpoints: bool = False
+    allow_partial_labels: bool = True
 
 
 @dataclass
@@ -132,6 +133,7 @@ class EvaluationConfig:
     logger_type: str = "wandb"
     output_dir: Optional[Union[str, Path]] = None
     output_format: Optional[str] = None
+    allow_partial_labels: bool = True
 
 
 @dataclass

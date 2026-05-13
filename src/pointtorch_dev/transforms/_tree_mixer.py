@@ -2,7 +2,7 @@
 
 __all__ = ["TreeMixer"]
 
-from typing import cast, List, Optional, Tuple, TYPE_CHECKING
+from typing import cast, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
@@ -10,6 +10,7 @@ import pandas as pd
 
 from pointtorch import PointCloud
 from ._random_rotate import RandomRotate
+from ._remap_classes import RemapClasses
 
 if TYPE_CHECKING:  # avoid ImportError due to circular import (PanopticSegmentationDataset also needs transform classes)
     from pointtorch_dev.dataloading import PanopticSegmentationDataset
@@ -23,6 +24,9 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
     data augmentation. The transform is inspired by the TreeMix approach proposed in `Xiang, Binbin, et al. "Automated \
     Forest Inventory: Analysis of High-Density Airborne LiDAR Point Clouds With 3D Deep Learning." Remote Sensing of \
     Environment 305 (2024): 114078. <https://doi.org/10.1016/j.rse.2024.114078>.`__
+
+    When applying a TreeMixer to a dataset with heterogenous semantic segmentation labels, the semantic segmentation
+    labels of the inserted tree instances are remapped to the labeling type of the target point cloud if possible.
 
     Args:
         generator: Numpy generator to be used for random number generation. Defaults to :code:`None`, which means that
@@ -49,18 +53,41 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         replace_probability_per_instance: Probability that any given instance will be replaced. Defaults to `0.1`.
         rescale_to_replaced_instance: Whether to rescale replacement instances to match the replaced instance's shape.
             Defaults to :code:`True`.
+        allow_partial_labels: Whether partial semantic label remappings are allowed when using datasets with
+            heterogenous semantic segmentation labels. If :code:`False` and a source labeling type cannot be fully
+            remapped to the target label space, all semantic labels of the replacement instance are set to the
+            unlabeled class ID. Defaults to :code:`True`.
+        id_to_class: Mapping from semantic class IDs to class names for the most detailed label space. Must be
+            provided together with :code:`class_aggregation_per_labeling_type`,
+            :code:`class_to_id_per_labeling_type`, and :code:`unlabeled_class_id` when using datasets with
+            heterogenous semantic segmentation labels. Defaults to :code:`None`.
+        class_aggregation_per_labeling_type: Mapping from labeling type IDs to the corresponding target class
+            aggregations. Each class aggregation is represented as a dictionary that maps target class names to lists
+            of aggregated, detailed class names. Must be provided when using datasets with heterogenous semantic
+            segmentation labels. Defaults to :code:`None`.
+        class_to_id_per_labeling_type: Mapping from labeling type IDs to the corresponding class-name-to-class-ID
+            mappings. Must be provided when using datasets with heterogenous semantic segmentation labels. Defaults to
+            :code:`None`.
+        unlabeled_class_id: Semantic class ID assigned to labels that cannot be remapped when using datasets with
+            heterogenous semantic segmentation labels. Must be provided when using datasets with heterogenous semantic
+            segmentation labels. Defaults to :code:`None`.
+        semantic_segmentation_target_column: Name of the semantic segmentation label column whose values are to be
+            remapped when mixing instances across datasets with heterogenous semantic segmentation labels. Defaults to
+            :code:`"classification"`.
+
 
     Raises:
         ValueError:
             | If :code:`max_num_replacements_per_input` is specified, but negative.
             | If :code:`max_shape_deviation_to_replaced_instance` is specified, but negative.
             | If :code:`replace_probability_per_instance` is not in [0, 1].
+            | If only a subset of the heterogenous-label remapping arguments is provided.
 
     Attributes:
         generator: Numpy random generator used for probabilistic operations.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments, too-many-locals
         self,
         *,
         generator: Optional[np.random.Generator] = None,
@@ -72,6 +99,12 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         randomly_rotate_replacements: bool = True,
         replace_probability_per_instance: float = 0.1,
         rescale_to_replaced_instance: bool = True,
+        allow_partial_labels: bool = True,
+        id_to_class: Optional[Dict[int, str]] = None,
+        class_aggregation_per_labeling_type: Optional[Dict[str, Dict[str, List[str]]]] = None,
+        class_to_id_per_labeling_type: Optional[Dict[str, Dict[str, int]]] = None,
+        unlabeled_class_id: Optional[int] = None,
+        semantic_segmentation_target_column: str = "classification",
     ):
         if max_num_replacements_per_input is not None and max_num_replacements_per_input < 0:
             raise ValueError(
@@ -110,8 +143,79 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         self._instance_sizes: npt.NDArray = np.empty((0,))
         self._instance_origins: npt.NDArray = np.empty((0, 3))
         self._instance_shapes: npt.NDArray = np.empty((0, 2))
+        self._labeling_types: Optional[List[str]] = None
 
-    def set_datasets(self, datasets: List["PanopticSegmentationDataset"]):
+        self._allow_partial_labels = allow_partial_labels
+        self._semantic_segmentation_target_column = semantic_segmentation_target_column
+        self._label_remappers = self._create_label_remappers(
+            id_to_class=id_to_class,
+            class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+            class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+            unlabeled_class_id=unlabeled_class_id,
+        )
+
+    def _create_label_remappers(
+        self,
+        id_to_class: Optional[Dict[int, str]] = None,
+        class_aggregation_per_labeling_type: Optional[Dict[str, Dict[str, List[str]]]] = None,
+        class_to_id_per_labeling_type: Optional[Dict[str, Dict[str, int]]] = None,
+        unlabeled_class_id: Optional[int] = None,
+    ) -> Optional[Dict[str, RemapClasses]]:
+        """
+        Creates one :code:`RemapClasses` transform per labeling type for datasets with heterogenous semantic labels.
+
+        The returned transforms remap the class IDs of each labeling type to the respective target labeling type. Labels
+        that are not compatible with the target labeling type are set to :code:`unlabeled_class_id`.
+
+        Args:
+            id_to_class: Mapping from class IDs to class names for the most detailed label space.
+            class_aggregation_per_labeling_type: Mapping from labeling type IDs to the corresponding class aggregation.
+                Each class aggregation is defined by a dictionary mapping the class names to lists of the
+                names of the detailed classes to be aggregated.
+            class_to_id_per_labeling_type: Mapping from labeling type IDs to their class-to-ID mappings.
+            unlabeled_class_id: Class ID that is assigned to unlabeled points.
+
+        Returns:
+            Dictionary mapping each labeling type ID to a configured :code:`RemapClasses` transform.
+        """
+
+        args = {
+            "id_to_class": id_to_class,
+            "class_aggregation_per_labeling_type": class_aggregation_per_labeling_type,
+            "class_to_id_per_labeling_type": class_to_id_per_labeling_type,
+            "unlabeled_class_id": unlabeled_class_id,
+        }
+        arg_is_none = [arg is None for arg in args.values()]
+
+        if all(arg_is_none):
+            return None
+
+        if any(arg_is_none) and not all(arg_is_none):
+            missing_args = [arg_name for arg_idx, arg_name in enumerate(args) if arg_is_none[arg_idx]]
+            raise ValueError(
+                f"The following arguments must be provided when using heterogenous labels: {missing_args}."
+            )
+
+        id_to_class = cast(Dict[int, str], id_to_class)
+        unlabeled_class_id = cast(int, unlabeled_class_id)
+        class_to_id_per_labeling_type = cast(Dict[str, Dict[str, int]], class_to_id_per_labeling_type)
+        class_aggregation_per_labeling_type = cast(Dict[str, Dict[str, List[str]]], class_aggregation_per_labeling_type)
+
+        full_class_to_id = {class_name: class_id for class_id, class_name in id_to_class.items()}
+
+        label_remappers = {}
+        for labeling_type, classes_to_aggregate in class_aggregation_per_labeling_type.items():
+            label_remappers[labeling_type] = RemapClasses(
+                full_class_to_id,
+                classes_to_aggregate=classes_to_aggregate,
+                class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+                class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+                unlabeled_class_id=unlabeled_class_id,
+            )
+
+        return label_remappers
+
+    def set_datasets(self, datasets: List["PanopticSegmentationDataset"], labeling_types: Optional[List[str]] = None):
         """
         Registers datasets that provide instances for mixing. This method must be called before using the
         :code:`TreeMixer` in order to apply the transformation. It collects instance metadata from all provided datasets
@@ -121,6 +225,13 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
 
         Args:
             datasets: List of :code:`PanopticSegmentationDataset` objects that will provide instances for mixing.
+            labeling_types: Labeling type of each dataset. Must be provided when using datasets with heterogenous
+                semantic segmentation labels. Defaults to :code:`None`.
+
+        Raises:
+            ValueError: If the tree mixer is configured to handle heterogenous semantic segmentation labels but
+                :code:`labeling_types` is :code:`None`.
+            ValueError: If :code:`datasets` and :code:`labeling_types` have different lengths.
         """
 
         instance_data = [dataset.instance_data() for dataset in datasets]
@@ -129,6 +240,15 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         self._return_immediately = len(datasets) == 0 or sum(has_instances_mask) == 0
         if self._return_immediately:
             return
+
+        if self._label_remappers is not None and labeling_types is None:
+            raise ValueError(
+                "Labeling types must be provided when applying a TreeMixer to data with heterogenous "
+                + "semantic segmentation labels."
+            )
+
+        if labeling_types is not None and len(labeling_types) != len(datasets):
+            raise ValueError("If specified, exactly one labeling type must be provided for each dataset.")
 
         instance_data = [
             (origins, shapes, sizes) for (origins, shapes, sizes), use in zip(instance_data, has_instances_mask) if use
@@ -143,6 +263,12 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         self._instance_sizes = np.concatenate([sizes for (_, _, sizes) in instance_data], axis=0)
         self._instance_origins = np.concatenate([origins for (origins, _, _) in instance_data], axis=0)
         self._instance_shapes = np.concatenate([shapes for (_, shapes, _) in instance_data], axis=0)
+        if labeling_types is not None:
+            self._labeling_types = [
+                labeling_type for labeling_type, use in zip(labeling_types, has_instances_mask) if use
+            ]
+        else:
+            self._labeling_types = None
 
     def _sample_switch_out_indices(self, point_cloud: PointCloud) -> npt.NDArray:
         r"""
@@ -167,7 +293,8 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         num_instances = len(unique_instance_ids)
 
         switch_out: npt.NDArray = self.generator.random(num_instances) < self._replace_probability_per_instance
-        switch_out_indices = np.flatnonzero(switch_out)
+        switch_out_ids = unique_instance_ids[np.flatnonzero(switch_out)]
+        switch_out_indices = switch_out_ids - self._start_instance_id
 
         if self._max_num_replacements_per_input is not None and switch_out.sum() > self._max_num_replacements_per_input:
             switch_out_indices = self.generator.permutation(switch_out_indices)[: self._max_num_replacements_per_input]
@@ -215,12 +342,15 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
 
         return switch_in_global_indices
 
-    def _load_switch_in_instances(self, switch_in_global_indices: npt.NDArray) -> PointCloud:
+    def _load_switch_in_instances(  # pylint: disable=too-many-locals
+        self, switch_in_global_indices: npt.NDArray, target_dataset_idx: int
+    ) -> PointCloud:
         r"""
         Loads the replacement instances from their respective datasets.
 
         Args:
             switch_in_global_indices: Global indices of the replacement instances.
+            target_dataset_idx: Index of the dataset in which the instances will be inserted.
 
         Returns:
             Point cloud containing all replacement instances concatenated together.
@@ -247,6 +377,26 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
                 switch_in_global_indices[switch_in_mask] - self._dataset_start_indices[unique_dataset_idx]
             ) + self._start_instance_id
             dataset_switch_in_instances = self._datasets[unique_dataset_idx].get_instances_by_id(masked_switch_in_ids)
+
+            if self._label_remappers is not None:
+                # remap semantic segmentation labels to the labeling type used in the point cloud in which the instances
+                # will be inserted
+                src_labeling_type = cast(List[str], self._labeling_types)[unique_dataset_idx]
+                target_labeling_type = cast(List[str], self._labeling_types)[target_dataset_idx]
+
+                if src_labeling_type != target_labeling_type:
+                    for switch_in_instance in dataset_switch_in_instances:
+                        if self._semantic_segmentation_target_column in switch_in_instance.columns:
+                            labels = switch_in_instance[self._semantic_segmentation_target_column].to_numpy()
+
+                            remapped_labels = self._label_remappers[target_labeling_type](
+                                labels,
+                                labeling_types=src_labeling_type,
+                                allow_partial_labels=self._allow_partial_labels,
+                            )
+
+                            switch_in_instance[self._semantic_segmentation_target_column] = remapped_labels
+
             sorted_switch_in_instances_list.extend(dataset_switch_in_instances)
             orig_switch_in_order.extend(np.flatnonzero(switch_in_mask).tolist())
 
@@ -335,9 +485,11 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         """
 
         point_cloud = cast(PointCloud, point_cloud[~point_cloud[self._instance_id_column].isin(switch_out_ids)])
+        point_cloud["instance_is_swapped"] = np.zeros(len(point_cloud), dtype=np.uint8)
 
         switch_in_instances[self._instance_id_column] = switch_out_ids[switch_in_instances["tmp_instance_id"]]
         switch_in_instances.drop(columns=["tmp_instance_id"], inplace=True)
+        switch_in_instances["instance_is_swapped"] = np.ones(len(switch_in_instances), dtype=np.uint8)
         point_cloud = cast(PointCloud, pd.concat([point_cloud, switch_in_instances], ignore_index=True))
 
         return point_cloud
@@ -379,6 +531,9 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
 
         # no datasets at all or no dataset with valid instances provided (yet), so no mixing possible
         if self._return_immediately:
+            if not self._inplace:
+                point_cloud = point_cloud.copy()
+            point_cloud["instance_is_swapped"] = np.zeros(len(point_cloud), dtype=np.uint8)
             return point_cloud, np.array([], dtype=np.int64), np.array([], dtype=np.int64)
 
         if self._instance_id_column not in point_cloud.columns:
@@ -393,6 +548,8 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         if not self._inplace:
             point_cloud = point_cloud.copy()
 
+        point_cloud["instance_is_swapped"] = np.zeros(len(point_cloud), dtype=np.uint8)
+
         switch_out_indices = self._sample_switch_out_indices(point_cloud)
 
         # quit early, if no valid instance present in the first place, or if no instance was drawn to be replaced
@@ -403,7 +560,7 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
 
         switch_in_global_indices = self._sample_switch_in_global_indices(switch_out_global_indices)
 
-        switch_in_instances = self._load_switch_in_instances(switch_in_global_indices)
+        switch_in_instances = self._load_switch_in_instances(switch_in_global_indices, dataset_idx)
 
         switch_in_instances = self._transform_switch_in_instances(
             switch_in_instances, switch_in_global_indices, switch_out_global_indices

@@ -3,6 +3,7 @@
 __all__ = [
     "create_data_module",
     "create_prediction_data_loader",
+    "get_heterogeneous_label_kwargs",
     "load_model_from_checkpoint",
     "register_checkpoint_safe_globals",
     "register_config_types",
@@ -25,7 +26,7 @@ import torch
 from pointtorch_dev.applications.tree_segmentation import get_tree_center
 from pointtorch_dev.config import EvaluationConfig, InstanceSegmentationConfig, PredictConfig, TrainingConfig
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
-from pointtorch_dev.config.datasets import DataModuleConfig
+from pointtorch_dev.config.datasets import DataModuleConfig, LearnFromAnyTreeLocalDataModuleConfig
 from pointtorch_dev.config.tile_mergers import TileMergerConfig
 from pointtorch_dev.config.models import ModelConfig, InferenceModelConfig
 from pointtorch_dev.config.transforms import (
@@ -57,6 +58,7 @@ from pointtorch_dev.datasets import (
     ForInstanceV2DataModule,
     TreeLearnDataModule,
     LautXDataModule,
+    LearnFromAnyTreeDataModule,
     LocalDataModule,
     NibioMlsDataModule,
 )
@@ -94,6 +96,7 @@ def create_data_module(
         "ForInstanceV2": ForInstanceV2DataModule,
         "TreeLearn": TreeLearnDataModule,
         "LAUTx": LautXDataModule,
+        "LearnFromAnyTree": LearnFromAnyTreeDataModule,
         "Local": LocalDataModule,
         "NibioMls": NibioMlsDataModule,
     }
@@ -104,6 +107,13 @@ def create_data_module(
 
     data_module_kwargs = asdict(config)
     data_module_kwargs.pop("directory")
+    if data_module_name == "LearnFromAnyTree":
+        # remove arguments that are passed to the dataloader
+        data_module_kwargs.pop("sampling_weight_per_labeling_type")
+        if data_module_kwargs.get("local_datasets") is not None:
+            data_module_kwargs["local_datasets"] = [
+                LearnFromAnyTreeLocalDataModuleConfig(**config) for config in data_module_kwargs["local_datasets"]
+            ]
 
     if instance_segmentation_config is not None:
         data_module_kwargs["invalid_instance_id"] = instance_segmentation_config.invalid_instance_id
@@ -155,18 +165,24 @@ def create_prediction_data_loader(
     }
 
     file_paths: List[Path]
+    file_ids: List[str]
 
     if hasattr(config, "subset"):
         file_paths = data_module.file_paths(subset=config.subset, downsampled=False)  # type: ignore[arg-type]
+        file_ids = data_module.file_ids(subset=config.subset)  # type: ignore[arg-type]
     elif config.subsets is None:
         file_paths = data_module.file_paths(downsampled=False)
+        file_ids = data_module.file_ids()
     else:
         file_paths = []
+        file_ids = []
         for subset in config.subsets:
             file_paths.extend(data_module.file_paths(subset=subset, downsampled=False))  # type: ignore[arg-type]
+            file_ids.extend(data_module.file_ids(subset=subset))  # type: ignore[arg-type]
 
     dataloader = PanopticSegmentationLoader(
         input_paths=file_paths,
+        file_ids=file_ids,
         stage=stage,
         mask_column="is_in_downsampled",
         id_to_class=data_module.class_map(),
@@ -174,6 +190,46 @@ def create_prediction_data_loader(
     )
 
     return dataloader, file_paths
+
+
+def get_heterogeneous_label_kwargs(
+    data_module: PointCloudDataModule, allow_partial_labels: bool, subset: Literal["train", "val", "test"] = "train"
+) -> Dict[str, Any]:
+    """
+    Collects optional heterogenous-label configuration kwargs if the data module is an instance of
+    :code:`LearnFromAnyTreeDataModule`.
+
+    Args:
+        data_module: Data module that may provide heterogeneous semantic labeling metadata.
+        allow_partial_labels: Whether data whose labels are only partially compatible with a target label space should
+            be included in the loss computation and evaluation.
+        subset: Dataset subset to use when computing class distributions per labeling type.
+
+    Returns:
+        Keyword arguments that can be forwarded to model constructors.
+    """
+
+    kwargs: Dict[str, Any] = {
+        "labeling_types": None,
+        "class_aggregation_per_labeling_type": None,
+        "class_to_id_per_labeling_type": None,
+        "class_distribution_per_labeling_type": None,
+    }
+
+    if isinstance(data_module, LearnFromAnyTreeDataModule):
+        kwargs["labeling_types"] = data_module.semantic_labeling_types()
+        kwargs["class_aggregation_per_labeling_type"] = data_module.class_aggregations()
+        kwargs["class_to_id_per_labeling_type"] = data_module.class_to_id_maps()
+        kwargs["class_distribution_per_labeling_type"] = data_module.class_distributions(
+            subset=subset,
+            processing="preprocessed_downsampled",
+            include_compatible_labeling_types=False,
+            allow_partial_labels=allow_partial_labels,
+        )
+        kwargs["unlabeled_class_id"] = data_module.unlabeled_class_id()
+        kwargs["allow_partial_labels"] = allow_partial_labels
+
+    return kwargs
 
 
 def _checkpoint_safe_globals() -> List[Any]:
