@@ -43,3 +43,22 @@ class TestBinaryDiceLoss:
         loss = loss_module(prediction, target).item()
 
         assert pytest.approx(expected_loss) == loss
+
+    @pytest.mark.parametrize("ignore_index", (-1, -2))
+    @pytest.mark.parametrize("apply_sigmoid", (True, False))
+    @pytest.mark.parametrize("device", ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",))
+    def test_ignore_index(self, ignore_index: int, apply_sigmoid: bool, device: str):
+        loss_module = BinaryDiceLoss(apply_sigmoid=apply_sigmoid, ignore_index=ignore_index, epsilon=0)
+
+        if apply_sigmoid:
+            prediction = torch.tensor([[1000, 1000, -1000], [1000, -1000, 1000]], device=device, dtype=torch.float)
+        else:
+            prediction = torch.tensor([[1, 1, 0], [1, 0, 1]], device=device, dtype=torch.float)
+
+        target = torch.tensor([[1, 1, 0], [1, ignore_index, ignore_index]], device=device, dtype=torch.long)
+
+        expected_loss = 0
+
+        loss = loss_module(prediction, target).item()
+
+        assert expected_loss == loss

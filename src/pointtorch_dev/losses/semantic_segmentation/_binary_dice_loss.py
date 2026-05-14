@@ -2,6 +2,8 @@
 
 __all__ = ["BinaryDiceLoss"]
 
+from typing import Optional
+
 import torch
 
 
@@ -22,14 +24,16 @@ class BinaryDiceLoss(torch.nn.Module):
         epsilon: Laplacian smoothing term to avoid divisions by zero.
 
     Attributes:
-        apply_softmax: Whether the predictions passed to the loss function are raw logits that have not yet been
+        apply_sigmoid: Whether the predictions passed to the loss function are raw logits that have not yet been
             normalized by applying the sigmoid function.
+        ignore_index: Specifies a target value that is ignored and does not contribute to the input gradient.
         epsilon: Laplacian smoothing term to avoid divisions by zero.
     """
 
-    def __init__(self, apply_sigmoid: bool = True, epsilon: float = 1e-8):
+    def __init__(self, apply_sigmoid: bool = True, ignore_index: Optional[int] = None, epsilon: float = 1e-8):
         super().__init__()
         self.apply_sigmoid = apply_sigmoid
+        self.ignore_index = ignore_index
         self.epsilon = epsilon
 
     def forward(self, prediction: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
@@ -50,11 +54,16 @@ class BinaryDiceLoss(torch.nn.Module):
               |
               | where
               |
-              | :math:`N = \text{ number of points}`
+              | :math:`N` = number of points
         """
 
         if self.apply_sigmoid:
             prediction = prediction.sigmoid()
+
+        if self.ignore_index is not None:
+            keep_mask = targets != self.ignore_index
+            prediction = prediction * keep_mask
+            targets = targets.masked_fill(~keep_mask, 0)
 
         numerator = 2 * (prediction * targets).sum(-1)
         denominator = prediction.sum(-1) + targets.sum(-1)
