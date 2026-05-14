@@ -955,7 +955,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         interpolate_keys = []
         concatenate_keys = ["points", "is_in_center", "indices"]
-        for key in ["is_in_overlap", "is_in_buffer"]:
+        for key in ["is_in_overlap", "is_in_buffer", "instance_is_swapped"]:
             if key in batch:
                 concatenate_keys.append(key)
 
@@ -1250,7 +1250,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             point_cloud = PointCloud(points, columns=self.input_columns)
             point_cloud["is_input"] = is_input
 
-            keys_to_add = []
+            keys_to_add = ["instance_is_swapped"]
             for key, config in self._state_array_config.items():
                 if config["is_target"]:
                     keys_to_add.append(key)

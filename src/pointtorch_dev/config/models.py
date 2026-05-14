@@ -12,7 +12,7 @@ __all__ = [
 ]
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import List, Optional
 
 from omegaconf import MISSING
 
@@ -70,7 +70,7 @@ class OneFormer3DModelConfig(ModelConfig):
     """
 
     oneformer_3d_head: OneFormer3DHeadConfig = MISSING
-    coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None
+    coarse_semantic_segmentation_heads: Optional[List[CoarseSemanticSegmentationHeadConfig]] = None
     instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None
     mask_write_resolution: str = "prefer_higher_score"
     tile_merger: Optional[TileMergerConfig] = None
@@ -94,12 +94,13 @@ class PointGroupModelConfig(ModelConfig):
     """
 
     semantic_segmentation_head: Optional[SemanticSegmentationHeadConfig] = None
-    coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None
+    coarse_semantic_segmentation_heads: Optional[List[CoarseSemanticSegmentationHeadConfig]] = None
     instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None
     instance_offset_head: Optional[InstanceOffsetHeadConfig] = None
     score_net: Optional[ScoreNetConfig] = None
     tile_merger: Optional[TileMergerConfig] = None
     include_buffer_in_loss: bool = True
+    coarse_instance_masking_head: Optional[str] = None
 
 
 @dataclass
@@ -118,7 +119,7 @@ class SemanticSegmentationModelConfig(ModelConfig):
     """
 
     semantic_segmentation_head: Optional[SemanticSegmentationHeadConfig] = None
-    coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None
+    coarse_semantic_segmentation_heads: Optional[List[CoarseSemanticSegmentationHeadConfig]] = None
     include_buffer_in_loss: bool = True
 
 

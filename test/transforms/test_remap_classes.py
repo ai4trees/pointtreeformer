@@ -91,13 +91,13 @@ class TestRemapClasses:
 
         np.testing.assert_array_equal(remapped_labels, expected_remapped_labels)
 
-        class_distribution_per_label_type = {
+        class_distribution_per_labeling_type = {
             "full": np.array([1, 2, 3, 4, 5], dtype=np.int64),
         }
 
         expected_aggregated_class_distribution = np.array([3, 12], dtype=np.int64)
 
-        aggregated_class_distribution = transform.aggregate_class_distributions(class_distribution_per_label_type)
+        aggregated_class_distribution = transform.aggregate_class_distributions(class_distribution_per_labeling_type)
 
         np.testing.assert_array_equal(aggregated_class_distribution, expected_aggregated_class_distribution)
 
@@ -177,7 +177,7 @@ class TestRemapClasses:
 
         np.testing.assert_array_equal(remapped_labels, expected_remapped_labels)
 
-        class_distribution_per_label_type = {
+        class_distribution_per_labeling_type = {
             "full": np.array([1, 2, 3, 4, 5], dtype=np.int64),
             "stem_crown": np.array([1, 2, 3, 4], dtype=np.int64),
             "wood_leaf": np.array([1, 2, 3], dtype=np.int64),
@@ -189,7 +189,7 @@ class TestRemapClasses:
             if allow_partial_labels:
                 expected_aggregated_class_distribution = np.array([3, 4, 6, 4, 5], dtype=np.int64)
             else:
-                expected_aggregated_class_distribution = class_distribution_per_label_type["full"]
+                expected_aggregated_class_distribution = class_distribution_per_labeling_type["full"]
         elif target_level == "stem_crown":
             if allow_partial_labels:
                 expected_aggregated_class_distribution = np.array([3, 4, 6, 13], dtype=np.int64)
@@ -207,7 +207,7 @@ class TestRemapClasses:
                 expected_aggregated_class_distribution = np.array([7, 21], dtype=np.int64)
 
         aggregated_class_distribution = transform.aggregate_class_distributions(
-            class_distribution_per_label_type, allow_partial_labels=allow_partial_labels
+            class_distribution_per_labeling_type, allow_partial_labels=allow_partial_labels
         )
 
         if expected_aggregated_class_distribution is not None:
@@ -293,7 +293,7 @@ class TestRemapClasses:
         with pytest.raises(ValueError):
             transform(torch.tensor([0, 1, 2], dtype=torch.long), labeling_types=["full", "binary"])
 
-    def test_inconsistent_class_distribution_per_label_type(
+    def test_inconsistent_class_distribution_per_labeling_type(
         self,
         full_class_to_id: Dict[str, int],
         class_aggregation_per_labeling_type: Dict[str, Dict[str, List[str]]],
@@ -306,13 +306,13 @@ class TestRemapClasses:
             class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
             class_to_id_per_labeling_type=class_to_id_per_labeling_type,
         )
-        class_distribution_per_label_type = {
+        class_distribution_per_labeling_type = {
             "full": np.ones(len(class_to_id_per_labeling_type["full"]), dtype=np.int64),
             "invalid": np.ones(len(class_to_id_per_labeling_type["full"]), dtype=np.int64),
         }
 
         with pytest.raises(ValueError):
-            transform.aggregate_class_distributions(class_distribution_per_label_type)
+            transform.aggregate_class_distributions(class_distribution_per_labeling_type)
 
     def test_invalid_labeling_type(
         self,

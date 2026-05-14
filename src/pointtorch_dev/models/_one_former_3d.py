@@ -39,23 +39,34 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
     Args:
         backbone_model: Configuration of the backbone model.
-        class_distribution: Array containing the number of points for each class.
+        class_distribution: Array containing the number of points for each class. The class distribution should
+            correspond to the distribution of the model inputs and if the sampling of the model inputs involves any
+            over- or undersampling the class distribution should reflect this.
         epochs: Number of training epochs.
         id_to_class: Mapping from numeric semantic class IDs to class names.
         oneformer_3d_head: Configuration of the OneFormer3D model head.
         task: Task for which to train the model. This model only supports :code:`"panoptic_segmentation"`.
-        coarse_semantic_segmentation_head: Configuration of the coarse semantic segmentation head. Must be specified if
-            a treeisoNet-style query initializer is used. Defaults to :code:`None`.
+        coarse_semantic_segmentation_heads: Configurations of the coarse semantic segmentation heads. Must be specified
+            if a treeisoNet-style query initializer is used. Defaults to :code:`None`.
         instance_embedding_head: Configuration of the instance embedding head. Must be specified if a ForestFormer3D
             query initializer is used. Defaults to :code:`None`.
         instance_segmentation_config: Configuration object containing settings specific to the instance segmentation
             task.
+        allow_partial_labels: Whether datasets for which only some classes are compatible with a segmentation head
+            should be partially included in its loss computation. Defaults to :code:`True`. Only relevant when training
+            with heterogenously labeled data.
+        labeling_types: Mapping of dataset IDs to semantic labeling types for heterogeneous-label training. Defaults to
+            :code:`None`.
+        class_distribution_per_labeling_type: Per-labeling-type semantic class distributions for heterogeneous-label
+            training. Defaults to :code:`None`.
+        class_aggregation_per_labeling_type: Per-labeling-type class aggregations for heterogeneous-label training.
+            Defaults to :code:`None`.
+        class_to_id_per_labeling_type: Per-labeling-type class-to-ID mappings for heterogeneous-label training. Defaults
+            to :code:`None`.
         mask_write_resolution: Strategy for resolving overlapping instance masks within a batch item.
             :code:`"prefer_higher_score"` writes instances in ascending score order so higher-scoring instances are
             written last and can overwrite lower-scoring masks. :code:`"point_probability"` resolves overlaps point-wise
             based on the predicted instance mask probabilities.
-        sampling_class_weight: Weighting scheme used for sampling of model inputs: :code:`"unweighted"` |
-            :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
         save_intermediate_results_dir: Path of a directory in which intermediate results of the model should be saved as
             files. This option is provided for debugging purposes and disabled by default.
         tile_merger: Merging strategy to be used to merge predicted instances from neighboring tiles. Defaults to
@@ -64,11 +75,11 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             post-processing.
 
     Raises:
-        ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and crown top / ForestFormer3D / treeX query
+        ValueError: If :code:`coarse_semantic_seg_heads` is empty and crown top / ForestFormer3D / treeX query
             initialization with :code:`target_classes` != :code:`None` or :code:`terrain_classes` != :code:`None` is
             used.
         ValueError: If :code:`instance_embedding_head` is :code:`None` and ForestFormer3D query initialization is used.
-        ValueError: If :code:`coarse_semantic_seg_head` is :code:`None` and TreeisoNet query initialization is used.
+        ValueError: If :code:`coarse_semantic_seg_heads` is empty and TreeisoNet query initialization is used.
         ValueError: If an invalid tile merger is specified.
         ValueError: If :code:`mask_write_resolution` is set to an invalid value.
 
@@ -77,7 +88,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
     supported_tasks = ["panoptic_segmentation"]
 
-    def __init__(  # pylint: disable=too-many-instance-attributes, too-many-positional-arguments, too-many-locals, too-many-branches, too-many-statements
+    def __init__(  # pylint: disable=too-many-instance-attributes, too-many-positional-arguments, too-many-arguments, too-many-locals, too-many-branches, too-many-statements
         self,
         backbone_model: BackboneModelConfig,
         class_distribution: npt.NDArray,
@@ -86,13 +97,18 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         oneformer_3d_head: OneFormer3DHeadConfig,
         task: Literal["semantic_segmentation", "instance_segmentation", "panoptic_segmentation"],
         *,
-        coarse_semantic_segmentation_head: Optional[CoarseSemanticSegmentationHeadConfig] = None,
+        coarse_semantic_segmentation_heads: Optional[List[CoarseSemanticSegmentationHeadConfig]] = None,
         instance_embedding_head: Optional[InstanceEmbeddingHeadConfig] = None,
         instance_segmentation_config: Optional[InstanceSegmentationConfig] = None,
+        allow_partial_labels: bool = True,  # pylint: disable=unused-argument
+        labeling_types: Optional[Dict[str, str]] = None,
+        class_distribution_per_labeling_type: Optional[Dict[str, npt.NDArray]] = None,
+        class_aggregation_per_labeling_type: Optional[Dict[str, Dict[str, List[str]]]] = None,
+        class_to_id_per_labeling_type: Optional[Dict[str, Dict[str, int]]] = None,
+        unlabeled_class_id: int = -1,
         mask_write_resolution: Literal[  # pylint: disable=unused-argument
             "prefer_higher_score", "point_probability"
         ] = "prefer_higher_score",
-        sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
         save_intermediate_results_dir: Optional[Union[str, Path]] = None,
         tile_merger: Optional[TileMergerConfig] = None,
         **kwargs,
@@ -104,7 +120,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         if mask_write_resolution not in ["prefer_higher_score", "point_probability"]:
             raise ValueError(f"Invalid value for mask_write_resolution: {mask_write_resolution}")
 
-        self.save_hyperparameters()
+        self.save_hyperparameters(ignore=["labeling_types", "save_intermediate_results_dir"])
 
         self._instance_seg_config = instance_segmentation_config or InstanceSegmentationConfig()
 
@@ -137,25 +153,25 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         self._class_to_id = self.class_to_id(id_to_class)
         self._num_classes = len(id_to_class)
         self._class_distribution = class_distribution
+        self._labeling_types = labeling_types
 
         oneformer_3d_head_config = asdict(oneformer_3d_head)
         oneformer_3d_head_config.pop("query_initializers")
 
         self.warmup_epochs = oneformer_3d_head_config.pop("warmup_epochs", 0)
 
-        self.coarse_semantic_seg_head: Optional[CoarseClassificationHead] = None
+        self.coarse_semantic_seg_heads = torch.nn.ModuleDict()
         self.instance_embedding_head: Optional[InstanceEmbeddingHead] = None
 
-        with_coarse_semantic_segmentation = False
-        coarse_id_to_class = None
-        coarse_class_to_id = None
+        if coarse_semantic_segmentation_heads is not None and len(coarse_semantic_segmentation_heads) == 0:
+            coarse_semantic_segmentation_heads = None
 
         for query_initializer_config in oneformer_3d_head.query_initializers:
             if query_initializer_config.type not in ["crown_top", "forest_former_3d", "treeiso_net", "tree_x"]:
                 continue
 
             if (
-                coarse_semantic_segmentation_head is None
+                coarse_semantic_segmentation_heads is None
                 and query_initializer_config.type in ["crown_top", "forest_former_3d", "tree_x"]
                 and (
                     query_initializer_config.target_classes is not None
@@ -164,24 +180,35 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             ):
                 raise ValueError(
                     f"Target or terrain classes were specified for the {query_initializer_config.type} query "
-                    + "initializer but no coarse segmentation head was specified."
+                    + "initializer but no coarse segmentation heads were specified."
                 )
-            if coarse_semantic_segmentation_head is None and query_initializer_config.type == "treeiso_net":
-                raise ValueError("A coarse segmentation head must be specified for treeisoNet query initialization.")
-
-            if coarse_semantic_segmentation_head is not None:
-                self.coarse_semantic_seg_head = CoarseClassificationHead(
-                    self.backbone_model.output_channels(),
-                    class_to_id=self._class_to_id,
-                    class_distribution=class_distribution,
-                    sampling_class_weight=sampling_class_weight,
-                    **asdict(coarse_semantic_segmentation_head),
-                )
-                with_coarse_semantic_segmentation = True
-                coarse_id_to_class = self.coarse_semantic_seg_head.id_to_class()
-                coarse_class_to_id = self.coarse_semantic_seg_head.class_to_id()
+            if coarse_semantic_segmentation_heads is None and query_initializer_config.type == "treeiso_net":
+                raise ValueError("Coarse segmentation heads must be specified for treeisoNet query initialization.")
 
             break
+
+        coarse_id_to_class: Optional[Dict[str, Dict[int, str]]] = None
+        coarse_class_to_id: Optional[Dict[str, Dict[str, int]]] = None
+        if coarse_semantic_segmentation_heads is not None:
+            coarse_id_to_class = {}
+            coarse_class_to_id = {}
+            for head_config in coarse_semantic_segmentation_heads:
+                head_config_dict = asdict(head_config)
+                head_name = head_config_dict.pop("name")
+                coarse_head = CoarseClassificationHead(
+                    self.backbone_model.output_channels(),
+                    allow_partial_labels=allow_partial_labels,
+                    class_to_id=self._class_to_id,
+                    class_distribution=class_distribution,
+                    class_distribution_per_labeling_type=class_distribution_per_labeling_type,
+                    class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+                    class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+                    unlabeled_class_id=unlabeled_class_id,
+                    **head_config_dict,
+                )
+                self.coarse_semantic_seg_heads[head_name] = coarse_head
+                coarse_id_to_class[head_name] = coarse_head.id_to_class()
+                coarse_class_to_id[head_name] = coarse_head.class_to_id()
 
         for query_initializer_config in oneformer_3d_head.query_initializers:
             if query_initializer_config.type not in ["forest_former_3d"]:
@@ -202,21 +229,30 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         self.oneformer_3d_head = OneFormer3DHead(
             input_channels=self.backbone_model.output_channels(),
-            num_classes=self._num_classes,
+            class_to_id=self._class_to_id,
             query_initializers=oneformer_3d_head.query_initializers,
             class_distribution=class_distribution,
             invalid_instance_id=self._instance_seg_config.invalid_instance_id,
             coarse_class_to_id=coarse_class_to_id,
+            allow_partial_labels=allow_partial_labels,
+            class_distribution_per_labeling_type=class_distribution_per_labeling_type,
+            class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+            class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+            unlabeled_class_id=unlabeled_class_id,
             **oneformer_3d_head_config,
         )
 
-        for state_config in self.semantic_segmentation_state(with_coarse_semantic_segmentation):
+        for state_config in self.semantic_segmentation_state(list(self.coarse_semantic_seg_heads.keys())):
             self.add_state_array(**state_config)
 
-        for metric_config in self.semantic_segmentation_metrics(cast(Dict[int, str], id_to_class), coarse_id_to_class):
+        for metric_config in self.semantic_segmentation_metrics(
+            id_to_class, coarse_id_to_class=coarse_id_to_class, unlabeled_class_id=unlabeled_class_id
+        ):
             self.add_metric(**metric_config)
 
-        for output_column_config in self.semantic_segmentation_output_columns(with_coarse_semantic_segmentation):
+        for output_column_config in self.semantic_segmentation_output_columns(
+            list(self.coarse_semantic_seg_heads.keys())
+        ):
             self.add_output_column(**output_column_config)
 
         detection_matching_method = self._instance_seg_config.detection_metric_matching_method
@@ -280,12 +316,13 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         Returns: A dictionary containing the model predictions with the following keys:
             - :code:`"oneformer_3d"`: Dictionary containing the outputs of the OneFormer3D head
             - :code:`"semantic_segmentation"`: Semantic segmentation logits
-            - :code:`"coarse_semantic_segmentation"`: Coarse semantic segmentation logits, if ForestFormer3D or
-              TreeisoNet query initializer is used.
+            - :code:`"semantic_segmentation_target"`: Remapped semantic segmentation labels, if heterogenous labels are
+              provided in :code:`batch`.
+            - :code:`"semantic_segmentation_<head_name>"`: Coarse semantic segmentation logits for each
+              configured coarse head.
+            - :code:`"semantic_segmentation_<head_name>_target"`: Coarse semantic segmentation target labels for
+              each configured coarse head, if labels are provided in :code:`batch`.
             - :code:`"instance_embeddings"`: Instance embedding vectors, if ForestFormer3D query initializer is used.
-            - :code:`"coarse_semantic_segmentation_target"`: Coarse semantic segmentation ground-truth labels
-              computed from the semantic segmentation labels, if ForestFormer3D query initializer is used and
-              labels are provided in :code:`batch`.
 
         Shape:
             - :attr:`points`: :math:`(N, D)`
@@ -310,17 +347,32 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         backbone_features = self.backbone_model(points, batch_indices, point_cloud_sizes)
 
-        output = {}
+        output: Dict[str, Union[torch.Tensor, Dict[str, Any]]] = {}
+        labeling_types = self._labeling_types_for_batch(batch, labeling_types=self._labeling_types)
 
-        semantic_labels = None
-        if self.coarse_semantic_seg_head is not None:
-            output["coarse_semantic_segmentation"] = self.coarse_semantic_seg_head(backbone_features)
-            semantic_labels = torch.argmax(output["coarse_semantic_segmentation"], dim=-1)
+        if "semantic_segmentation_target" in batch:
+            output["semantic_segmentation_target"] = self.oneformer_3d_head.remap_target(
+                cast(torch.Tensor, batch["semantic_segmentation_target"]),
+                batch_indices,
+                labeling_types=labeling_types,
+            )
+
+        semantic_labels = {}
+        for head_name, coarse_head in self.coarse_semantic_seg_heads.items():
+            output[f"semantic_segmentation_{head_name}"] = coarse_head(backbone_features)
+
+            semantic_labels[head_name] = torch.argmax(
+                cast(torch.Tensor, output[f"semantic_segmentation_{head_name}"]), dim=-1
+            )
 
             if "semantic_segmentation_target" in batch:
-                output["coarse_semantic_segmentation_target"] = self.coarse_semantic_seg_head.class_remapping[
-                    cast(torch.Tensor, batch["semantic_segmentation_target"])
-                ]
+                output[f"semantic_segmentation_{head_name}_target"] = cast(
+                    CoarseClassificationHead, coarse_head
+                ).remap_target(
+                    batch["semantic_segmentation_target"],
+                    batch_indices=batch_indices,
+                    labeling_types=labeling_types,
+                )
 
         if self.instance_embedding_head is not None:
             output["instance_embeddings"] = self.instance_embedding_head(backbone_features)
@@ -332,9 +384,9 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 batch_indices,
                 point_cloud_sizes,
                 instance_embeddings=output.get("instance_embeddings"),
-                semantic_labels=semantic_labels,
+                semantic_labels=semantic_labels if len(semantic_labels) > 0 else None,
             )
-            output["semantic_segmentation"] = output["oneformer_3d"]["semantic_segmentation"]
+            output["semantic_segmentation"] = output["oneformer_3d"]["semantic_segmentation"]  # type: ignore[index]
 
         return output
 
@@ -368,13 +420,13 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             loss += local_loss
             loss_dict["oneformer_3d"] = local_loss
 
-        if self.coarse_semantic_seg_head is not None:
-            local_loss = self.coarse_semantic_seg_head.compute_loss(
-                cast(torch.Tensor, batch["coarse_semantic_segmentation"]),
-                cast(torch.Tensor, batch["coarse_semantic_segmentation_target"]),
+        for head_name, coarse_head in self.coarse_semantic_seg_heads.items():
+            local_loss = cast(CoarseClassificationHead, coarse_head).compute_loss(
+                cast(torch.Tensor, batch[f"semantic_segmentation_{head_name}"]),
+                cast(torch.Tensor, batch[f"semantic_segmentation_{head_name}_target"]),
             )
             loss = loss + local_loss
-            loss_dict["coarse_semantic_segmentation"] = local_loss
+            loss_dict[f"semantic_segmentation_{head_name}"] = local_loss
 
         if self.instance_embedding_head is not None:
             local_loss = self.instance_embedding_head.compute_loss(
@@ -447,19 +499,39 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             | :math:`N'` = number of points not selected as model input
             | :math:`I` = number of instances
         """
+        stage = getattr(self.trainer.state.stage, "value")
 
-        batch["semantic_segmentation"] = torch.argmax(batch["semantic_segmentation"], dim=-1).to(torch.long)
+        labeling_types = self._labeling_types_for_batch(batch, labeling_types=self._labeling_types)
 
-        if self.coarse_semantic_seg_head is not None:
-            batch["coarse_semantic_segmentation"] = torch.argmax(batch["coarse_semantic_segmentation"], dim=-1).to(
-                torch.long
+        semantic_target_not_selected = cast(
+            Optional[torch.Tensor], batch.get("semantic_segmentation_target_not_selected")
+        )
+        if "semantic_segmentation_target_not_selected" in batch:
+            batch["semantic_segmentation_target_not_selected"] = self.oneformer_3d_head.remap_target(
+                cast(torch.Tensor, semantic_target_not_selected),
+                cast(torch.Tensor, batch["batch_indices_not_selected"]),
+                labeling_types,
             )
 
-            if "semantic_segmentation_target_not_selected" in batch:
-                batch["coarse_semantic_segmentation_target_not_selected"] = (
-                    self.coarse_semantic_seg_head.class_remapping[batch["semantic_segmentation_target_not_selected"]]
+        for head_name, coarse_head in self.coarse_semantic_seg_heads.items():
+            batch[f"semantic_segmentation_{head_name}"] = torch.argmax(
+                cast(torch.Tensor, batch[f"semantic_segmentation_{head_name}"]), dim=-1
+            ).to(torch.long)
+            if semantic_target_not_selected is not None:
+                batch[f"semantic_segmentation_{head_name}_target_not_selected"] = cast(
+                    CoarseClassificationHead, coarse_head
+                ).remap_target(
+                    semantic_target_not_selected,
+                    cast(torch.Tensor, batch["batch_indices_not_selected"]),
+                    labeling_types,
                 )
 
+        # the following steps should be only applied when the Oneformer3D head is active and are skipped during
+        # pre-training
+        if self._is_in_warmup and stage == "train":
+            return batch
+
+        batch["semantic_segmentation"] = torch.argmax(batch["semantic_segmentation"], dim=-1).to(torch.long)
         return_mask_probabilities = (
             self.hparams["mask_write_resolution"] == "point_probability"
             or self._use_mask_probabilities_for_tile_merging
@@ -565,9 +637,10 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 :code:`"test"` | :code:`"predict"`.
             batch_idx: Index of the input batch.
         """
+
         super()._store_predictions(batch_interpolated, dataset_partition, batch_idx)
 
-        for dataset_id in batch_interpolated["dataset_id"]:
+        for dataset_id in np.unique(batch_interpolated["dataset_id"]):
             dataset_id = cast(str, dataset_id)
             if self.prediction_finished[dataset_partition][dataset_id]:
                 invalid_instance_id = self._instance_seg_config.invalid_instance_id
@@ -584,7 +657,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                     )
                 )
 
-    def save_instance_mask_intermediate_results(  # pylint: disable=too-many-positional-arguments, too-many-locals
+    def save_instance_mask_intermediate_results(  # pylint: disable=too-many-positional-arguments, too-many-locals, too-many-statements
         self,
         batch: Dict[str, Any],
         instance_masks: List[torch.Tensor],
@@ -660,6 +733,14 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             batch_item_mask = np.flatnonzero(batch_indices == tile_idx)
 
             point_cloud = PointCloud(xyz[batch_item_mask], columns=["x", "y", "z"])
+            if "instance_segmentation_target" in batch:
+                point_cloud["instance_segmentation_target"] = (
+                    batch["instance_segmentation_target"].cpu().numpy()[batch_item_mask]
+                )
+            if "semantic_segmentation_target" in batch:
+                point_cloud["semantic_segmentation_target"] = (
+                    batch["semantic_segmentation_target"].cpu().numpy()[batch_item_mask]
+                )
             point_cloud["is_query"] = np.full(len(point_cloud), fill_value=-1, dtype=np.int32)
             instance_queries_point_cloud = PointCloud(
                 xyz[batch_item_mask][point_query_indices[tile_idx]], columns=["x", "y", "z"]
@@ -684,6 +765,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 instance_mask = instance_masks[tile_idx][local_instance_idx].cpu().numpy().astype(np.uint8)
 
                 point_cloud[f"instance_{instance_id}_{instance_score.item():.2f}"] = instance_mask
+                point_cloud = point_cloud.copy()
                 if instance_mask_probabilities[tile_idx] is not None:
                     point_cloud[f"instance_{instance_id}_{instance_score.item():.2f}_prob"] = (
                         instance_mask_probabilities[tile_idx].cpu().numpy()[local_instance_idx]

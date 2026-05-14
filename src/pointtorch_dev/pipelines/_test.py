@@ -6,6 +6,7 @@ from typing import List, Union
 from lightning.pytorch import Trainer, seed_everything
 from lightning.pytorch.callbacks import Callback
 from lightning.pytorch.loggers import CSVLogger, WandbLogger
+import numpy as np
 import torch
 
 from pointtorch_dev.config import EvaluationConfig
@@ -40,11 +41,16 @@ def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-lo
         data_module, config.allow_partial_labels, subset=config.subset  # type: ignore[arg-type]
     )
 
+    # add dummy class distribution to avoid errors in model constructor
+    class_distribution = np.ones(len(data_module.class_map()))
+
     model = load_model_from_checkpoint(
         config.ckpt_path,
         model_inference_config=config.model,
         input_files=data_module.file_paths(downsampled=False),
         instance_segmentation_config=config.instance_segmentation,
+        class_distribution=class_distribution,
+        **heterogeneous_label_kwargs,
     )
     model.eval()
 

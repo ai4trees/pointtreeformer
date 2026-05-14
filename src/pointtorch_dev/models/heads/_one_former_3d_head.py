@@ -43,6 +43,7 @@ from pointtorch_dev.models.blocks.one_former_3d.query_initializers import (
     CrownTopQueryInitializer,
 )
 from pointtorch_dev.operations.torch._mask_matrix_nms import mask_matrix_nms
+from pointtorch_dev.transforms import RemapClasses
 
 
 class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attributes
@@ -55,7 +56,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
     Args:
         input_channels: Number of input feature channels.
-        num_classes: Number of semantic classes to predict.
+        class_to_id: Mapping from detailed class names to numeric class IDs.
         voxel_size: Voxel size for downsampling the input points.
         decoder_config: Configuration for the OneFormer3D query decoder.
         query_initializers: List of configurations for the initialization of the queries.
@@ -82,22 +83,18 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             auxiliary decoder layers. Defaults to :code:`False`, which means that the matching from the last decoder
             layer is used for auxiliary layers.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
-        invalid_class_id: Specifies a target value that is ignored in the loss computation and does not contribute to
-            the input gradient. Defaults to :code:`None`.
-        class_distribution: Array containing the number of points for each semantic class. Defaults to :code:`None`.
-            Must not be :code:`None`, when :code:`semantic_loss_class_weight` is set to a value other than
-            :code:`unweighted`.
-        coarse_class_to_id: Mapping of semantic class names to numeric class IDs for the segmentation head that
-            is used for excluding classes from the instance prediction in the ForestFormer3D or TreeisoNet-style query
-            initialization.  Must be provided if the query initializer type (:code:`query_initializers`
-            constructor argument) is set to :code:`"forest_former_3d"` or :code:`"treeiso_net"`.
+        class_distribution: Array containing the number of points for each semantic class. The class distribution should
+            correspond to the distribution of the model inputs and if the sampling of the model inputs involves any
+            over- or undersampling the class distribution should reflect this. Defaults to :code:`None`. Must not be
+            :code:`None`, when :code:`semantic_loss_class_weight` is set to a value other than :code:`unweighted`.
+        coarse_class_to_id: Mapping that, for each semantic segmentation head that is used in the query initialization,
+            contains a mapping of semantic class names to numeric class IDs.  Must be provided if the query initializer
+            type (:code:`query_initializers` constructor argument) is set to :code:`"treeiso_net"`.
         semantic_loss: Type of semantic loss to be used: :code:`"cross_entropy"` | :code:`"focal"` | :code:`"jaccard"`.
         semantic_loss_exponent: Power term if the Jaccard loss is used or :math:`\gamma` term if the Focal loss is used.
             Ignored if the cross-entropy loss is used.
         semantic_loss_class_weight: Weighting scheme for computing the weight of each class in the loss based on its
             frequency: :code:`"unweighted"` | :code:`"square_root"` | :code:`"linear"`. Defaults to :code:`"linear"`.
-        sampling_class_weight: Weighting scheme used for sampling of model inputs: :code:`"unweighted"` |
-            :code:`"linear"` | :code:`"square_root"`. Defaults to :code:`square_root`.
         semantic_label_smoothing: Amount of label smoothing to apply in the semantic loss computation. Defaults to 0.
         score_loss_iou_threshold: Minimum IoU score predicted instance must have with its matched target instance to be
             included in the computation of the score loss. Defaults to 0.5.
@@ -106,6 +103,22 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         use_voxel_coordinates: Whether to include voxel (x,y,z) coordinates in the decoder input features. When
             enabled, voxel coordinates are concatenated to the backbone features before being passed to the decoder.
             Defaults to :code:`False`.
+        allow_partial_labels: If the dataset contains heterogenous labels, this parameter defines how datasets are
+            handled for which only some classes are compatible with the set of classes used by this head. If set to
+            :code:`True`, only incompatible classes are masked. If set to :code:`False`, the labels for a given point
+            cloud are completely masked if the labeling type includes any incompatible class. Defaults to :code:`True`.
+        class_aggregation_per_labeling_type: If the dataset contains heterogenous labels, where point clouds are labeled
+            with different granularities, this dictionary must be provided. It maps the ID of each labeling type to the
+            corresponding class aggregation. Each class aggregation is represented as a dictionary that maps the names
+            of the aggregated classes to lists of the original, detailed class names. Defaults to :code:`None`.
+        class_to_id_per_labeling_type: If the dataset contains heterogenous labels, where point clouds are labeled with
+            different granularities, this dictionary must be specified. It maps the ID of each labeling type to the
+            corresponding mapping from class names to numeric class IDs. Defaults to :code:`None`.
+        class_distribution_per_labeling_type: If the dataset contains heterogeneous labels, this dictionary may be
+            specified to provide the expected number of points for each class in each labeling type. If given, these
+            distributions are remapped to the full target label space before computing loss weights.
+        unlabeled_class_id: Specifies a target value that is ignored in the loss computation and does not contribute to
+            the input gradient. Must be provided if heterogeneous labels are used. Defaults to :code:`None`.
 
     Raises:
         ValueError: If no query initializers are specified.
@@ -114,12 +127,14 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         ValueError: If a learned query initializer is used together with a matcher other than Hungarian matching.
         ValueError: If :code:`coarse_class_to_id` is :code:`None` and the specified query initializer type requires
             coarse semantic class mappings.
+        ValueError: If a query initializer specifies target classes but no semantic masking head.
+        KeyError: If invalid semantic masking heads are specified in the query initializer configs.
     """
 
     def __init__(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals, too-many-branches, too-many-statements
         self,
         input_channels: int,
-        num_classes: int,
+        class_to_id: Dict[str, int],
         voxel_size: float,
         decoder_config: OneFormer3DQueryDecoderConfig,
         query_initializers: List[OneFormer3DQueryInitializerConfig],
@@ -138,17 +153,20 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         instance_score_loss_weight: float = 0.5,
         rematch_auxiliary_layers: bool = False,
         invalid_instance_id: int = -1,
-        invalid_class_id: Optional[int] = None,
         class_distribution: Optional[npt.NDArray] = None,
-        coarse_class_to_id: Optional[Dict[str, int]] = None,
+        coarse_class_to_id: Optional[Dict[str, Dict[str, int]]] = None,
         semantic_loss: Literal["cross_entropy", "focal", "jaccard"] = "cross_entropy",
         semantic_loss_exponent: float = 1.0,
         semantic_loss_class_weight: Literal["unweighted", "square_root", "linear"] = "linear",
-        sampling_class_weight: Literal["unweighted", "linear", "square_root"] = "square_root",
         semantic_label_smoothing: float = 0.0,
         score_loss_iou_threshold: float = 0.5,
         compute_loss_on_point_level: bool = False,
         use_voxel_coordinates: bool = False,
+        allow_partial_labels: bool = True,
+        class_aggregation_per_labeling_type: Optional[Dict[str, Dict[str, List[str]]]] = None,
+        class_to_id_per_labeling_type: Optional[Dict[str, Dict[str, int]]] = None,
+        class_distribution_per_labeling_type: Optional[Dict[str, npt.NDArray]] = None,
+        unlabeled_class_id: Optional[int] = None,
     ):
         super().__init__()
 
@@ -160,9 +178,31 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         self.point_score_threshold = point_score_threshold
         self.non_maximum_supression = non_maximum_supression
         self.matrix_nms_kernel = matrix_nms_kernel
-        self.num_classes = num_classes
+        self.num_classes = len(class_to_id)
         self.score_loss_iou_threshold = score_loss_iou_threshold
         self.compute_loss_on_point_level = compute_loss_on_point_level
+
+        if (class_aggregation_per_labeling_type is None) != (class_to_id_per_labeling_type is None):
+            raise ValueError(
+                "class_aggregation_per_labeling_type and class_to_id_per_labeling_type must be specified together."
+            )
+
+        if unlabeled_class_id is None and (
+            class_aggregation_per_labeling_type is not None or class_to_id_per_labeling_type is not None
+        ):
+            raise ValueError("An unlabeled class ID must be specified when using heterogenous labels.")
+
+        self._allow_partial_labels = allow_partial_labels
+
+        self._remap_classes_transform: Optional[RemapClasses] = None
+        if class_aggregation_per_labeling_type is not None:
+            self._remap_classes_transform = RemapClasses(
+                class_to_id,
+                classes_to_aggregate=None,
+                class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+                class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+                unlabeled_class_id=unlabeled_class_id if unlabeled_class_id is not None else -1,
+            )
 
         if isinstance(decoder_config, OneFormer3DQueryDecoderConfig):
             decoder_config_dict = asdict(decoder_config)
@@ -181,6 +221,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         self.matcher_type = matcher_config_dict.pop("type")
 
         self.query_initializer_types: List[str] = []
+        self.query_initializer_semantic_masking: List[Optional[str]] = []
         self.query_initializers = nn.ModuleList()
 
         if len(query_initializers) == 0:
@@ -193,18 +234,28 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             key=lambda initializer_config: initializer_config.type == "forest_former_3d",
         )
         self.query_initializer_types = [query_initializer.type for query_initializer in query_initializers]
-        if "treeiso_net" in self.query_initializer_types and coarse_class_to_id is None:
-            raise ValueError("coarse_class_to_id must be specified for TreeisoNet query initializer.")
 
         for initializer_config in query_initializers:
             query_initializer_config_dict = asdict(initializer_config)
             query_initializer_type = query_initializer_config_dict.pop("type")
+            semantic_masking_head = query_initializer_config_dict.pop("semantic_masking_head", None)
+            self.query_initializer_semantic_masking.append(semantic_masking_head)
+
+            selected_coarse_class_to_id = None
+            if query_initializer_config_dict.get("target_classes") is not None and semantic_masking_head is None:
+                raise ValueError("semantic_masking_head must be specified when target_classes are set.")
+            if semantic_masking_head is not None:
+                if coarse_class_to_id is None or semantic_masking_head not in coarse_class_to_id:
+                    raise KeyError(f"Unknown semantic masking head: {semantic_masking_head}.")
+                selected_coarse_class_to_id = coarse_class_to_id[semantic_masking_head]
+            elif query_initializer_type == "treeiso_net":
+                raise ValueError("coarse_class_to_id must be specified for TreeisoNet query initializer.")
 
             if query_initializer_type == "learned_queries":
                 self.query_initializers.append(
                     LearnedQueriesInitializer(
                         embedding_dim=decoder_config_dict["embedding_dim"],
-                        num_classes=num_classes,
+                        num_classes=self.num_classes,
                         **query_initializer_config_dict,
                     )
                 )
@@ -213,7 +264,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     VoxelSamplingQueryInitializer(
                         input_channels=input_channels,
                         embedding_dim=decoder_config_dict["embedding_dim"],
-                        num_classes=num_classes,
+                        num_classes=self.num_classes,
                         **query_initializer_config_dict,
                     )
                 )
@@ -222,8 +273,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     CrownTopQueryInitializer(
                         input_channels=input_channels,
                         embedding_dim=decoder_config_dict["embedding_dim"],
-                        num_classes=num_classes,
-                        class_to_id=coarse_class_to_id,
+                        num_classes=self.num_classes,
+                        class_to_id=selected_coarse_class_to_id,
                         **query_initializer_config_dict,
                     )
                 )
@@ -232,8 +283,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     ForestFormer3DQueryInitializer(
                         input_channels=input_channels,
                         embedding_dim=decoder_config_dict["embedding_dim"],
-                        num_classes=num_classes,
-                        class_to_id=coarse_class_to_id,
+                        num_classes=self.num_classes,
+                        class_to_id=selected_coarse_class_to_id,
                         **query_initializer_config_dict,
                     )
                 )
@@ -242,8 +293,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     TreeisoNetQueryInitializer(
                         input_channels=input_channels,
                         embedding_dim=decoder_config_dict["embedding_dim"],
-                        num_classes=num_classes,
-                        class_to_id=cast(Dict[str, int], coarse_class_to_id),
+                        num_classes=self.num_classes,
+                        class_to_id=cast(Dict[str, int], selected_coarse_class_to_id),
                         **query_initializer_config_dict,
                     )
                 )
@@ -252,8 +303,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     TreeXQueryInitializer(
                         input_channels=input_channels,
                         embedding_dim=decoder_config_dict["embedding_dim"],
-                        num_classes=num_classes,
-                        class_to_id=coarse_class_to_id,
+                        num_classes=self.num_classes,
+                        class_to_id=selected_coarse_class_to_id,
                         **query_initializer_config_dict,
                     )
                 )
@@ -277,35 +328,47 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
         semantic_loss_class_weights = None
         if semantic_loss_class_weight != "unweighted":
-            if class_distribution is None:
+            if class_distribution is None and class_distribution_per_labeling_type is None:
                 raise ValueError(
                     f"Class distribution must be specified for {semantic_loss_class_weight} class weighting."
                 )
-            if len(class_distribution) != num_classes:
+            if class_distribution is not None and len(class_distribution) != len(class_to_id):
                 raise ValueError("Length of class distribution must be equal to the number of classes.")
 
+            if class_distribution_per_labeling_type is not None:
+                if self._remap_classes_transform is None:
+                    raise ValueError(
+                        "Class aggregation and class to ID mappings must be specified when providing class "
+                        + "distributions per labeling type."
+                    )
+                class_distribution = self._remap_classes_transform.aggregate_class_distributions(
+                    class_distribution_per_labeling_type, allow_partial_labels=allow_partial_labels
+                )
+
+            # we set the sampling weight to unweighted because the input class distribution should already correspond
+            # to the adjusted class distributions after input sampling
             semantic_loss_class_weights = loss_class_weights(
-                semantic_loss_class_weight, class_distribution, sampling_weight=sampling_class_weight
+                semantic_loss_class_weight, cast(npt.NDArray, class_distribution), sampling_weight="unweighted"
             )
 
         self._semantic_loss: SemanticSegmentationLoss
         if semantic_loss == "focal":
             self._semantic_loss = FocalLoss(
                 gamma=semantic_loss_exponent,
-                ignore_index=invalid_class_id,
+                ignore_index=unlabeled_class_id,
                 label_smoothing=semantic_label_smoothing,
                 weight=semantic_loss_class_weights,
             )
         elif semantic_loss == "jaccard":
             self._semantic_loss = JaccardLoss(
-                ignore_index=invalid_class_id,
+                ignore_index=unlabeled_class_id,
                 label_smoothing=semantic_label_smoothing,
                 power=semantic_loss_exponent,
                 weight=semantic_loss_class_weights,
             )
         else:
             self._semantic_loss = CrossEntropyLoss(
-                ignore_index=invalid_class_id,
+                ignore_index=unlabeled_class_id,
                 label_smoothing=semantic_label_smoothing,
                 weight=semantic_loss_class_weights,
             )
@@ -539,7 +602,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         point_cloud_sizes: torch.Tensor,
         *,
         instance_embeddings: Optional[torch.Tensor] = None,
-        semantic_labels: Optional[torch.Tensor] = None,
+        semantic_labels: Optional[Dict[str, torch.Tensor]] = None,
     ) -> Dict[
         str,
         Union[
@@ -560,10 +623,9 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             instance_embeddings: Per-point embedding vectors that encode instance information and are used in the
                 ForestFormer3D query initialization. Defaults to :code:`None`. Must be provided if any query initializer
                 in :code:`query_initializers` is set to :code:`"forest_former_3d"`.
-            semantic_labels: Semantic labels to be used for excluding classes from the instance prediction in the
-                ForestFormer3D or TreeisoNet-style query initialization. Defaults to :code:`None`. Must be provided if
-                any query initializer in :code:`query_initializers` (constructor argument) is set to
-                :code:`"forest_former_3d"` or :code:`"treeiso_net"`..
+            semantic_labels: Mapping containing the semantic labels to be used for excluding classes from the instance
+                prediction in the query initialization. The keys of the mapping are the names of the coarse segmentation
+                heads. Defaults to :code:`None`.
 
         Returns: A dictionary with the following keys:
             - :code:`decoder_output`: List of the query decoder outputs. For more details, see the documentation of the
@@ -641,17 +703,28 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             downsampled_instance_embeddings = instance_embeddings[selected_indices]
         else:
             downsampled_instance_embeddings = None
+        downsampled_semantic_labels: Dict[Optional[str], torch.Tensor] = {}
         if semantic_labels is not None:
-            downsampled_semantic_labels = majority_voting(semantic_labels[sorting_indices], voxel_batch_indices)
-        else:
-            downsampled_semantic_labels = None
+            for query_initializer_type, semantic_head_name in zip(
+                self.query_initializer_types, self.query_initializer_semantic_masking
+            ):
+                if (
+                    semantic_head_name is not None
+                    and semantic_head_name not in downsampled_semantic_labels
+                    and query_initializer_type != "tree_x"  # tree X uses full resolution labels
+                ):
+                    downsampled_semantic_labels[semantic_head_name] = majority_voting(
+                        semantic_labels[semantic_head_name][sorting_indices], voxel_batch_indices
+                    )
 
         voxel_indices = (xyz_downsampled // self.voxel_size).to(torch.long)
 
         queries_list: List[List[torch.Tensor]] = []
         voxel_query_indices_list: List[Optional[List[torch.Tensor]]] = []
 
-        for query_initializer_type, query_initializer in zip(self.query_initializer_types, self.query_initializers):
+        for query_initializer_type, query_initializer, semantic_masking_head in zip(
+            self.query_initializer_types, self.query_initializers, self.query_initializer_semantic_masking
+        ):
             if query_initializer_type == "learned_queries":
                 queries = query_initializer(downsampled_point_cloud_sizes)
                 voxel_query_indices = None
@@ -668,7 +741,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     xyz_downsampled,
                     downsampled_batch_indices,
                     downsampled_point_cloud_sizes,
-                    semantic_labels=downsampled_semantic_labels,
+                    semantic_labels=downsampled_semantic_labels.get(semantic_masking_head),
                 )
             elif query_initializer_type == "forest_former_3d":
                 if instance_embeddings is None:
@@ -693,7 +766,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     downsampled_instance_embeddings,
                     downsampled_batch_indices,
                     downsampled_point_cloud_sizes,
-                    semantic_labels=downsampled_semantic_labels,
+                    semantic_labels=downsampled_semantic_labels.get(semantic_masking_head),
                     input_xyz=xyz_downsampled,
                     other_query_indices=other_query_indices,
                 )
@@ -703,18 +776,22 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 queries, voxel_query_indices = query_initializer(
                     xyz_downsampled,
                     downsampled_features,
-                    downsampled_semantic_labels,
+                    downsampled_semantic_labels.get(semantic_masking_head),
                     downsampled_batch_indices,
                     downsampled_point_cloud_sizes,
                 )
             elif query_initializer_type == "tree_x":
+                selected_semantic_labels = None
+                if semantic_labels is not None and semantic_masking_head is not None:
+                    selected_semantic_labels = semantic_labels[semantic_masking_head]
+
                 queries, voxel_query_indices = query_initializer(
                     downsampled_features,
                     input_points[:, :3],
                     xyz_downsampled,
                     point_cloud_sizes,
                     downsampled_point_cloud_sizes,
-                    semantic_labels=semantic_labels,
+                    semantic_labels=selected_semantic_labels,
                 )
             else:
                 raise ValueError(f"Unknown query initializer type: {query_initializer_type}")
@@ -754,6 +831,49 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             "point_to_voxel": selected_indices,
             "voxel_query_indices": voxel_query_indices,
         }
+
+    def remap_target(
+        self,
+        target: torch.Tensor,
+        batch_indices: torch.Tensor,
+        labeling_types: Optional[List[str]] = None,
+    ) -> torch.Tensor:
+        r"""
+        Remaps semantic targets to the label space predicted by this head. Labels that cannot be remapped
+        are set to the head's unlabeled class ID and are ignored by the loss.
+
+        Args:
+            target: Target tensor to remap.
+            batch_indices: Indices assigning each point in :code:`target` to a batch item.
+            labeling_types: Labeling type of each batch item for heterogeneous-label datasets. If :code:`None`, the
+                targets are assumed to already use the full detailed label space.
+
+        Returns:
+            Remapped target tensor.
+
+        Shape:
+            - | :code:`target`: :math:`(N)`
+            - | :code:`batch_indices`: :math:`(N)`
+            - | :code:`labeling_types`: :math:`(B)`
+            - | Output: :math:`(N)`.
+              |
+              | where
+              |
+              | :math:`N` = number of points
+              | :math:`B` = batch size
+        """
+        if self._remap_classes_transform is None:
+            return target
+
+        return cast(
+            torch.Tensor,
+            self._remap_classes_transform(
+                target,
+                labeling_types=labeling_types,
+                batch_indices=batch_indices,
+                allow_partial_labels=self._allow_partial_labels,
+            ),
+        )
 
     def compute_loss(  # pylint: disable=too-many-locals, too-many-positional-arguments
         self,

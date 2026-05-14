@@ -1,6 +1,6 @@
 """Mock dataloader."""
 
-__all__ = ["DummyTreesDataloader", "PassthroughDataloader"]
+__all__ = ["DummyTreesDataloader", "HeterogeneousLabelsDataloader", "PassthroughDataloader"]
 
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -337,3 +337,93 @@ class PassthroughDataloader:
                 batch[key] = torch.from_numpy(value).to(self._device)
 
         return batch
+
+
+class HeterogeneousLabelsDataloader(PassthroughDataloader):
+    """Mock dataloader with one detailed-labeled and one binary-labeled point cloud."""
+
+    def __init__(
+        self,
+        device: str,
+        instance_segmentation_target: Optional[torch.Tensor] = None,
+        instance_size_ratios: Optional[List[Dict[int, float]]] = None,
+    ):
+        self._device = device
+        if instance_segmentation_target is None:
+            instance_segmentation_target = torch.full((7,), fill_value=-1, dtype=torch.long, device=device)
+        if instance_size_ratios is None:
+            instance_size_ratios = [{}, {}]
+
+        id_to_class = {0: "terrain", 1: "stem", 2: "crown"}
+
+        super().__init__(
+            [self._batch_data(instance_segmentation_target, instance_size_ratios)],
+            id_to_class,
+            device,
+        )
+
+    def labeling_types(self) -> Dict[str, str]:
+        return {"detailed_dataset": "detailed", "binary_dataset": "binary"}
+
+    def class_distribution_per_labeling_type(self) -> Dict[str, npt.NDArray]:
+        return {
+            "detailed": np.array([2, 1, 1], dtype=np.int64),
+            "binary": np.array([2, 1], dtype=np.int64),
+        }
+
+    def class_distribution(self) -> npt.NDArray:
+        return self.class_distribution_per_labeling_type()["detailed"]
+
+    def class_aggregation_per_labeling_type(self) -> Dict[str, Dict[str, List[str]]]:
+        return {
+            "detailed": {"terrain": ["terrain"], "stem": ["stem"], "crown": ["crown"]},
+            "binary": {"terrain": ["terrain"], "tree": ["stem", "crown"]},
+        }
+
+    def class_to_id_per_labeling_type(self) -> Dict[str, Dict[str, int]]:
+        return {
+            "detailed": {"terrain": 0, "stem": 1, "crown": 2},
+            "binary": {"terrain": 0, "tree": 1},
+        }
+
+    def expected_remapped_binary_target(self) -> npt.NDArray:
+        return np.array([0, -1, 0], dtype=np.int64)
+
+    def _batch_data(
+        self, instance_segmentation_target: torch.Tensor, instance_size_ratios: List[Dict[int, float]]
+    ) -> Dict[str, Any]:
+        return {
+            "points": torch.tensor(
+                [
+                    [0.00, 0.00, 0.00],
+                    [0.03, 0.00, 0.00],
+                    [0.06, 0.00, 0.00],
+                    [0.09, 0.00, 0.00],
+                    [0.00, 0.03, 0.00],
+                    [0.03, 0.03, 0.00],
+                    [0.06, 0.03, 0.00],
+                ],
+                dtype=torch.float,
+                device=self._device,
+            ),
+            "points_not_selected": torch.empty((0, 3), dtype=torch.float, device=self._device),
+            "batch_indices": torch.tensor([0, 0, 0, 0, 1, 1, 1], dtype=torch.long, device=self._device),
+            "batch_indices_not_selected": torch.empty((0,), dtype=torch.long, device=self._device),
+            "point_cloud_sizes": torch.tensor([4, 3], dtype=torch.long, device=self._device),
+            "point_cloud_sizes_not_selected": torch.tensor([0, 0], dtype=torch.long, device=self._device),
+            "dataset_id": ["detailed_dataset", "binary_dataset"],
+            "tile_center": torch.tensor([[0.045, 0.0, 0.0], [0.03, 0.03, 0.0]], dtype=torch.float, device=self._device),
+            "semantic_segmentation_target": torch.tensor([0, 1, 2, 1, 0, 1, 0], dtype=torch.long, device=self._device),
+            "semantic_segmentation_target_not_selected": torch.empty((0,), dtype=torch.long, device=self._device),
+            "instance_segmentation_target": instance_segmentation_target,
+            "instance_segmentation_target_not_selected": torch.empty((0,), dtype=torch.long, device=self._device),
+            "instance_size_ratios": instance_size_ratios,
+            "indices": torch.tensor([0, 1, 2, 3, 0, 1, 2], dtype=torch.long, device=self._device),
+            "indices_not_selected": torch.empty((0,), dtype=torch.long, device=self._device),
+            "is_in_center": torch.ones((7,), dtype=torch.bool, device=self._device),
+            "is_in_center_not_selected": torch.empty((0,), dtype=torch.bool, device=self._device),
+            "is_in_overlap": torch.zeros((7,), dtype=torch.bool, device=self._device),
+            "is_in_overlap_not_selected": torch.empty((0,), dtype=torch.bool, device=self._device),
+            "is_in_buffer": torch.zeros((7,), dtype=torch.bool, device=self._device),
+            "is_in_buffer_not_selected": torch.empty((0,), dtype=torch.bool, device=self._device),
+        }

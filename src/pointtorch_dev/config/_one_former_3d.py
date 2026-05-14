@@ -125,6 +125,7 @@ class ForestFormer3DQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
 
     type: str = "forest_former_3d"
     num_instance_queries: int = MISSING
+    semantic_masking_head: Optional[str] = None
     target_classes: Optional[List[str]] = None
     adaptive_num_instance_queries: bool = False
     terrain_classes: Optional[List[str]] = None
@@ -145,6 +146,7 @@ class TreeisoNetQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
 
     type: str = "treeiso_net"
     target_classes: List[str] = MISSING
+    semantic_masking_head: str = MISSING
     grid_size: float = 0.2
     max_connection_distance: float = 0.0
     use_stem_features: bool = True
@@ -160,6 +162,7 @@ class TreeXQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     type: str = "tree_x"
     target_classes: Optional[List[str]] = None
     terrain_classes: Optional[List[str]] = None
+    semantic_masking_head: Optional[str] = None
     tree_x_preset: Optional[str] = None
     csf_terrain_classification_threshold: Optional[float] = None
     csf_tree_classification_threshold: Optional[float] = None
@@ -216,6 +219,7 @@ class CrownTopQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
 
     type: str = "crown_top"
     target_classes: Optional[List[str]] = None
+    semantic_masking_head: Optional[str] = None
     grid_size: float = 0.2
     min_distance_crown_tops: float = 2
     min_points_crown_detection: float = 50

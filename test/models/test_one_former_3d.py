@@ -17,6 +17,7 @@ import torch
 
 from pointtorch_dev.config import (
     OneFormer3DHeadConfig,
+    OneFormer3DQueryDecoderConfig,
     OneFormer3DQueryInitializerConfig,
     VoxelSamplingQueryInitializerConfig,
     LearnedQueryInitializerConfig,
@@ -40,7 +41,8 @@ from pointtorch_dev.config.tile_mergers import (
 
 from pointtorch_dev.models import Oneformer3D, PredictionWriter
 
-from .mock_dataloader import DummyTreesDataloader
+from .mock_dataloader import DummyTreesDataloader, HeterogeneousLabelsDataloader
+from .mock_models import MockBackboneModel
 from .templates import template_test_reproducibility
 
 # Set CUBLAS workspace configuration for reproducibility before any CUDA operations
@@ -80,7 +82,7 @@ class TestOneformer3d:
             voxel_size=voxel_size,
         )
 
-        coarse_semantic_segmentation_head = None
+        coarse_semantic_segmentation_heads = None
         instance_embedding_head = None
         instance_seg_config = InstanceSegmentationConfig()
 
@@ -92,9 +94,11 @@ class TestOneformer3d:
             query_initializer = ForestFormer3DQueryInitializerConfig(
                 num_instance_queries=15,
             )
-            coarse_semantic_segmentation_head = CoarseSemanticSegmentationHeadConfig(
-                classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
-            )
+            coarse_semantic_segmentation_heads = [
+                CoarseSemanticSegmentationHeadConfig(
+                    name="coarse", classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
+                )
+            ]
             instance_embedding_head = InstanceEmbeddingHeadConfig()
 
         if matcher_type == "hungarian":
@@ -126,7 +130,7 @@ class TestOneformer3d:
             id_to_class=dataloader.id_to_class(),
             oneformer_3d_head=oneformer_3d_head,
             task="panoptic_segmentation",
-            coarse_semantic_segmentation_head=coarse_semantic_segmentation_head,
+            coarse_semantic_segmentation_heads=coarse_semantic_segmentation_heads,
             instance_embedding_head=instance_embedding_head,
             instance_segmentation_config=instance_seg_config,
             learning_rate=0.001,
@@ -261,20 +265,26 @@ class TestOneformer3d:
         class_distribution = np.array([1, 1, 1, 1], dtype=np.int64)
 
         query_initializer_configs = []
-        coarse_semantic_segmentation_head_config = None
+        coarse_semantic_segmentation_heads = None
         instance_embedding_head_config = None
 
         for query_initializer in query_initializers:
             if query_initializer == "crown_top":
-                query_initializer_configs.append(CrownTopQueryInitializerConfig(target_classes=["tree"]))
+                query_initializer_configs.append(
+                    CrownTopQueryInitializerConfig(target_classes=["tree"], semantic_masking_head="coarse")
+                )
             elif query_initializer == "forest_former_3d":
                 instance_embedding_head_config = InstanceEmbeddingHeadConfig()
 
                 query_initializer_configs.append(
-                    ForestFormer3DQueryInitializerConfig(num_instance_queries=10, target_classes=["tree"])
+                    ForestFormer3DQueryInitializerConfig(
+                        num_instance_queries=10, target_classes=["tree"], semantic_masking_head="coarse"
+                    )
                 )
             elif query_initializer == "treeiso_net":
-                query_initializer_configs.append(TreeisoNetQueryInitializerConfig(target_classes=["tree"]))
+                query_initializer_configs.append(
+                    TreeisoNetQueryInitializerConfig(target_classes=["tree"], semantic_masking_head="coarse")
+                )
             elif query_initializer == "tree_x":
                 query_initializer_configs.append(TreeXQueryInitializerConfig())
             elif query_initializer == "voxel":
@@ -295,9 +305,9 @@ class TestOneformer3d:
                 "tree": ["tree trunk", "tree crown"],
             }
 
-            coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
-                classes_to_aggregate=classes_to_aggregate
-            )
+            coarse_semantic_segmentation_heads = [
+                CoarseSemanticSegmentationHeadConfig(name="coarse", classes_to_aggregate=classes_to_aggregate)
+            ]
 
         oneformer_3d_head = OneFormer3DHeadConfig(
             voxel_size=voxel_size,
@@ -315,7 +325,7 @@ class TestOneformer3d:
             id_to_class=id_to_class,
             oneformer_3d_head=oneformer_3d_head,
             task="panoptic_segmentation",
-            coarse_semantic_segmentation_head=coarse_semantic_segmentation_head_config,
+            coarse_semantic_segmentation_heads=coarse_semantic_segmentation_heads,
             instance_embedding_head=instance_embedding_head_config,
         ).to(device)
 
@@ -347,11 +357,75 @@ class TestOneformer3d:
         assert "oneformer_3d" in output
 
         if "forest_former_3d" in query_initializers:
-            assert "coarse_semantic_segmentation" in output
-            assert (num_points, len(classes_to_aggregate)) == output["coarse_semantic_segmentation"].shape
+            assert "semantic_segmentation_coarse" in output
+            assert (num_points, len(classes_to_aggregate)) == output["semantic_segmentation_coarse"].shape
 
             assert "instance_embeddings" in output
             assert (num_points, instance_embedding_head_config.embedding_dim) == output["instance_embeddings"].shape
+
+    @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_training_with_heterogenous_semantic_labels(self, device: str, cache_dir: Path):
+        train_dataloader = HeterogeneousLabelsDataloader(device)
+        val_dataloader = HeterogeneousLabelsDataloader(device)
+
+        oneformer_3d_head = OneFormer3DHeadConfig(
+            voxel_size=0.01,
+            query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=2)],
+            matcher_config=HungarianMatcherConfig(),
+            max_instances=5,
+            min_points_per_instance=0,
+            decoder_config=OneFormer3DQueryDecoderConfig(
+                embedding_dim=32,
+                mlp_hidden_dim=64,
+                num_layers=1,
+                num_heads=4,
+            ),
+        )
+
+        model = Oneformer3D(
+            backbone_model=UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.01),
+            class_distribution=train_dataloader.class_distribution(),
+            epochs=1,
+            id_to_class=train_dataloader.id_to_class(),
+            oneformer_3d_head=oneformer_3d_head,
+            task="panoptic_segmentation",
+            labeling_types=train_dataloader.labeling_types(),
+            class_distribution_per_labeling_type=train_dataloader.class_distribution_per_labeling_type(),
+            class_aggregation_per_labeling_type=train_dataloader.class_aggregation_per_labeling_type(),
+            class_to_id_per_labeling_type=train_dataloader.class_to_id_per_labeling_type(),
+            compute_train_metrics=False,
+        ).to(device)
+        model.backbone_model = MockBackboneModel(3, 32).to(device)
+
+        log_dir = cache_dir / "logs"
+        checkpoint_dir = cache_dir / "checkpoints"
+
+        trainer = Trainer(
+            max_epochs=1,
+            limit_train_batches=1,
+            limit_val_batches=1,
+            enable_checkpointing=False,
+            enable_model_summary=False,
+            num_sanity_val_steps=0,
+            deterministic=True,
+            benchmark=False,
+            inference_mode=False,
+            default_root_dir=checkpoint_dir,
+            logger=CSVLogger(log_dir, name="test"),
+            enable_progress_bar=False,
+        )
+
+        trainer.fit(model=model, train_dataloaders=train_dataloader, val_dataloaders=[val_dataloader])
+
+        np.testing.assert_array_equal(
+            model.state_array_semantic_segmentation_target["val"]["binary_dataset"],
+            val_dataloader.expected_remapped_binary_target(),
+        )
+
+        metrics = pd.read_csv(log_dir / "test/version_0/metrics.csv")
+
+        assert "val/total/m_iou" in metrics
+        assert not metrics["val/total/m_iou"].dropna().empty
 
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
     def test_reproducibility(  # pylint: disable=too-many-locals
@@ -372,9 +446,11 @@ class TestOneformer3d:
 
         seed_everything(42)
 
-        coarse_semantic_segmentation_head = CoarseSemanticSegmentationHeadConfig(
-            classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
-        )
+        coarse_semantic_segmentation_heads = [
+            CoarseSemanticSegmentationHeadConfig(
+                name="coarse", classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
+            )
+        ]
 
         instance_embedding_head = InstanceEmbeddingHeadConfig()
 
@@ -398,7 +474,7 @@ class TestOneformer3d:
             id_to_class=dataloader.id_to_class(),
             oneformer_3d_head=oneformer_3d_head,
             task="panoptic_segmentation",
-            coarse_semantic_segmentation_head=coarse_semantic_segmentation_head,
+            coarse_semantic_segmentation_heads=coarse_semantic_segmentation_heads,
             instance_embedding_head=instance_embedding_head,
             instance_segmentation_config=InstanceSegmentationConfig(),
             learning_rate=0.01,
@@ -437,10 +513,10 @@ class TestOneformer3d:
     @pytest.mark.parametrize(
         "query_initializer",
         (
-            ForestFormer3DQueryInitializerConfig(target_classes=["tree"]),
-            CrownTopQueryInitializerConfig(target_classes=["tree"]),
-            TreeXQueryInitializerConfig(target_classes=["tree"]),
-            TreeisoNetQueryInitializerConfig(target_classes=["tree"]),
+            ForestFormer3DQueryInitializerConfig(target_classes=["tree"], semantic_masking_head="coarse"),
+            CrownTopQueryInitializerConfig(target_classes=["tree"], semantic_masking_head="coarse"),
+            TreeXQueryInitializerConfig(target_classes=["tree"], semantic_masking_head="coarse"),
+            TreeisoNetQueryInitializerConfig(target_classes=["tree"], semantic_masking_head="coarse"),
         ),
     )
     def test_missing_coarse_head(self, query_initializer: OneFormer3DQueryInitializerConfig):
@@ -461,7 +537,7 @@ class TestOneformer3d:
                 id_to_class={0: "tree", 1: "non-tree"},
                 oneformer_3d_head=oneformer_3d_head,
                 task="instance_segmentation",
-                coarse_semantic_segmentation_head=None,
+                coarse_semantic_segmentation_heads=None,
             )
 
     def test_invalid_merger_config(self):

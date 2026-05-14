@@ -136,6 +136,8 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
     model_config_dict = {field.name: getattr(config.model, field.name) for field in fields(config.model)}
     model_config_dict.pop("backbone_model")
     model_config_dict.pop("tile_merger", None)
+    heterogeneous_label_kwargs.pop("class_distribution_per_labeling_type", None)
+    model_config_dict.update(heterogeneous_label_kwargs)
     model_config_dict["epochs"] = config.epochs
     model_config_dict["id_to_class"] = data_module.class_map()
     model_config_dict["input_files"] = [
@@ -158,6 +160,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
             instance_segmentation_config=config.instance_segmentation,
             task=config.task,  # type: ignore[arg-type]
             seed=config.seed,
+            class_distribution_per_labeling_type=class_distribution_per_labeling_type,
             **model_config_dict,
         )
     elif isinstance(config.model, PointGroupModelConfig):
@@ -168,6 +171,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
             class_distribution=class_distribution,
             instance_segmentation_config=config.instance_segmentation,
             seed=config.seed,
+            class_distribution_per_labeling_type=class_distribution_per_labeling_type,
             **model_config_dict,
         )
     else:
@@ -176,6 +180,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
             class_distribution=class_distribution,  # type: ignore[arg-type]
             task=config.task,  # type: ignore[arg-type]
             seed=config.seed,
+            class_distribution_per_labeling_type=class_distribution_per_labeling_type,
             **model_config_dict,
         )
 

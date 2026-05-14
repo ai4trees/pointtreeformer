@@ -36,6 +36,7 @@ class CoarseSemanticSegmentationHeadConfig:
     Configuration for a coarse semantic segmentation head.
     """
 
+    name: str = MISSING
     classes_to_aggregate: Dict[str, List[str]] = MISSING
     hidden_layers: int = 1
     label_smoothing: float = 0.0

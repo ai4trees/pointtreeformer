@@ -57,7 +57,7 @@ class TestBaseModel:
 
         semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy")
         coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
-            classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
+            name="coarse", classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
         )
 
         instance_embedding_head_config = InstanceEmbeddingHeadConfig()
@@ -68,7 +68,7 @@ class TestBaseModel:
             epochs=1,
             task="panoptic_segmentation",
             semantic_segmentation_head=semantic_segmentation_head_config,
-            coarse_semantic_segmentation_head=coarse_semantic_segmentation_head_config,
+            coarse_semantic_segmentation_heads=[coarse_semantic_segmentation_head_config],
             instance_embedding_head=instance_embedding_head_config,
             score_net=score_net_config,
             class_distribution=dataloader.class_distribution(),
@@ -78,9 +78,10 @@ class TestBaseModel:
 
         model.backbone_model = MockBackboneModel(5, 5, pass_through=True).to(device)
         model.semantic_seg_head = MockClassificationHead(
-            num_classes=len(dataloader.id_to_class()), classification_channel=3
+            model.semantic_seg_head, num_classes=len(dataloader.id_to_class()), classification_channel=3
         ).to(device)
-        model.coarse_semantic_seg_head = MockClassificationHead(
+        model.coarse_semantic_seg_heads["coarse"] = MockClassificationHead(
+            model.coarse_semantic_seg_heads["coarse"],
             classification_channel=3,
             num_classes=len(dataloader.id_to_class()),
             classes_to_aggregate={0: [0], 1: [1, 2]},
@@ -169,7 +170,7 @@ class TestBaseModel:
 
         semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy")
         coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
-            classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
+            name="coarse", classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
         )
 
         model = PointGroup(
@@ -177,7 +178,7 @@ class TestBaseModel:
             epochs=1,
             task="panoptic_segmentation",
             semantic_segmentation_head=semantic_segmentation_head_config,
-            coarse_semantic_segmentation_head=coarse_semantic_segmentation_head_config,
+            coarse_semantic_segmentation_heads=[coarse_semantic_segmentation_head_config],
             input_files=[point_cloud_path],
             instance_embedding_head=instance_embedding_head_config,
             class_distribution=dataloader.class_distribution(),
@@ -205,8 +206,8 @@ class TestBaseModel:
         model.postprocess_predictions = lambda batch, batch_idx, dataloader_idx=0: {  # pylint: disable=unused-argument
             **batch,
             "semantic_segmentation": torch.tensor([0, 1, 2, 0, 0], dtype=torch.long, device=device),
-            "coarse_semantic_segmentation": torch.tensor([0, 1, 1, 0, 0], dtype=torch.long, device=device),
-            "coarse_semantic_segmentation_target_not_selected": torch.tensor([0, 1], dtype=torch.long, device=device),
+            "semantic_segmentation_coarse": torch.tensor([0, 1, 1, 0, 0], dtype=torch.long, device=device),
+            "semantic_segmentation_coarse_target_not_selected": torch.tensor([0, 1], dtype=torch.long, device=device),
             "instance_segmentation": torch.tensor([11, 11, 12, 11, 11], dtype=torch.long, device=device),
         }
 
@@ -304,7 +305,9 @@ class TestBaseModel:
         )
 
         model.backbone_model = MockBackboneModel(3, 3, pass_through=True)
-        model.semantic_seg_head = MockClassificationHead(num_classes=2, classification_channel=0)
+        model.semantic_seg_head = MockClassificationHead(
+            model.semantic_seg_head, num_classes=2, classification_channel=0
+        )
 
         batch = {
             "dataset_id": ["point_cloud_1"],

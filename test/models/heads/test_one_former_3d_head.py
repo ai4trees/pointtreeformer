@@ -29,14 +29,14 @@ class TestOneFormer3DHead:
     """Tests for pointtorch_dev.models.heads.OneFormer3DHead."""
 
     @pytest.fixture
-    def coarse_class_to_id(self) -> Dict[str, int]:
-        return {"non-tree": 0, "tree": 1}
+    def coarse_class_to_id(self) -> Dict[str, Dict[str, int]]:
+        return {"coarse": {"non-tree": 0, "tree": 1}}
 
     @pytest.fixture
     def model_config(self) -> Dict[str, Any]:
         return {
             "input_channels": 32,
-            "num_classes": 3,
+            "class_to_id": {"terrain": 0, "stem": 1, "crown": 2},
             "voxel_size": 0.1,
             "decoder_config": OneFormer3DQueryDecoderConfig(),
             "matcher_config": HungarianMatcherConfig(),
@@ -70,7 +70,7 @@ class TestOneFormer3DHead:
         use_voxel_coordinates: bool,
         query_initializers: List[str],
         device: str,
-        coarse_class_to_id: Dict[str, int],
+        coarse_class_to_id: Dict[str, Dict[str, int]],
         model_config: Dict[str, Any],
     ):
         if not use_iterative_prediction:
@@ -86,15 +86,19 @@ class TestOneFormer3DHead:
         if "voxel_sampling" in query_initializers:
             query_initializer_configs.append(VoxelSamplingQueryInitializerConfig(method="random"))
         if "crown_top" in query_initializers:
-            query_initializer_configs.append(CrownTopQueryInitializerConfig(target_classes=["tree"]))
+            query_initializer_configs.append(
+                CrownTopQueryInitializerConfig(target_classes=["tree"], semantic_masking_head="coarse")
+            )
         if "forest_former_3d" in query_initializers:
             query_initializer_configs.append(
                 ForestFormer3DQueryInitializerConfig(num_instance_queries=num_instance_queries)
             )
         if "treeiso_net" in query_initializers:
-            query_initializer_configs.append(TreeisoNetQueryInitializerConfig(target_classes=["tree"]))
+            query_initializer_configs.append(
+                TreeisoNetQueryInitializerConfig(target_classes=["tree"], semantic_masking_head="coarse")
+            )
 
-        coarse_class_to_id_arg: Optional[Dict[str, int]] = None
+        coarse_class_to_id_arg: Optional[Dict[str, Dict[str, int]]] = None
         if any(initializer in query_initializers for initializer in ["forest_former_3d", "treeiso_net", "crown_top"]):
             coarse_class_to_id_arg = coarse_class_to_id
 
@@ -136,7 +140,7 @@ class TestOneFormer3DHead:
         if "forest_former_3d" in query_initializers:
             instance_embeddings = torch.randn((len(input_points), 5), dtype=torch.float, device=device)
         if any(initializer in query_initializers for initializer in ["crown_top", "forest_former_3d", "treeiso_net"]):
-            semantic_labels = torch.ones(len(input_points), dtype=torch.long, device=device)
+            semantic_labels = {"coarse": torch.ones(len(input_points), dtype=torch.long, device=device)}
 
         head_output = head(
             input_points,
@@ -168,21 +172,21 @@ class TestOneFormer3DHead:
         for batch_idx in range(len(point_cloud_sizes)):
             if expected_num_instance_queries_is_exact:
                 assert head_output["decoder_output"]["mask_logits"][batch_idx].shape == (
-                    expected_num_instance_queries + model_config["num_classes"],
+                    expected_num_instance_queries + len(model_config["class_to_id"]),
                     downsampled_point_cloud_sizes[batch_idx],
                 )
                 assert head_output["decoder_output"]["scores"][batch_idx].shape == (
-                    expected_num_instance_queries + model_config["num_classes"],
+                    expected_num_instance_queries + len(model_config["class_to_id"]),
                     1,
                 )
             else:
                 assert (
                     len(head_output["decoder_output"]["mask_logits"][batch_idx])
-                    >= model_config["num_classes"] + expected_num_instance_queries
+                    >= len(model_config["class_to_id"]) + expected_num_instance_queries
                 )
                 assert (
                     len(head_output["decoder_output"]["scores"][batch_idx])
-                    >= model_config["num_classes"] + expected_num_instance_queries
+                    >= len(model_config["class_to_id"]) + expected_num_instance_queries
                 )
                 assert (
                     head_output["decoder_output"]["mask_logits"][batch_idx].shape[1]
@@ -460,9 +464,7 @@ class TestOneFormer3DHead:
     @pytest.mark.parametrize(
         "semantic_loss, semantic_loss_exponent", (("cross_entropy", 1.0), ("focal", 2.0), ("jaccard", 2.0))
     )
-    @pytest.mark.parametrize(
-        "semantic_loss_class_weight, sampling_class_weight", (("unweighted", "square_root"), ("linear", "unweighted"))
-    )
+    @pytest.mark.parametrize("semantic_loss_class_weight", ("unweighted", "linear"))
     @pytest.mark.parametrize("use_auxilliary_outputs", (True, False))
     @pytest.mark.parametrize(
         "compute_loss_on_point_level",
@@ -478,7 +480,6 @@ class TestOneFormer3DHead:
         semantic_loss: str,
         semantic_loss_exponent: float,
         semantic_loss_class_weight: str,
-        sampling_class_weight: str,
         use_auxilliary_outputs: bool,
         compute_loss_on_point_level: bool,
         score_loss_iou_threshold: float,
@@ -491,7 +492,7 @@ class TestOneFormer3DHead:
         instance_score_loss_weight = 0.75
         class_distribution = np.array([4, 6], dtype=np.int64)
 
-        model_config["num_classes"] = 2
+        model_config["class_to_id"] = {"terrain": 0, "tree": 1}
         model_config["instance_bce_loss_weight"] = instance_bce_loss_weight
         model_config["instance_dice_loss_weight"] = instance_dice_loss_weight
         model_config["instance_score_loss_weight"] = instance_score_loss_weight
@@ -500,7 +501,6 @@ class TestOneFormer3DHead:
         model_config["semantic_loss_exponent"] = semantic_loss_exponent
         model_config["compute_loss_on_point_level"] = compute_loss_on_point_level
         model_config["semantic_loss_class_weight"] = semantic_loss_class_weight
-        model_config["sampling_class_weight"] = sampling_class_weight
         model_config["class_distribution"] = class_distribution
         model_config["score_loss_iou_threshold"] = score_loss_iou_threshold
 
@@ -640,11 +640,9 @@ class TestOneFormer3DHead:
         )
 
         if semantic_loss_class_weight != "unweighted":
-            expected_class_weights = loss_class_weights(
-                semantic_loss_class_weight, class_distribution, sampling_class_weight
-            ).numpy()
+            expected_class_weights = loss_class_weights(semantic_loss_class_weight, class_distribution).numpy()
         else:
-            expected_class_weights = np.ones(model_config["num_classes"], dtype=np.float32)
+            expected_class_weights = np.ones(len(model_config["class_to_id"]), dtype=np.float32)
         expected_point_weights = expected_class_weights[target_semantic_classes[point_to_voxel].cpu().numpy()]
 
         if semantic_loss == "cross_entropy":
@@ -866,7 +864,7 @@ class TestOneFormer3DHead:
         device: str,
         model_config: Dict[str, Any],
     ):
-        model_config["num_classes"] = 2
+        model_config["class_to_id"] = {"terrain": 0, "tree": 1}
 
         head = OneFormer3DHead(
             query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
@@ -931,7 +929,7 @@ class TestOneFormer3DHead:
         num_instance_queries = 3
         num_classes = 2
         num_voxels = 4
-        model_config["num_classes"] = num_classes
+        model_config["class_to_id"] = {"terrain": 0, "tree": 1}
         model_config["instance_bce_loss_weight"] = 0
         model_config["instance_dice_loss_weight"] = 0
         model_config["instance_score_loss_weight"] = 1
@@ -1007,11 +1005,15 @@ class TestOneFormer3DHead:
         pass_instance_embeddings: bool,
         pass_semantic_labels: bool,
         device: str,
-        coarse_class_to_id: Dict[str, int],
+        coarse_class_to_id: Dict[str, Dict[str, int]],
         model_config: Dict[str, Any],
     ):
         head = OneFormer3DHead(
-            query_initializers=[ForestFormer3DQueryInitializerConfig(num_instance_queries=5, target_classes=["tree"])],
+            query_initializers=[
+                ForestFormer3DQueryInitializerConfig(
+                    num_instance_queries=5, target_classes=["tree"], semantic_masking_head="coarse"
+                )
+            ],
             coarse_class_to_id=coarse_class_to_id,
             **model_config,
         ).to(device)
@@ -1027,7 +1029,7 @@ class TestOneFormer3DHead:
         else:
             instance_embeddings = None
         if pass_semantic_labels:
-            semantic_labels = torch.randint(0, 2, (num_points,), dtype=torch.long, device=device)
+            semantic_labels = {"coarse": torch.randint(0, 2, (num_points,), dtype=torch.long, device=device)}
         else:
             semantic_labels = None
 
@@ -1044,16 +1046,16 @@ class TestOneFormer3DHead:
     @pytest.mark.parametrize(
         "query_initializer",
         (
-            CrownTopQueryInitializerConfig(target_classes=["tree"]),
-            TreeisoNetQueryInitializerConfig(target_classes=["tree"]),
-            TreeXQueryInitializerConfig(target_classes=["tree"]),
+            CrownTopQueryInitializerConfig(target_classes=["tree"], semantic_masking_head="coarse"),
+            TreeisoNetQueryInitializerConfig(target_classes=["tree"], semantic_masking_head="coarse"),
+            TreeXQueryInitializerConfig(target_classes=["tree"], semantic_masking_head="coarse"),
         ),
     )
     def test_missing_semantic_labels_for_treeiso_net_query_initialization(
         self,
         device: str,
         query_initializer: OneFormer3DQueryInitializerConfig,
-        coarse_class_to_id: Dict[str, int],
+        coarse_class_to_id: Dict[str, Dict[str, int]],
         model_config: Dict[str, Any],
     ):
         head = OneFormer3DHead(
@@ -1077,11 +1079,9 @@ class TestOneFormer3DHead:
                 semantic_labels=None,
             )
 
-    @pytest.mark.parametrize("num_classes, class_distribution", ((2, None), (2, np.array([1, 2, 3]))))
-    def test_invalid_class_distribution(
-        self, num_classes: int, class_distribution: np.array, device: str, model_config
-    ):
-        model_config["num_classes"] = num_classes
+    @pytest.mark.parametrize("class_distribution", (None, np.array([1, 2, 3])))
+    def test_invalid_class_distribution(self, class_distribution: np.array, device: str, model_config):
+        model_config["class_to_id"] = {"terrain": 0, "tree": 1}
         model_config["semantic_loss_class_weight"] = "linear"
         with pytest.raises(ValueError):
             OneFormer3DHead(
@@ -1089,6 +1089,60 @@ class TestOneFormer3DHead:
                 class_distribution=class_distribution,
                 **model_config,
             ).to(device)
+
+    def test_missing_class_distribution_for_heterogenous_labels(self, device: str, model_config):
+        model_config["semantic_loss_class_weight"] = "linear"
+
+        class_aggregation_per_labeling_type = {
+            "detailed": {"terrain": ["terrain"], "stem": ["stem"], "crown": ["crown"]},
+            "binary": {"terrain": ["terrain"], "tree": ["stem", "crown"]},
+        }
+        class_to_id_per_labeling_type = {
+            "detailed": model_config["class_to_id"],
+            "binary": {"terrain": 0, "tree": 1},
+        }
+
+        with pytest.raises(ValueError):
+            OneFormer3DHead(
+                query_initializers=[ForestFormer3DQueryInitializerConfig(num_instance_queries=5)],
+                class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+                class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+                unlabeled_class_id=-1,
+                **model_config,
+            ).to(device)
+
+    @pytest.mark.parametrize("allow_partial_labels", (True, False))
+    def test_remap_target(self, allow_partial_labels: bool, device: str, model_config):
+        class_aggregation_per_labeling_type = {
+            "detailed": {"terrain": ["terrain"], "stem": ["stem"], "crown": ["crown"]},
+            "binary": {"terrain": ["terrain"], "tree": ["stem", "crown"]},
+        }
+        class_to_id_per_labeling_type = {
+            "detailed": model_config["class_to_id"],
+            "binary": {"terrain": 0, "tree": 1},
+        }
+
+        head = OneFormer3DHead(
+            query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
+            allow_partial_labels=allow_partial_labels,
+            class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+            class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+            unlabeled_class_id=-1,
+            **model_config,
+        ).to(device)
+
+        target = torch.tensor([0, 1, 2, 0, 1, 0], dtype=torch.long, device=device)
+        batch_indices = torch.tensor([0, 0, 0, 1, 1, 2], dtype=torch.long, device=device)
+        labeling_types = ["detailed", "binary", "binary"]
+
+        remapped_target = head.remap_target(target, batch_indices, labeling_types=labeling_types)
+
+        if allow_partial_labels:
+            expected_remapped_target = np.array([0, 1, 2, 0, -1, 0], dtype=np.int64)
+        else:
+            expected_remapped_target = np.array([0, 1, 2, -1, -1, -1], dtype=np.int64)
+
+        np.testing.assert_array_equal(remapped_target.cpu().numpy(), expected_remapped_target)
 
     def test_invalid_matcher(self, device, model_config):
         model_config["matcher_config"] = HungarianMatcherConfig()
@@ -1114,21 +1168,25 @@ class TestOneFormer3DHead:
         (
             CrownTopQueryInitializerConfig(
                 target_classes=["tree"],
+                semantic_masking_head="coarse",
             ),
             ForestFormer3DQueryInitializerConfig(
                 num_instance_queries=5,
                 target_classes=["tree"],
+                semantic_masking_head="coarse",
             ),
             TreeisoNetQueryInitializerConfig(
                 target_classes=["tree"],
+                semantic_masking_head="coarse",
             ),
             TreeXQueryInitializerConfig(
                 target_classes=["tree"],
+                semantic_masking_head="coarse",
             ),
         ),
     )
     def test_missing_coarse_class_to_id(self, query_initializer_config, device: str, model_config):
-        with pytest.raises(ValueError):
+        with pytest.raises(KeyError):
             OneFormer3DHead(
                 query_initializers=[query_initializer_config],
                 **model_config,
@@ -1137,3 +1195,120 @@ class TestOneFormer3DHead:
     def test_no_query_initializers_configured(self, device: str, model_config):
         with pytest.raises(ValueError):
             OneFormer3DHead(query_initializers=[], **model_config).to(device)
+
+    def test_class_distribution_per_labeling_type_without_heterogenous_labels(self, device: str, model_config):
+        model_config["semantic_loss_class_weight"] = "linear"
+
+        with pytest.raises(ValueError):
+            OneFormer3DHead(
+                query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
+                class_distribution_per_labeling_type={"detailed": np.array([1, 2, 3], dtype=np.int64)},
+                **model_config,
+            ).to(device)
+
+    def test_loss_weighting_with_heterogenous_labels(  # pylint: disable=too-many-locals
+        self, device: str, model_config
+    ):
+        model_config["semantic_loss_class_weight"] = "linear"
+        model_config["instance_bce_loss_weight"] = 0
+        model_config["instance_dice_loss_weight"] = 0
+        model_config["instance_score_loss_weight"] = 0
+
+        class_aggregation_per_labeling_type = {
+            "detailed": {"terrain": ["terrain"], "stem": ["stem"], "crown": ["crown"]},
+            "binary": {"terrain": ["terrain"], "tree": ["stem", "crown"]},
+        }
+        class_to_id_per_labeling_type = {
+            "detailed": model_config["class_to_id"],
+            "binary": {"terrain": 0, "tree": 1},
+        }
+        class_distribution_per_labeling_type = {
+            "detailed": np.array([1, 1, 1], dtype=np.int64),
+            "binary": np.array([2, 3], dtype=np.int64),
+        }
+
+        head = OneFormer3DHead(
+            query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
+            class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+            class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+            class_distribution_per_labeling_type=class_distribution_per_labeling_type,
+            unlabeled_class_id=-1,
+            **model_config,
+        ).to(device)
+
+        semantic_class_probs = torch.tensor(
+            [[0.9, 0.1, 0.1], [0.05, 0.8, 0.1], [0.05, 0.1, 0.8]], dtype=torch.float, device=device
+        )
+        mask_logits = [semantic_class_probs.log().T]
+        scores = [torch.ones((len(model_config["class_to_id"]), 1), dtype=torch.float, device=device)]
+
+        oneformer_3d_output = {
+            "decoder_output": {
+                "mask_logits": mask_logits,
+                "scores": scores,
+            },
+            "voxel_query_indices": None,
+            "voxel_to_point": torch.arange(len(semantic_class_probs), dtype=torch.long, device=device),
+            "point_to_voxel": torch.arange(len(semantic_class_probs), dtype=torch.long, device=device),
+        }
+        target_semantic_classes = torch.tensor([0, 1, 2], dtype=torch.long, device=device)
+        target_instance_ids = torch.full_like(target_semantic_classes, fill_value=-1)
+        batch_indices = torch.zeros(len(target_semantic_classes), dtype=torch.long, device=device)
+
+        loss = head.compute_loss(
+            oneformer_3d_output,
+            target_semantic_classes,
+            target_instance_ids,
+            [{}],
+            batch_indices,
+        )
+
+        # The binary labeling type contributes only its terrain count when remapped to the detailed label space;
+        # its aggregated tree class is not compatible with either detailed stem or crown.
+        aggregated_class_distribution = np.array([3, 1, 1], dtype=np.int64)
+        expected_class_weights = loss_class_weights(
+            "linear", aggregated_class_distribution, sampling_weight="unweighted"
+        ).to(device)
+        expected_loss = (
+            expected_class_weights[target_semantic_classes]
+            * torch.nn.functional.cross_entropy(semantic_class_probs.log(), target_semantic_classes, reduction="none")
+        ).mean()
+
+        assert expected_loss.item() == pytest.approx(loss.item(), abs=1e-4)
+
+    @pytest.mark.parametrize(
+        "pass_class_aggregation_per_labeling_type, pass_class_to_id_per_labeling_type",
+        ((True, False), (False, True)),
+    )
+    def test_invalid_heterogenous_label_parameters(
+        self,
+        pass_class_aggregation_per_labeling_type: bool,
+        pass_class_to_id_per_labeling_type: bool,
+        device: str,
+        model_config,
+    ):
+        class_aggregation_per_labeling_type: Optional[Dict[str, Dict[str, List[str]]]]
+        if pass_class_aggregation_per_labeling_type:
+            class_aggregation_per_labeling_type = {
+                "detailed": {"terrain": ["terrain"], "stem": ["stem"], "crown": ["crown"]},
+                "binary": {"terrain": ["terrain"], "tree": ["stem", "crown"]},
+            }
+        else:
+            class_aggregation_per_labeling_type = None
+
+        class_to_id_per_labeling_type: Optional[Dict[str, Dict[str, int]]]
+        if pass_class_to_id_per_labeling_type:
+            class_to_id_per_labeling_type = {
+                "detailed": model_config["class_to_id"],
+                "binary": {"terrain": 0, "tree": 1},
+            }
+        else:
+            class_to_id_per_labeling_type = None
+
+        with pytest.raises(ValueError):
+            OneFormer3DHead(
+                query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
+                class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
+                class_to_id_per_labeling_type=class_to_id_per_labeling_type,
+                **model_config,
+            ).to(device)

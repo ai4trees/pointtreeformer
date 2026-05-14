@@ -42,7 +42,7 @@ class DataloaderConfig:
     sampling_radius: Optional[float] = None
     sampling_tile_width: Optional[float] = None
     transforms: Optional[List[Any]] = None
-    use_variable_batching: bool = False
+    use_variable_batching: bool = True
 
 
 @dataclass
@@ -66,7 +66,6 @@ class InstanceSegmentationConfig:
 
     invalid_instance_id: int = -1
     threshold_non_max_suppression: float = 0.3
-    use_coarse_segmentation_for_instance_masking: bool = False
     detection_metric_matching_method: str = "panoptic_segmentation"
     segmentation_metric_matching_method: str = "for_ai_net_coverage"
 

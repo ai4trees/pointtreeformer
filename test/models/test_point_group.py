@@ -30,7 +30,8 @@ from pointtorch_dev.config.tile_mergers import (
 )
 from pointtorch_dev.models import PointGroup, PredictionWriter
 
-from .mock_dataloader import DummyTreesDataloader
+from .mock_dataloader import DummyTreesDataloader, HeterogeneousLabelsDataloader
+from .mock_models import MockBackboneModel
 from .templates import template_test_reproducibility
 
 
@@ -76,7 +77,9 @@ class TestPointGroup:
             semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy", loss_weight=2.0)
         if task == "panoptic_segmentation" and use_coarse_semantic_segmentation:
             coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
-                classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}, loss_weight=2.0
+                name="coarse",
+                classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]},
+                loss_weight=2.0,
             )
         else:
             coarse_semantic_segmentation_head_config = None
@@ -85,7 +88,7 @@ class TestPointGroup:
             InstanceEmbeddingHeadConfig(ignore_classes=["terrain"]) if use_instance_embedding_head else None
         )
         score_net_config = ScoreNetConfig() if use_score_net else None
-        instance_seg_config = InstanceSegmentationConfig(use_coarse_segmentation_for_instance_masking=True)
+        instance_seg_config = InstanceSegmentationConfig()
 
         log_dir = cache_dir / "logs"
         checkpoint_dir = cache_dir / "checkpoints"
@@ -97,10 +100,15 @@ class TestPointGroup:
             epochs=epochs,
             task=task,
             semantic_segmentation_head=semantic_segmentation_head_config,
-            coarse_semantic_segmentation_head=coarse_semantic_segmentation_head_config,
+            coarse_semantic_segmentation_heads=(
+                [coarse_semantic_segmentation_head_config]
+                if coarse_semantic_segmentation_head_config is not None
+                else None
+            ),
             instance_embedding_head=instance_embedding_head_config,
             score_net=score_net_config,
             class_distribution=dataloader.class_distribution(),
+            coarse_instance_masking_head="coarse",
             id_to_class=dataloader.id_to_class(),
             include_buffer_in_loss=include_buffer_in_loss,
             instance_segmentation_config=instance_seg_config,
@@ -265,7 +273,7 @@ class TestPointGroup:
                     "tree": ["tree trunk", "tree crown"],
                 }
                 coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
-                    classes_to_aggregate=classes_to_aggregate
+                    name="coarse", classes_to_aggregate=classes_to_aggregate
                 )
             id_to_class = {0: "terrain", 1: "low vegetation", 2: "tree trunk", 3: "tree crown"}
             class_distribution = np.array([1, 1, 1, 1], dtype=np.int64)
@@ -280,20 +288,23 @@ class TestPointGroup:
             id_to_class = None
             class_distribution = None
         else:
-            instance_segmentation_config = InstanceSegmentationConfig(
-                use_coarse_segmentation_for_instance_masking=use_coarse_segmentation_for_instance_masking
-            )
+            instance_segmentation_config = InstanceSegmentationConfig()
 
         model = PointGroup(
             backbone_model=backbone_config,
             epochs=1,
             task=task,
             semantic_segmentation_head=semantic_segmentation_head_config,
-            coarse_semantic_segmentation_head=coarse_semantic_segmentation_head_config,
+            coarse_semantic_segmentation_heads=(
+                [coarse_semantic_segmentation_head_config]
+                if coarse_semantic_segmentation_head_config is not None
+                else None
+            ),
             instance_embedding_head=instance_embedding_head_config,
             instance_offset_head=instance_offset_head_config,
             score_net=score_net_config,
             class_distribution=class_distribution,  # pylint: disable=possibly-used-before-assignment
+            coarse_instance_masking_head="coarse" if use_coarse_segmentation_for_instance_masking else None,
             id_to_class=id_to_class,  # pylint: disable=possibly-used-before-assignment
             instance_segmentation_config=instance_segmentation_config,
             tile_merger=merger_config,
@@ -328,8 +339,8 @@ class TestPointGroup:
             assert (num_points, len(id_to_class)) == output["semantic_segmentation"].shape
 
             if use_coarse_semantic_segmentation:
-                assert "coarse_semantic_segmentation" in output
-                assert (num_points, len(classes_to_aggregate)) == output["coarse_semantic_segmentation"].shape
+                assert "semantic_segmentation_coarse" in output
+                assert (num_points, len(classes_to_aggregate)) == output["semantic_segmentation_coarse"].shape
 
         if use_instance_embedding_head:
             assert "instance_embeddings" in output
@@ -341,6 +352,67 @@ class TestPointGroup:
         if use_score_net and not training:
             assert "instance_score_logits" in output
             assert len(output["instance_score_logits"]) < num_points
+
+    @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_training_epoch_with_heterogenous_semantic_labels(self, device: str, cache_dir: Path):
+        instance_segmentation_target = torch.tensor([-1, 0, 0, 1, -1, 2, -1], dtype=torch.long, device=device)
+        instance_size_ratios = [{0: 1.0, 1: 1.0}, {2: 1.0}]
+        train_dataloader = HeterogeneousLabelsDataloader(
+            device,
+            instance_segmentation_target=instance_segmentation_target,
+            instance_size_ratios=instance_size_ratios,
+        )
+        val_dataloader = HeterogeneousLabelsDataloader(
+            device,
+            instance_segmentation_target=instance_segmentation_target,
+            instance_size_ratios=instance_size_ratios,
+        )
+
+        model = PointGroup(
+            backbone_model=UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.01),
+            epochs=1,
+            task="panoptic_segmentation",
+            semantic_segmentation_head=SemanticSegmentationHeadConfig(loss_class_weight="unweighted"),
+            instance_embedding_head=InstanceEmbeddingHeadConfig(min_cluster_size=1),
+            class_distribution=train_dataloader.class_distribution(),
+            id_to_class=train_dataloader.id_to_class(),
+            labeling_types=train_dataloader.labeling_types(),
+            class_distribution_per_labeling_type=train_dataloader.class_distribution_per_labeling_type(),
+            class_aggregation_per_labeling_type=train_dataloader.class_aggregation_per_labeling_type(),
+            class_to_id_per_labeling_type=train_dataloader.class_to_id_per_labeling_type(),
+            compute_train_metrics=False,
+        ).to(device)
+        model.backbone_model = MockBackboneModel(input_channels=3, output_channels=32).to(device)
+
+        log_dir = cache_dir / "logs"
+        checkpoint_dir = cache_dir / "checkpoints"
+
+        trainer = Trainer(
+            max_epochs=1,
+            limit_train_batches=1,
+            limit_val_batches=1,
+            enable_checkpointing=False,
+            enable_model_summary=False,
+            num_sanity_val_steps=0,
+            deterministic=True,
+            benchmark=False,
+            inference_mode=False,
+            default_root_dir=checkpoint_dir,
+            logger=CSVLogger(log_dir, name="test"),
+            enable_progress_bar=False,
+        )
+
+        trainer.fit(model=model, train_dataloaders=train_dataloader, val_dataloaders=[val_dataloader])
+
+        np.testing.assert_array_equal(
+            model.state_array_semantic_segmentation_target["val"]["binary_dataset"],
+            val_dataloader.expected_remapped_binary_target(),
+        )
+
+        metrics = pd.read_csv(log_dir / "test/version_0/metrics.csv")
+
+        assert "val/total/m_iou" in metrics
+        assert not metrics["val/total/m_iou"].dropna().empty
 
     @pytest.mark.parametrize("device", ["cuda"] if torch.cuda.is_available() else ["cpu"])
     def test_reproducibility(
@@ -355,7 +427,7 @@ class TestPointGroup:
         backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.4)
         semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy")
         coarse_semantic_segmentation_head_config = CoarseSemanticSegmentationHeadConfig(
-            classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
+            name="coarse", classes_to_aggregate={"terrain": ["terrain"], "tree": ["trunk", "crown"]}
         )
         instance_embedding_head_config = InstanceEmbeddingHeadConfig()
         instance_offset_head_config = InstanceOffsetHeadConfig()
@@ -369,7 +441,7 @@ class TestPointGroup:
             epochs=epochs,
             task="panoptic_segmentation",
             semantic_segmentation_head=semantic_segmentation_head_config,
-            coarse_semantic_segmentation_head=coarse_semantic_segmentation_head_config,
+            coarse_semantic_segmentation_heads=[coarse_semantic_segmentation_head_config],
             instance_embedding_head=instance_embedding_head_config,
             instance_offset_head=instance_offset_head_config,
             score_net=score_net_config,
@@ -422,7 +494,6 @@ class TestPointGroup:
         backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
 
         instance_embedding_head_config = InstanceEmbeddingHeadConfig()
-        instance_segmentation_config = InstanceSegmentationConfig(use_coarse_segmentation_for_instance_masking=True)
 
         with pytest.raises(ValueError):
             PointGroup(
@@ -432,7 +503,7 @@ class TestPointGroup:
                 instance_embedding_head=instance_embedding_head_config,
                 class_distribution=np.array([1, 2], dtype=np.int64),
                 id_to_class={0: "class_a", 1: "class_b"},
-                instance_segmentation_config=instance_segmentation_config,
+                coarse_instance_masking_head="invalid_head_name",
             )
 
     def test_invalid_task(self):
@@ -465,7 +536,7 @@ class TestPointGroup:
         semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy", loss_weight=2.0)
 
         instance_embedding_head_config = InstanceEmbeddingHeadConfig(ignore_classes=["terrain"])
-        instance_seg_config = InstanceSegmentationConfig(use_coarse_segmentation_for_instance_masking=True)
+        instance_seg_config = InstanceSegmentationConfig()
 
         if use_score_based_merging:
             merger_config = ScoreBasedTileMergerConfig()
