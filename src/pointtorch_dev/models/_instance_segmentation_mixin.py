@@ -2,7 +2,7 @@
 
 __all__ = ["InstanceSegmentationMixin"]
 
-from typing import Dict, List, Literal
+from typing import Dict, List, Literal, Optional
 
 import numpy as np
 from torchmetrics import MetricCollection
@@ -63,6 +63,7 @@ class InstanceSegmentationMixin:
             "for_ai_net", "for_ai_net_coverage", "panoptic_segmentation", "tree_learn"
         ],
         invalid_instance_id: int,
+        unlabeled_instance_id: Optional[int] = None,
     ) -> List[MetricConfig]:
         """
         Creates configuration objects for instance segmentation metrics to be added to a model using :code:`add_model`
@@ -75,6 +76,8 @@ class InstanceSegmentationMixin:
                 metrics: :code:`"for_ai_net"` | :code:`"for_ai_net_coverage"` | :code:`"panoptic_segmentation"` |
                 :code:`"tree_learn"`.
             invalid_instance_id: Instance ID that is assigned to points not belonging to any instance.
+            unlabeled_instance_id: Instace ID that is assigned to unlabeled points that should not contribute to the
+                metric computation. Defaults to :code:`None`.
 
         Returns:
             List of metric configuration objects.
@@ -84,26 +87,32 @@ class InstanceSegmentationMixin:
             {
                 "instance_detection_f1_score": InstanceDetectionF1Score(
                     invalid_instance_id=invalid_instance_id,
+                    unlabeled_instance_id=unlabeled_instance_id,
                     matching_method=detection_metric_matching_method,
                 ),
                 "instance_detection_precision": InstanceDetectionPrecision(
                     invalid_instance_id=invalid_instance_id,
+                    unlabeled_instance_id=unlabeled_instance_id,
                     matching_method=detection_metric_matching_method,
                 ),
                 "instance_detection_recall": InstanceDetectionRecall(
                     invalid_instance_id=invalid_instance_id,
+                    unlabeled_instance_id=unlabeled_instance_id,
                     matching_method=detection_metric_matching_method,
                 ),
                 "instance_segmentation_m_iou": InstanceSegmentationMeanIoU(
                     invalid_instance_id=invalid_instance_id,
+                    unlabeled_instance_id=unlabeled_instance_id,
                     matching_method=segmentation_metric_matching_method,
                 ),
                 "instance_segmentation_m_precision": InstanceSegmentationMeanPrecision(
                     invalid_instance_id=invalid_instance_id,
+                    unlabeled_instance_id=unlabeled_instance_id,
                     matching_method=segmentation_metric_matching_method,
                 ),
                 "instance_segmentation_m_recall": InstanceSegmentationMeanRecall(
                     invalid_instance_id=invalid_instance_id,
+                    unlabeled_instance_id=unlabeled_instance_id,
                     matching_method=segmentation_metric_matching_method,
                 ),
             },

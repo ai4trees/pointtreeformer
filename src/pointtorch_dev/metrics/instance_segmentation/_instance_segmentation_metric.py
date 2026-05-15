@@ -21,6 +21,8 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
         include_unmatched_instances: Whether target instances that were not matched with a predicted instance
             should be included in the computation of the of the instance segmentation metrics. Defaults to :code:`True`
         invalid_instance_id: Instance ID that is assigned to points not belonging to any instance. Defaults to -1.
+        unlabeled_instance_id: Instace ID that is assigned to unlabeled points that should not contribute to the metric
+            computation. Defaults to :code:`None`.
         matching_method: Instance matching method to be used: :code:`"for_ai_net"` | :code:`"for_ai_net_coverage"` |
             :code:`"panoptic_segmentation"` | :code:`"tree_learn"`. For more details, see
             `pointtorch.metrics.instance_segmentation.match_instances \
@@ -36,6 +38,7 @@ metrics.instance_segmentation.match_instances>`__
         self,
         include_unmatched_instances: bool = True,
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: Optional[int] = None,
         matching_method: Literal[
             "for_ai_net", "for_ai_net_coverage", "panoptic_segmentation", "tree_learn"
         ] = "for_ai_net_coverage",
@@ -43,6 +46,7 @@ metrics.instance_segmentation.match_instances>`__
         super().__init__()
         self._include_unmatched_instances = include_unmatched_instances
         self._invalid_instance_id = invalid_instance_id
+        self._unlabeled_instance_id = unlabeled_instance_id
         self._matching_method = matching_method
 
         self.add_state("prediction", default=[], dist_reduce_fx="cat")
@@ -83,6 +87,11 @@ metrics.instance_segmentation.match_instances>`__
 
         if len(target) != len(prediction):
             raise ValueError("Target and prediction must have the same length.")
+
+        if self._unlabeled_instance_id is not None:
+            labeled_indices = torch.nonzero(target != self._unlabeled_instance_id, as_tuple=False).flatten()
+            prediction = prediction[labeled_indices]
+            target = target[labeled_indices]
 
         cast(list, self.prediction).append(prediction)
         cast(list, self.target).append(target)

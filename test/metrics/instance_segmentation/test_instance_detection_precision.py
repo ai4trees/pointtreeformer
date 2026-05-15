@@ -181,3 +181,20 @@ class TestInstanceDetectionPrecision:
         precision = metric.compute()
 
         assert torch.isnan(precision).all()
+
+    @pytest.mark.parametrize("invalid_instance_id, unlabeled_instance_id", ((-1, -2), (0, -1)))
+    def test_unlabeled_instance_id(self, invalid_instance_id: int, unlabeled_instance_id: int, device: str):
+        metric = InstanceDetectionPrecision(
+            invalid_instance_id=invalid_instance_id, unlabeled_instance_id=unlabeled_instance_id
+        ).to(device)
+
+        start_instance_id = invalid_instance_id + 1
+
+        prediction = torch.tensor([0, 1, 1, 2, 2, 2], device=device) + start_instance_id
+        target = torch.tensor([1, 2, 2, 0, unlabeled_instance_id, unlabeled_instance_id], device=device)
+        target[:4] += start_instance_id
+
+        metric.update(prediction, target)
+
+        precision = metric.compute()
+        assert precision.item() == 1.0

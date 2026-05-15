@@ -212,3 +212,22 @@ class TestInstanceSegmentationMeanIoU:
         mean_iou = metric.compute()
 
         assert torch.isnan(mean_iou).all()
+
+    @pytest.mark.parametrize("invalid_instance_id, unlabeled_instance_id", ((-1, -2), (0, -1)))
+    def test_unlabeled_instance_id(self, invalid_instance_id: int, unlabeled_instance_id: int, device: str):
+        metric = InstanceSegmentationMeanIoU(
+            invalid_instance_id=invalid_instance_id,
+            unlabeled_instance_id=unlabeled_instance_id,
+            matching_method="panoptic_segmentation",
+        ).to(device)
+
+        start_instance_id = invalid_instance_id + 1
+
+        prediction = torch.tensor([0, 1, 1, 2, 2, 2], device=device) + start_instance_id
+        target = torch.tensor([1, 2, 2, 0, unlabeled_instance_id, unlabeled_instance_id], device=device)
+        target[:4] += start_instance_id
+
+        metric.update(prediction, target)
+
+        mean_iou = metric.compute()
+        assert mean_iou.item() == 1.0

@@ -19,6 +19,8 @@ class InstanceDetectionMetric(Metric, abc.ABC):
 
     Args:
         invalid_instance_id: Instance ID that is assigned to points not belonging to any instance. Defaults to -1.
+        unlabeled_instance_id: Instace ID that is assigned to unlabeled points that should not contribute to the metric
+            computation. Defaults to :code:`None`.
         matching_method: Instance matching method to be used: :code:`"for_ai_net"` | :code:`"panoptic_segmentation"` |
             :code:`"tree_learn"`. For more details, see `pointtorch.metrics.instance_segmentation.match_instances \
             <https://ai4trees.github.io/pointtorch/main/pointtorch.metrics.instance_segmentation.html#pointtorch.\
@@ -32,6 +34,7 @@ metrics.instance_segmentation.match_instances>`__
     def __init__(
         self,
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: Optional[int] = None,
         matching_method: Literal[
             "for_ai_net",
             "panoptic_segmentation",
@@ -40,6 +43,7 @@ metrics.instance_segmentation.match_instances>`__
     ):
         super().__init__()
         self._invalid_instance_id = invalid_instance_id
+        self._unlabeled_instance_id = unlabeled_instance_id
         self._matching_method = matching_method
 
         self.add_state("prediction", default=[], dist_reduce_fx="cat")
@@ -83,6 +87,11 @@ metrics.instance_segmentation.match_instances>`__
 
         if len(target) != len(prediction):
             raise ValueError("Target and prediction must have the same length.")
+
+        if self._unlabeled_instance_id is not None:
+            labeled_indices = torch.nonzero(target != self._unlabeled_instance_id, as_tuple=False).flatten()
+            prediction = prediction[labeled_indices]
+            target = target[labeled_indices]
 
         cast(list, self.prediction).append(prediction)
         cast(list, self.target).append(target)

@@ -117,8 +117,9 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         class_distribution_per_labeling_type: If the dataset contains heterogeneous labels, this dictionary may be
             specified to provide the expected number of points for each class in each labeling type. If given, these
             distributions are remapped to the full target label space before computing loss weights.
-        unlabeled_class_id: Specifies a target value that is ignored in the loss computation and does not contribute to
-            the input gradient. Must be provided if heterogeneous labels are used. Defaults to :code:`None`.
+        unlabeled_class_id: Specifies a target value that is ignored in the semantic segmentation loss computation. Must
+            be provided if heterogeneous labels are used. Defaults to :code:`None`.
+        unlabeled_instance_id: Specifies a target value that is ignored in the instance segmentation loss computation.
 
     Raises:
         ValueError: If no query initializers are specified.
@@ -167,6 +168,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         class_to_id_per_labeling_type: Optional[Dict[str, Dict[str, int]]] = None,
         class_distribution_per_labeling_type: Optional[Dict[str, npt.NDArray]] = None,
         unlabeled_class_id: Optional[int] = None,
+        unlabeled_instance_id: Optional[int] = None,
     ):
         super().__init__()
 
@@ -376,7 +378,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         self._instance_bce_loss_weight = instance_bce_loss_weight
         self._instance_dice_loss_weight = instance_dice_loss_weight
         self._instance_score_loss_weight = instance_score_loss_weight
-        self._instance_dice_loss = BinaryDiceLoss()
+        self._instance_dice_loss = BinaryDiceLoss(ignore_index=unlabeled_instance_id)
 
         self._invalid_instance_id = invalid_instance_id
         self._rematch_auxiliary_layers = rematch_auxiliary_layers
