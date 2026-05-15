@@ -70,7 +70,7 @@ class TestCrossEntropyLoss:
             prediction = torch.as_tensor([[1, 0, 0], [0, 0, 1], [0, 1, 0]], device=device, dtype=torch.float)
         target = torch.as_tensor([1, 0, 2], device=device, dtype=torch.long)
 
-        loss_module = CrossEntropyLoss(apply_softmax=False, clip_value=clip_value, reduction=reduction)
+        loss_module = CrossEntropyLoss(apply_softmax=apply_softmax, clip_value=clip_value, reduction=reduction)
         loss_module.to(device)
         actual_loss = loss_module(prediction, target).detach().cpu().numpy()
 

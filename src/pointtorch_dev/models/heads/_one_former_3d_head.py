@@ -21,6 +21,7 @@ from pointtorch_dev.config import (
     OneFormer3DQueryInitializerConfig,
 )
 from pointtorch_dev.losses.semantic_segmentation import (
+    BinaryCrossEntropyLoss,
     BinaryDiceLoss,
     CrossEntropyLoss,
     FocalLoss,
@@ -378,6 +379,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         self._instance_bce_loss_weight = instance_bce_loss_weight
         self._instance_dice_loss_weight = instance_dice_loss_weight
         self._instance_score_loss_weight = instance_score_loss_weight
+        self._instance_bce_loss = BinaryCrossEntropyLoss()
         self._instance_dice_loss = BinaryDiceLoss(ignore_index=unlabeled_instance_id)
 
         self._invalid_instance_id = invalid_instance_id
@@ -1223,7 +1225,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             | :math:`N` = number of points/voxels
         """
         target_masks_float = target_masks.to(dtype=predicted_masks.dtype)
-        instance_bce_loss = F.binary_cross_entropy_with_logits(predicted_masks, target_masks_float)
+        instance_bce_loss = self._instance_bce_loss(predicted_masks, target_masks_float)
         instance_dice_loss = self._instance_dice_loss(predicted_masks, target_masks_float)
 
         with torch.no_grad():

@@ -1,5 +1,6 @@
 """Semantic segmentation loss functions."""
 
+from ._binary_cross_entropy_loss import *
 from ._binary_dice_loss import *
 from ._cross_entropy_loss import *
 from ._focal_loss import *
