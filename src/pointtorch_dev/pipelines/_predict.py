@@ -8,7 +8,12 @@ import torch
 from pointtorch_dev.config import PredictConfig
 from pointtorch_dev.models import PredictionWriter
 
-from ._common import create_data_module, create_prediction_data_loader, load_model_from_checkpoint
+from ._common import (
+    create_data_module,
+    create_lightning_profiler,
+    create_prediction_data_loader,
+    load_model_from_checkpoint,
+)
 
 
 def predict(config: PredictConfig):
@@ -55,6 +60,7 @@ def predict(config: PredictConfig):
         benchmark=config.deterministic == "none",
         inference_mode=True,
         callbacks=[prediction_writer],
+        profiler=create_lightning_profiler(config.profiler),
     )
 
     trainer.predict(model=model, dataloaders=data_loader, return_predictions=False)

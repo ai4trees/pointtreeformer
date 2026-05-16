@@ -17,7 +17,12 @@ from pointtorch_dev.config.models import OneFormer3DModelConfig, PointGroupModel
 from pointtorch_dev.dataloading import PanopticSegmentationLoader
 from pointtorch_dev.models import BaseModel, Oneformer3D, PointGroup, SemanticSegmentationModel
 
-from ._common import create_data_module, get_heterogeneous_label_kwargs, register_checkpoint_safe_globals
+from ._common import (
+    create_data_module,
+    create_lightning_profiler,
+    get_heterogeneous_label_kwargs,
+    register_checkpoint_safe_globals,
+)
 
 
 def _create_wandb_logger(config: TrainingConfig) -> WandbLogger:
@@ -237,6 +242,7 @@ def train_model(  # pylint: disable=too-many-locals,too-many-branches,too-many-s
         logger=wandb_logger,
         log_every_n_steps=1,
         check_val_every_n_epoch=config.check_val_every_n_epoch,
+        profiler=create_lightning_profiler(config.profiler),
     )
 
     trainer.fit(

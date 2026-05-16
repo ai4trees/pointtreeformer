@@ -4,6 +4,10 @@ __all__ = [
     "DataloaderConfig",
     "TreeMixingConfig",
     "InstanceSegmentationConfig",
+    "ProfilerConfig",
+    "SimpleProfilerConfig",
+    "AdvancedProfilerConfig",
+    "PyTorchProfilerConfig",
     "TrainingConfig",
     "EvaluationConfig",
     "PredictConfig",
@@ -70,6 +74,46 @@ class InstanceSegmentationConfig:
 
 
 @dataclass
+class ProfilerConfig:
+    """
+    Base class for PyTorch Lightning profiler configurations.
+    """
+
+    dirpath: Optional[Union[str, Path]] = None
+    filename: Optional[str] = None
+
+
+@dataclass
+class SimpleProfilerConfig(ProfilerConfig):
+    """
+    Configuration for PyTorch Lightning's simple profiler.
+    """
+
+    extended: bool = True
+
+
+@dataclass
+class AdvancedProfilerConfig(ProfilerConfig):
+    """
+    Configuration for PyTorch Lightning's advanced profiler.
+    """
+
+    line_count_restriction: float = 1.0
+    dump_stats: bool = False
+
+
+@dataclass
+class PyTorchProfilerConfig(ProfilerConfig):
+    """
+    Configuration for PyTorch Lightning's PyTorch profiler.
+    """
+
+    export_to_chrome: bool = True
+    row_limit: int = 20
+    sort_by_key: Optional[str] = None
+
+
+@dataclass
 class TrainingConfig:
     """
     Training configuration.
@@ -105,6 +149,7 @@ class TrainingConfig:
     save_checkpoint_every_n_epochs: Optional[int] = None
     keep_all_checkpoints: bool = False
     allow_partial_labels: bool = True
+    profiler: Optional[ProfilerConfig] = None
 
 
 @dataclass
@@ -132,6 +177,7 @@ class EvaluationConfig:
     output_dir: Optional[Union[str, Path]] = None
     output_format: Optional[str] = None
     allow_partial_labels: bool = True
+    profiler: Optional[ProfilerConfig] = None
 
 
 @dataclass
@@ -155,3 +201,4 @@ class PredictConfig:
     seed: Optional[int] = 42
     instance_segmentation: Optional[InstanceSegmentationConfig] = None
     deterministic: str = "none"
+    profiler: Optional[ProfilerConfig] = None

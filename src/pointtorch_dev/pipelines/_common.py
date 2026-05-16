@@ -1,6 +1,7 @@
 """Functionalites used by several pipelines."""
 
 __all__ = [
+    "create_lightning_profiler",
     "create_data_module",
     "create_prediction_data_loader",
     "get_heterogeneous_label_kwargs",
@@ -20,11 +21,20 @@ from pathlib import Path
 from typing import Any, Dict, Optional, List, Literal, Tuple, Type, Union
 
 from hydra.core.config_store import ConfigStore
+from lightning.pytorch.profilers import AdvancedProfiler, Profiler, PyTorchProfiler, SimpleProfiler
 import numpy as np
 import torch
 
 from pointtorch_dev.applications.tree_segmentation import get_tree_center
-from pointtorch_dev.config import EvaluationConfig, PredictConfig, TrainingConfig
+from pointtorch_dev.config import (
+    AdvancedProfilerConfig,
+    EvaluationConfig,
+    PredictConfig,
+    ProfilerConfig,
+    PyTorchProfilerConfig,
+    SimpleProfilerConfig,
+    TrainingConfig,
+)
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
 from pointtorch_dev.config.datasets import DataModuleConfig, LearnFromAnyTreeLocalDataModuleConfig
 from pointtorch_dev.config.tile_mergers import TileMergerConfig
@@ -63,6 +73,50 @@ from pointtorch_dev.datasets import (
     NibioMlsDataModule,
 )
 from pointtorch_dev.models import BaseModel, Oneformer3D, PointGroup, SemanticSegmentationModel
+
+
+def create_lightning_profiler(profiler_config: Optional[ProfilerConfig]) -> Optional[Profiler]:
+    """
+    Creates a PyTorch Lightning profiler from a profiler configuration.
+
+    Args:
+        profiler_config: Profiler configuration. If :code:`None`, profiling is disabled.
+
+    Returns:
+        Configured PyTorch Lightning profiler, or :code:`None` if profiling is disabled.
+
+    Raises:
+        ValueError: If the profiler type is unknown.
+    """
+
+    if profiler_config is None:
+        return None
+
+    if isinstance(profiler_config, SimpleProfilerConfig):
+        return SimpleProfiler(
+            dirpath=profiler_config.dirpath,
+            filename=profiler_config.filename,
+            extended=profiler_config.extended,
+        )
+
+    if isinstance(profiler_config, AdvancedProfilerConfig):
+        return AdvancedProfiler(
+            dirpath=profiler_config.dirpath,
+            filename=profiler_config.filename,
+            line_count_restriction=profiler_config.line_count_restriction,
+            dump_stats=profiler_config.dump_stats,
+        )
+
+    if isinstance(profiler_config, PyTorchProfilerConfig):
+        return PyTorchProfiler(
+            dirpath=profiler_config.dirpath,
+            filename=profiler_config.filename,
+            export_to_chrome=profiler_config.export_to_chrome,
+            row_limit=profiler_config.row_limit,
+            sort_by_key=profiler_config.sort_by_key,
+        )
+
+    raise ValueError(f"Unknown profiler config type: {profiler_config.__class__.__name__}")
 
 
 def create_data_module(
@@ -375,6 +429,7 @@ def register_config_types(config_store: ConfigStore, inference: bool) -> None:
     backbone_model_configs = importlib.import_module("pointtorch_dev.config.backbone_models")
     one_former_3d_configs = importlib.import_module("pointtorch_dev.config._one_former_3d")
     tile_merger_configs = importlib.import_module("pointtorch_dev.config.tile_mergers")
+    common_configs = importlib.import_module("pointtorch_dev.config._common")
 
     for config_super_type, config_sub_types, group_name in [
         (DataModuleConfig, data_module_configs, "dataset"),
@@ -382,6 +437,7 @@ def register_config_types(config_store: ConfigStore, inference: bool) -> None:
         (BackboneModelConfig, backbone_model_configs, "model.backbone_model"),
         (OneFormer3DMatcherConfig, one_former_3d_configs, "model.oneformer_3d_head.matcher_config"),
         (TileMergerConfig, tile_merger_configs, "model.tile_merger"),
+        (ProfilerConfig, common_configs, "profiler"),
     ]:
         for _name, obj in inspect.getmembers(config_sub_types, inspect.isclass):
             if issubclass(obj, config_super_type) and obj is not config_super_type:

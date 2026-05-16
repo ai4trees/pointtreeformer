@@ -10,13 +10,19 @@ from pointtorch_dev.config import (
     LearnedQueryInitializerConfig,
     OneFormer3DHeadConfig,
     PredictConfig,
+    AdvancedProfilerConfig,
+    ProfilerConfig,
+    PyTorchProfilerConfig,
+    SimpleProfilerConfig,
     TrainingConfig,
 )
+from lightning.pytorch.profilers import AdvancedProfiler, PyTorchProfiler, SimpleProfiler
 from pointtorch_dev.config.backbone_models import UNetConfig
 from pointtorch_dev.config.datasets import ForInstanceV1DataModuleConfig
 from pointtorch_dev.config.models import OneFormer3DModelConfig
 from pointtorch_dev.config.transforms import RandomScaleConfig, TranslateToOriginConfig
 from pointtorch_dev.pipelines import (
+    create_lightning_profiler,
     set_data_transform_types,
     set_oneformer_3d_query_initializer_types,
 )
@@ -113,3 +119,23 @@ class TestPipelineCommon:
 
         with pytest.raises(ValueError):
             set_oneformer_3d_query_initializer_types(config)
+
+    @pytest.mark.parametrize(
+        "profiler_config, expected_type",
+        [
+            (None, type(None)),
+            (SimpleProfilerConfig(), SimpleProfiler),
+            (AdvancedProfilerConfig(), AdvancedProfiler),
+            (PyTorchProfilerConfig(), PyTorchProfiler),
+        ],
+    )
+    def test_create_lightning_profiler(self, profiler_config, expected_type):
+        profiler = create_lightning_profiler(profiler_config)
+
+        assert isinstance(profiler, expected_type)
+
+    def test_create_lightning_profiler_invalid_type(self):
+        profiler_config = ProfilerConfig()
+
+        with pytest.raises(ValueError):
+            create_lightning_profiler(profiler_config)

@@ -13,6 +13,7 @@ from pointtorch_dev.config import EvaluationConfig
 from pointtorch_dev.models import Oneformer3D, PredictionWriter
 
 from ._common import (
+    create_lightning_profiler,
     create_data_module,
     create_prediction_data_loader,
     get_heterogeneous_label_kwargs,
@@ -95,6 +96,7 @@ def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-lo
         inference_mode=True,
         logger=logger,
         callbacks=callbacks,
+        profiler=create_lightning_profiler(config.profiler),
     )
 
     trainer.test(model=model, dataloaders=data_loader)
