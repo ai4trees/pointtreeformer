@@ -102,11 +102,23 @@ class TestInstanceOffsetHead:
 
     @pytest.mark.parametrize("device", ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"])
     def test_compute_loss(self, device: str):
-        instance_offset_head = InstanceOffsetHead(input_channels=32, class_to_id=None, offset_dim=3).to(device)
+        invalid_instance_id = -1
+        unlabeled_instance_id = -2
+        instance_offset_head = InstanceOffsetHead(
+            input_channels=32,
+            class_to_id=None,
+            offset_dim=3,
+            invalid_instance_id=invalid_instance_id,
+            unlabeled_instance_id=unlabeled_instance_id,
+        ).to(device)
 
-        prediction = torch.tensor([[-1, 0, 0], [1, 2, 3], [1, 1, 1], [1, 0, 0]], device=device, dtype=torch.float)
-        offset_target = torch.tensor([[-1, 0, 0], [-1, -1, -1], [1, 1, 1], [1, 0, 0]], device=device, dtype=torch.float)
-        target = torch.tensor([0, -1, 0, 1], device=device, dtype=torch.long)
+        prediction = torch.tensor(
+            [[-1, 0, 0], [1, 2, 3], [1, 1, 1], [1, 0, 0], [1, 2, 3]], device=device, dtype=torch.float
+        )
+        offset_target = torch.tensor(
+            [[-1, 0, 0], [-1, -1, -1], [1, 1, 1], [1, 0, 0], [-1, -1, -1]], device=device, dtype=torch.float
+        )
+        target = torch.tensor([0, invalid_instance_id, 0, 1, unlabeled_instance_id], device=device, dtype=torch.long)
 
         loss = instance_offset_head.compute_loss(prediction, offset_target, target)
 

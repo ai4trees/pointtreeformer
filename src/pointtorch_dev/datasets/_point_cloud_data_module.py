@@ -74,6 +74,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         instance_segmentation_target_column: Name to be given to the point cloud column containing the instance IDs for
             instance segmentation, if the dataset contains such labels. Defaults to `"instance_id"`.
         invalid_instance_id: ID to be assigned to points not belonging to any instance. Defaults to `-1`.
+        unlabeled_instance_id: ID to be assigned to points without instance labels. Defaults to `-2`.
+        unlabeled_class_id: ID to be assigned to points without semantic labels. Defaults to `-1`.
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over
             multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
@@ -81,9 +83,15 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The
             keys of the dictionary are the names of the renamed or aggregated class and the values are lists of original
             class names.
+
+    Raises:
+        ValueError: If :code:`unlabeled_instance_id` is the same as :code:`invalid_instance_id`.
+        ValueError: If :code:`invalid_instance_id` is positive.
+        ValueError: If :code:`unlabeled_instance_id` is not negative.
+        ValueError: If :code:`unlabeled_class_id` is not negative.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments, too-many-locals
         self,
         unprocessed_dir: Union[str, Path],
         preprocessed_dir: Union[str, Path],
@@ -97,6 +105,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         features_to_add: Optional[List[Literal["verticality"]]] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: int = -2,
+        unlabeled_class_id: int = -1,
         num_processes: int = 4,
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
@@ -106,6 +116,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         self._semantic_segmentation_target_column = semantic_segmentation_target_column
         self._instance_segmentation_target_column = instance_segmentation_target_column
         self._invalid_instance_id = invalid_instance_id
+        self._unlabeled_instance_id = unlabeled_instance_id
+        self._unlabeled_class_id = unlabeled_class_id
         self._num_processes = num_processes
         self._classes_to_drop = classes_to_drop
         self._downsampling_voxel_size = downsampling_voxel_size
@@ -115,6 +127,18 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         self._columns_to_normalize = columns_to_normalize
         self._features_to_add = features_to_add
         self._overwrite_cache = overwrite_cache
+
+        if unlabeled_instance_id == invalid_instance_id:
+            raise ValueError("Unlabeled instance ID must be different from invalid instance ID.")
+
+        if invalid_instance_id > 0:
+            raise ValueError("Invalid instance ID must be either a negative number or zero.")
+
+        if unlabeled_instance_id >= 0:
+            raise ValueError("Unlabeled instance ID must be a negative number.")
+
+        if unlabeled_class_id >= 0:
+            raise ValueError("Unlabeled class ID must be a negative number.")
 
         self._preprocessing_settings: Dict[str, Any] = {}
 
@@ -155,6 +179,13 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         Returns:
             Mapping of numeric class IDs to class names for the unprocessed files.
         """
+
+    def _unprocessed_class_to_id(self) -> Dict[str, int]:
+        """
+        Returns:
+            Mapping of class names to numeric class IDs for the unprocessed files.
+        """
+        return {class_name: class_id for class_id, class_name in self._unprocessed_class_map().items()}
 
     def class_map(self) -> Dict[int, str]:
         """
@@ -336,6 +367,23 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         return None
 
+    def _unprocessed_unlabeled_class_ids(self) -> Optional[List[int]]:
+        """
+        IDs assigned to points without semantic labels in the unprocessed point cloud files. If the dataset does
+            not contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+        return None
+
+    def unlabeled_class_id(self) -> Optional[int]:
+        """
+        ID assigned to points without semantic labels. If the dataset does not contain unlabeled points for instance
+            segmentation, :code:`None` is returned.
+        """
+        if self._unprocessed_unlabeled_class_ids() is not None:
+            return self._unlabeled_class_id
+
+        return None
+
     @abc.abstractmethod
     def _unprocessed_instance_segmentation_target_column(self) -> Optional[str]:
         """
@@ -359,7 +407,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
     def _unprocessed_invalid_instance_id(self) -> Optional[int]:
         """
         ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset does
-            not contain labels for instance segmentation, :code:`None` is returned.
+        not contain labels for instance segmentation, :code:`None` should be returned.
         """
 
     def invalid_instance_id(self) -> Optional[int]:
@@ -372,7 +420,24 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         return None
 
-    def _remapped_class_map(  # pylint: disable=too-many-branches, disable=too-many-locals
+    def _unprocessed_unlabeled_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points without instance labels in the unprocessed point cloud files. If the dataset does
+            not contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+        return None
+
+    def unlabeled_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points without instance labels. If the dataset does not contain unlabeled points for instance
+        segmentation, :code:`None` is returned.
+        """
+        if self._unprocessed_unlabeled_instance_id() is not None:
+            return self._unlabeled_instance_id
+
+        return None
+
+    def _remapped_class_map(  # pylint: disable=too-many-branches,too-many-locals,too-many-statements
         self,
     ) -> Tuple[Dict[int, str], npt.NDArray, Dict[str, List[str]]]:
         """
@@ -385,6 +450,14 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
         remapped_class_map = {}
         remap_classes_inverse = {}
+        unprocessed_unlabeled_class_ids = (  # pylint: disable=assignment-from-none
+            self._unprocessed_unlabeled_class_ids()
+        )
+        unprocessed_unlabeled_class_names = (
+            {self._unprocessed_class_map()[class_id] for class_id in unprocessed_unlabeled_class_ids}
+            if unprocessed_unlabeled_class_ids is not None
+            else set()
+        )
         max_class_id = (
             np.array(list(self._unprocessed_class_map().keys())).max()
             if len(self._unprocessed_class_map().keys()) > 0
@@ -404,6 +477,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         new_class_id = 0
         new_aggregated_class_ids = {}
         for old_class_id, class_name in sorted(self._unprocessed_class_map().items()):
+            if unprocessed_unlabeled_class_ids is not None and old_class_id in unprocessed_unlabeled_class_ids:
+                continue
             if self._classes_to_drop is not None and class_name in self._classes_to_drop:
                 continue
             if (self._remap_classes is None) or (not class_name in remap_classes_inverse):
@@ -431,20 +506,28 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
                 fill_value=-1,
             )
 
-            for class_id, class_name in enumerate(self._class_order):
+            class_id = 0
+            for class_name in self._class_order:
+                if class_name in unprocessed_unlabeled_class_names:
+                    continue
                 reordered_class_map[class_id] = class_name
                 class_mask = class_id_remapping == class_to_id_remapped[class_name]
                 reordered_class_id_remapping[class_mask] = class_id
+                class_id += 1
         else:
             reordered_class_map = remapped_class_map
             reordered_class_id_remapping = class_id_remapping
 
         for class_name, subclass_names in self._unprocessed_classes_with_instance_labels().items():
+            if class_name in unprocessed_unlabeled_class_names:
+                continue
             if self._classes_to_drop is not None and class_name in self._classes_to_drop:
                 continue
             remapped_class_name = remap_classes_inverse.get(class_name, class_name)
             remapped_subclass_names = []
             for subclass_name in subclass_names:
+                if subclass_name in unprocessed_unlabeled_class_names:
+                    continue
                 if self._classes_to_drop is not None and subclass_name in self._classes_to_drop:
                     continue
 
@@ -556,16 +639,32 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         Raises:
             KeyError: If the point cloud contains class IDs not defined in the dataset.
         """
+        if self._semantic_segmentation_target_column not in point_cloud.columns:
+            return point_cloud
+
+        unprocessed_unlabeled_class_ids = (  # pylint: disable=assignment-from-none
+            self._unprocessed_unlabeled_class_ids()
+        )
 
         if self._semantic_segmentation_target_column in point_cloud.columns:
+
             original_class_ids = point_cloud[self._semantic_segmentation_target_column].to_numpy()
+            unique_original_class_ids = np.unique(original_class_ids, sorted=False)
+
+            if unprocessed_unlabeled_class_ids is not None:
+                unique_original_class_ids = unique_original_class_ids[
+                    ~np.isin(unique_original_class_ids, unprocessed_unlabeled_class_ids)
+                ]
+
             expected_original_class_ids = np.argwhere(self._class_id_mapping >= 0).flatten()
-            unknown_class_ids = np.setdiff1d(np.unique(original_class_ids, sorted=False), expected_original_class_ids)
+
+            unknown_class_ids = np.setdiff1d(unique_original_class_ids, expected_original_class_ids)
             if len(unknown_class_ids) > 0:
                 raise KeyError(f"Point cloud contains undefined class IDs: {unknown_class_ids}")
 
         if (
-            self._remap_classes is None
+            unprocessed_unlabeled_class_ids is None
+            and self._remap_classes is None
             and self._classes_to_drop is None
             and (self._class_id_mapping == np.arange(len(self._class_id_mapping))).all()
             and self._class_order is None
@@ -573,7 +672,15 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             return point_cloud
 
         if self._semantic_segmentation_target_column in point_cloud.columns:
-            remapped_class_ids = self._class_id_mapping[original_class_ids]
+            if unprocessed_unlabeled_class_ids is not None:
+                labeled_indices = np.flatnonzero(~np.isin(original_class_ids, unprocessed_unlabeled_class_ids))
+                remapped_class_ids = np.full_like(
+                    original_class_ids, fill_value=self._unlabeled_class_id, dtype=np.int64
+                )
+                remapped_class_ids[labeled_indices] = self._class_id_mapping[original_class_ids[labeled_indices]]
+            else:
+                remapped_class_ids = self._class_id_mapping[original_class_ids]
+
             point_cloud[self._semantic_segmentation_target_column] = remapped_class_ids
 
         return point_cloud
@@ -623,15 +730,25 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             Point cloud with remapped instance IDs.
         """
 
-        if self.instance_segmentation_target_column() is None:
+        if self._instance_segmentation_target_column not in point_cloud.columns:
             return point_cloud
 
-        point_cloud[self.instance_segmentation_target_column()] = point_cloud[
-            self.instance_segmentation_target_column()
+        point_cloud[self._instance_segmentation_target_column] = point_cloud[
+            self._instance_segmentation_target_column
         ].astype(np.int64)
 
+        unlabeled_instance_mask = None
+
+        if self._unprocessed_unlabeled_instance_id() is not None:
+            unlabeled_instance_mask = (
+                point_cloud[self._instance_segmentation_target_column] == self._unprocessed_unlabeled_instance_id()
+            ).to_numpy()
+            point_cloud.loc[unlabeled_instance_mask, self._instance_segmentation_target_column] = (
+                self._unlabeled_instance_id
+            )
+
         invalid_instance_mask = (
-            point_cloud[self.instance_segmentation_target_column()] == self._unprocessed_invalid_instance_id()
+            point_cloud[self._instance_segmentation_target_column] == self._unprocessed_invalid_instance_id()
         ).to_numpy()
 
         if self.semantic_segmentation_target_column() is not None:
@@ -644,14 +761,20 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
 
             invalid_instance_mask = np.logical_or(invalid_instance_mask, classes_without_instance_ids_mask)
 
-        point_cloud.loc[invalid_instance_mask, self.instance_segmentation_target_column()] = self._invalid_instance_id
+        if unlabeled_instance_mask is not None:
+            invalid_instance_mask = np.logical_and(invalid_instance_mask, ~unlabeled_instance_mask)
+
+        point_cloud.loc[invalid_instance_mask, self._instance_segmentation_target_column] = self._invalid_instance_id
         valid_instance_mask = np.logical_not(invalid_instance_mask)
 
-        point_cloud.loc[valid_instance_mask, self.instance_segmentation_target_column()] = cast(
+        if unlabeled_instance_mask is not None:
+            valid_instance_mask = np.logical_and(valid_instance_mask, ~unlabeled_instance_mask)
+
+        point_cloud.loc[valid_instance_mask, self._instance_segmentation_target_column] = cast(
             np.ndarray,
             make_labels_consecutive(
-                point_cloud.loc[valid_instance_mask, self.instance_segmentation_target_column()].to_numpy(),
-                start_id=self._invalid_instance_id + 1,
+                point_cloud.loc[valid_instance_mask, self._instance_segmentation_target_column].to_numpy(),
+                start_id=max(0, self._invalid_instance_id + 1),
                 inplace=True,
             ),
         )
@@ -952,6 +1075,12 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         if self._unprocessed_invalid_instance_id() is not None:
             data_module_properties.append(str(self._invalid_instance_id))
 
+        if self._unprocessed_unlabeled_instance_id() is not None:
+            data_module_properties.append(str(self._unlabeled_instance_id))
+
+        if self._unprocessed_unlabeled_class_ids() is not None:
+            data_module_properties.append(str(self._unlabeled_class_id))
+
         return hashlib.md5("".join(data_module_properties).encode("utf-8")).hexdigest()[:20]
 
     def _compute_summary_statistics_for_file(  # pylint: disable=too-many-locals
@@ -971,7 +1100,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             - :code:`Subset`: Can contain either the values "train", "val", or "test" and indicates whether a point
               cloud belongs to the training, validation, or test set.
             - :code:`Total`: Total number of points in the point cloud.
-            - :code:`<class nanme>`: Number of points assigned to a given class.
+            - :code:`<class name>`: Number of points assigned to a given class.
+            - :code:`Unlabeled`: Number of points assigned to :code:`unlabeled_class_id` for preprocessed point clouds.
             - :code:`Instances`: Number of distinct instances in the point cloud.
         """
 
@@ -980,16 +1110,22 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             semantic_segmentation_target_column: Optional[str] = self._semantic_segmentation_target_column
             instance_segmentation_target_column: Optional[str] = self._instance_segmentation_target_column
             invalid_instance_id = self._invalid_instance_id
+            unlabeled_instance_id = self.unlabeled_instance_id()
         else:
             semantic_segmentation_target_column = self._unprocessed_semantic_segmentation_target_column()
             instance_segmentation_target_column = self._unprocessed_instance_segmentation_target_column()
             invalid_instance_id = self._unprocessed_invalid_instance_id()
+            unlabeled_instance_id = self._unprocessed_unlabeled_instance_id()  # pylint: disable=assignment-from-none
 
         stats: Dict[str, Union[str, int]] = {"File": identifier, "Subset": subset, "Total": len(point_cloud)}
         if semantic_segmentation_target_column in point_cloud.columns:
             class_map = self.class_map() if preprocessed else self._unprocessed_class_map()
             for class_id, class_name in class_map.items():
                 stats[class_name] = int((point_cloud[semantic_segmentation_target_column] == class_id).sum())
+            if preprocessed and self.unlabeled_class_id() is not None:
+                stats["Unlabeled"] = int(
+                    (point_cloud[semantic_segmentation_target_column] == self.unlabeled_class_id()).sum()
+                )
         if instance_segmentation_target_column in point_cloud.columns:
             if semantic_segmentation_target_column in point_cloud.columns:
                 for class_name, subclass_names in self.classes_with_instance_labels().items():
@@ -1001,10 +1137,14 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
                         semantic_segmentation_mask, instance_segmentation_target_column
                     ].unique()
                     instance_ids = instance_ids[instance_ids != invalid_instance_id]
+                    if unlabeled_instance_id is not None:
+                        instance_ids = instance_ids[instance_ids != unlabeled_instance_id]
                     stats[f"{class_name}Instances"] = len(instance_ids)
             else:
                 instance_ids = point_cloud[instance_segmentation_target_column].unique()
                 instance_ids = instance_ids[instance_ids != invalid_instance_id]
+                if unlabeled_instance_id is not None:
+                    instance_ids = instance_ids[instance_ids != unlabeled_instance_id]
                 stats["Instances"] = len(instance_ids)
 
         return stats
@@ -1090,7 +1230,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             - :code:`Subset`: Can contain either the values "train", "val", or "test" and indicates whether a point
               cloud belongs to the training, validation, or test set.
             - :code:`Total`: Total number of points in the point cloud.
-            - :code:`<class nanme>`: Number of points assigned to a given class.
+            - :code:`<class name>`: Number of points assigned to a given class.
+            - :code:`Unlabeled`: Number of points assigned to :code:`unlabeled_class_id` for preprocessed point clouds.
             - :code:`Instances`: Number of distinct instances in the point cloud.
         """
         if processing not in ["unprocessed", "preprocessed_full_resolution", "preprocessed_downsampled"]:

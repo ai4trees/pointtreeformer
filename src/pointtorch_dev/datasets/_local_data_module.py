@@ -46,8 +46,14 @@ class LocalDataModule(PointCloudDataModule):
         unprocessed_instance_segmentation_target_column: Name of the point cloud column in the input point cloud
             containing the instance IDs for instance segmentation. Defaults to :code:`None`.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to :code:`-1`.
+        unlabeled_instance_id: ID assigned to points without instance labels. Defaults to :code:`-2`.
+        unlabeled_class_id: ID assigned to points without semantic labels. Defaults to :code:`-1`.
+        unprocessed_unlabeled_class_ids: IDs assigned to points without semantic labels in the input point cloud.
+            Defaults to :code:`None`.
         unprocessed_invalid_instance_id: ID assigned to points in the input point cloud that do not belong to any
             instance. Defaults to :code:`None`.
+        unprocessed_unlabeled_instance_id: ID assigned to points without instance labels in the input point cloud.
+            Defaults to :code:`None`.
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over
             multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
@@ -77,7 +83,11 @@ class LocalDataModule(PointCloudDataModule):
         instance_segmentation_target_column: str = "instance_id",
         unprocessed_instance_segmentation_target_column: Optional[str] = None,
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: int = -2,
+        unlabeled_class_id: int = -1,
+        unprocessed_unlabeled_class_ids: Optional[List[int]] = None,
         unprocessed_invalid_instance_id: Optional[int] = None,
+        unprocessed_unlabeled_instance_id: Optional[int] = None,
         num_processes: int = 4,
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
@@ -88,6 +98,10 @@ class LocalDataModule(PointCloudDataModule):
         self.unprocessed_classes_with_instance_labels = (
             classes_with_instance_labels if classes_with_instance_labels is not None else {}
         )
+        self.unprocessed_unlabeled_class_ids = unprocessed_unlabeled_class_ids
+        self.unprocessed_invalid_instance_id = unprocessed_invalid_instance_id
+        self.unprocessed_unlabeled_instance_id = unprocessed_unlabeled_instance_id
+
         super().__init__(
             unprocessed_dir,
             preprocessed_dir,
@@ -100,6 +114,8 @@ class LocalDataModule(PointCloudDataModule):
             features_to_add=features_to_add,
             instance_segmentation_target_column=instance_segmentation_target_column,
             invalid_instance_id=invalid_instance_id,
+            unlabeled_instance_id=unlabeled_instance_id,
+            unlabeled_class_id=unlabeled_class_id,
             num_processes=num_processes,
             overwrite_cache=overwrite_cache,
             remap_classes=remap_classes,
@@ -107,7 +123,6 @@ class LocalDataModule(PointCloudDataModule):
         self._seed = seed
         self.unprocessed_semantic_segmentation_target_column = unprocessed_semantic_segmentation_target_column
         self.unprocessed_instance_segmentation_target_column = unprocessed_instance_segmentation_target_column
-        self.unprocessed_invalid_instance_id = unprocessed_invalid_instance_id
 
         self.preprocess()
 
@@ -147,6 +162,14 @@ class LocalDataModule(PointCloudDataModule):
         """
         return self.unprocessed_instance_segmentation_target_column
 
+    def _unprocessed_unlabeled_class_ids(self) -> Optional[List[int]]:
+        """
+        IDs assigned to points without semantic labels in the unprocessed point cloud files. If the dataset does
+        not contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+
+        return self.unprocessed_unlabeled_class_ids
+
     def _unprocessed_invalid_instance_id(self) -> Optional[int]:
         """
         ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset does
@@ -154,6 +177,14 @@ class LocalDataModule(PointCloudDataModule):
         """
 
         return self.unprocessed_invalid_instance_id
+
+    def _unprocessed_unlabeled_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points without instance labels in the unprocessed point cloud files. If the dataset does not
+        contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+
+        return self.unprocessed_unlabeled_instance_id
 
     def _get_file_paths(self, split_name: str) -> List[Path]:
         """

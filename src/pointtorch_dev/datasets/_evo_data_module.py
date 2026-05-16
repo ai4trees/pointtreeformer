@@ -43,6 +43,8 @@ class EvoDataModule(PointCloudDataModule):
         instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
             segmentation.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        unlabeled_instance_id: ID assigned to points without instance labels. Defaults to `-2`.
+        unlabeled_class_id: ID assigned to points without semantic labels. Defaults to `-1`.
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized
             over multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten.
@@ -81,6 +83,8 @@ class EvoDataModule(PointCloudDataModule):
         features_to_add: Optional[List[Literal["verticality"]]] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: int = -2,
+        unlabeled_class_id: int = -1,
         num_processes: int = 4,
         overwrite_cache: bool = False,
         split: Literal["original", "plotwise"] = "plotwise",
@@ -100,6 +104,8 @@ class EvoDataModule(PointCloudDataModule):
             features_to_add=features_to_add,
             instance_segmentation_target_column=instance_segmentation_target_column,
             invalid_instance_id=invalid_instance_id,
+            unlabeled_instance_id=unlabeled_instance_id,
+            unlabeled_class_id=unlabeled_class_id,
             num_processes=num_processes,
             overwrite_cache=overwrite_cache,
             remap_classes=remap_classes,
@@ -219,13 +225,13 @@ class EvoDataModule(PointCloudDataModule):
         """
 
         return {
-            0: "Unlabeled",
+            0: "Unlabeled",  # treated as unlabeled points when class is not dropped
             2: "Ground",
             3: "Understorey",
             4: "Tree trunk",
             5: "Tree foliage",
             6: "Non-natural",
-            18: "Noise",
+            18: "Noise",  # treated as unlabeled points when class is not dropped
         }
 
     def _unprocessed_semantic_segmentation_target_column(self) -> Optional[str]:
@@ -257,10 +263,38 @@ class EvoDataModule(PointCloudDataModule):
 
         return None
 
+    def _unprocessed_unlabeled_class_ids(self) -> Optional[List[int]]:
+        """
+        IDs assigned to points without semantic labels in the unprocessed point cloud files. If the dataset does
+        not contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+
+        unprocessed_unlabeled_class_ids: List[int] = []
+        unprocessed_class_to_id = self._unprocessed_class_to_id()
+
+        if self._classes_to_drop is None or "Unlabeled" not in self._classes_to_drop:
+            unprocessed_unlabeled_class_ids.append(unprocessed_class_to_id["Unlabeled"])
+
+        if self._classes_to_drop is None or "Noise" not in self._classes_to_drop:
+            unprocessed_unlabeled_class_ids.append(unprocessed_class_to_id["Noise"])
+
+        if len(unprocessed_unlabeled_class_ids) > 0:
+            return unprocessed_unlabeled_class_ids
+
+        return None
+
     def _unprocessed_invalid_instance_id(self) -> Optional[int]:
         """
         ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset does
             not contain labels for instance segmentation, :code:`None` is returned.
+        """
+
+        return None
+
+    def _unprocessed_unlabeled_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points without instance labels in the unprocessed point cloud files. If the dataset does not
+        contain unlabeled points for instance segmentation, :code:`None` should be returned.
         """
 
         return None

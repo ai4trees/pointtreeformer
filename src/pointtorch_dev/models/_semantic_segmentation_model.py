@@ -43,8 +43,7 @@ class SemanticSegmentationModel(BaseModel, SemanticSegmentationMixin):
             Defaults to :code:`None`.
         class_to_id_per_labeling_type: Per-labeling-type class-to-ID mappings for heterogeneous-label training. Defaults
             to :code:`None`.
-        unlabeled_class_id: A target value that is ignored in the loss computation and does not contribute to
-            the input gradient.
+        unlabeled_class_id: A target value that is ignored in the semantic segmentation loss and metric computation.
 
     For additional keyword arguments, see the documentation of :code:`pointtorch_dev.models.BaseModel`.
     """
@@ -67,7 +66,7 @@ class SemanticSegmentationModel(BaseModel, SemanticSegmentationMixin):
         class_distribution_per_labeling_type: Optional[Dict[str, npt.NDArray]] = None,
         class_aggregation_per_labeling_type: Optional[Dict[str, Dict[str, List[str]]]] = None,
         class_to_id_per_labeling_type: Optional[Dict[str, Dict[str, int]]] = None,
-        unlabeled_class_id: int = -1,
+        unlabeled_class_id: Optional[int] = -1,
         **kwargs,
     ):
         super().__init__(backbone_model, epochs, task, **kwargs)

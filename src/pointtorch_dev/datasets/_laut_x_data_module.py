@@ -8,6 +8,7 @@ import shutil
 from typing import cast, Dict, List, Literal, Optional, Union
 
 import numpy as np
+from pointtorch import PointCloud
 from pointtorch.io import download_file, unzip
 from ._point_cloud_data_module import PointCloudDataModule
 
@@ -39,6 +40,8 @@ class LautXDataModule(PointCloudDataModule):
         instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
             segmentation.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        unlabeled_instance_id: ID assigned to points without instance labels. Defaults to `-2`.
+        unlabeled_class_id: ID assigned to points without semantic labels. Defaults to `-1`.
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized
             over multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten.
@@ -73,6 +76,8 @@ class LautXDataModule(PointCloudDataModule):
         features_to_add: Optional[List[Literal["verticality"]]] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: int = -2,
+        unlabeled_class_id: int = -1,
         num_processes: int = 4,
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
@@ -93,6 +98,8 @@ class LautXDataModule(PointCloudDataModule):
             features_to_add=features_to_add,
             instance_segmentation_target_column=instance_segmentation_target_column,
             invalid_instance_id=invalid_instance_id,
+            unlabeled_instance_id=unlabeled_instance_id,
+            unlabeled_class_id=unlabeled_class_id,
             num_processes=num_processes,
             overwrite_cache=overwrite_cache,
             remap_classes=remap_classes,
@@ -213,6 +220,14 @@ class LautXDataModule(PointCloudDataModule):
 
         return "treeIDv2"
 
+    def _unprocessed_unlabeled_class_ids(self) -> Optional[List[int]]:
+        """
+        IDs assigned to points without semantic labels in the unprocessed point cloud files. If the dataset does
+        not contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+
+        return [self._unprocessed_class_to_id()["Unlabeled"]]
+
     def _unprocessed_invalid_instance_id(self) -> Optional[int]:
         """
         ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset does
@@ -220,6 +235,17 @@ class LautXDataModule(PointCloudDataModule):
         """
 
         return 0
+
+    def _unprocessed_unlabeled_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points without instance labels in the unprocessed point cloud files. If the dataset does not
+        contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+
+        if self._classes_to_drop is not None and "Unlabeled" in self._classes_to_drop:
+            return None
+
+        return -1
 
     def _unprocessed_train_file_paths(self) -> List[Path]:
         """
@@ -250,3 +276,34 @@ class LautXDataModule(PointCloudDataModule):
         """
 
         return [(self._unprocessed_dir / file_name).with_suffix(".laz") for file_name in self._split["test"]]
+
+    def _custom_preprocessing(  # pylint: disable=too-many-locals
+        self, point_cloud: PointCloud, file_id: str
+    ) -> PointCloud:
+        """
+        Custom preprocessing step that runs the following preprocessing steps:
+            - | Tree points without instance labels are marked as unlabeled instances.
+
+         Args:
+            point_cloud: Point cloud to preprocess.
+            file_id: ID of the point cloud to preprocess.
+
+         Returns:
+            The preprocessed point cloud.
+        """
+        if self._classes_to_drop is None or "Unlabeled" not in self._classes_to_drop:
+            unprocessed_class_to_id = self._unprocessed_class_to_id()
+
+            unlabeled_class_id = unprocessed_class_to_id["Unlabeled"]
+
+            trees_without_instance_labels_mask = np.logical_and(
+                point_cloud[self._unprocessed_instance_segmentation_target_column()]
+                == self._unprocessed_invalid_instance_id(),
+                point_cloud[self._unprocessed_semantic_segmentation_target_column()] == unlabeled_class_id,
+            )
+
+            point_cloud.loc[
+                trees_without_instance_labels_mask, self._unprocessed_instance_segmentation_target_column()
+            ] = self._unprocessed_unlabeled_instance_id()
+
+        return point_cloud

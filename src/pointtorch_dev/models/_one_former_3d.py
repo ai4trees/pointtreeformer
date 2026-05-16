@@ -63,6 +63,9 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             Defaults to :code:`None`.
         class_to_id_per_labeling_type: Per-labeling-type class-to-ID mappings for heterogeneous-label training. Defaults
             to :code:`None`.
+        invalid_instance_id: A target value that marks points not belonging to any instance.
+        unlabeled_instance_id: A target value that is ignored in instance segmentation loss and metric computation.
+        unlabeled_class_id: A target value that is ignored in semantic segmentation loss and metric computation.
         mask_write_resolution: Strategy for resolving overlapping instance masks within a batch item.
             :code:`"prefer_higher_score"` writes instances in ascending score order so higher-scoring instances are
             written last and can overwrite lower-scoring masks. :code:`"point_probability"` resolves overlaps point-wise
@@ -82,6 +85,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         ValueError: If :code:`coarse_semantic_seg_heads` is empty and TreeisoNet query initialization is used.
         ValueError: If an invalid tile merger is specified.
         ValueError: If :code:`mask_write_resolution` is set to an invalid value.
+        ValueError: If :code:`invalid_instance_id` is :code:`None`.
 
     For additional keyword arguments, see the documentation of :code:`pointtorch_dev.models.BaseModel`.
     """
@@ -105,7 +109,9 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         class_distribution_per_labeling_type: Optional[Dict[str, npt.NDArray]] = None,
         class_aggregation_per_labeling_type: Optional[Dict[str, Dict[str, List[str]]]] = None,
         class_to_id_per_labeling_type: Optional[Dict[str, Dict[str, int]]] = None,
-        unlabeled_class_id: int = -1,
+        invalid_instance_id: Optional[int] = -1,
+        unlabeled_instance_id: Optional[int] = None,
+        unlabeled_class_id: Optional[int] = -1,
         mask_write_resolution: Literal[  # pylint: disable=unused-argument
             "prefer_higher_score", "point_probability"
         ] = "prefer_higher_score",
@@ -124,6 +130,11 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         self._instance_seg_config = instance_segmentation_config or InstanceSegmentationConfig()
 
+        if invalid_instance_id is None:
+            raise ValueError("Invalid instance ID must be specified for OneFormer3D.")
+
+        self._invalid_instance_id = invalid_instance_id
+
         tile_mergers = {
             ForAiNetOverlapBasedTileMergerConfig: ForAiNetOverlapBasedTileMerger,
             OverlapBasedTileMergerConfig: OverlapBasedTileMerger,
@@ -136,7 +147,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         tile_merger_config = asdict(tile_merger)
 
         if type(tile_merger) in tile_mergers:
-            tile_merger_config["invalid_instance_id"] = self._instance_seg_config.invalid_instance_id
+            tile_merger_config["invalid_instance_id"] = self._invalid_instance_id
             self._tile_merger = tile_mergers[type(tile_merger)](**tile_merger_config)
         else:
             raise ValueError(
@@ -222,7 +233,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             self.instance_embedding_head = InstanceEmbeddingHead(
                 input_channels=self.backbone_model.output_channels(),
                 class_to_id=self._class_to_id,
-                invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                invalid_instance_id=self._invalid_instance_id,
+                unlabeled_instance_id=unlabeled_instance_id,
                 **asdict(instance_embedding_head),
             )
             break
@@ -232,13 +244,14 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             class_to_id=self._class_to_id,
             query_initializers=oneformer_3d_head.query_initializers,
             class_distribution=class_distribution,
-            invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+            invalid_instance_id=self._invalid_instance_id,
             coarse_class_to_id=coarse_class_to_id,
             allow_partial_labels=allow_partial_labels,
             class_distribution_per_labeling_type=class_distribution_per_labeling_type,
             class_aggregation_per_labeling_type=class_aggregation_per_labeling_type,
             class_to_id_per_labeling_type=class_to_id_per_labeling_type,
             unlabeled_class_id=unlabeled_class_id,
+            unlabeled_instance_id=unlabeled_instance_id,
             **oneformer_3d_head_config,
         )
 
@@ -258,7 +271,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         detection_matching_method = self._instance_seg_config.detection_metric_matching_method
         segmentation_matching_method = self._instance_seg_config.segmentation_metric_matching_method
 
-        for state_config in self.instance_segmentation_state(self._instance_seg_config.invalid_instance_id):
+        for state_config in self.instance_segmentation_state(self._invalid_instance_id):
             self.add_state_array(**state_config)
 
         if self._use_mask_probabilities_for_tile_merging:
@@ -267,7 +280,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         for metric_config in self.instance_segmentation_metrics(
             detection_matching_method,  # type: ignore[arg-type]
             segmentation_matching_method,  # type: ignore[arg-type]
-            self._instance_seg_config.invalid_instance_id,
+            self._invalid_instance_id,
+            unlabeled_instance_id=unlabeled_instance_id,
         ):
             self.add_metric(**metric_config)
 
@@ -560,7 +574,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         instance_ids = torch.full(
             (len(batch["points"]),),
-            fill_value=self._instance_seg_config.invalid_instance_id,
+            fill_value=self._invalid_instance_id,
             dtype=torch.long,
             device=batch["points"].device,
         )
@@ -582,7 +596,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             batch_mask_indices = torch.nonzero(batch["batch_indices"] == instance_batch_idx).flatten()
             for local_instance_idx in torch.argsort(instance_scores[instance_batch_idx], stable=True):
                 local_instance_idx = int(local_instance_idx.item())
-                instance_id = self._instance_seg_config.invalid_instance_id + 1 + instance_offset + local_instance_idx
+                instance_id = self._invalid_instance_id + 1 + instance_offset + local_instance_idx
 
                 instance_score = instance_scores[instance_batch_idx][local_instance_idx].item()
                 local_instance_mask = instance_masks[instance_batch_idx][local_instance_idx]
@@ -643,7 +657,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         for dataset_id in np.unique(batch_interpolated["dataset_id"]):
             dataset_id = cast(str, dataset_id)
             if self.prediction_finished[dataset_partition][dataset_id]:
-                invalid_instance_id = self._instance_seg_config.invalid_instance_id
+                invalid_instance_id = self._invalid_instance_id
 
                 state_array_instance_segmentation = cast(
                     Dict[str, Dict[str, npt.NDArray]], self.state_array_instance_segmentation
@@ -759,9 +773,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             for local_instance_idx in sorting_indices:
                 local_instance_idx = int(local_instance_idx)
                 instance_score = instance_scores[tile_idx][local_instance_idx]
-                instance_id = (
-                    self._instance_seg_config.invalid_instance_id + 1 + instance_offsets[tile_idx] + local_instance_idx
-                )
+                instance_id = self._invalid_instance_id + 1 + instance_offsets[tile_idx] + local_instance_idx
                 instance_mask = instance_masks[tile_idx][local_instance_idx].cpu().numpy().astype(np.uint8)
 
                 point_cloud[f"instance_{instance_id}_{instance_score.item():.2f}"] = instance_mask

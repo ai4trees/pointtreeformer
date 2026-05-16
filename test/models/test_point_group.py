@@ -522,6 +522,19 @@ class TestPointGroup:
                 instance_segmentation_config=instance_segmentation_config,
             )
 
+    def test_invalid_instance_id_none(self):
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
+        instance_embedding_head_config = InstanceEmbeddingHeadConfig()
+
+        with pytest.raises(ValueError, match="Invalid instance ID must be specified for PointGroup."):
+            PointGroup(
+                backbone_model=backbone_config,
+                epochs=1,
+                task="instance_segmentation",
+                instance_embedding_head=instance_embedding_head_config,
+                invalid_instance_id=None,
+            )
+
     @pytest.mark.parametrize("use_score_based_merging", [True, False])
     @pytest.mark.parametrize("task", ["instance_segmentation", "panoptic_segmentation"])
     def test_invalid_merger_config(

@@ -119,8 +119,8 @@ class TestForInstanceV1DataModule:
     @pytest.mark.parametrize(
         "drop_unlabeled_instances, for_instance_data_module",
         [
-            (True, {"drop_unlabeled_instances": True, "invalid_instance_id": -1}),
-            (False, {"drop_unlabeled_instances": False, "invalid_instance_id": -1}),
+            (True, {"drop_unlabeled_instances": True, "invalid_instance_id": -1, "unlabeled_instance_id": -2}),
+            (False, {"drop_unlabeled_instances": False, "invalid_instance_id": -1, "unlabeled_instance_id": -2}),
         ],
         indirect=["for_instance_data_module"],
     )
@@ -146,7 +146,7 @@ class TestForInstanceV1DataModule:
         ]
 
         unlabeled_instances_mask = np.logical_and(
-            point_cloud["instance_id"] == -1, point_cloud["classification"].isin(tree_class_ids)
+            point_cloud["instance_id"] == -2, point_cloud["classification"].isin(tree_class_ids)
         )
 
         if drop_unlabeled_instances:

@@ -986,6 +986,88 @@ class TestOneFormer3DHead:
 
         assert expected_score_loss == pytest.approx(loss.item(), abs=1e-4)
 
+    @pytest.mark.parametrize("matcher_type", ("hungarian", "sparse", "one2many"))
+    @pytest.mark.parametrize("compute_loss_on_point_level", (True, False))
+    def test_loss_ignores_unlabeled_instance_ids(  # pylint:: disable=too-many-locals
+        self,
+        matcher_type: str,
+        compute_loss_on_point_level: bool,
+        device: str,
+        model_config: Dict[str, Any],
+    ):
+        unlabeled_instance_id = -2
+        model_config["class_to_id"] = {"tree": 0}
+        model_config["compute_loss_on_point_level"] = compute_loss_on_point_level
+        model_config["semantic_loss_weight"] = 0
+        model_config["instance_bce_loss_weight"] = 1
+        model_config["instance_dice_loss_weight"] = 0
+        model_config["instance_score_loss_weight"] = 1
+
+        if matcher_type == "hungarian":
+            model_config["matcher_config"] = HungarianMatcherConfig()
+            voxel_query_indices = None
+        elif matcher_type == "sparse":
+            model_config["matcher_config"] = SparseMatcherConfig(topk=2)
+            voxel_query_indices = [torch.tensor([0, 0], dtype=torch.long, device=device)]
+        else:
+            model_config["matcher_config"] = One2ManyMatcherConfig()
+            voxel_query_indices = [torch.tensor([0, 0], dtype=torch.long, device=device)]
+
+        head = OneFormer3DHead(
+            query_initializers=[VoxelSamplingQueryInitializerConfig(method="stratified")],
+            unlabeled_instance_id=unlabeled_instance_id,
+            **model_config,
+        ).to(device)
+
+        instance_mask_probs = torch.tensor(
+            [
+                [0.9, 0.9],
+                [0.8, 1e-6],
+            ],
+            dtype=torch.float,
+            device=device,
+        )
+        semantic_class_logits = torch.zeros((1, 2), dtype=torch.float, device=device)
+        mask_logits = torch.row_stack((instance_mask_probs.logit(eps=1e-6), semantic_class_logits))
+        scores = torch.tensor([[0.25], [0.75], [1.0]], dtype=torch.float, device=device)
+
+        oneformer_3d_output = {
+            "decoder_output": {
+                "mask_logits": [mask_logits],
+                "scores": [scores],
+            },
+            "voxel_query_indices": voxel_query_indices,
+            "voxel_to_point": torch.arange(2, dtype=torch.long, device=device),
+            "point_to_voxel": torch.arange(2, dtype=torch.long, device=device),
+        }
+
+        target_semantic_classes = torch.zeros(2, dtype=torch.long, device=device)
+        target_instance_ids = torch.tensor([0, unlabeled_instance_id], dtype=torch.long, device=device)
+        target_instance_size_ratios = [{0: 1.0}]
+        batch_indices = torch.zeros(2, dtype=torch.long, device=device)
+
+        loss = head.compute_loss(
+            oneformer_3d_output,
+            target_semantic_classes,
+            target_instance_ids,
+            target_instance_size_ratios,
+            batch_indices,
+        )
+
+        if matcher_type == "hungarian":
+            # Hungarian matching selects the lowest-cost query, while sparse and one-to-many matching are constrained
+            # by voxel-query membership and keep both queries.
+            expected_bce_loss = -np.log(0.9)
+            expected_score_loss = (0.25 - 1) ** 2
+        elif matcher_type == "sparse":
+            expected_bce_loss = (-np.log(0.9) + -np.log(0.8)) / 2
+            expected_score_loss = ((0.25 - 1) ** 2 + (0.75 - 1) ** 2) / 2
+        else:
+            expected_bce_loss = (-np.log(0.9) + -np.log(0.8)) / 2
+            expected_score_loss = ((0.25 - 1) ** 2 + (0.75 - 1) ** 2) / 2
+
+        assert expected_bce_loss + expected_score_loss == pytest.approx(loss.item(), abs=1e-5)
+
     def test_get_instance_masks_no_valid_instances(self, device: str, model_config: Dict[str, Any]):
         head = OneFormer3DHead(
             query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
@@ -998,6 +1080,33 @@ class TestOneFormer3DHead:
 
         assert instance_masks.shape == torch.Size([0, 3])
         assert len(unique_instance_ids) == 0
+
+    def test_get_instance_masks_excludes_unlabeled_instance_ids(self, device: str, model_config: Dict[str, Any]):
+        invalid_instance_id = -1
+        unlabeled_instance_id = -2
+        head = OneFormer3DHead(
+            query_initializers=[LearnedQueryInitializerConfig(num_instance_queries=5)],
+            invalid_instance_id=invalid_instance_id,
+            unlabeled_instance_id=unlabeled_instance_id,
+            **model_config,
+        ).to(device)
+
+        instance_ids = torch.tensor(
+            [0, unlabeled_instance_id, 1, invalid_instance_id, 0], dtype=torch.long, device=device
+        )
+
+        instance_masks, unique_instance_ids = head.get_instance_masks(instance_ids)
+
+        expected_instance_masks = np.array(
+            [
+                [True, False, False, False, True],
+                [False, False, True, False, False],
+            ],
+            dtype=bool,
+        )
+
+        np.testing.assert_array_equal(np.array([0, 1]), unique_instance_ids.cpu().numpy())
+        np.testing.assert_array_equal(expected_instance_masks, instance_masks.cpu().numpy())
 
     @pytest.mark.parametrize("pass_instance_embeddings, pass_semantic_labels", ((True, False), (False, True)))
     def test_missing_inputs_for_forest_former_3d_query_initialization(

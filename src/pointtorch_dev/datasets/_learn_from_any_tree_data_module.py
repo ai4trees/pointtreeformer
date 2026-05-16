@@ -60,6 +60,8 @@ class LearnFromAnyTreeDataModule(PointCloudDataModule):
         instance_segmentation_target_column: Name to be given to the point cloud column containing the instance IDs for
             instance segmentation, if the dataset contains such labels. Defaults to :code:`"instance_id"`.
         invalid_instance_id: ID to be assigned to points not belonging to any instance. Defaults to `-1`.
+        unlabeled_instance_id: ID to be assigned to points without instance labels. Defaults to `-2`.
+        unlabeled_class_id: ID to be assigned to points without semantic labels. Defaults to `-1`.
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over
             multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
@@ -86,6 +88,8 @@ class LearnFromAnyTreeDataModule(PointCloudDataModule):
         features_to_add: Optional[List[Literal["verticality"]]] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: int = -2,
+        unlabeled_class_id: int = -1,
         num_processes: int = 4,
         overwrite_cache: bool = False,
         subsets: Optional[
@@ -101,6 +105,8 @@ class LearnFromAnyTreeDataModule(PointCloudDataModule):
             "features_to_add": features_to_add,
             "instance_segmentation_target_column": instance_segmentation_target_column,
             "invalid_instance_id": invalid_instance_id,
+            "unlabeled_instance_id": unlabeled_instance_id,
+            "unlabeled_class_id": unlabeled_class_id,
             "num_processes": num_processes,
             "overwrite_cache": overwrite_cache,
         }
@@ -281,6 +287,13 @@ class LearnFromAnyTreeDataModule(PointCloudDataModule):
 
         return "treeID"
 
+    def _unprocessed_unlabeled_class_ids(self) -> Optional[List[int]]:
+        """
+        IDs assigned to points without semantic labels in the unprocessed point cloud files. If the dataset does not
+        contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+        return None
+
     def _unprocessed_invalid_instance_id(self) -> Optional[int]:
         """
         Returns:
@@ -289,6 +302,13 @@ class LearnFromAnyTreeDataModule(PointCloudDataModule):
         """
 
         return -1
+
+    def _unprocessed_unlabeled_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points without instance labels in the unprocessed point cloud files. If the dataset does not
+        contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+        return None
 
     def _unprocessed_classes_with_instance_labels(self) -> Dict[str, List[str]]:
         """
@@ -301,13 +321,6 @@ class LearnFromAnyTreeDataModule(PointCloudDataModule):
         """
 
         return {}
-
-    def unlabeled_class_id(self) -> int:
-        """
-        Class ID assigned to unlabeled points that should be ignored in the loss computation and evaluation.
-        """
-
-        return -1
 
     def file_ids(self, subset: Optional[Literal["train", "val", "test"]] = None) -> List[str]:
         """

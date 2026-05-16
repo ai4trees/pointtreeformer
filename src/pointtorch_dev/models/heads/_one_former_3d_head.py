@@ -118,9 +118,10 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         class_distribution_per_labeling_type: If the dataset contains heterogeneous labels, this dictionary may be
             specified to provide the expected number of points for each class in each labeling type. If given, these
             distributions are remapped to the full target label space before computing loss weights.
-        unlabeled_class_id: Specifies a target value that is ignored in the semantic segmentation loss computation. Must
-            be provided if heterogeneous labels are used. Defaults to :code:`None`.
-        unlabeled_instance_id: Specifies a target value that is ignored in the instance segmentation loss computation.
+        unlabeled_class_id: A target value that is ignored in the semantic segmentation loss and metric computation.
+            Must be provided if heterogeneous labels are used. Defaults to :code:`None`.
+        unlabeled_instance_id: A target value that is ignored in the instance segmentation loss and metric computation.
+            Defaults to :code:`None`.
 
     Raises:
         ValueError: If no query initializers are specified.
@@ -379,10 +380,11 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         self._instance_bce_loss_weight = instance_bce_loss_weight
         self._instance_dice_loss_weight = instance_dice_loss_weight
         self._instance_score_loss_weight = instance_score_loss_weight
-        self._instance_bce_loss = BinaryCrossEntropyLoss()
+        self._instance_bce_loss = BinaryCrossEntropyLoss(ignore_index=unlabeled_instance_id)
         self._instance_dice_loss = BinaryDiceLoss(ignore_index=unlabeled_instance_id)
 
         self._invalid_instance_id = invalid_instance_id
+        self._unlabeled_instance_id = unlabeled_instance_id
         self._rematch_auxiliary_layers = rematch_auxiliary_layers
 
     def _merge_queries(
@@ -1128,9 +1130,12 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
         if selected_instance_ids is None:
             unique_instance_ids = torch.unique(instance_ids, sorted=True)
-            selected_instance_ids = cast(
-                torch.Tensor, unique_instance_ids[unique_instance_ids != self._invalid_instance_id]
-            )
+            valid_instance_mask = unique_instance_ids != self._invalid_instance_id
+            if self._unlabeled_instance_id is not None:
+                valid_instance_mask = torch.logical_and(
+                    valid_instance_mask, unique_instance_ids != self._unlabeled_instance_id
+                )
+            selected_instance_ids = cast(torch.Tensor, unique_instance_ids[valid_instance_mask])
 
         if len(selected_instance_ids) == 0:
             return (
@@ -1294,6 +1299,99 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
         return cast(One2ManyMatcher, self.matcher)(matching_masks)
 
+    def _labeled_instance_mask(self, target_instance_ids: torch.Tensor) -> torch.Tensor:
+        r"""
+        Returns a mask selecting points or voxels with valid instance labels. Points or voxels with
+        :code:`unlabeled_instance_id` are excluded because their instance labels are unknown and they should therefore
+        not be treated as negative examples for any target instance.
+
+        Args:
+            target_instance_ids: Instance ID for each point or voxel.
+
+        Returns:
+            Boolean mask indicating which points or voxels have valid labels.
+
+        Shape:
+            - :code:`target_instance_ids`: :math:`(N)`
+            - Output: :math:`(N)`
+
+            | where
+            |
+            | :math:`N` = number of points or voxels
+        """
+
+        if self._unlabeled_instance_id is None:
+            return torch.ones_like(target_instance_ids, dtype=torch.bool)
+
+        return target_instance_ids != self._unlabeled_instance_id
+
+    def _prepare_matching_inputs(
+        self,
+        predicted_mask_logits: torch.Tensor,
+        target_instance_masks: torch.Tensor,
+        labeled_voxel_mask: torch.Tensor,
+        voxel_query_indices: Optional[torch.Tensor],
+    ) -> Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor], Optional[torch.Tensor]]:
+        r"""
+        Filters inputs for instance matching to only include labeled voxels and remaps query indices accordingly.
+        Queries initialized from unlabeled voxels are dropped, and :code:`original_query_indices` maps matched query
+        indices back to the original query tensor.
+
+        Args:
+            predicted_mask_logits: Predicted mask logits for instance queries on the voxel level.
+            target_instance_masks: Ground-truth binary instance masks on the voxel level.
+            labeled_voxel_mask: Boolean mask indicating voxels with valid labels.
+            voxel_query_indices: Indices of the voxels from which queries were initialized. Required for sparse and
+                one-to-many matching and unused for Hungarian matching.
+
+        Returns:
+            Tuple with the following elements:
+            - Filtered predicted mask logits.
+            - Filtered target instance masks.
+            - Voxel query indices with regard to the filtered masks, or :code:`None` if no query indices were provided.
+            - Original query indices for the retained queries, or :code:`None` if no query indices were provided.
+
+        Shape:
+            - :code:`predicted_mask_logits`: :math:`(Q, V)`
+            - :code:`target_instance_masks`: :math:`(I, V)`
+            - :code:`labeled_voxel_mask`: :math:`(V)`
+            - :code:`voxel_query_indices`: :math:`(Q)` or :code:`None`
+
+            | where
+            |
+            | :math:`Q` = number of instance queries
+            | :math:`V` = number of voxels
+            | :math:`I` = number of target instances
+        """
+
+        predicted_mask_logits = predicted_mask_logits[:, labeled_voxel_mask]
+        target_instance_masks = target_instance_masks[:, labeled_voxel_mask]
+
+        if voxel_query_indices is None:
+            return (predicted_mask_logits, target_instance_masks, None, None)
+
+        old_to_new_voxel_indices = torch.full_like(labeled_voxel_mask, fill_value=-1, dtype=torch.long)
+        num_labeled_voxels = int(labeled_voxel_mask.sum().item())
+        old_to_new_voxel_indices[labeled_voxel_mask] = torch.arange(
+            num_labeled_voxels, dtype=torch.long, device=labeled_voxel_mask.device
+        )
+
+        labeled_query_mask = labeled_voxel_mask[voxel_query_indices]
+        original_query_indices = torch.arange(
+            len(voxel_query_indices), dtype=torch.long, device=voxel_query_indices.device
+        )
+        original_query_indices = original_query_indices[labeled_query_mask]
+
+        predicted_mask_logits = predicted_mask_logits[labeled_query_mask]
+        voxel_query_indices = old_to_new_voxel_indices[voxel_query_indices[labeled_query_mask]]
+
+        return (
+            predicted_mask_logits,
+            target_instance_masks,
+            voxel_query_indices,
+            original_query_indices,
+        )
+
     def _compute_instance_loss_batch_item(  # pylint: disable=too-many-positional-arguments, too-many-locals
         self,
         target_instance_ids_points: torch.Tensor,
@@ -1362,6 +1460,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         """
 
         target_instance_masks_voxels, target_instance_ids = self.get_instance_masks(target_instance_ids_voxels)
+        labeled_voxel_mask = self._labeled_instance_mask(target_instance_ids_voxels)
 
         if len(target_instance_masks_voxels) == 0:
             return None, None, None, None
@@ -1370,11 +1469,24 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         if instance_matches is not None:
             query_indices, target_indices = instance_matches
         else:
-            query_indices, target_indices = self._compute_matches(
+            (
+                filtered_predicted_mask_logits,
+                filtered_target_instance_masks,
+                filtered_voxel_query_indices,
+                original_query_indices,
+            ) = self._prepare_matching_inputs(
                 predicted_mask_logits_voxels,
                 target_instance_masks_voxels,
+                labeled_voxel_mask,
                 voxel_query_indices,
             )
+            query_indices, target_indices = self._compute_matches(
+                filtered_predicted_mask_logits,
+                filtered_target_instance_masks,
+                filtered_voxel_query_indices,
+            )
+            if original_query_indices is not None:
+                query_indices = original_query_indices[query_indices]
 
         target_size_ratios_tensor = torch.tensor(
             [target_size_ratios[instance_id.item()] for instance_id in target_instance_ids],
@@ -1385,9 +1497,12 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         if len(query_indices) > 0 and len(target_indices) > 0:
             if self.compute_loss_on_point_level:
                 del target_instance_masks_voxels
+                supervised_point_mask = self._labeled_instance_mask(target_instance_ids_points)
                 predicted_mask_logits_points = predicted_mask_logits_voxels[query_indices][:, voxel_to_point]
+                predicted_mask_logits_points = predicted_mask_logits_points[:, supervised_point_mask]
                 target_masks_points, _ = self.get_instance_masks(
-                    target_instance_ids_points, target_instance_ids[target_indices]
+                    target_instance_ids_points[supervised_point_mask],
+                    target_instance_ids[target_indices],
                 )
 
                 instance_bce_loss, instance_dice_loss, score_loss = self._compute_matched_losses(
@@ -1397,9 +1512,12 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                     target_size_ratios_tensor[target_indices],
                 )
             else:
+                predicted_mask_logits_matched_voxels = predicted_mask_logits_voxels[query_indices]
+                predicted_mask_logits_matched_voxels = predicted_mask_logits_matched_voxels[:, labeled_voxel_mask]
+                target_masks_voxels = target_instance_masks_voxels[target_indices][:, labeled_voxel_mask]
                 instance_bce_loss, instance_dice_loss, score_loss = self._compute_matched_losses(
-                    predicted_mask_logits_voxels[query_indices],
-                    target_instance_masks_voxels[target_indices],
+                    predicted_mask_logits_matched_voxels,
+                    target_masks_voxels,
                     instance_scores[query_indices],
                     target_size_ratios_tensor[target_indices],
                 )

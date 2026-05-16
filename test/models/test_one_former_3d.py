@@ -510,6 +510,28 @@ class TestOneformer3d:
                 task="semantic_segmentation",
             )
 
+    def test_invalid_instance_id_none(self):
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
+
+        oneformer_3d_head = OneFormer3DHeadConfig(
+            voxel_size=0.2,
+            query_initializers=[VoxelSamplingQueryInitializerConfig()],
+            matcher_config=SparseMatcherConfig(),
+            max_instances=50,
+            min_points_per_instance=10,
+        )
+
+        with pytest.raises(ValueError):
+            Oneformer3D(
+                backbone_model=backbone_config,
+                class_distribution=np.array([1, 2], dtype=np.int64),
+                epochs=1,
+                id_to_class={0: "class_a", 1: "class_b"},
+                oneformer_3d_head=oneformer_3d_head,
+                task="panoptic_segmentation",
+                invalid_instance_id=None,
+            )
+
     @pytest.mark.parametrize(
         "query_initializer",
         (

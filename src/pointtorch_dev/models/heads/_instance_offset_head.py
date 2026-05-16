@@ -32,6 +32,7 @@ class InstanceOffsetHead(PointMLP):
         hidden_layers: Number of hidden layers that the head should have. Defaults to 1.
         ignore_class_ids: Semantic class IDs of classes to be ignored during instance segmentation.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        unlabeled_instance_id: A target value that is ignored in the instance segmentation loss and metric computation.
         offset_dim: Number of dimensions that the predicted offset vectors should have. Defaults to 3.
         loss_norm: Order of the p-norm to be used in the regression loss. Defaults to 1.
         loss_weight: Relative weight that the loss of the classification head should receive compared to other heads
@@ -50,6 +51,7 @@ class InstanceOffsetHead(PointMLP):
         hidden_layers: int = 1,
         ignore_classes: Optional[List[str]] = None,
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: Optional[int] = None,
         offset_dim: int = 3,
         loss_norm: int = 1,
         loss_weight: float = 1.0,
@@ -78,6 +80,7 @@ class InstanceOffsetHead(PointMLP):
             self.register_buffer("ignore_class_ids", torch.empty((0,), dtype=torch.long))
 
         self._invalid_instance_id = invalid_instance_id
+        self._unlabeled_instance_id = unlabeled_instance_id
 
         self._regression_loss = OffsetRegressionLoss(p=loss_norm)
         self._direction_loss = OffsetDirectionLoss()
@@ -107,6 +110,9 @@ class InstanceOffsetHead(PointMLP):
         """
 
         mask = target != self._invalid_instance_id
+
+        if self._unlabeled_instance_id is not None:
+            mask = torch.logical_and(mask, target != self._unlabeled_instance_id)
 
         regression_loss = self._regression_loss(prediction, offset_target, mask=mask)
         direction_loss = self._direction_loss_weight * self._direction_loss(prediction, offset_target, mask=mask)

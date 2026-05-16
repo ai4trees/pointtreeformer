@@ -24,7 +24,7 @@ import numpy as np
 import torch
 
 from pointtorch_dev.applications.tree_segmentation import get_tree_center
-from pointtorch_dev.config import EvaluationConfig, InstanceSegmentationConfig, PredictConfig, TrainingConfig
+from pointtorch_dev.config import EvaluationConfig, PredictConfig, TrainingConfig
 from pointtorch_dev.config.backbone_models import BackboneModelConfig
 from pointtorch_dev.config.datasets import DataModuleConfig, LearnFromAnyTreeLocalDataModuleConfig
 from pointtorch_dev.config.tile_mergers import TileMergerConfig
@@ -67,7 +67,6 @@ from pointtorch_dev.models import BaseModel, Oneformer3D, PointGroup, SemanticSe
 
 def create_data_module(
     config: DataModuleConfig,
-    instance_segmentation_config: Optional[InstanceSegmentationConfig] = None,
     seed: Optional[int] = None,
 ) -> PointCloudDataModule:
     """
@@ -75,8 +74,6 @@ def create_data_module(
 
     Args:
         config: Configuration according to which the data module is to be created.
-        instance_segmentation_config: Instance segmentation config specifying settings specific to instance
-            segmentation tasks. Defaults to :code:`None`.
         seed: Random seed to be used for data shuffling. Defaults to :code:`None`, which means that random processes are
             not seeded.
 
@@ -115,8 +112,6 @@ def create_data_module(
                 LearnFromAnyTreeLocalDataModuleConfig(**config) for config in data_module_kwargs["local_datasets"]
             ]
 
-    if instance_segmentation_config is not None:
-        data_module_kwargs["invalid_instance_id"] = instance_segmentation_config.invalid_instance_id
     if data_module_name == "ForInstance":
         data_module_kwargs["seed"] = seed
 
@@ -153,6 +148,7 @@ def create_prediction_data_loader(
         "columns": model.input_columns,
         "instance_segmentation_target_column": data_module.instance_segmentation_target_column(),
         "invalid_instance_id": data_module.invalid_instance_id(),
+        "unlabeled_instance_id": data_module.unlabeled_instance_id(),
         "seed": config.seed,
         "semantic_segmentation_target_column": data_module.semantic_segmentation_target_column(),
         "get_instance_center": functools.partial(

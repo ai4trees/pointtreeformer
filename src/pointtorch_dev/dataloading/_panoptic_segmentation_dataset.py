@@ -60,6 +60,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             instance segmentation. Defaults to `"instance_id"`.
         invalid_instance_id: ID assigned to points not belonging to any instance. Must be smaller than all valid
             instance IDs and the valid instance IDs must be consecutive starting with :code:`invalid_instance_id + 1`.
+        unlabeled_instance_id: ID assigned to points without instance labels. Must be smaller than
+            :code:`invalid_instance_id` These points are ignored for instance target preprocessing. Defaults to
+            :code:`None`.
         mask_column: Name of a point cloud column to be used as a mask for selecting the model input points. If
             specified, the column must contain a boolean mask. Defaults to :code:`None`, which means that no point
             masking is applied.
@@ -139,6 +142,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         in_memory: bool = False,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: Optional[int] = None,
         mask_column: Optional[str] = None,
         max_points_per_tile: Optional[int] = None,
         min_instance_proportion_per_tile: Optional[float] = None,
@@ -168,6 +172,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         self._instance_segmentation_target_column = instance_segmentation_target_column
 
         self._invalid_instance_id = invalid_instance_id
+        self._unlabeled_instance_id = unlabeled_instance_id
         self._start_instance_id = invalid_instance_id + 1
 
         self._get_instance_center = get_instance_center
@@ -228,6 +233,18 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         self._preprocess_point_cloud(point_cloud, in_memory, overwrite_cache)
         del point_cloud  # only keep tiles (potentially in memory), not full point cloud
 
+    def _valid_instance_mask(self, instance_ids: Union[pd.Series, npt.NDArray]) -> Union[pd.Series, npt.NDArray]:
+        """
+        Returns:
+            Mask for valid instance IDs, excluding :code:`invalid_instance_id` and :code:`unlabeled_instance_id`
+            (constructor arguments).
+        """
+
+        mask = instance_ids != self._invalid_instance_id
+        if self._unlabeled_instance_id is not None:
+            mask = np.logical_and(mask, instance_ids != self._unlabeled_instance_id)
+        return mask
+
     def _check_columns(
         self,
         point_cloud: PointCloud,
@@ -268,7 +285,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
             if self._instance_segmentation_target_column in point_cloud.columns:
                 unique_instance_ids = np.unique(point_cloud[self._instance_segmentation_target_column])
-                unique_instance_ids = unique_instance_ids[unique_instance_ids != self._invalid_instance_id]
+                unique_instance_ids = unique_instance_ids[self._valid_instance_mask(unique_instance_ids)]
                 if not np.array_equal(
                     unique_instance_ids, np.arange(len(unique_instance_ids)) + self._start_instance_id
                 ):
@@ -302,6 +319,8 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             str(self._buffer_width_files),
             str(self._min_instance_prop_per_tile),
         ]
+        if self._task in ["instance_segmentation", "panoptic_segmentation"]:
+            point_cloud_properties.extend([str(self._invalid_instance_id), str(self._unlabeled_instance_id)])
 
         return hashlib.md5("".join(point_cloud_properties).encode("utf-8")).hexdigest()[:20]
 
@@ -361,7 +380,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         tile_instance_ids = tile[self._instance_segmentation_target_column]
         valid_tile_instance_indices = (
-            tile_instance_ids[tile_instance_ids != self._invalid_instance_id] - self._start_instance_id
+            tile_instance_ids[self._valid_instance_mask(tile_instance_ids)] - self._start_instance_id
         )
         tile_instance_counts = np.bincount(valid_tile_instance_indices, minlength=len(all_instance_tiles))
         tile_instance_prop = tile_instance_counts / instance_num_points
@@ -472,7 +491,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             preprocess_instances = False
             if self._task in ["instance_segmentation", "panoptic_segmentation"] and self._stage != "predict":
                 instance_ids = point_cloud[self._instance_segmentation_target_column]
-                instance_indices = instance_ids[instance_ids != self._invalid_instance_id] - self._start_instance_id
+                instance_indices = instance_ids[self._valid_instance_mask(instance_ids)] - self._start_instance_id
                 instance_num_points = np.bincount(instance_indices)
                 num_instances = len(instance_num_points)
 
@@ -730,7 +749,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         ):
             instance_sizes = {}
             for instance_id in np.unique(point_cloud[self._instance_segmentation_target_column]):
-                if instance_id == self._invalid_instance_id:
+                if instance_id in [self._invalid_instance_id, self._unlabeled_instance_id]:
                     continue
                 instance_sizes[instance_id] = cast(npt.NDArray, self._instance_sizes)[
                     instance_id - self._start_instance_id
@@ -826,7 +845,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         remapped_instance_ids = np.full(len(points), fill_value=-1, dtype=np.int64)
         unique_instance_ids = np.unique(instance_ids)
-        unique_instance_ids = unique_instance_ids[unique_instance_ids != self._invalid_instance_id]
+        unique_instance_ids = unique_instance_ids[self._valid_instance_mask(unique_instance_ids)]
         instance_centers = np.zeros((len(unique_instance_ids), 3), dtype=np.float64)
         for idx, instance_id in enumerate(unique_instance_ids):
             instance_mask = instance_ids == instance_id

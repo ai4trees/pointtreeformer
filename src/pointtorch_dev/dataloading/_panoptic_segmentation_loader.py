@@ -94,6 +94,11 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             specified, the stride is set to :code:`tile_width`.
         instance_segmentation_target_column: Name of the point cloud column containing the ground truth instance IDs for
             instance segmentation. Defaults to `"instance_id"`.
+        invalid_instance_id: ID assigned to points not belonging to any instance. Valid instance IDs must be
+            consecutive and start at :code:`invalid_instance_id + 1`. Defaults to :code:`-1`.
+        unlabeled_instance_id: ID assigned to points without instance labels. These points are ignored for instance
+            target preprocessing, instance offset computation, instance size-ratio computation, and tree mixing.
+            Defaults to :code:`None`.
         mask_column: Name of a point cloud column to be used as a mask for selecting the model input points. If
             specified, the column must contain a boolean mask. Defaults to :code:`None`, which means that no point
             masking is applied.
@@ -222,6 +227,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         input_tile_stride: Optional[float] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: Optional[int] = None,
         mask_column: Optional[str] = None,
         max_points_per_tile: Optional[int] = None,
         max_shift: Optional[float] = None,
@@ -358,6 +364,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             tree_mixer = TreeMixer(
                 instance_id_column=instance_segmentation_target_column,
                 invalid_instance_id=invalid_instance_id,
+                unlabeled_instance_id=unlabeled_instance_id,
                 inplace=True,
                 generator=self._generator,
                 allow_partial_labels=allow_partial_labels,
@@ -390,11 +397,13 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                     extra_columns=extra_columns,
                     input_tile_stride=input_tile_stride,
                     instance_segmentation_target_column=instance_segmentation_target_column,
+                    invalid_instance_id=invalid_instance_id,
                     mask_column=mask_column,
                     overwrite_cache=overwrite_cache,
                     semantic_segmentation_target_column=semantic_segmentation_target_column,
                     transforms=transforms,
                     labeling_types=labeling_types,
+                    unlabeled_instance_id=unlabeled_instance_id,
                     dataset_kwargs=dataset_kwargs,
                 ),
                 zip(input_paths, file_ids),
@@ -522,11 +531,13 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         columns: Optional[List[str]],
         extra_columns: Optional[List[str]],
         instance_segmentation_target_column: str,
+        invalid_instance_id: int,
         mask_column: Optional[str],
         overwrite_cache: bool,
         semantic_segmentation_target_column: str,
         transforms: Optional[Sequence[Union[DataTransformConfig, Callable[[PointCloud], PointCloud]]]],
         labeling_types: Optional[Dict[str, str]],
+        unlabeled_instance_id: Optional[int],
         dataset_kwargs: Dict[str, Any],
     ) -> Tuple[
         PanopticSegmentationDataset,
@@ -639,6 +650,8 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 generator=numpy_generator,
                 in_memory=self._stage == "train" and self._in_memory,
                 instance_segmentation_target_column=instance_segmentation_target_column,
+                invalid_instance_id=invalid_instance_id,
+                unlabeled_instance_id=unlabeled_instance_id,
                 mask_column=mask_column,
                 max_points_per_tile=self._max_points_per_tile,
                 overwrite_cache=overwrite_cache,
@@ -695,6 +708,8 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                             semantic_labels = (
                                 point_cloud[semantic_segmentation_target_column].iloc[point_indices].to_numpy()
                             )
+                            if self._unlabeled_class_id is not None:
+                                semantic_labels = semantic_labels[semantic_labels != self._unlabeled_class_id]
 
                             if labeling_type == labeling_types[file_id]:
                                 class_distribution_per_tile[tile_idx] = np.bincount(
@@ -727,6 +742,8 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                         semantic_labels = (
                             point_cloud[semantic_segmentation_target_column].iloc[point_indices].to_numpy()
                         )
+                        if self._unlabeled_class_id is not None:
+                            semantic_labels = semantic_labels[semantic_labels != self._unlabeled_class_id]
 
                         class_distribution_per_tile[tile_idx] = np.bincount(semantic_labels, minlength=num_classes)
 

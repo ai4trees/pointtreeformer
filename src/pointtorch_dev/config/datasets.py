@@ -37,6 +37,8 @@ class DataModuleConfig:
     features_to_add: Optional[List[str]] = None
     instance_segmentation_target_column: str = "instance_id"
     invalid_instance_id: int = -1
+    unlabeled_instance_id: int = -2
+    unlabeled_class_id: int = -1
     num_processes: int = 4
     overwrite_cache: bool = False
     remap_classes: Optional[Dict[str, List[str]]] = None
@@ -49,6 +51,12 @@ class BenchmarkingDataModuleConfig(DataModuleConfig):
     """
 
     subset: Optional[str] = None
+    filter_non_tree_points: bool = True
+    terrain_model_classification_threshold: float = 0.1
+    terrain_model_grid_resolution: float = 0.25
+    terrain_model_k: int = 400
+    terrain_model_power: float = 1.0
+    terrain_model_voxel_size: Optional[float] = None
 
 
 @dataclass
@@ -123,7 +131,9 @@ class LocalDataModuleConfig(DataModuleConfig):
     classes_with_instance_labels: Optional[Dict[str, List[str]]] = None
     unprocessed_semantic_segmentation_target_column: Optional[str] = None
     unprocessed_instance_segmentation_target_column: Optional[str] = None
+    unprocessed_unlabeled_class_ids: Optional[List[int]] = None
     unprocessed_invalid_instance_id: Optional[int] = None
+    unprocessed_unlabeled_instance_id: Optional[int] = None
 
 
 @dataclass

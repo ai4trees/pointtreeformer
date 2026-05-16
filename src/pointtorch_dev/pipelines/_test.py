@@ -33,7 +33,6 @@ def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-lo
 
     data_module = create_data_module(
         config.dataset,
-        instance_segmentation_config=config.instance_segmentation,
         seed=config.seed,
     )
 
@@ -44,13 +43,20 @@ def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-lo
     # add dummy class distribution to avoid errors in model constructor
     class_distribution = np.ones(len(data_module.class_map()))
 
+    model_kwargs = {
+        **heterogeneous_label_kwargs,
+        "invalid_instance_id": data_module.invalid_instance_id(),
+        "unlabeled_class_id": data_module.unlabeled_class_id(),
+        "unlabeled_instance_id": data_module.unlabeled_instance_id(),
+    }
+
     model = load_model_from_checkpoint(
         config.ckpt_path,
         model_inference_config=config.model,
         input_files=data_module.file_paths(downsampled=False),
         instance_segmentation_config=config.instance_segmentation,
         class_distribution=class_distribution,
-        **heterogeneous_label_kwargs,
+        **model_kwargs,
     )
     model.eval()
 

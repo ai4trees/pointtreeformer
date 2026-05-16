@@ -506,6 +506,36 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         assert tile["instance_segmentation_offset_target"][0, 0] == -1  # type: ignore[index]
 
+    @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation"])
+    def test_unlabeled_instance_ids_are_ignored(
+        self,
+        task: Literal["panoptic_segmentation", "semantic_segmentation", "instance_segmentation"],
+        point_cloud: PointCloud,
+        cache_dir: Path,
+    ):
+        unlabeled_instance_id = -2
+        point_cloud.loc[1, "instance_id"] = unlabeled_instance_id
+
+        dataset = PanopticSegmentationDataset(
+            point_cloud,
+            dataset_id=point_cloud.identifier,
+            cache_dir=cache_dir,
+            task=task,
+            tile_width=0.5,
+            buffer_width=0,
+            stage="train",
+            invalid_instance_id=-1,
+            unlabeled_instance_id=unlabeled_instance_id,
+            return_instance_offsets=True,
+        )
+
+        tile = dataset[np.array([0.0, 1.0])]
+
+        assert len(tile["points"]) == 1
+
+        assert (cast(npt.NDArray, tile["instance_segmentation_target"]) == unlabeled_instance_id).all()
+        assert (cast(npt.NDArray, tile["instance_segmentation_offset_target"]) == -1).all()
+
     @pytest.mark.parametrize(
         "stage, task, return_instance_size_ratios",
         [

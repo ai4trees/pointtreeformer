@@ -51,7 +51,9 @@ def _create_wandb_logger(config: TrainingConfig) -> WandbLogger:
     return WandbLogger(**wandb_kwargs)
 
 
-def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-locals, too-many-branches
+def train_model(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+    config: TrainingConfig,
+) -> None:
     """
     Trains a model.
 
@@ -66,7 +68,6 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
 
     data_module = create_data_module(
         config.dataset,
-        instance_segmentation_config=config.instance_segmentation,
         seed=config.seed,
     )
     extra_columns = []
@@ -79,6 +80,7 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
         "columns": config.model.backbone_model.input_columns,
         "instance_segmentation_target_column": data_module.instance_segmentation_target_column(),
         "invalid_instance_id": data_module.invalid_instance_id(),
+        "unlabeled_instance_id": data_module.unlabeled_instance_id(),
         "seed": config.seed,
         "semantic_segmentation_target_column": data_module.semantic_segmentation_target_column(),
         "tree_mixing_config": config.tree_mixing,
@@ -140,6 +142,9 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
     model_config_dict.update(heterogeneous_label_kwargs)
     model_config_dict["epochs"] = config.epochs
     model_config_dict["id_to_class"] = data_module.class_map()
+    model_config_dict["invalid_instance_id"] = data_module.invalid_instance_id()
+    model_config_dict["unlabeled_class_id"] = data_module.unlabeled_class_id()
+    model_config_dict["unlabeled_instance_id"] = data_module.unlabeled_instance_id()
     model_config_dict["input_files"] = [
         *data_module.file_paths(subset="train", downsampled=False),
         *data_module.file_paths(subset="val", downsampled=False),
@@ -175,6 +180,8 @@ def train_model(config: TrainingConfig) -> None:  # pylint: disable=too-many-loc
             **model_config_dict,
         )
     else:
+        model_config_dict.pop("invalid_instance_id")
+        model_config_dict.pop("unlabeled_instance_id")
         model = SemanticSegmentationModel(
             backbone_model=config.model.backbone_model,
             class_distribution=class_distribution,  # type: ignore[arg-type]

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Dict, List, Literal, Optional, Union
 
 import numpy as np
+from pointtorch import PointCloud
 from pointtorch.io import download_file, unzip
 from ._point_cloud_data_module import PointCloudDataModule
 
@@ -41,6 +42,8 @@ class ForestSemanticDataModule(PointCloudDataModule):
         instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
             segmentation.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        unlabeled_instance_id: ID assigned to points without instance labels. Defaults to `-2`.
+        unlabeled_class_id: ID assigned to points without semantic labels. Defaults to `-1`.
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized
             over multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten.
@@ -51,6 +54,7 @@ class ForestSemanticDataModule(PointCloudDataModule):
         split: A dictionary defining how to split the dataset into training, validation and test sets. The dictionary
             must contain the keys :code:`"train"`, :code:`"val"`, and :code:`"test"` and the values must be names of
             files included in the dataset. Defaults to :code:`None`, which means that all files are used for testing.
+        drop_unlabeled_instances: Whether trees points without instance labels should be removed from the dataset.
 
     Raises:
         ValueError: If :code:`split` is not :code:`None` and contains invalid keys or values.  
@@ -70,10 +74,13 @@ class ForestSemanticDataModule(PointCloudDataModule):
         features_to_add: Optional[List[Literal["verticality"]]] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: int = -2,
+        unlabeled_class_id: int = -1,
         num_processes: int = 4,
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
         split: Optional[Dict[str, List[str]]] = None,
+        drop_unlabeled_instances: bool = True,
         url_plot_1: str = "https://zenodo.org/records/15193973/files/Plot_1.zip?download=1",
         url_plot_3: str = "https://zenodo.org/records/15193973/files/Plot_3.zip?download=1",
         url_plot_5: str = "https://zenodo.org/records/15193973/files/Plot_5.zip?download=1",
@@ -91,6 +98,8 @@ class ForestSemanticDataModule(PointCloudDataModule):
             features_to_add=features_to_add,
             instance_segmentation_target_column=instance_segmentation_target_column,
             invalid_instance_id=invalid_instance_id,
+            unlabeled_instance_id=unlabeled_instance_id,
+            unlabeled_class_id=unlabeled_class_id,
             num_processes=num_processes,
             overwrite_cache=overwrite_cache,
             remap_classes=remap_classes,
@@ -114,6 +123,8 @@ class ForestSemanticDataModule(PointCloudDataModule):
             split = {"train": [], "val": [], "test": ["Plot_1", "Plot_3", "Plot_5"]}
         self._split = split
         self._urls = {"Plot_1": url_plot_1, "Plot_3": url_plot_3, "Plot_5": url_plot_5}
+        self._drop_unlabeled_instances = drop_unlabeled_instances
+
         self.preprocess()
 
     def _file_sizes(self) -> Dict[str, int]:
@@ -172,8 +183,8 @@ class ForestSemanticDataModule(PointCloudDataModule):
             3: "First-order branch",
             4: "Higher-order branch",
             5: "Foliage",
-            6: "Miscellaneous",  # mostly understorey but also points of other classes
-            7: "Unclassified",  # not mentioned in the paper
+            6: "Miscellaneous",  # mostly understorey but also points of other classes, treated as unlabeled points
+            7: "Unclassified",  # not mentioned in the paper, treated as unlabeled points
         }
 
     def _unprocessed_classes_with_instance_labels(self) -> Dict[str, List[str]]:
@@ -205,6 +216,27 @@ class ForestSemanticDataModule(PointCloudDataModule):
 
         return "point_source_id"
 
+    def _unprocessed_unlabeled_class_ids(self) -> Optional[List[int]]:
+        """
+        IDs assigned to points without semantic labels in the unprocessed point cloud files. If the dataset does not
+        contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+        unprocessed_unlabeled_class_ids: List[int] = []
+        unprocessed_class_to_id: Dict[str, int] = {
+            class_name: class_id for class_id, class_name in self._unprocessed_class_map().items()
+        }
+
+        if self._classes_to_drop is None or "Miscellaneous" not in self._classes_to_drop:
+            unprocessed_unlabeled_class_ids.append(unprocessed_class_to_id["Miscellaneous"])
+
+        if self._classes_to_drop is None or "Unclassified" not in self._classes_to_drop:
+            unprocessed_unlabeled_class_ids.append(unprocessed_class_to_id["Unclassified"])
+
+        if len(unprocessed_unlabeled_class_ids) > 0:
+            return unprocessed_unlabeled_class_ids
+
+        return None
+
     def _unprocessed_invalid_instance_id(self) -> Optional[int]:
         """
         ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset does
@@ -212,6 +244,21 @@ class ForestSemanticDataModule(PointCloudDataModule):
         """
 
         return 0
+
+    def _unprocessed_unlabeled_instance_id(self) -> int | None:
+        """
+        ID assigned to points without instance labels in the unprocessed point cloud files. If the dataset does not
+        contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+
+        if (
+            self._drop_unlabeled_instances
+            and self._classes_to_drop is not None
+            and "Miscellaneous" in self._classes_to_drop
+            and "Unclassified" in self._classes_to_drop
+        ):
+            return None
+        return -1
 
     def _unprocessed_train_file_paths(self) -> List[Path]:
         """
@@ -242,3 +289,57 @@ class ForestSemanticDataModule(PointCloudDataModule):
         """
 
         return [(self._unprocessed_dir / file_name).with_suffix(".las") for file_name in self._split["test"]]
+
+    def _custom_preprocessing(  # pylint: disable=too-many-locals
+        self, point_cloud: PointCloud, file_id: str
+    ) -> PointCloud:
+        """
+        Custom preprocessing step that runs the following preprocessing steps:
+            - | If :code:`drop_unlabeled_instances` (constructor argument) is :code:`True`, tree points without
+            | instance labels are also removed. Otherwise their instance ID is updated to mark them as unlabeled
+            | instances.
+
+         Args:
+            point_cloud: Point cloud to preprocess.
+            file_id: ID of the point cloud to preprocess.
+
+         Returns:
+            The preprocessed point cloud.
+        """
+        unprocessed_class_to_id = self._unprocessed_class_to_id()
+
+        tree_classes = [
+            "Trunk",
+            "First-order branch",
+            "Higher-order branch",
+            "Foliage",
+        ]
+        unlabeled_classes = ["Miscellaneous", "Unclassified"]
+
+        unlabeled_class_ids = [unprocessed_class_to_id[class_name] for class_name in unlabeled_classes]
+        tree_class_ids = [unprocessed_class_to_id[class_name] for class_name in tree_classes]
+
+        trees_without_instance_labels_mask = np.logical_and(
+            point_cloud[self._unprocessed_instance_segmentation_target_column()]
+            == self._unprocessed_invalid_instance_id(),
+            point_cloud[self._unprocessed_semantic_segmentation_target_column()].isin(tree_class_ids),
+        )
+
+        if self._drop_unlabeled_instances:
+
+            point_cloud = point_cloud.loc[~trees_without_instance_labels_mask]
+
+            if len(point_cloud) == 0:
+                raise ValueError("The point cloud is empty after dropping instances without instance labels.")
+        else:
+            point_cloud.loc[
+                trees_without_instance_labels_mask, self._unprocessed_instance_segmentation_target_column()
+            ] = self._unprocessed_unlabeled_instance_id()
+
+        unlabeled_mask = point_cloud[self._unprocessed_semantic_segmentation_target_column()].isin(unlabeled_class_ids)
+
+        point_cloud.loc[unlabeled_mask, self._unprocessed_instance_segmentation_target_column()] = (
+            self._unprocessed_unlabeled_instance_id()
+        )
+
+        return point_cloud

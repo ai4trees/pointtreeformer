@@ -2,7 +2,7 @@
 
 __all__ = ["ScoreNetLoss"]
 
-from typing import Literal, cast
+from typing import Literal, Optional, cast
 import torch
 
 from pointtorch.operations.torch import make_labels_consecutive, ravel_multi_index
@@ -17,6 +17,8 @@ class ScoreNetLoss(InstanceSegmentationLoss):
 
     Args:
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        unlabeled_instance_id: ID assigned to points without instance labels. These points are ignored when computing
+            target IoU scores. Defaults to :code:`None`.
         reduction: Reduction to aggregate the loss values of a batch and multiple classes: `"none"` | `"mean"` |
             `"sum"`. Defaults to `mean`. `"none"`: No reduction is applied. `"mean"`: The mean of all loss values is
             computed. `"sum"`: The sum of all loss values is computed. Defaults to `"mean"`.
@@ -31,6 +33,7 @@ class ScoreNetLoss(InstanceSegmentationLoss):
         self,
         *,
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: Optional[int] = None,
         reduction: Literal["mean", "sum", "none"] = "mean",
         lower_threshold: float = 0.25,
         upper_threshold: float = 0.75,
@@ -40,6 +43,7 @@ class ScoreNetLoss(InstanceSegmentationLoss):
         super().__init__(reduction=reduction)
 
         self._invalid_instance_id = invalid_instance_id
+        self._unlabeled_instance_id = unlabeled_instance_id
         self._upper_threshold = upper_threshold
         self._lower_threshold = lower_threshold
         self._cross_entropy_loss = torch.nn.BCEWithLogitsLoss(reduction=reduction)
@@ -75,6 +79,18 @@ class ScoreNetLoss(InstanceSegmentationLoss):
 
         return clipped_scores
 
+    def _valid_target_mask(self, target_instance_ids: torch.Tensor) -> torch.Tensor:
+        """
+        Returns:
+            Mask for valid instance IDs, excluding :code:`invalid_instance_id` and :code:`unlabeled_instance_id`
+            (constructor arguments).
+        """
+
+        valid_mask = target_instance_ids != self._invalid_instance_id
+        if self._unlabeled_instance_id is not None:
+            valid_mask = torch.logical_and(valid_mask, target_instance_ids != self._unlabeled_instance_id)
+        return valid_mask
+
     def compute_target_scores(  # pylint: disable=too-many-locals
         self, instance_proposals: torch.Tensor, instance_proposal_sizes: torch.Tensor, target_instance_ids: torch.Tensor
     ) -> torch.Tensor:
@@ -104,15 +120,14 @@ class ScoreNetLoss(InstanceSegmentationLoss):
 
         device = target_instance_ids.device
 
-        if not (target_instance_ids != self._invalid_instance_id).any():
+        if not self._valid_target_mask(target_instance_ids).any():
             return self.clip_soft_labels(torch.zeros(len(instance_proposal_sizes), device=device, dtype=torch.float))
 
         unique_target_instance_ids, target_sizes = torch.unique(target_instance_ids, return_counts=True, sorted=True)
 
-        if self._invalid_instance_id in unique_target_instance_ids:
-            valid_mask = unique_target_instance_ids != self._invalid_instance_id
-            target_sizes = target_sizes[valid_mask]
-            unique_target_instance_ids = unique_target_instance_ids[valid_mask]
+        valid_target_mask = self._valid_target_mask(unique_target_instance_ids)
+        target_sizes = target_sizes[valid_target_mask]
+        unique_target_instance_ids = unique_target_instance_ids[valid_target_mask]
 
         num_proposals = len(instance_proposal_sizes)
         num_targets = len(unique_target_instance_ids)
@@ -123,7 +138,19 @@ class ScoreNetLoss(InstanceSegmentationLoss):
             torch.arange(num_proposals, device=device, dtype=torch.long), instance_proposal_sizes
         )
 
-        valid_mask = target_instance_ids_per_proposal != self._invalid_instance_id
+        adjusted_instance_proposal_sizes = instance_proposal_sizes.to(dtype=torch.float)
+        if self._unlabeled_instance_id is not None:
+            unlabeled_point_mask = target_instance_ids_per_proposal == self._unlabeled_instance_id
+            if unlabeled_point_mask.any():
+                unlabeled_counts = torch.zeros(num_proposals, device=device, dtype=torch.float)
+                unlabeled_counts.scatter_add_(
+                    0,
+                    proposal_indices[unlabeled_point_mask],
+                    torch.ones_like(proposal_indices[unlabeled_point_mask], dtype=torch.float),
+                )
+                adjusted_instance_proposal_sizes = adjusted_instance_proposal_sizes - unlabeled_counts
+
+        valid_mask = self._valid_target_mask(target_instance_ids_per_proposal)
         proposal_indices = proposal_indices[valid_mask]
         target_instance_ids_per_proposal = target_instance_ids_per_proposal[valid_mask]
         target_instance_ids_per_proposal = cast(torch.Tensor, make_labels_consecutive(target_instance_ids_per_proposal))
@@ -138,7 +165,7 @@ class ScoreNetLoss(InstanceSegmentationLoss):
         intersection = intersection.reshape(num_proposals, num_targets)
 
         union = torch.full_like(intersection, fill_value=self._epsilon)
-        union += instance_proposal_sizes.unsqueeze(-1)
+        union += adjusted_instance_proposal_sizes.unsqueeze(-1)
         union += target_sizes.unsqueeze(0)
         union -= intersection
         ious = torch.amax(intersection / union, dim=-1)

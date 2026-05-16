@@ -3,8 +3,11 @@
 __all__ = ["BenchmarkingDataModule"]
 
 from pathlib import Path
-from typing import Dict, List, Literal, Optional, Union
+from typing import Any, cast, Dict, List, Literal, Optional, Union
 
+import numpy as np
+from pointtree.operations import create_digital_terrain_model, distance_to_dtm
+from pointtorch import PointCloud
 from pointtorch.io import download_file, unzip
 
 from ._point_cloud_data_module import PointCloudDataModule
@@ -37,6 +40,8 @@ class BenchmarkingDataModule(PointCloudDataModule):
         instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
             segmentation.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        unlabeled_instance_id: ID assigned to points without instance labels. Defaults to `-2`.
+        unlabeled_class_id: ID assigned to points without semantic labels. Defaults to `-1`.
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized
             over multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten.
@@ -44,6 +49,17 @@ class BenchmarkingDataModule(PointCloudDataModule):
         remap_classes: A dictionary defining which classes should be renamed or aggregated during preprocessing. The
             keys of the dictionary are the names of the renamed or aggregated class and the values are lists of
             original class names.
+        filter_non_tree_points: Whether a digital terrain model should be fitted to points labeled as "Non-tree", and
+            points farther away from the terrain model than :code:`terrain_model_classification_threshold` should be
+            marked as unlabeled points for semantic and instance segmentation. Defaults to :code:`True`, as the
+            "Non-tree" class of the dataset also includes understory.
+        terrain_model_classification_threshold: Maximum absolute distance to the terrain model for a point to be kept
+            as terrain when :code:`filter_non_tree_points` is enabled. Defaults to `0.1`.
+        terrain_model_grid_resolution: Grid resolution used for the terrain model. Defaults to `0.25`.
+        terrain_model_k: Number of nearest neighbors used by the terrain model interpolation. Defaults to `400`.
+        terrain_model_power: Distance weighting power used by the terrain model interpolation. Defaults to `1`.
+        terrain_model_voxel_size: Optional voxel size used to downsample terrain points before fitting the terrain
+            model. Defaults to :code:`None`.
         subset: Subset of the dataset to use: :code:`"litchfield"` | :code:`"ofental"` | :code:`"robsoncreek"` |
             :code:`"wytham"`. Defaults to :code:`None`, which means that all subsets are used.
         litchfield_url: Url from which the Litchfield subset of the dataset can be downloaded.
@@ -66,15 +82,32 @@ class BenchmarkingDataModule(PointCloudDataModule):
         features_to_add: Optional[List[Literal["verticality"]]] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: int = -2,
+        unlabeled_class_id: int = -1,
         num_processes: int = 4,
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
+        filter_non_tree_points: bool = True,
+        terrain_model_classification_threshold: float = 0.1,
+        terrain_model_grid_resolution: float = 0.25,
+        terrain_model_k: int = 400,
+        terrain_model_power: float = 1.0,
+        terrain_model_voxel_size: Optional[float] = None,
         subset: Optional[Literal["litchfield", "ofental", "robsoncreek", "wytham"]] = None,
         litchfield_url: str = "https://zenodo.org/records/16875688/files/litchfield.zip?download=1",
         ofental_url: str = "https://zenodo.org/records/16875688/files/ofental.zip?download=1",
         robsoncreek_url: str = "https://zenodo.org/records/16875688/files/robsoncreek.zip?download=1",
         wytham_url: str = "https://zenodo.org/records/16875688/files/wytham.zip?download=1",
     ) -> None:
+
+        self._filter_non_tree_points = filter_non_tree_points
+        self._terrain_model_classification_threshold = terrain_model_classification_threshold
+        self._terrain_model_kwargs: Dict[str, Any] = {
+            "grid_resolution": terrain_model_grid_resolution,
+            "k": terrain_model_k,
+            "p": terrain_model_power,
+            "voxel_size": terrain_model_voxel_size,
+        }
 
         super().__init__(
             unprocessed_dir,
@@ -88,10 +121,23 @@ class BenchmarkingDataModule(PointCloudDataModule):
             features_to_add=features_to_add,
             instance_segmentation_target_column=instance_segmentation_target_column,
             invalid_instance_id=invalid_instance_id,
+            unlabeled_instance_id=unlabeled_instance_id,
+            unlabeled_class_id=unlabeled_class_id,
             num_processes=num_processes,
             overwrite_cache=overwrite_cache,
             remap_classes=remap_classes,
         )
+
+        self._preprocessing_settings["filter_non_tree_points"] = filter_non_tree_points
+        if filter_non_tree_points:
+            self._preprocessing_settings["terrain_model_classification_threshold"] = (
+                terrain_model_classification_threshold
+            )
+            self._preprocessing_settings["terrain_model_grid_resolution"] = terrain_model_grid_resolution
+            self._preprocessing_settings["terrain_model_k"] = terrain_model_k
+            self._preprocessing_settings["terrain_model_power"] = terrain_model_power
+            self._preprocessing_settings["terrain_model_voxel_size"] = terrain_model_voxel_size
+
         if subset is not None:
             if subset not in ["litchfield", "ofental", "robsoncreek", "wytham"]:
                 raise ValueError(f"Invalid subset for benchmarking dataset: {subset}.")
@@ -176,6 +222,9 @@ class BenchmarkingDataModule(PointCloudDataModule):
             Mapping of numeric class IDs to class names for the unprocessed files.
         """
 
+        if self._filter_non_tree_points:
+            return {0: "Non-tree", 1: "Tree", 2: "Unlabeled"}
+
         return {
             0: "Non-tree",
             1: "Tree",
@@ -210,6 +259,14 @@ class BenchmarkingDataModule(PointCloudDataModule):
 
         return "instance"
 
+    def _unprocessed_unlabeled_class_ids(self) -> Optional[List[int]]:
+        """
+        ID assigned to unlabeled points in the unprocessed point cloud files.
+        """
+        unprocessed_class_to_id = self._unprocessed_class_to_id()
+
+        return [unprocessed_class_to_id["Unlabeled"]] if self._filter_non_tree_points else None
+
     def _unprocessed_invalid_instance_id(self) -> Optional[int]:
         """
         ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset does
@@ -217,6 +274,13 @@ class BenchmarkingDataModule(PointCloudDataModule):
         """
 
         return 0
+
+    def _unprocessed_unlabeled_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to unlabeled points in the unprocessed point cloud files.
+        """
+
+        return -1 if self._filter_non_tree_points else None
 
     def _unprocessed_train_file_paths(self) -> List[Path]:
         """
@@ -241,3 +305,48 @@ class BenchmarkingDataModule(PointCloudDataModule):
         """
 
         return [self._unprocessed_dir / f"{subset}_test.ply" for subset in self._subsets]
+
+    def _custom_preprocessing(
+        self, point_cloud: PointCloud, file_id: str  # pylint: disable=unused-argument
+    ) -> PointCloud:
+        """
+        Optionally
+
+        Custom preprocessing step that runs the following preprocessing steps:
+            - | If :code:`filter_non_tree_points` (constructor argument) is enabled, terrain points are identified among
+              | the non-tree points using the cloth-simulation filtering algorithm and non-terrain points are marked as
+              | unlabeled points for semantic and instance segmentation.
+
+         Args:
+            point_cloud: Point cloud to preprocess.
+            file_id: ID of the point cloud to preprocess.
+
+         Returns:
+            The preprocessed point cloud.
+        """
+
+        if not self._filter_non_tree_points:
+            return point_cloud
+
+        semantic_segmentation_column = self._unprocessed_semantic_segmentation_target_column()
+        instance_segmentation_column = self._unprocessed_instance_segmentation_target_column()
+        unprocessed_class_to_id = self._unprocessed_class_to_id()
+
+        non_tree_indices = np.flatnonzero(
+            point_cloud[semantic_segmentation_column].to_numpy() == unprocessed_class_to_id["Non-tree"]
+        )
+        non_tree_xyz = point_cloud.xyz()[non_tree_indices]
+        if len(non_tree_xyz) == 0:
+            return point_cloud
+
+        dtm, dtm_offset = create_digital_terrain_model(non_tree_xyz, **self._terrain_model_kwargs)
+        dists_to_dtm = distance_to_dtm(non_tree_xyz, dtm, dtm_offset, self._terrain_model_kwargs["grid_resolution"])
+        terrain_mask = np.abs(dists_to_dtm) <= self._terrain_model_classification_threshold
+
+        unlabeled_indices = non_tree_indices[~terrain_mask]
+        point_cloud.loc[unlabeled_indices, semantic_segmentation_column] = cast(
+            List[int], self._unprocessed_unlabeled_class_ids()
+        )[0]
+        point_cloud.loc[unlabeled_indices, instance_segmentation_column] = self._unprocessed_unlabeled_instance_id()
+
+        return point_cloud

@@ -40,6 +40,8 @@ class NibioMlsDataModule(PointCloudDataModule):
         instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
             segmentation.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        unlabeled_instance_id: ID assigned to points without instance labels. Defaults to `-2`.
+        unlabeled_class_id: ID assigned to points without semantic labels. Defaults to `-1`.
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over
             multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
@@ -75,6 +77,8 @@ class NibioMlsDataModule(PointCloudDataModule):
         features_to_add: Optional[List[Literal["verticality"]]] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: int = -2,
+        unlabeled_class_id: int = -1,
         num_processes: int = 4,
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
@@ -97,6 +101,8 @@ class NibioMlsDataModule(PointCloudDataModule):
             features_to_add=features_to_add,
             instance_segmentation_target_column=instance_segmentation_target_column,
             invalid_instance_id=invalid_instance_id,
+            unlabeled_instance_id=unlabeled_instance_id,
+            unlabeled_class_id=unlabeled_class_id,
             num_processes=num_processes,
             overwrite_cache=overwrite_cache,
             remap_classes=remap_classes,
@@ -168,6 +174,14 @@ class NibioMlsDataModule(PointCloudDataModule):
 
         return "treeID"
 
+    def _unprocessed_unlabeled_class_ids(self) -> Optional[List[int]]:
+        """
+        IDs assigned to points without semantic labels in the unprocessed point cloud files. If the dataset does
+        not contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+
+        return None
+
     def _unprocessed_invalid_instance_id(self) -> Optional[int]:
         """
         ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset does
@@ -175,6 +189,16 @@ class NibioMlsDataModule(PointCloudDataModule):
         """
 
         return 0
+
+    def _unprocessed_unlabeled_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points without instance labels in the unprocessed point cloud files. If the dataset does
+        not contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+        if self._split_vegetation_class:
+            return None
+
+        return -1
 
     def _file_sizes(self) -> Dict[str, int]:
         """
@@ -317,12 +341,12 @@ class NibioMlsDataModule(PointCloudDataModule):
          Returns:
              The point cloud.
         """
+        semantic_segmentation_target = point_cloud[self._unprocessed_semantic_segmentation_target_column()]
+        instance_segmentation_target = point_cloud[self._unprocessed_instance_segmentation_target_column()]
+        vegetation_class_id = 2
 
         if self._split_vegetation_class:
-            vegetation_class_id = 2
             crown_class_id = 5
-            semantic_segmentation_target = point_cloud[self._unprocessed_semantic_segmentation_target_column()]
-            instance_segmentation_target = point_cloud[self._unprocessed_instance_segmentation_target_column()]
             point_cloud.loc[
                 np.logical_and(
                     semantic_segmentation_target == vegetation_class_id,
@@ -330,6 +354,17 @@ class NibioMlsDataModule(PointCloudDataModule):
                 ),
                 self._unprocessed_semantic_segmentation_target_column(),
             ] = crown_class_id
+        else:
+            stem_class_id = 4
+
+            # mark low vegetation as unlabeled tree instances
+            point_cloud.loc[
+                np.logical_and(
+                    np.isin(semantic_segmentation_target, [vegetation_class_id, stem_class_id]),
+                    instance_segmentation_target == self._unprocessed_invalid_instance_id(),
+                ),
+                self._unprocessed_instance_segmentation_target_column(),
+            ] = cast(int, self._unprocessed_unlabeled_instance_id())
 
         if self._exclude_partial_instances_threshold is not None:
             subset = Path(file_id).parent.stem

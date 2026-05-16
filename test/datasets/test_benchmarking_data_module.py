@@ -7,6 +7,7 @@ import shutil
 from typing import Optional
 
 from pointtorch import PointCloud
+from pointtorch import read
 import pytest
 from pytest_httpserver import HTTPServer
 import werkzeug
@@ -178,3 +179,40 @@ class TestBenchmarkingDataModule:
     ):
         with pytest.raises(ValueError):
             BenchmarkingDataModule(unprocessed_dir, preprocessed_dir, subset="invalid_subset")
+
+    @pytest.mark.parametrize(
+        "point_cloud",
+        [{"remap_classes": {4: 1, 5: 1, 6: 1}, "rename_columns": {"classification": "semantic", "treeID": "instance"}}],
+        indirect=["point_cloud"],
+    )
+    def test_non_tree_point_filtering(
+        self,
+        unprocessed_dir: str,
+        preprocessed_dir: str,
+        file_server: HTTPServer,
+    ):
+
+        data_module = BenchmarkingDataModule(
+            unprocessed_dir,
+            preprocessed_dir,
+            litchfield_url=file_server.url_for("/litchfield.zip"),
+            ofental_url=file_server.url_for("/ofental.zip"),
+            robsoncreek_url=file_server.url_for("/robsoncreek.zip"),
+            wytham_url=file_server.url_for("/wytham.zip"),
+            subset="litchfield",
+            filter_non_tree_points=True,
+            terrain_model_classification_threshold=0.1,
+            terrain_model_grid_resolution=100,
+            terrain_model_k=100,
+            terrain_model_power=1.0,
+        )
+
+        point_cloud = read(data_module.file_paths(subset="train", downsampled=False)[0])
+
+        terrain_class_id = 0
+        tree_class_id = 1
+
+        assert point_cloud["classification"].to_list()[0] == terrain_class_id
+        assert point_cloud["classification"].to_list()[5] == data_module.unlabeled_class_id()
+        assert point_cloud["instance_id"].to_list()[5] == data_module.unlabeled_instance_id()
+        assert (point_cloud["classification"].to_numpy()[[2, 3, 4, 6, 7, 8]] == tree_class_id).all()

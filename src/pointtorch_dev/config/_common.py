@@ -64,7 +64,6 @@ class InstanceSegmentationConfig:
     Instance segmentation configuration.
     """
 
-    invalid_instance_id: int = -1
     threshold_non_max_suppression: float = 0.3
     detection_metric_matching_method: str = "panoptic_segmentation"
     segmentation_metric_matching_method: str = "for_ai_net_coverage"

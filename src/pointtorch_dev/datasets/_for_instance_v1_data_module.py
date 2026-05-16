@@ -46,6 +46,8 @@ class ForInstanceV1DataModule(PointCloudDataModule):
         instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
             segmentation.
         invalid_instance_id: ID assigned to points not belonging to any instance. Defaults to `-1`.
+        unlabeled_instance_id: ID assigned to points without instance labels. Defaults to `-2`.
+        unlabeled_class_id: ID assigned to points without semantic labels. Defaults to `-1`.
         num_processes: Number of worker processes to be used for data preparation steps that can be parallelized over
             multiple processes. Defaults to 4.
         overwrite_cache: Whether previously preprocessed and cached files should be ignored and overwritten. Defaults to
@@ -75,6 +77,8 @@ class ForInstanceV1DataModule(PointCloudDataModule):
         features_to_add: Optional[List[Literal["verticality"]]] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: int = -2,
+        unlabeled_class_id: int = -1,
         num_processes: int = 4,
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
@@ -97,6 +101,8 @@ class ForInstanceV1DataModule(PointCloudDataModule):
             features_to_add=features_to_add,
             instance_segmentation_target_column=instance_segmentation_target_column,
             invalid_instance_id=invalid_instance_id,
+            unlabeled_instance_id=unlabeled_instance_id,
+            unlabeled_class_id=unlabeled_class_id,
             num_processes=num_processes,
             overwrite_cache=overwrite_cache,
             remap_classes=remap_classes,
@@ -120,10 +126,10 @@ class ForInstanceV1DataModule(PointCloudDataModule):
         """
 
         return {
-            0: "Unclassified",
+            0: "Unclassified",  # treated as unlabeled points when class is not dropped
             1: "Low vegetation",
             2: "Terrain",
-            3: "Out points",
+            3: "Out points",  # treated as unlabeled points when class is not dropped
             4: "Stem",
             5: "Live branches",
             6: "Woody branches",
@@ -158,14 +164,48 @@ class ForInstanceV1DataModule(PointCloudDataModule):
 
         return "treeID"
 
+    def _unprocessed_unlabeled_class_ids(self) -> Optional[List[int]]:
+        """
+        IDs assigned to points without semantic labels in the unprocessed point cloud files. If the dataset does not
+        contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+
+        unprocessed_unlabeled_class_ids: List[int] = []
+        unprocessed_class_to_id = self._unprocessed_class_to_id()
+
+        if self._classes_to_drop is None or "Unclassified" not in self._classes_to_drop:
+            unprocessed_unlabeled_class_ids.append(unprocessed_class_to_id["Unclassified"])
+
+        if self._classes_to_drop is None or "Out points" not in self._classes_to_drop:
+            unprocessed_unlabeled_class_ids.append(unprocessed_class_to_id["Out points"])
+
+        if len(unprocessed_unlabeled_class_ids) > 0:
+            return unprocessed_unlabeled_class_ids
+
+        return None
+
     def _unprocessed_invalid_instance_id(self) -> Optional[int]:
         """
-        Returns:
-            ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset
-            does not contain labels for instance segmentation, :code:`None` is returned.
+        ID assigned to points not belonging to any instance in the unprocessed point cloud files. If the dataset does
+        not contain labels for instance segmentation, :code:`None` is returned.
         """
 
         return 0
+
+    def _unprocessed_unlabeled_instance_id(self) -> int | None:
+        """
+        ID assigned to points without instance labels in the unprocessed point cloud files. If the dataset does not
+        contain unlabeled points for instance segmentation, :code:`None` should be returned.
+        """
+
+        if (
+            self._drop_unlabeled_instances
+            and self._classes_to_drop is not None
+            and "Unclassified" in self._classes_to_drop
+            and "Out points" in self._classes_to_drop
+        ):
+            return None
+        return -1
 
     def _file_sizes(self) -> Dict[str, int]:
         """
@@ -385,37 +425,52 @@ class ForInstanceV1DataModule(PointCloudDataModule):
 
         return train_file_name, val_file_name
 
-    def _drop_classes(self, point_cloud: PointCloud) -> PointCloud:
+    def _custom_preprocessing(  # pylint: disable=too-many-locals
+        self, point_cloud: PointCloud, file_id: str
+    ) -> PointCloud:
         """
-        Drops points whose class ID is listed in :code:`self._drop_classes`. If :code:`drop_unlabeled_instances`
-        (constructor argument) is :code:`True`, tree points without instance labels are also removed.
+        Custom preprocessing step that runs the following preprocessing steps:
+            - | If :code:`drop_unlabeled_instances` (constructor argument) is :code:`True`, tree points without
+            | instance labels are also removed. Otherwise their instance ID is updated to mark them as unlabeled
+            | instances.
 
-        Args:
-            point_cloud: Point cloud to be filtered.
+         Args:
+            point_cloud: Point cloud to preprocess.
+            file_id: ID of the point cloud to preprocess.
 
-        Returns:
-            The filtered point cloud.
-
-        Raises:
-            ValueError: If the point cloud is empty after filtering.
+         Returns:
+            The preprocessed point cloud.
         """
+        unprocessed_class_to_id = self._unprocessed_class_to_id()
 
-        point_cloud = super()._drop_classes(point_cloud)
+        unlabeled_classes = ["Unclassified", "Out points"]
+        tree_classes = ["Stem", "Live branches", "Woody branches"]
 
-        if not self._drop_unlabeled_instances:
-            return point_cloud
-
-        tree_class_ids = [4, 5, 6]
+        unlabeled_class_ids = [unprocessed_class_to_id[class_name] for class_name in unlabeled_classes]
+        tree_class_ids = [unprocessed_class_to_id[class_name] for class_name in tree_classes]
 
         trees_without_instance_labels_mask = np.logical_and(
-            point_cloud[self.instance_segmentation_target_column()] == self._unprocessed_invalid_instance_id(),
-            point_cloud[self.semantic_segmentation_target_column()].isin(tree_class_ids),
+            point_cloud[self._unprocessed_instance_segmentation_target_column()]
+            == self._unprocessed_invalid_instance_id(),
+            point_cloud[self._unprocessed_semantic_segmentation_target_column()].isin(tree_class_ids),
         )
 
-        point_cloud = point_cloud.loc[~trees_without_instance_labels_mask]
+        if self._drop_unlabeled_instances:
 
-        if len(point_cloud) == 0:
-            raise ValueError("The point cloud is empty after dropping instances without instance labels.")
+            point_cloud = point_cloud.loc[~trees_without_instance_labels_mask]
+
+            if len(point_cloud) == 0:
+                raise ValueError("The point cloud is empty after dropping instances without instance labels.")
+        else:
+            point_cloud.loc[
+                trees_without_instance_labels_mask, self._unprocessed_instance_segmentation_target_column()
+            ] = self._unprocessed_unlabeled_instance_id()
+
+        unlabeled_mask = point_cloud[self._unprocessed_semantic_segmentation_target_column()].isin(unlabeled_class_ids)
+
+        point_cloud.loc[unlabeled_mask, self._unprocessed_instance_segmentation_target_column()] = (
+            self._unprocessed_unlabeled_instance_id()
+        )
 
         return point_cloud
 

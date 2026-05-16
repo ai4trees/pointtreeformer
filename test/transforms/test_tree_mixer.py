@@ -677,6 +677,23 @@ class TestTreeMixer:  # pylint: disable=too-many-public-methods
         assert len(switched_ids) == 0
         assert len(inserted_instance_sizes) == 0
 
+    def test_no_replacement_on_only_unlabeled_instance_ids(
+        self,
+        datasets: List[MockPanopticSegmentationDataset],
+        input_point_cloud: PointCloud,
+    ):
+        unlabeled_instance_id = -2
+        input_point_cloud["instance_id"] = unlabeled_instance_id
+
+        mixer = TreeMixer(replace_probability_per_instance=1, unlabeled_instance_id=unlabeled_instance_id)
+        mixer.set_datasets(datasets)  # type: ignore[arg-type]
+        transformed_point_cloud, switched_ids, inserted_instance_sizes = mixer(input_point_cloud)
+
+        replaced_instance_ids, _, _ = self._replaced_instance_ids(input_point_cloud, transformed_point_cloud)
+        assert len(replaced_instance_ids) == 0
+        assert len(switched_ids) == 0
+        assert len(inserted_instance_sizes) == 0
+
     def test_replacement_from_only_dataset_with_valid_instance_ids(
         self,
         datasets: List[MockPanopticSegmentationDataset],

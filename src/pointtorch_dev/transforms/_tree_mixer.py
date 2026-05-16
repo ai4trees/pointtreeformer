@@ -37,6 +37,8 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         invalid_instance_id: ID assigned to points not belonging to any instance. Must be smaller than all valid
             instance IDs and the valid instance IDs must be consecutive starting with :code:`invalid_instance_id + 1`.
             Defaults to `-1`. This must hold true for all datasets provided to the mixer object via :code:set_datasets:.
+        unlabeled_instance_id: ID assigned to points without instance labels. These points are not sampled as
+            replacement candidates. Defaults to :code:`None`.
         max_num_replacements_per_input: Maximum number of instance replacements per call. Defaults to :code:`None`,
             which means that every input instance is allowed to be replaced. If more instances have been sampled to be
             replaced than allowed by this parameter, a random selection of these instances is selected for replacement.
@@ -94,6 +96,7 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         inplace: bool = False,
         instance_id_column: str = "instance_id",
         invalid_instance_id: int = -1,
+        unlabeled_instance_id: Optional[int] = None,
         max_num_replacements_per_input: Optional[int] = None,
         max_shape_deviation_to_replaced_instance: Optional[float] = None,
         randomly_rotate_replacements: bool = True,
@@ -125,6 +128,7 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
 
         self._instance_id_column = instance_id_column
         self._invalid_instance_id = invalid_instance_id
+        self._unlabeled_instance_id = unlabeled_instance_id
         self._start_instance_id = invalid_instance_id + 1
 
         self._max_num_replacements_per_input = max_num_replacements_per_input
@@ -290,6 +294,8 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
 
         unique_instance_ids = np.unique(point_cloud[self._instance_id_column], sorted=False)
         unique_instance_ids = unique_instance_ids[unique_instance_ids != self._invalid_instance_id]
+        if self._unlabeled_instance_id is not None:
+            unique_instance_ids = unique_instance_ids[unique_instance_ids != self._unlabeled_instance_id]
         num_instances = len(unique_instance_ids)
 
         switch_out: npt.NDArray = self.generator.random(num_instances) < self._replace_probability_per_instance

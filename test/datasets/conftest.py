@@ -62,18 +62,18 @@ def fixture_point_cloud(request) -> PointCloud:
     point_cloud = PointCloud(
         numpy.array(
             [
-                [0.5, 0, 0, 1, 0, 0],
+                [0.5, 0, 0, 1, 0, 0],  # unclassified
                 [0, 0, 0, 2, 1, 0],
                 [5, 0, 0, 5, 4, 1],
                 [5, 0.5, 0, 5, 5, 1],
                 [0, 10, 0, 5, 6, 2],
-                [5, 8, 0, 5, 0, 0],
+                [5, 8, 1, 5, 0, 0],  # unclassified
                 [0.5, 10, 0, 5, 4, 2],
                 [5, 10, 0, 5, 4, 4],
                 [5, 10, 0, 5, 4, 4],
-                [2, 10, 0, 5, 4, 0],
-                [3, 10, 0, 5, 5, 0],
-                [4, 10, 0, 5, 6, 0],
+                [2, 10, 0, 5, 4, 0],  # tree point without instance ID
+                [3, 10, 0, 5, 5, 0],  # tree point without instance ID
+                [4, 10, 0, 5, 6, 0],  # tree point without instance ID
             ]
         ),
         columns=["x", "y", "z", "intensity", "classification", "treeID"],

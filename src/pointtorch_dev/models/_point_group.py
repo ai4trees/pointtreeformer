@@ -50,7 +50,9 @@ from .tile_mergers import (
 )
 
 
-class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin):
+class PointGroup(  # pylint: disable=too-many-instance-attributes
+    BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
+):
     """
     PointGroup model for instance segmentation.
 
@@ -90,8 +92,9 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             Defaults to :code:`None`.
         class_to_id_per_labeling_type: Per-labeling-type class-to-ID mappings for heterogeneous-label training. Defaults
             to :code:`None`.
-        unlabeled_class_id: A target value that is ignored in the loss computation and does not contribute to
-            the input gradient.
+        invalid_instance_id: A target value that marks points not belonging to any instance.
+        unlabeled_instance_id: A target value that is ignored in the instance segmentation loss and metric computation.
+        unlabeled_class_id: A target value that is ignored in the semantic segmentation loss and metric computation.
         tile_merger: Merging strategy to be used to merge predicted instances from neighboring tiles. Defaults to
             :code:`None`, which means that an overlap-based merger is used. Only relevant if :code:`task` !=
             :code:`"panoptic_segmentation"`.
@@ -106,6 +109,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             tile merger is specified.
         ValueError: If :code:`task` is :code:`"instance_segmentation"` or :code:`"panoptic_segmentation"` and a
             score-based tile merger is configured but :code:`score_net` is :code:`None`.
+        ValueError: If :code:`invalid_instance_id` is :code:`None`.
     """
 
     supported_tasks = ["instance_segmentation", "panoptic_segmentation"]
@@ -131,7 +135,9 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         class_distribution_per_labeling_type: Optional[Dict[str, npt.NDArray]] = None,
         class_aggregation_per_labeling_type: Optional[Dict[str, Dict[str, List[str]]]] = None,
         class_to_id_per_labeling_type: Optional[Dict[str, Dict[str, int]]] = None,
-        unlabeled_class_id: int = -1,
+        invalid_instance_id: Optional[int] = -1,
+        unlabeled_instance_id: Optional[int] = None,
+        unlabeled_class_id: Optional[int] = -1,
         tile_merger: Optional[TileMergerConfig] = None,
         **kwargs,
     ):
@@ -140,6 +146,11 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         self.save_hyperparameters(ignore=["labeling_types"])
 
         self._instance_seg_config = instance_segmentation_config or InstanceSegmentationConfig()
+
+        if invalid_instance_id is None:
+            raise ValueError("Invalid instance ID must be specified for PointGroup.")
+
+        self._invalid_instance_id = invalid_instance_id
 
         if task != "semantic_segmentation":
             tile_mergers = {
@@ -160,7 +171,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
                     tile_merger.instance_write_resolution == "probability" or tile_merger.use_soft_overlap
                 ):
                     raise ValueError("Probabilistic mask resolution and soft overlaps are not supported by PointGroup.")
-                tile_merger_config["invalid_instance_id"] = self._instance_seg_config.invalid_instance_id
+                tile_merger_config["invalid_instance_id"] = self._invalid_instance_id
                 self._tile_merger = tile_mergers[type(tile_merger)](**tile_merger_config)
             else:
                 raise ValueError(
@@ -256,7 +267,8 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             self.instance_embedding_head = InstanceEmbeddingHead(
                 input_channels=self.backbone_model.output_channels(),
                 class_to_id=masking_class_to_id,
-                invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                invalid_instance_id=self._invalid_instance_id,
+                unlabeled_instance_id=unlabeled_instance_id,
                 **asdict(instance_embedding_head),
             )
 
@@ -264,7 +276,8 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             self.instance_offset_head = InstanceOffsetHead(
                 input_channels=self.backbone_model.output_channels(),
                 class_to_id=masking_class_to_id,
-                invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                invalid_instance_id=self._invalid_instance_id,
+                unlabeled_instance_id=unlabeled_instance_id,
                 **asdict(instance_offset_head),
             )
 
@@ -275,7 +288,8 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
                 encoder_channels=score_net.encoder_channels,
             )
             self.score_net_loss = ScoreNetLoss(
-                invalid_instance_id=self._instance_seg_config.invalid_instance_id,
+                invalid_instance_id=self._invalid_instance_id,
+                unlabeled_instance_id=unlabeled_instance_id,
                 lower_threshold=score_net.lower_threshold,
                 upper_threshold=score_net.upper_threshold,
             )
@@ -298,7 +312,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             ):
                 self.add_output_column(**output_column_config)
 
-        for state_config in self.instance_segmentation_state(self._instance_seg_config.invalid_instance_id):
+        for state_config in self.instance_segmentation_state(self._invalid_instance_id):
             self.add_state_array(**state_config)
 
         detection_matching_method = self._instance_seg_config.detection_metric_matching_method
@@ -307,7 +321,8 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         for metric_config in self.instance_segmentation_metrics(
             detection_matching_method,  # type: ignore[arg-type]
             segmentation_matching_method,  # type: ignore[arg-type]
-            self._instance_seg_config.invalid_instance_id,
+            self._invalid_instance_id,
+            unlabeled_instance_id=unlabeled_instance_id,
         ):
             self.add_metric(**metric_config)
 
@@ -730,7 +745,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
             )
             instance_scores = instance_scores[selected_indices]
 
-        invalid_instance_id = self._instance_seg_config.invalid_instance_id
+        invalid_instance_id = self._invalid_instance_id
 
         full_instance_ids_np = np.full((len(points),), fill_value=invalid_instance_id, dtype=np.int64)
         full_instance_ids_np[instances_np] = (instance_batch_indices_np + invalid_instance_id + 1,)
@@ -776,7 +791,7 @@ class PointGroup(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
         for dataset_id in batch_interpolated["dataset_id"]:
             dataset_id = cast(str, dataset_id)
             if self.prediction_finished[dataset_partition][dataset_id]:
-                invalid_instance_id = self._instance_seg_config.invalid_instance_id
+                invalid_instance_id = self._invalid_instance_id
 
                 state_array_instance_segmentation = cast(
                     Dict[str, Dict[str, npt.NDArray]], self.state_array_instance_segmentation

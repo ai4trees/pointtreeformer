@@ -24,7 +24,6 @@ def predict(config: PredictConfig):
 
     data_module = create_data_module(
         config.dataset,
-        instance_segmentation_config=config.instance_segmentation,
         seed=config.seed,
     )
 
@@ -33,6 +32,9 @@ def predict(config: PredictConfig):
         model_inference_config=config.model,
         input_files=data_module.file_paths(downsampled=False),
         instance_segmentation_config=config.instance_segmentation,
+        invalid_instance_id=data_module.invalid_instance_id(),
+        unlabeled_class_id=data_module.unlabeled_class_id(),
+        unlabeled_instance_id=data_module.unlabeled_instance_id(),
     )
     model.eval()
 
