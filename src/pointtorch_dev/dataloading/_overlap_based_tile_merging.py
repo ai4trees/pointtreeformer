@@ -393,7 +393,7 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             overlap = np.maximum(cast(npt.NDArray, iou), cast(npt.NDArray, overlap_smaller))
 
         if len(overlap) > 0:
-            best_match = np.argmax(overlap)
+            best_match = int(np.argmax(overlap))
         else:
             best_match = -1
 
