@@ -3,15 +3,12 @@
 __all__ = ["PredictionWriter"]
 
 from pathlib import Path
-import re
 from typing import Dict, List, Sequence, Union, Optional
 
 from lightning.pytorch import Trainer
 from lightning.pytorch.callbacks import Callback
 import numpy as np
 import torch
-
-from pointtorch import read
 
 from ._base_model import BaseModel
 
@@ -44,15 +41,9 @@ class PredictionWriter(Callback):
             ValueError: If the prediction for the specified dataset is incomplete.
         """
 
-        current_file_path = None
-        for file_path in self._input_files:
-            matches = re.findall(r".*" + dataset_id + r"\.[a-zA-Z]+", str(file_path))
-            if len(matches) > 0:
-                current_file_path = file_path
-                break
-        assert current_file_path is not None
-        point_cloud = read(current_file_path)
-        point_cloud.drop("is_in_downsampled", axis=1, inplace=True)
+        point_cloud = pl_module.load_point_cloud(dataset_partition, dataset_id)
+
+        point_cloud.drop(["is_in_downsampled", "voxel_index"], axis=1, inplace=True)
 
         if not pl_module.prediction_finished[dataset_partition][dataset_id]:
             raise ValueError("PredictionWriter was called before all points were predicted.")
@@ -61,10 +52,7 @@ class PredictionWriter(Callback):
             prediction = getattr(pl_module, f"state_array_{state_key}")[dataset_partition][dataset_id]
             point_cloud[column_name] = prediction
 
-        file_extension = (
-            f".{self._output_format}" if self._output_format is not None else Path(current_file_path).suffix
-        )
-        file_path = self._output_dir / f"{dataset_id}{file_extension}"
+        file_path = self._output_dir / f"{dataset_id}.{self._output_format}"
         file_path.parent.mkdir(parents=True, exist_ok=True)
         point_cloud.to(file_path)
 

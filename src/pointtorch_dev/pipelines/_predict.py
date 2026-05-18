@@ -40,6 +40,7 @@ def predict(config: PredictConfig):
         invalid_instance_id=data_module.invalid_instance_id(),
         unlabeled_class_id=data_module.unlabeled_class_id(),
         unlabeled_instance_id=data_module.unlabeled_instance_id(),
+        class_distribution_per_labeling_type=None,
     )
     model.eval()
 
