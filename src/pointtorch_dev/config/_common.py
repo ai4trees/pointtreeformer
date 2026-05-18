@@ -149,7 +149,7 @@ class TrainingConfig:
     save_checkpoint_every_n_epochs: Optional[int] = None
     keep_all_checkpoints: bool = False
     allow_partial_labels: bool = True
-    profiler: Optional[ProfilerConfig] = None
+    profiler: Any = None
 
 
 @dataclass
@@ -177,7 +177,7 @@ class EvaluationConfig:
     output_dir: Optional[Union[str, Path]] = None
     output_format: Optional[str] = None
     allow_partial_labels: bool = True
-    profiler: Optional[ProfilerConfig] = None
+    profiler: Any = None
 
 
 @dataclass
@@ -201,4 +201,4 @@ class PredictConfig:
     seed: Optional[int] = 42
     instance_segmentation: Optional[InstanceSegmentationConfig] = None
     deterministic: str = "none"
-    profiler: Optional[ProfilerConfig] = None
+    profiler: Any = None
