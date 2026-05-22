@@ -59,10 +59,12 @@ class InstanceSegmentationMixin:
             "panoptic_segmentation",
             "tree_learn",
         ],
+        detection_metric_count_fp_if_matched_with_fn: bool,
         segmentation_metric_matching_method: Literal[
             "for_ai_net", "for_ai_net_coverage", "panoptic_segmentation", "tree_learn"
         ],
         invalid_instance_id: int,
+        *,
         unlabeled_instance_id: Optional[int] = None,
     ) -> List[MetricConfig]:
         """
@@ -72,6 +74,9 @@ class InstanceSegmentationMixin:
         Args:
             detection_metric_matching_method: Instance matching method to be used for computing instance detection
                 metrics: :code:`"for_ai_net"` | :code:`"panoptic_segmentation"` | :code:`"tree_learn"`.
+            detection_metric_count_fp_if_matched_with_fn: Whether unmatched predicted instances should be counted as
+                false positives even if they are the mutual best-IoU match of an unmatched (false negative) target
+                instance.
             segmentation_metric_matching_method: Instance matching method to be used for computing instance detection
                 metrics: :code:`"for_ai_net"` | :code:`"for_ai_net_coverage"` | :code:`"panoptic_segmentation"` |
                 :code:`"tree_learn"`.
@@ -89,16 +94,19 @@ class InstanceSegmentationMixin:
                     invalid_instance_id=invalid_instance_id,
                     unlabeled_instance_id=unlabeled_instance_id,
                     matching_method=detection_metric_matching_method,
+                    count_fp_if_matched_with_fn=detection_metric_count_fp_if_matched_with_fn,
                 ),
                 "instance_detection_precision": InstanceDetectionPrecision(
                     invalid_instance_id=invalid_instance_id,
                     unlabeled_instance_id=unlabeled_instance_id,
                     matching_method=detection_metric_matching_method,
+                    count_fp_if_matched_with_fn=detection_metric_count_fp_if_matched_with_fn,
                 ),
                 "instance_detection_recall": InstanceDetectionRecall(
                     invalid_instance_id=invalid_instance_id,
                     unlabeled_instance_id=unlabeled_instance_id,
                     matching_method=detection_metric_matching_method,
+                    count_fp_if_matched_with_fn=detection_metric_count_fp_if_matched_with_fn,
                 ),
                 "instance_segmentation_m_iou": InstanceSegmentationMeanIoU(
                     invalid_instance_id=invalid_instance_id,

@@ -70,6 +70,7 @@ class InstanceSegmentationConfig:
 
     threshold_non_max_suppression: float = 0.3
     detection_metric_matching_method: str = "panoptic_segmentation"
+    detection_metric_count_fp_if_matched_with_fn: bool = True
     segmentation_metric_matching_method: str = "for_ai_net_coverage"
 
 

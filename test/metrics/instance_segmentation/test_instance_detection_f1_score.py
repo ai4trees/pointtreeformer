@@ -121,6 +121,29 @@ class TestInstanceDetectionF1Score:
         f1_score_for_ai_net = metric_for_ai_net(prediction, target)
         assert f1_score_for_ai_net.item() == 1.0
 
+    def test_count_fp_if_matched_with_fn(self, device: str):
+        target = torch.tensor([0, 0, 2, 2, 1, 1, 1, 1, 1], device=device)
+        prediction = torch.tensor([0, 0, 1, -1, 2, -1, 3, 3, 3], device=device)
+
+        metric_count_fp = InstanceDetectionF1Score(
+            matching_method="panoptic_segmentation", count_fp_if_matched_with_fn=True
+        ).to(device)
+        metric_ignore_fp = InstanceDetectionF1Score(
+            matching_method="panoptic_segmentation", count_fp_if_matched_with_fn=False
+        ).to(device)
+
+        expected_tp = 2
+        expected_fp_count_fp = 2
+        expected_fp_ignore_fp = 1
+        expected_fn = 1
+
+        assert metric_count_fp(prediction, target).item() == pytest.approx(
+            2 * expected_tp / (2 * expected_tp + expected_fp_count_fp + expected_fn)
+        )
+        assert metric_ignore_fp(prediction, target).item() == pytest.approx(
+            2 * expected_tp / (2 * expected_tp + expected_fp_ignore_fp + expected_fn)
+        )
+
     @pytest.mark.parametrize("separate_compute_groups", (True, False))
     def test_metric_collection(self, separate_compute_groups: bool, device: str, mocker):
         metric_panoptic_seg = InstanceDetectionF1Score(matching_method="panoptic_segmentation")

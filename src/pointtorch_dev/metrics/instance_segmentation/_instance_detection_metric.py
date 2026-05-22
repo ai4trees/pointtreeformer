@@ -25,6 +25,9 @@ class InstanceDetectionMetric(Metric, abc.ABC):
             :code:`"tree_learn"`. For more details, see `pointtorch.metrics.instance_segmentation.match_instances \
             <https://ai4trees.github.io/pointtorch/main/pointtorch.metrics.instance_segmentation.html#pointtorch.\
 metrics.instance_segmentation.match_instances>`__
+        count_fp_if_matched_with_fn: Whether unmatched predicted instances should be counted as false positives even if
+            they are the mutual best-IoU match of an unmatched (false negative) target instance. Defaults to
+            :code:`True`.
     """
 
     is_differentiable: Optional[bool] = None
@@ -40,11 +43,13 @@ metrics.instance_segmentation.match_instances>`__
             "panoptic_segmentation",
             "tree_learn",
         ] = "panoptic_segmentation",
+        count_fp_if_matched_with_fn: bool = True,
     ):
         super().__init__()
         self._invalid_instance_id = invalid_instance_id
         self._unlabeled_instance_id = unlabeled_instance_id
         self._matching_method = matching_method
+        self._count_fp_if_matched_with_fn = count_fp_if_matched_with_fn
 
         self.add_state("prediction", default=[], dist_reduce_fx="cat")
         self.add_state("target", default=[], dist_reduce_fx="cat")
@@ -131,13 +136,103 @@ metrics.instance_segmentation.match_instances>`__
             ),
         )
 
-        matched_target_ids, matched_predicted_ids, _ = match_instances(
-            target, prediction, invalid_instance_id=self._invalid_instance_id, method=self._matching_method
+        matching_result = match_instances(
+            target,
+            prediction,
+            invalid_instance_id=self._invalid_instance_id,
+            method=self._matching_method,
+            return_best_matches=not self._count_fp_if_matched_with_fn,
         )
 
-        self.true_positives += (matched_target_ids != self._invalid_instance_id).sum()
-        self.false_positives += (matched_target_ids == self._invalid_instance_id).sum()
-        self.false_negatives += (matched_predicted_ids == self._invalid_instance_id).sum()
+        if self._count_fp_if_matched_with_fn:
+            (
+                matched_target_ids,
+                matched_predicted_ids,
+                _,
+            ) = matching_result
+        else:
+            (
+                matched_target_ids,
+                matched_predicted_ids,
+                _,
+                best_target_ids_per_prediction,
+                best_predicted_ids_per_target,
+            ) = matching_result
+
+        true_positives = (matched_target_ids != self._invalid_instance_id).sum()
+        false_positives = (matched_target_ids == self._invalid_instance_id).sum()
+        false_negatives = (matched_predicted_ids == self._invalid_instance_id).sum()
+
+        if not self._count_fp_if_matched_with_fn:
+            false_positives -= self._count_false_positives_matched_with_false_negatives(
+                matched_target_ids,
+                matched_predicted_ids,
+                best_target_ids_per_prediction,  # pylint: disable=possibly-used-before-assignment
+                best_predicted_ids_per_target,  # pylint: disable=possibly-used-before-assignment
+            )
+
+        self.true_positives += true_positives
+        self.false_positives += false_positives
+        self.false_negatives += false_negatives
+
+    def _count_false_positives_matched_with_false_negatives(
+        self,
+        matched_target_ids: torch.Tensor,
+        matched_predicted_ids: torch.Tensor,
+        best_target_ids_per_prediction: torch.Tensor,
+        best_predicted_ids_per_target: torch.Tensor,
+    ) -> torch.Tensor:
+        """
+        Counts unmatched (false positive) predictions that are mutual best matches of unmatched (false negative)
+        targets according to the matching criterion.
+
+        Args:
+            matched_target_ids: Target instance ID matched to each predicted instance, or
+                :attr:`_invalid_instance_id` for unmatched predicted instances.
+            matched_predicted_ids: Predicted instance ID matched to each target instance, or
+                :attr:`_invalid_instance_id` for unmatched target instances.
+            best_target_ids_per_prediction: Best target instance ID for each predicted instance according to the
+                matching criterion, including unmatched predicted instances. Predicted instances without any
+                overlapping target are assigned :attr:`_invalid_instance_id`.
+            best_predicted_ids_per_target: Best predicted instance ID for each target instance according to the
+                matching criterion, including unmatched target instances. Target instances without any overlapping
+                prediction are assigned :attr:`_invalid_instance_id`.
+
+        Shape:
+            - :code:`matched_target_ids`: :math:`(P)`
+            - :code:`matched_predicted_ids`: :math:`(T)`
+            - :code:`best_target_ids_per_prediction`: :math:`(P)`
+            - :code:`best_predicted_ids_per_target`: :math:`(T)`
+
+            | where
+            |
+            | :math:`P` = number of predicted instances
+            | :math:`T` = number of target instances
+        """
+
+        false_negative_target_indices = torch.nonzero(
+            matched_predicted_ids == self._invalid_instance_id, as_tuple=False
+        ).flatten()
+
+        if false_negative_target_indices.numel() == 0:
+            return torch.tensor(0, device=matched_target_ids.device)
+
+        best_predicted_ids_for_false_negatives = best_predicted_ids_per_target[false_negative_target_indices]
+        has_best_prediction = best_predicted_ids_for_false_negatives != self._invalid_instance_id
+        best_predicted_ids_for_false_negatives = best_predicted_ids_for_false_negatives[has_best_prediction]
+        false_negative_target_indices = false_negative_target_indices[has_best_prediction]
+
+        if best_predicted_ids_for_false_negatives.numel() == 0:
+            return torch.tensor(0, device=matched_target_ids.device)
+
+        start_instance_id = self._invalid_instance_id + 1
+        best_predicted_indices = best_predicted_ids_for_false_negatives - start_instance_id
+        best_target_indices = best_target_ids_per_prediction[best_predicted_indices] - start_instance_id
+
+        is_false_positive = matched_target_ids[best_predicted_indices] == self._invalid_instance_id
+        is_mutual_best_match = best_target_indices == false_negative_target_indices
+
+        return (is_false_positive & is_mutual_best_match).sum()
 
     @abc.abstractmethod
     def _compute(
