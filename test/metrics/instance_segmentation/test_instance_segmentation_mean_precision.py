@@ -1,5 +1,7 @@
 """Tests for pointtorch.metrics.instance_segmentation.InstanceSegmentationMeanPrecision."""
 
+from typing import Literal
+
 import numpy as np
 import pytest
 import torch
@@ -70,6 +72,23 @@ class TestInstanceSegmentationMeanPrecision:
 
         mean_precision = metric.compute()
         assert mean_precision.item() == pytest.approx(np.nanmean(expected_precisions))
+
+    @pytest.mark.parametrize(
+        ("average", "expected_mean_precision"), (("global", np.mean([1, 1, 1, 0.5])), ("per_reduce", np.mean([1, 0.5])))
+    )
+    def test_average_modes(self, average: Literal["global", "per_reduce"], expected_mean_precision: float, device: str):
+        metric = InstanceSegmentationMeanPrecision(
+            average=average,
+            matching_method="for_ai_net_coverage",
+            include_unmatched_instances=True,
+            invalid_instance_id=-1,
+        ).to(device)
+
+        metric.update(torch.tensor([0, 1, 2], device=device), torch.tensor([0, 1, 2], device=device), reduce=True)
+        metric.update(torch.tensor([0, 0], device=device), torch.tensor([0, -1], device=device), reduce=True)
+
+        mean_precision = metric.compute()
+        assert mean_precision.item() == pytest.approx(expected_mean_precision)
 
     @pytest.mark.parametrize("include_unmatched_instances", (True, False))
     @pytest.mark.parametrize("invalid_instance_id", (-1, 0))

@@ -322,6 +322,8 @@ class PointGroup(  # pylint: disable=too-many-instance-attributes
             detection_matching_method,  # type: ignore[arg-type]
             self._instance_seg_config.detection_metric_count_fp_if_matched_with_fn,
             segmentation_matching_method,  # type: ignore[arg-type]
+            self._instance_seg_config.detection_metric_average,
+            self._instance_seg_config.segmentation_metric_average,
             self._invalid_instance_id,
             unlabeled_instance_id=unlabeled_instance_id,
         ):

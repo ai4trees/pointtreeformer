@@ -1,5 +1,8 @@
 """Tests for pointtorch.metrics.instance_segmentation.InstanceDetectionPrecision."""
 
+from typing import Literal
+
+import numpy as np
 import pytest
 import torch
 from torchmetrics import MetricCollection
@@ -55,6 +58,19 @@ class TestInstanceDetectionPrecision:
         expected_true_positives = 3
         expected_false_positives = 1
         expected_precision = expected_true_positives / (expected_true_positives + expected_false_positives)
+
+        precision = metric.compute()
+        assert precision.item() == pytest.approx(expected_precision)
+
+    @pytest.mark.parametrize(
+        ("average", "expected_precision"),
+        (("global", 4 / 5), ("per_reduce", np.mean([1, 0.5]))),
+    )
+    def test_average_modes(self, average: Literal["global", "per_reduce"], expected_precision: float, device: str):
+        metric = InstanceDetectionPrecision(average=average, invalid_instance_id=-1).to(device)
+
+        metric.update(torch.tensor([0, 1, 2], device=device), torch.tensor([0, 1, 2], device=device), reduce=True)
+        metric.update(torch.tensor([0, 1], device=device), torch.tensor([0, -1], device=device), reduce=True)
 
         precision = metric.compute()
         assert precision.item() == pytest.approx(expected_precision)

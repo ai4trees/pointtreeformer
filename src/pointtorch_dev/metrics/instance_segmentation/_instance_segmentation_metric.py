@@ -20,6 +20,10 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
     Args:
         include_unmatched_instances: Whether target instances that were not matched with a predicted instance
             should be included in the computation of the of the instance segmentation metrics. Defaults to :code:`True`
+        average: Defines when averaging is applied. Should be one of the following: :code:`"global"`: Accumulate
+            statistics for all instances and average once when :code:`compute` is called |
+            :code:`"per_reduce"`: Average instances statistics in every reduce step and average those reduced metric
+            values when :code:`compute` is called. Defaults to :code:`"global"`.
         invalid_instance_id: Instance ID that is assigned to points not belonging to any instance. Defaults to -1.
         unlabeled_instance_id: Instace ID that is assigned to unlabeled points that should not contribute to the metric
             computation. Defaults to :code:`None`.
@@ -28,6 +32,9 @@ class InstanceSegmentationMetric(Metric, abc.ABC):
             `pointtorch.metrics.instance_segmentation.match_instances \
             <https://ai4trees.github.io/pointtorch/main/pointtorch.metrics.instance_segmentation.html#pointtorch.\
 metrics.instance_segmentation.match_instances>`__
+
+    Raises:
+        ValueError: If :code:`average` is set to an invalid value.
     """
 
     is_differentiable: Optional[bool] = None
@@ -36,7 +43,9 @@ metrics.instance_segmentation.match_instances>`__
 
     def __init__(
         self,
+        *,
         include_unmatched_instances: bool = True,
+        average: Literal["global", "per_reduce"] = "global",
         invalid_instance_id: int = -1,
         unlabeled_instance_id: Optional[int] = None,
         matching_method: Literal[
@@ -44,16 +53,23 @@ metrics.instance_segmentation.match_instances>`__
         ] = "for_ai_net_coverage",
     ):
         super().__init__()
+        if average not in {"global", "per_reduce"}:
+            raise ValueError('Average must be one of: "global", "per_reduce".')
+
         self._include_unmatched_instances = include_unmatched_instances
+        self._average = average
         self._invalid_instance_id = invalid_instance_id
         self._unlabeled_instance_id = unlabeled_instance_id
         self._matching_method = matching_method
 
         self.add_state("prediction", default=[], dist_reduce_fx="cat")
         self.add_state("target", default=[], dist_reduce_fx="cat")
-        self.add_state("tp_per_target", default=[], dist_reduce_fx="cat")
-        self.add_state("fp_per_target", default=[], dist_reduce_fx="cat")
-        self.add_state("fn_per_target", default=[], dist_reduce_fx="cat")
+        if self._average == "per_reduce":
+            self.add_state("metric_values", default=[], dist_reduce_fx="cat")
+        else:
+            self.add_state("tp_per_target", default=[], dist_reduce_fx="cat")
+            self.add_state("fp_per_target", default=[], dist_reduce_fx="cat")
+            self.add_state("fn_per_target", default=[], dist_reduce_fx="cat")
 
     def update(
         self, prediction: torch.Tensor, target: torch.Tensor, reduce: bool = False
@@ -101,12 +117,18 @@ metrics.instance_segmentation.match_instances>`__
 
     def compute(self) -> torch.Tensor:
         """
-        Computes and returns the mean IoU.
+        Computes and returns the metric value.
         """
 
         self._reduce_metrics()
 
-        if len(cast(torch.Tensor, self.tp_per_target)) == 0:
+        if self._average == "per_reduce":
+            if len(cast(list, self.metric_values)) == 0:
+                return torch.tensor(torch.nan, device=self.device)
+
+            return dim_zero_cat(cast(list, self.metric_values)).nanmean()
+
+        if len(cast(list, self.tp_per_target)) == 0:
             return torch.tensor(torch.nan, device=self.device)
 
         return self._compute(
@@ -149,9 +171,16 @@ metrics.instance_segmentation.match_instances>`__
         else:
             metrics_target_instances = metrics
 
-        cast(list, self.tp_per_target).append(metrics_target_instances["tp"])
-        cast(list, self.fp_per_target).append(metrics_target_instances["fp"])
-        cast(list, self.fn_per_target).append(metrics_target_instances["fn"])
+        tp_per_target = metrics_target_instances["tp"]
+        fp_per_target = metrics_target_instances["fp"]
+        fn_per_target = metrics_target_instances["fn"]
+
+        if self._average == "per_reduce":
+            cast(list, self.metric_values).append(self._compute(tp_per_target, fp_per_target, fn_per_target))
+        else:
+            cast(list, self.tp_per_target).append(tp_per_target)
+            cast(list, self.fp_per_target).append(fp_per_target)
+            cast(list, self.fn_per_target).append(fn_per_target)
 
     @abc.abstractmethod
     def _compute(

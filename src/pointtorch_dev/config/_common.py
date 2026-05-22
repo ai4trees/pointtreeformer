@@ -17,7 +17,7 @@ __all__ = [
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, List, Optional, Union
+from typing import Any, List, Literal, Optional, Union
 
 from omegaconf import MISSING
 
@@ -72,6 +72,8 @@ class InstanceSegmentationConfig:
     detection_metric_matching_method: str = "panoptic_segmentation"
     detection_metric_count_fp_if_matched_with_fn: bool = True
     segmentation_metric_matching_method: str = "for_ai_net_coverage"
+    detection_metric_average: Literal["global", "per_point_cloud"] = "global"
+    segmentation_metric_average: Literal["global", "per_point_cloud"] = "global"
 
 
 @dataclass

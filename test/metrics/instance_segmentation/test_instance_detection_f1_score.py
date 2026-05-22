@@ -1,5 +1,8 @@
 """Tests for pointtorch.metrics.instance_segmentation.InstanceDetectionF1Score."""
 
+from typing import Literal
+
+import numpy as np
 import pytest
 import torch
 from torchmetrics import MetricCollection
@@ -63,6 +66,19 @@ class TestInstanceDetectionF1Score:
             * expected_true_positives
             / (2 * expected_true_positives + expected_false_positives + expected_false_negatives)
         )
+
+        f1_score = metric.compute()
+        assert f1_score.item() == pytest.approx(expected_f1_score)
+
+    @pytest.mark.parametrize(
+        ("average", "expected_f1_score"),
+        (("global", 8 / 9), ("per_reduce", np.mean([1, 2 / 3]))),
+    )
+    def test_average_mode(self, average: Literal["global", "per_reduce"], expected_f1_score: float, device: str):
+        metric = InstanceDetectionF1Score(average=average, invalid_instance_id=-1).to(device)
+
+        metric.update(torch.tensor([0, 1, 2], device=device), torch.tensor([0, 1, 2], device=device), reduce=True)
+        metric.update(torch.tensor([0, 1], device=device), torch.tensor([0, -1], device=device), reduce=True)
 
         f1_score = metric.compute()
         assert f1_score.item() == pytest.approx(expected_f1_score)

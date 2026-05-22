@@ -18,6 +18,10 @@ class InstanceDetectionMetric(Metric, abc.ABC):
     Base class for implementing instance detection metrics.
 
     Args:
+        average: Defines when averaging is applied. Should be one of the following: :code:`"global"`: Accumulate
+            instance counts over all reduce steps and compute the metric once when :code:`compute` is called |
+            :code:`"per_reduce"`: Compute the metric in every reduce step and average those reduced metric values
+            when :code:`compute` is called. Defaults to :code:`"global"`.
         invalid_instance_id: Instance ID that is assigned to points not belonging to any instance. Defaults to -1.
         unlabeled_instance_id: Instace ID that is assigned to unlabeled points that should not contribute to the metric
             computation. Defaults to :code:`None`.
@@ -28,6 +32,9 @@ metrics.instance_segmentation.match_instances>`__
         count_fp_if_matched_with_fn: Whether unmatched predicted instances should be counted as false positives even if
             they are the mutual best-IoU match of an unmatched (false negative) target instance. Defaults to
             :code:`True`.
+
+    Raises:
+        ValueError: If :code:`average` is set to an invalid value.
     """
 
     is_differentiable: Optional[bool] = None
@@ -36,6 +43,8 @@ metrics.instance_segmentation.match_instances>`__
 
     def __init__(
         self,
+        *,
+        average: Literal["global", "per_reduce"] = "global",
         invalid_instance_id: int = -1,
         unlabeled_instance_id: Optional[int] = None,
         matching_method: Literal[
@@ -46,6 +55,10 @@ metrics.instance_segmentation.match_instances>`__
         count_fp_if_matched_with_fn: bool = True,
     ):
         super().__init__()
+        if average not in {"global", "per_reduce"}:
+            raise ValueError('Average must be one of: "global", "per_reduce".')
+
+        self._average = average
         self._invalid_instance_id = invalid_instance_id
         self._unlabeled_instance_id = unlabeled_instance_id
         self._matching_method = matching_method
@@ -53,12 +66,12 @@ metrics.instance_segmentation.match_instances>`__
 
         self.add_state("prediction", default=[], dist_reduce_fx="cat")
         self.add_state("target", default=[], dist_reduce_fx="cat")
-        self.true_positives = torch.tensor(0.0)
-        self.false_positives = torch.tensor(0.0)
-        self.false_negatives = torch.tensor(0.0)
-        self.add_state("true_positives", default=torch.tensor(0.0), dist_reduce_fx="sum")
-        self.add_state("false_positives", default=torch.tensor(0.0), dist_reduce_fx="sum")
-        self.add_state("false_negatives", default=torch.tensor(0.0), dist_reduce_fx="sum")
+        if self._average == "per_reduce":
+            self.add_state("metric_values", default=[], dist_reduce_fx="cat")
+        else:
+            self.add_state("true_positives", default=torch.tensor(0.0), dist_reduce_fx="sum")
+            self.add_state("false_positives", default=torch.tensor(0.0), dist_reduce_fx="sum")
+            self.add_state("false_negatives", default=torch.tensor(0.0), dist_reduce_fx="sum")
 
     def update(
         self, prediction: torch.Tensor, target: torch.Tensor, reduce: bool = False
@@ -111,7 +124,13 @@ metrics.instance_segmentation.match_instances>`__
 
         self._reduce_metrics()
 
-        return self._compute(self.true_positives, self.false_positives, self.false_negatives)
+        if self._average == "per_reduce":
+            if len(cast(list, self.metric_values)) == 0:
+                return torch.tensor(torch.nan, device=self.device)
+
+            return dim_zero_cat(cast(list, self.metric_values)).nanmean()
+
+        return self._compute(self.true_positives, self.false_positives, self.false_negatives)  # type: ignore[arg-type]  # pylint: disable=no-member
 
     def _reduce_metrics(self):
         if len(self.prediction) == 0:
@@ -171,9 +190,12 @@ metrics.instance_segmentation.match_instances>`__
                 best_predicted_ids_per_target,  # pylint: disable=possibly-used-before-assignment
             )
 
-        self.true_positives += true_positives
-        self.false_positives += false_positives
-        self.false_negatives += false_negatives
+        if self._average == "per_reduce":
+            cast(list, self.metric_values).append(self._compute(true_positives, false_positives, false_negatives))
+        else:
+            self.true_positives += true_positives  # pylint: disable=no-member
+            self.false_positives += false_positives  # pylint: disable=no-member
+            self.false_negatives += false_negatives  # pylint: disable=no-member
 
     def _count_false_positives_matched_with_false_negatives(
         self,

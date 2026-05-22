@@ -1,5 +1,8 @@
 """Tests for pointtorch.metrics.instance_segmentation.InstanceDetectionRecall."""
 
+from typing import Literal
+
+import numpy as np
 import pytest
 import torch
 from torchmetrics import MetricCollection
@@ -58,6 +61,19 @@ class TestInstanceDetectionRecall:
 
         recall = metric.compute()
         assert recall.item() == pytest.approx(expected_precision)
+
+    @pytest.mark.parametrize(
+        ("average", "expected_recall"),
+        (("global", 4 / 5), ("per_reduce", np.mean([1, 0.5]))),
+    )
+    def test_average_modes(self, average: Literal["global", "per_reduce"], expected_recall: float, device: str):
+        metric = InstanceDetectionRecall(average=average, invalid_instance_id=-1).to(device)
+
+        metric.update(torch.tensor([0, 1, 2], device=device), torch.tensor([0, 1, 2], device=device), reduce=True)
+        metric.update(torch.tensor([0, -1], device=device), torch.tensor([0, 1], device=device), reduce=True)
+
+        recall = metric.compute()
+        assert recall.item() == pytest.approx(expected_recall)
 
     @pytest.mark.parametrize("invalid_instance_id", (-1, 0))
     def test_all_correct_results(self, invalid_instance_id: int, device: str):

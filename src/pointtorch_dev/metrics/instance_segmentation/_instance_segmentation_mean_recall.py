@@ -14,6 +14,10 @@ class InstanceSegmentationMeanRecall(InstanceSegmentationMetric):
     Args:
         include_unmatched_instances: Whether target instances that were not matched with a predicted instance
             should be included in the computation of the of the instance segmentation metrics. Defaults to :code:`True`
+        average: Defines when averaging is applied. Should be one of the following: :code:`"global"`: Accumulate
+            statistics for all instances and average once when :code:`compute` is called |
+            :code:`"per_reduce"`: Average instances statistics in every reduce step and average those reduced metric
+            values when :code:`compute` is called. Defaults to :code:`"global"`.
         invalid_instance_id: Instance ID that is assigned to points not belonging to any instance. Defaults to -1.
     """
 
