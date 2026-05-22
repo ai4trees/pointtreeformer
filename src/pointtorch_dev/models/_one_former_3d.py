@@ -279,7 +279,10 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         for metric_config in self.instance_segmentation_metrics(
             detection_matching_method,  # type: ignore[arg-type]
+            self._instance_seg_config.detection_metric_count_fp_if_matched_with_fn,
             segmentation_matching_method,  # type: ignore[arg-type]
+            self._instance_seg_config.detection_metric_average,
+            self._instance_seg_config.segmentation_metric_average,
             self._invalid_instance_id,
             unlabeled_instance_id=unlabeled_instance_id,
         ):

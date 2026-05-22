@@ -10,9 +10,6 @@ from ._instance_detection_metric import InstanceDetectionMetric
 class InstanceDetectionF1Score(InstanceDetectionMetric):
     """
     Computes the instance detection F1-score on the instance level.
-
-    Args:
-        invalid_instance_id: Instance ID that is assigned to points not belonging to any instance. Defaults to -1.
     """
 
     def _compute(

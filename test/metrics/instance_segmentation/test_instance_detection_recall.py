@@ -1,5 +1,8 @@
 """Tests for pointtorch.metrics.instance_segmentation.InstanceDetectionRecall."""
 
+from typing import Literal
+
+import numpy as np
 import pytest
 import torch
 from torchmetrics import MetricCollection
@@ -59,6 +62,19 @@ class TestInstanceDetectionRecall:
         recall = metric.compute()
         assert recall.item() == pytest.approx(expected_precision)
 
+    @pytest.mark.parametrize(
+        ("average", "expected_recall"),
+        (("global", 4 / 5), ("per_reduce", np.mean([1, 0.5]))),
+    )
+    def test_average_modes(self, average: Literal["global", "per_reduce"], expected_recall: float, device: str):
+        metric = InstanceDetectionRecall(average=average, invalid_instance_id=-1).to(device)
+
+        metric.update(torch.tensor([0, 1, 2], device=device), torch.tensor([0, 1, 2], device=device), reduce=True)
+        metric.update(torch.tensor([0, -1], device=device), torch.tensor([0, 1], device=device), reduce=True)
+
+        recall = metric.compute()
+        assert recall.item() == pytest.approx(expected_recall)
+
     @pytest.mark.parametrize("invalid_instance_id", (-1, 0))
     def test_all_correct_results(self, invalid_instance_id: int, device: str):
         metric = InstanceDetectionRecall(invalid_instance_id=invalid_instance_id).to(device)
@@ -112,6 +128,20 @@ class TestInstanceDetectionRecall:
         # "for_ai_net" matches instances if their IoU is at least 0.5
         recall_for_ai_net = metric_for_ai_net(prediction, target)
         assert recall_for_ai_net.item() == 1.0
+
+    def test_count_fp_if_matched_with_fn_does_not_change_recall(self, device: str):
+        target = torch.tensor([0, 0, 1, 1], device=device)
+        prediction = torch.tensor([0, 0, 1, -1], device=device)
+
+        metric_count_fp = InstanceDetectionRecall(
+            matching_method="panoptic_segmentation", count_fp_if_matched_with_fn=True
+        ).to(device)
+        metric_ignore_fp = InstanceDetectionRecall(
+            matching_method="panoptic_segmentation", count_fp_if_matched_with_fn=False
+        ).to(device)
+
+        assert metric_count_fp(prediction, target).item() == 0.5
+        assert metric_ignore_fp(prediction, target).item() == 0.5
 
     @pytest.mark.parametrize("separate_compute_groups", (True, False))
     def test_metric_collection(self, separate_compute_groups: bool, device: str, mocker):
