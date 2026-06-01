@@ -127,6 +127,7 @@ class TestOneformer3d:
             backbone_model=backbone_config,
             class_distribution=dataloader.class_distribution(),
             epochs=epochs,
+            input_files=dataloader.file_paths(),
             id_to_class=dataloader.id_to_class(),
             oneformer_3d_head=oneformer_3d_head,
             task="panoptic_segmentation",
@@ -205,9 +206,7 @@ class TestOneformer3d:
 
         prediction_dir = cache_dir / "predictions"
 
-        prediction_writer = PredictionWriter(
-            input_files=dataloader.file_paths(), output_dir=prediction_dir, output_format="laz"
-        )
+        prediction_writer = PredictionWriter(output_dir=prediction_dir, output_format="laz")
 
         torch.set_float32_matmul_precision("medium")
 
@@ -471,6 +470,7 @@ class TestOneformer3d:
             backbone_model=backbone_config,
             class_distribution=dataloader.class_distribution(),
             epochs=epochs,
+            input_files=dataloader.file_paths(),
             id_to_class=dataloader.id_to_class(),
             oneformer_3d_head=oneformer_3d_head,
             task="panoptic_segmentation",

@@ -18,7 +18,7 @@ import functools
 import importlib
 import inspect
 from pathlib import Path
-from typing import Any, Dict, Optional, List, Literal, Tuple, Type, Union
+from typing import Any, Dict, Optional, List, Literal, Tuple, Type, Union, cast
 
 from hydra.core.config_store import ConfigStore
 from lightning.pytorch.profilers import AdvancedProfiler, Profiler, PyTorchProfiler, SimpleProfiler
@@ -215,26 +215,34 @@ def create_prediction_data_loader(
     }
 
     file_paths: List[Path]
+    loader_file_paths: List[Path]
     file_ids: List[str]
+    use_downsampled_loader_files = stage == "predict"
+    mask_column = None if use_downsampled_loader_files else "is_in_downsampled"
 
     if hasattr(config, "subset"):
-        file_paths = data_module.file_paths(subset=config.subset, downsampled=False)  # type: ignore[arg-type]
-        file_ids = data_module.file_ids(subset=config.subset)  # type: ignore[arg-type]
+        subset = cast(Literal["train", "val", "test"], config.subset)
+        file_paths = data_module.file_paths(subset=subset, downsampled=False)
+        loader_file_paths = data_module.file_paths(subset=subset, downsampled=use_downsampled_loader_files)
+        file_ids = data_module.file_ids(subset=subset)
     elif config.subsets is None:
         file_paths = data_module.file_paths(downsampled=False)
+        loader_file_paths = data_module.file_paths(downsampled=use_downsampled_loader_files)
         file_ids = data_module.file_ids()
     else:
         file_paths = []
+        loader_file_paths = []
         file_ids = []
-        for subset in config.subsets:
-            file_paths.extend(data_module.file_paths(subset=subset, downsampled=False))  # type: ignore[arg-type]
-            file_ids.extend(data_module.file_ids(subset=subset))  # type: ignore[arg-type]
+        for subset in cast(List[Literal["train", "val", "test"]], config.subsets):
+            file_paths.extend(data_module.file_paths(subset=subset, downsampled=False))
+            loader_file_paths.extend(data_module.file_paths(subset=subset, downsampled=use_downsampled_loader_files))
+            file_ids.extend(data_module.file_ids(subset=subset))
 
     dataloader = PanopticSegmentationLoader(
-        input_paths=file_paths,
+        input_paths=loader_file_paths,
         file_ids=file_ids,
         stage=stage,
-        mask_column="is_in_downsampled",
+        mask_column=mask_column,
         id_to_class=data_module.class_map(),
         **dataloader_kwargs,
     )

@@ -109,6 +109,7 @@ class TestPointGroup:
             score_net=score_net_config,
             class_distribution=dataloader.class_distribution(),
             coarse_instance_masking_head="coarse",
+            input_files=dataloader.file_paths(),
             id_to_class=dataloader.id_to_class(),
             include_buffer_in_loss=include_buffer_in_loss,
             instance_segmentation_config=instance_seg_config,
@@ -188,9 +189,7 @@ class TestPointGroup:
 
         prediction_dir = cache_dir / "predictions"
 
-        prediction_writer = PredictionWriter(
-            input_files=dataloader.file_paths(), output_dir=prediction_dir, output_format="laz"
-        )
+        prediction_writer = PredictionWriter(output_dir=prediction_dir, output_format="laz")
 
         torch.set_float32_matmul_precision("medium")
 
@@ -445,6 +444,7 @@ class TestPointGroup:
             instance_embedding_head=instance_embedding_head_config,
             instance_offset_head=instance_offset_head_config,
             score_net=score_net_config,
+            input_files=dataloader.file_paths(),
             id_to_class=dataloader.id_to_class(),
             class_distribution=dataloader.class_distribution(),
             learning_rate=0.01,

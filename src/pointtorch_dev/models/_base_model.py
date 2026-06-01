@@ -160,10 +160,11 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         self._save_intermediate_results_dir = save_intermediate_results_dir
 
         self._point_cloud: Dict[str, Dict[str, PointCloud]] = {}
-        # stores whether a point was covered by any tile, including buffer areas
+        # stores whether a point has received a model prediction, i.e. it was covered by any model input
         self._has_prediction: Dict[str, Dict[str, np.ndarray]] = {}
-        # stores whether a point has received a prediction from the central area of a tile
+        # stores whether a point was covered by the center area of any processed tile
         self._has_prediction_in_center: Dict[str, Dict[str, np.ndarray]] = {}
+        self._prediction_is_upsampled: Dict[str, Dict[str, bool]] = {}
         self.prediction_finished: Dict[str, Dict[str, bool]] = {}
 
         self._state_array_config: Dict[str, Dict[str, Any]] = {}
@@ -508,16 +509,19 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         self.save_inputs(batch, batch_idx, dataloader_idx=dataloader_idx)
 
         if stage != "train":
-            batch_interpolated = self.interpolate_predictions(batch, dataset_partition)
+            batch_prepared = self.prepare_predictions_for_merging(batch, dataset_partition)
 
             del batch
 
             dataloader = cast(PanopticSegmentationLoader, self._current_dataloader(dataloader_idx=dataloader_idx))
 
-            dataset_ids = np.unique(batch_interpolated["dataset_id"], sorted=False)
+            dataset_ids = np.unique(batch_prepared["dataset_id"], sorted=False)
 
             for dataset_id in dataset_ids:
-                dataset_size = cast(int, dataloader.dataset_size(dataset_id))
+                if stage == "predict":
+                    dataset_size = len(self.load_point_cloud(dataset_partition, dataset_id))
+                else:
+                    dataset_size = cast(int, dataloader.dataset_size(dataset_id))
 
                 if dataset_id not in self._has_prediction[dataset_partition]:
                     # initialize state and metrics if new dataset ID is encountered
@@ -525,12 +529,14 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                     if stage != "predict":
                         self._initialize_metrics(dataset_partition, dataset_id)
 
-            self._store_predictions(batch_interpolated, dataset_partition, batch_idx)
+            self._store_predictions(batch_prepared, dataset_partition, batch_idx)
 
-            if stage != "predict":
-                for dataset_id in dataset_ids:
-                    # compute metrics if all points of a dataset received a prediction
-                    if self.prediction_finished[dataset_partition][dataset_id]:
+            for dataset_id in dataset_ids:
+                if self.prediction_finished[dataset_partition][dataset_id]:
+                    self._upsample_predictions_to_full_resolution(dataset_partition, dataset_id)
+
+                    if stage != "predict":
+                        # compute metrics if all points of a dataset received a prediction
                         self._compute_metrics(dataset_partition, dataset_id)
 
         return loss
@@ -661,6 +667,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         self._has_prediction[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
         self._has_prediction_in_center[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
+        self._prediction_is_upsampled[dataset_partition][dataset_id] = False
         self.prediction_finished[dataset_partition][dataset_id] = False
 
         for key, config in self._state_array_config.items():
@@ -694,6 +701,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         self._has_prediction = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self._has_prediction_in_center = {"train": {}, "val": {}, "test": {}, "predict": {}}
+        self._prediction_is_upsampled = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self.prediction_finished = {"train": {}, "val": {}, "test": {}, "predict": {}}
 
         for prefix, keys in [
@@ -748,11 +756,13 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                         self._point_cloud[dataset_partition].pop(dataset_id, None)
                         self._has_prediction[dataset_partition].pop(dataset_id)
                         self._has_prediction_in_center[dataset_partition].pop(dataset_id)
+                        self._prediction_is_upsampled[dataset_partition].pop(dataset_id)
                         self.prediction_finished[dataset_partition].pop(dataset_id)
             else:
                 self._point_cloud[dataset_partition] = {}
                 self._has_prediction[dataset_partition] = {}
                 self._has_prediction_in_center[dataset_partition] = {}
+                self._prediction_is_upsampled[dataset_partition] = {}
                 self.prediction_finished[dataset_partition] = {}
 
     def _initialize_metrics(  # pylint: disable=too-many-branches
@@ -920,75 +930,56 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         return stage
 
-    def interpolate_predictions(
+    def prepare_predictions_for_merging(
         self, batch: Dict[str, Any], dataset_partition: Literal["train", "val", "test", "predict"]
     ) -> Dict[str, Union[List[torch.Tensor], List[str]]]:
         """
-        Interpolates the predictions for points not selected as model input and concatenates the corresponding target
-        tensors of selected and non-selected points.
+        Prepares a batch of tile predictions and targets for tile merging. It splits the batches into the individual
+        batch items and concatenates selected and non-selected points for each batch item if necessary.
 
         Args:
-            batch: Batch containing the predictions to interpolate.
+            batch: Batch containing the predictions to prepare.
             dataset_partition: Subset the current point cloud belongs to: :code:`"train"` | :code:`"val"` |
                 :code:`"test"` | :code:`"predict"`.
 
         Returns:
-            Dictionary containing interpolated predictions and targets for all points. Each dictionary value is a list
-            of tensors, with one tensor per batch item. Each tensor contains values for both selected points (i.e.,
-            points that were input to the model) and non-selected points (i.e., points that were discarded during point
-            cloud subsampling and not input to the model), which are concatenated.
-
-            The dictionary keys correspond to the state arrays registered via :code:`add_state`. If :code:`is_target` is
-            :code:`True` for a given state array, the values for selected and non-selected points are taken directly
-            from the input batch and concatenated. Otherwise, the values for non-selected points are set to the value of
-            the nearest selected point. When the model is in the predict stage state array keys for which
-            :code:`is_target` is :code:`True` are not included in the output.
-
-            In addition to the state array keys, the dictionary also includes the keys :code:`is_in_center`,
-            :code:`is_in_overlap` (only if included in the batch), :code:`is_in_buffer` (only if included in the batch)
-            and :code:`point_indices`, whose values are retrieved from the input batch and concatenated for selected and
-            non-selected points. Furthermore, the :code:`dataset_id` list and they keys corresponding to the state
-            dictionaries are copied from the input batch to the output.
+            Dictionary containing one list entry per batch item. Prediction state arrays are kept only for the selected
+            input points because the remaining points are upsampled after tile merging on the full point cloud. Target
+            arrays and tile coverage metadata are additionally prepared in full resolution by concatenating the selected
+            and non-selected points.
         """
 
         output_batch = {"dataset_id": batch["dataset_id"], "tile_center": batch["tile_center"]}
+        if "is_last_tile_of_dataset" in batch:
+            output_batch["is_last_tile_of_dataset"] = batch["is_last_tile_of_dataset"]
 
-        interpolate_keys = []
-        concatenate_keys = ["points", "is_in_center", "indices"]
+        # keys which are needed for merging predictions
+        predicted_keys = ["is_in_center", "indices"]
+        # keys which are needed for merging targets on the fill resolution
+        full_resolution_keys = ["is_in_center", "indices"]
         for key in ["is_in_overlap", "is_in_buffer", "instance_is_swapped"]:
             if key in batch:
-                concatenate_keys.append(key)
+                predicted_keys.append(key)
+                full_resolution_keys.append(key)
 
         for key, config in self._state_array_config.items():
             if config["is_target"]:
-                if dataset_partition == "predict":
-                    continue
-                concatenate_keys.append(key)
+                if dataset_partition != "predict":
+                    full_resolution_keys.append(key)
             else:
-                interpolate_keys.append(key)
+                predicted_keys.append(key)
 
-        output_batch.update(
-            **self.interpolate_labels(
-                batch,
-                interpolate_keys,
-                batch["points"][:, :3],
-                batch["points_not_selected"][:, :3],
-                batch["batch_indices"],
-                batch["batch_indices_not_selected"],
-                batch["point_cloud_sizes"],
-                batch["point_cloud_sizes_not_selected"],
-            )
-        )
+        for key in predicted_keys:
+            output_batch[key] = batch[key].split(batch["point_cloud_sizes"].tolist())
 
-        for key in concatenate_keys:
+        for key in full_resolution_keys:
             values_split = batch[key].split(batch["point_cloud_sizes"].tolist())
             values_not_selected_split = batch[f"{key}_not_selected"].split(
                 batch["point_cloud_sizes_not_selected"].tolist()
             )
-            interpolated_values = [
+            output_batch[f"{key}_full"] = [
                 torch.concatenate([val_1, val_2]) for (val_1, val_2) in zip(values_split, values_not_selected_split)
             ]
-            output_batch[key] = interpolated_values
 
         for key in self._state_dict_config:
             output_batch[key] = batch[key]
@@ -1125,12 +1116,20 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         for i, dataset_id in enumerate(cast(List[str], batch_interpolated["dataset_id"])):
             point_indices = cast(torch.Tensor, batch_interpolated["indices"][i]).detach().cpu().numpy()
-            is_in_center = cast(torch.Tensor, batch_interpolated["is_in_center"][i]).detach().cpu().numpy()
+            point_indices_full = cast(torch.Tensor, batch_interpolated["indices_full"][i]).detach().cpu().numpy()
+            is_in_center_full = cast(torch.Tensor, batch_interpolated["is_in_center_full"][i]).detach().cpu().numpy()
+            # has_prediction tracks only points selected as model input while has_prediction_in_center tracks all points
             self._has_prediction[dataset_partition][dataset_id][point_indices] = True
-            self._has_prediction_in_center[dataset_partition][dataset_id][point_indices[is_in_center]] = True
-            self.prediction_finished[dataset_partition][dataset_id] = cast(
-                bool, self._has_prediction_in_center[dataset_partition][dataset_id].all()
-            )
+            self._has_prediction_in_center[dataset_partition][dataset_id][point_indices_full[is_in_center_full]] = True
+            if dataset_partition == "predict":
+                self.prediction_finished[dataset_partition][dataset_id] = cast(
+                    bool,
+                    cast(torch.Tensor, batch_interpolated["is_last_tile_of_dataset"][i]).item(),
+                )
+            else:
+                self.prediction_finished[dataset_partition][dataset_id] = cast(
+                    bool, self._has_prediction_in_center[dataset_partition][dataset_id].all()
+                )
 
             extra_state_arrays = {}
             extra_state_dicts = {}
@@ -1144,25 +1143,108 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 if dataset_partition == "predict" and config["is_target"]:
                     continue
 
-                if "is_in_overlap" in tile_dict:
-                    point_indices = cast(torch.Tensor, tile_dict["indices"]).cpu().numpy()
-                    tile_dict["is_in_overlap"] = torch.from_numpy(
+                # targets are merged at the full resolution, while predictions are merged using the downsampled
+                # point clouds and merged later
+                # by only using downsampled point indices, the non-selected tile merger are basically "invisible" to the
+                # tile merger when merging predictions
+                state_tile_dict = tile_dict.copy()
+                if config["is_target"]:
+                    state_tile_dict["indices"] = tile_dict["indices_full"]
+                    state_tile_dict["is_in_center"] = tile_dict["is_in_center_full"]
+                    for optional_key in ["is_in_overlap", "is_in_buffer", "instance_is_swapped"]:
+                        full_key = f"{optional_key}_full"
+                        if full_key in tile_dict:
+                            state_tile_dict[optional_key] = tile_dict[full_key]
+                    state_tile_dict[key] = tile_dict[f"{key}_full"]
+
+                if "is_in_overlap" in state_tile_dict:
+                    point_indices = cast(torch.Tensor, state_tile_dict["indices"]).cpu().numpy()
+                    state_tile_dict["is_in_overlap"] = torch.from_numpy(
                         np.logical_and(
-                            cast(torch.Tensor, tile_dict["is_in_overlap"]).cpu().numpy(),
+                            cast(torch.Tensor, state_tile_dict["is_in_overlap"]).cpu().numpy(),
                             self._has_prediction[dataset_partition][dataset_id][point_indices],
                         )
-                    ).to(cast(torch.Tensor, tile_dict["is_in_overlap"]).device)
+                    ).to(cast(torch.Tensor, state_tile_dict["is_in_overlap"]).device)
 
                 state_array = getattr(self, f"state_array_{key}")
                 state_array[dataset_partition][dataset_id] = self._tile_merger(
                     key,
                     state_array[dataset_partition][dataset_id],
-                    tile_dict,
+                    state_tile_dict,
                     extra_state_arrays=extra_state_arrays,
                     extra_state_dicts=extra_state_dicts,
                 )
 
             self.save_tile_merging_intermediate_results(tile_dict, dataset_partition, dataset_id, batch_idx, i)
+
+    def _upsample_predictions_to_full_resolution(  # pylint: disable=too-many-locals
+        self, dataset_partition: Literal["train", "val", "test", "predict"], dataset_id: str
+    ) -> None:
+        """
+        Upsamples merged predictions from voxelized points to the full-resolution point cloud.
+
+        During tile merging, prediction state arrays are only written for points that were actually used as model
+        input. This method expands the merged prediction state to all original points of the point cloud.
+
+        For each voxel, a the representative point is used if a prediction is available for it. Representative points
+        whose predictions are missing due to per-tile random subsampling during data loading are assigned the prediction
+        of their nearest neighbor with a prediction in the voxelized point cloud. The resulting voxel-level predictions
+        are then propagated to all full-resolution points through :code:`voxel_index` computed during data
+        preprocessing.
+        """
+
+        if self._prediction_is_upsampled[dataset_partition][dataset_id]:
+            return
+
+        has_prediction = self._has_prediction[dataset_partition][dataset_id]
+
+        if has_prediction.all():  # no points are lost through downsampling
+            self._prediction_is_upsampled[dataset_partition][dataset_id] = True
+            return
+
+        point_cloud = self.load_point_cloud(dataset_partition, dataset_id)
+
+        xyz = point_cloud.xyz()
+        voxel_index = point_cloud["voxel_index"].to_numpy(dtype=np.int64)
+        is_in_downsampled = point_cloud["is_in_downsampled"].to_numpy(dtype=bool)
+
+        representative_indices = np.flatnonzero(is_in_downsampled)
+        representative_voxel_indices = voxel_index[representative_indices]
+        predicted_representative_mask = has_prediction[representative_indices]
+
+        num_voxels = int(voxel_index.max()) + 1 if len(voxel_index) > 0 else 0
+        representative_index_per_voxel = np.full(num_voxels, fill_value=-1, dtype=np.int64)
+        representative_index_per_voxel[representative_voxel_indices[predicted_representative_mask]] = (
+            representative_indices[predicted_representative_mask]
+        )
+
+        missing_representative_indices = representative_indices[~predicted_representative_mask]
+        if len(missing_representative_indices) > 0 and predicted_representative_mask.any():
+            neighbor_indices, _ = knn_search(
+                torch.from_numpy(xyz[representative_indices[predicted_representative_mask]]).to(torch.float32),
+                torch.from_numpy(xyz[missing_representative_indices]).to(torch.float32),
+                torch.zeros(predicted_representative_mask.sum(), dtype=torch.long),
+                torch.zeros(len(missing_representative_indices), dtype=torch.long),
+                torch.tensor([predicted_representative_mask.sum()], dtype=torch.long),
+                torch.tensor([len(missing_representative_indices)], dtype=torch.long),
+                k=1,
+            )
+            representative_index_per_voxel[voxel_index[missing_representative_indices]] = representative_indices[
+                predicted_representative_mask
+            ][neighbor_indices.flatten().cpu().numpy()]
+
+        if np.any(representative_index_per_voxel == -1):
+            raise RuntimeError(f"Failed to determine representative labels for all voxels of point cloud {dataset_id}.")
+
+        upsampling_indices = representative_index_per_voxel[voxel_index]
+
+        for key, config in self._state_array_config.items():
+            if config["is_target"]:
+                continue
+            state_array = getattr(self, f"state_array_{key}")
+            state_array[dataset_partition][dataset_id] = state_array[dataset_partition][dataset_id][upsampling_indices]
+
+        self._prediction_is_upsampled[dataset_partition][dataset_id] = True
 
     def load_point_cloud(self, dataset_partition: str, dataset_id: str) -> PointCloud:
         """
@@ -1177,11 +1259,15 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             Loaded point cloud.
 
         Raises:
+            ValueError: If input file paths are not available although loading the full point cloud is required.
             ValueError: If no file matching the dataset ID is found.
         """
 
         if dataset_id in self._point_cloud[dataset_partition]:
             return self._point_cloud[dataset_partition][dataset_id]
+
+        if self._input_files is None:
+            raise ValueError("Input file paths must be provided when loading full point clouds is required.")
 
         current_file_path = None
 
@@ -1271,7 +1357,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
             point_cloud.to(save_input_dir_path / f"input_{dataloader_idx}_{batch_idx}_{idx}.{output_format}")
 
-    def save_tile_merging_intermediate_results(  # pylint: disable=too-many-positional-arguments, too-many-locals
+    def save_tile_merging_intermediate_results(  # pylint: disable=too-many-positional-arguments, too-many-locals, too-many-branches
         self,
         tile_dict: Dict[str, Any],
         dataset_partition: Literal["train", "val", "test", "predict"],
@@ -1302,20 +1388,31 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         tile_center_output_path = base_path / f"center_{batch_idx}_{tile_idx}.{output_format}"
         tile_output_path = base_path / f"tile_{batch_idx}_{tile_idx}.{output_format}"
+        tile_full_output_path = base_path / f"tile_full_{batch_idx}_{tile_idx}.{output_format}"
         merged_output_path = base_path / f"merged_{batch_idx}_{tile_idx}.{output_format}"
 
         xyz = self.load_point_cloud(dataset_partition, dataset_id).xyz()
 
         tile_xyz = xyz[tile_dict["indices"].cpu().numpy()]
+        tile_full_xyz = xyz[tile_dict["indices_full"].cpu().numpy()]
 
         tile_point_cloud = PointCloud(tile_xyz, columns=["x", "y", "z"])
+        tile_full_point_cloud = PointCloud(tile_full_xyz, columns=["x", "y", "z"])
         has_prediction = self._has_prediction[dataset_partition][dataset_id]
         merged_point_cloud = PointCloud(xyz[has_prediction], columns=["x", "y", "z"])
 
         if "instance_segmentation_target" in tile_dict:
             tile_point_cloud["instance_segmentation_target"] = tile_dict["instance_segmentation_target"].cpu().numpy()
+        if "instance_segmentation_target_full" in tile_dict:
+            tile_full_point_cloud["instance_segmentation_target"] = (
+                tile_dict["instance_segmentation_target_full"].cpu().numpy()
+            )
         if "semantic_segmentation_target" in tile_dict:
             tile_point_cloud["semantic_segmentation_target"] = tile_dict["semantic_segmentation_target"].cpu().numpy()
+        if "semantic_segmentation_target_full" in tile_dict:
+            tile_full_point_cloud["semantic_segmentation_target"] = (
+                tile_dict["semantic_segmentation_target_full"].cpu().numpy()
+            )
 
         tile_center = tile_dict["tile_center"].cpu().numpy()
 
@@ -1332,14 +1429,19 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             merged_point_cloud[key] = state_array[dataset_partition][dataset_id][has_prediction]
 
         tile_point_cloud["indices"] = tile_dict["indices"].cpu().numpy()
-        tile_point_cloud["is_in_center"] = tile_dict["is_in_center"].cpu().numpy().astype(np.uint8)
+        tile_full_point_cloud["point_indices"] = tile_dict["indices_full"].cpu().numpy()
 
-        for key in ["is_in_overlap", "is_in_buffer"]:
+        for key in ["is_in_overlap", "is_in_buffer", "is_in_center"]:
             if key in tile_dict:
                 tile_point_cloud[key] = tile_dict[key].cpu().numpy().astype(np.uint8)
+            full_key = f"{key}_full"
+            if full_key in tile_dict:
+                tile_full_point_cloud[key] = tile_dict[full_key].cpu().numpy().astype(np.uint8)
 
         if len(tile_point_cloud) > 0:
             tile_point_cloud.to(tile_output_path)
+        if len(tile_full_point_cloud) > 0:
+            tile_full_point_cloud.to(tile_full_output_path)
         if len(merged_point_cloud) > 0:
             merged_point_cloud.to(merged_output_path)
 

@@ -104,7 +104,7 @@ def train_model(  # pylint: disable=too-many-locals,too-many-branches,too-many-s
     )
 
     train_data_loader = PanopticSegmentationLoader(
-        input_paths=data_module.file_paths(subset="train"),
+        input_paths=data_module.file_paths(subset="train", downsampled=True),
         file_ids=data_module.file_ids(subset="train"),
         stage="train",
         id_to_class=data_module.class_map(),

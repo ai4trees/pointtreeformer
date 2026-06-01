@@ -610,10 +610,17 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             columns_to_load.extend([column for column in extra_columns if column not in columns_to_load])
         if mask_column is not None:
             columns_to_load.append(mask_column)
+        if self._stage == "predict" and "full_resolution_index" not in columns_to_load:
+            columns_to_load.append("full_resolution_index")
 
         # depending on the point cloud's file format and according internal reader, this operation could already fail
         # because of missing columns from columns_to_load
         point_cloud = read(file_path, columns=columns_to_load)
+
+        xyz = point_cloud.xyz()
+        semantic_labels = None
+        if self._stage != "predict" and self._task in ["semantic_segmentation", "panoptic_segmentation"]:
+            semantic_labels = point_cloud[semantic_segmentation_target_column].to_numpy(dtype=np.int64)
 
         transform_objects = self._create_transforms(transforms, numpy_generator)
 
@@ -662,7 +669,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             )
 
         tile_indices, query_points, _ = tile_point_cloud(
-            point_cloud.xyz(),
+            xyz,
             input_tile_width,
             dim=2,
             point_origin=dataset.tile_origin,
@@ -677,7 +684,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
 
         if self._stage == "train":  # pylint: disable=too-many-nested-blocks
             tile_indices, query_points, point_indices_per_tile = tile_point_cloud(
-                point_cloud.xyz(),
+                xyz,
                 self._sampling_tile_width,
                 dim=2,
                 point_origin=dataset.tile_origin,
@@ -705,20 +712,20 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                             aggr_class_distribution_per_tile = np.zeros((num_tiles, num_classes), dtype=np.float64)
 
                         for tile_idx, point_indices in enumerate(point_indices_per_tile):
-                            semantic_labels = (
-                                point_cloud[semantic_segmentation_target_column].iloc[point_indices].to_numpy()
-                            )
+                            tile_semantic_labels = cast(npt.NDArray, semantic_labels)[point_indices]
                             if self._unlabeled_class_id is not None:
-                                semantic_labels = semantic_labels[semantic_labels != self._unlabeled_class_id]
+                                tile_semantic_labels = tile_semantic_labels[
+                                    tile_semantic_labels != self._unlabeled_class_id
+                                ]
 
                             if labeling_type == labeling_types[file_id]:
                                 class_distribution_per_tile[tile_idx] = np.bincount(
-                                    semantic_labels, minlength=num_classes
+                                    tile_semantic_labels, minlength=num_classes
                                 )
 
                             if aggr_class_distributions_per_tile is not None:
                                 remapped_semantic_labels = label_remapper(
-                                    semantic_labels,
+                                    tile_semantic_labels,
                                     labeling_types[file_id],
                                     allow_partial_labels=self._allow_partial_labels,
                                 )
@@ -739,13 +746,13 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                     class_distribution_per_tile = np.zeros((len(point_indices_per_tile), num_classes), dtype=np.float64)
 
                     for tile_idx, point_indices in enumerate(point_indices_per_tile):
-                        semantic_labels = (
-                            point_cloud[semantic_segmentation_target_column].iloc[point_indices].to_numpy()
-                        )
+                        tile_semantic_labels = cast(npt.NDArray, semantic_labels)[point_indices]
                         if self._unlabeled_class_id is not None:
-                            semantic_labels = semantic_labels[semantic_labels != self._unlabeled_class_id]
+                            tile_semantic_labels = tile_semantic_labels[
+                                tile_semantic_labels != self._unlabeled_class_id
+                            ]
 
-                        class_distribution_per_tile[tile_idx] = np.bincount(semantic_labels, minlength=num_classes)
+                        class_distribution_per_tile[tile_idx] = np.bincount(tile_semantic_labels, minlength=num_classes)
 
                     class_distributions_per_tile = {"full": class_distribution_per_tile}
 
@@ -1109,7 +1116,10 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             offset = self._generator.uniform(-self._max_shift, self._max_shift, query_point.shape)
             query_point = query_point + offset
 
-        return self._datasets[dataset_idx][query_point]
+        tile = self._datasets[dataset_idx][query_point]
+        tile["is_last_tile_of_dataset"] = np.asarray([index == self._dataset_end_indices[dataset_idx] - 1], dtype=bool)
+
+        return tile
 
     def __iter__(self) -> Iterator[Dict[str, Union[torch.Tensor, List[torch.Tensor]]]]:
         """

@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 from typing import Callable, cast, Dict, List, Literal, Optional, Tuple, Union
 
+import h5py
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
@@ -218,6 +219,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         self._buffer_width_files = buffer_width if stage != "train" else 0.0
         self.tile_origin = point_cloud.xyz()[:, :2].min(axis=0)
         self._tiles: Dict[Tuple[int, int], PointCloud] = {}
+        self._tile_columns: List[str] = []
+        self._tile_row_ranges: Dict[Tuple[int, int], Tuple[int, int]] = {}
+        self._tiles_h5file: Optional[h5py.File] = None
 
         point_cloud_hash = self._hash_point_cloud(point_cloud)
         self._point_cloud_len = len(point_cloud)
@@ -457,6 +461,71 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             height = instance_xyz[:, 2].max(axis=0) - instance_min_z
             self._instance_shapes[instance_idx] = np.array([width, height])
 
+    def _tile_cache_file(self) -> h5py.File:
+        """
+        Returns:
+            Lazily opened read-only HDF5 handle for the tile cache file.
+        """
+
+        if self._tiles_h5file is None:
+            self._tiles_h5file = h5py.File(self._tiles_path, "r")
+        return self._tiles_h5file
+
+    def _close_tile_cache_file(self) -> None:
+        """
+        Closes the cached HDF5 handle for the tile cache file, if open.
+        """
+
+        if self._tiles_h5file is not None:
+            self._tiles_h5file.close()
+            self._tiles_h5file = None
+
+    def _load_tile_cache_metadata(self) -> None:
+        """
+        Loads tile-cache metadata and instance metadata from disk into memory.
+        """
+        with h5py.File(self._tiles_path, "r") as h5file:
+            tile_points = h5file["tile_points"]
+            self._tile_columns = list(cast(tuple[str, ...], tile_points.dtype.names) or [])  # pylint: disable=no-member
+
+            tile_index = h5file["tile_index"][:]
+            self._tile_row_ranges = {
+                (int(tile_info["tile_x"]), int(tile_info["tile_y"])): (
+                    int(tile_info["start"]),
+                    int(tile_info["end"]),
+                )
+                for tile_info in tile_index
+            }
+
+            if "instance_sizes" in h5file:
+                self._instance_sizes = h5file["instance_sizes"][:]
+
+            if "instance_origins" in h5file:
+                self._instance_origins = h5file["instance_origins"][:]
+
+            if "instance_shapes" in h5file:
+                self._instance_shapes = h5file["instance_shapes"][:]
+
+            if "instance_tile_offsets" in h5file and "instance_tiles" in h5file:
+                offsets = h5file["instance_tile_offsets"][:]
+                instance_tiles = h5file["instance_tiles"][:]
+                self._instance_tiles = []
+                for start, end in zip(offsets[:-1], offsets[1:]):
+                    self._instance_tiles.append(
+                        [(int(tile_idx[0]), int(tile_idx[1])) for tile_idx in instance_tiles[start:end]]
+                    )
+
+    def _tile_cache_is_complete(self) -> bool:
+        """
+        Returns:
+            Whether the on-disk tile cache exists and is complete.
+        """
+        try:
+            with h5py.File(self._tiles_path, "r") as h5file:
+                return h5file.attrs.get("complete", False)
+        except Exception:  # pylint: disable=broad-except
+            return False
+
     def _preprocess_point_cloud(  # pylint: disable=too-many-locals, too-many-statements, too-many-branches
         self, point_cloud: PointCloud, in_memory: bool, overwrite_cache: bool
     ):
@@ -472,11 +541,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             overwrite_cache: Whether already cached tiles and instance data on disk should be ignored and overwritten.
         """
 
-        # handle case of non-existing or wrongly formatted tiles file
-        try:
-            tiles_are_complete = pd.read_hdf(self._tiles_path, key="complete")["complete"].iloc[0]
-        except Exception:  # pylint: disable=broad-except
-            tiles_are_complete = False
+        tiles_are_complete = self._tile_cache_is_complete()
 
         if not tiles_are_complete or overwrite_cache:
             unique_tile_indices, _, point_indices_per_tile = tile_point_cloud(
@@ -505,59 +570,111 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                     self._instance_shapes = np.full((num_instances, len(self._instance_shape_columns)), np.nan)
                     self._instance_tiles = cast(List[List[Tuple[int, int]]], [[] for _ in range(num_instances)])
                     all_instance_tiles: List[List[Tuple[int, int]]] = [[] for _ in range(num_instances)]
+            self._tile_columns = [*point_cloud.columns, "point_indices"]
+            tile_point_dtype = point_cloud.structured_dtype(extra_fields=[("point_indices", np.dtype(np.int64))])
+            tile_index_dtype = np.dtype(
+                [("tile_x", np.int64), ("tile_y", np.int64), ("start", np.int64), ("end", np.int64)]
+            )
+            tile_index_entries = np.empty(len(unique_tile_indices), dtype=tile_index_dtype)
+            self._tile_row_ranges = {}
+            tile_sizes = [len(indices) for indices in cast(List[npt.NDArray], point_indices_per_tile)]
+            total_num_tile_points = int(np.sum(tile_sizes, dtype=np.int64))
 
-            with pd.HDFStore(self._tiles_path, "w") as hdf_store:
-                hdf_kwargs = {"format": "fixed", "data_columns": False, "index": False}
-                hdf_store.put("complete", pd.DataFrame({"complete": [False]}), **hdf_kwargs)  # type: ignore[arg-type]
+            with h5py.File(self._tiles_path, "w") as h5file:
+                h5file.attrs["complete"] = False
+                chunk_rows = max(1, int(np.median(tile_sizes)))
+                chunk_rows = min(chunk_rows, max(total_num_tile_points, 1))
+                tile_points_dataset = h5file.create_dataset(
+                    "tile_points",
+                    shape=(total_num_tile_points,),
+                    dtype=tile_point_dtype,
+                    chunks=(chunk_rows,),
+                    shuffle=True,
+                )
                 desc = (
                     f"Tiling point cloud{(' ' + self.dataset_id) if len(self.dataset_id) > 0 else ''} "
                     f"{'and collecting its instances...' if preprocess_instances else '...'}"
                 )
-                for tile_idx, point_indices in tqdm(
-                    zip(unique_tile_indices, cast(List[npt.NDArray], point_indices_per_tile)), desc=desc
+                num_written_points = 0
+                for tile_list_idx, (tile_idx, point_indices) in enumerate(
+                    tqdm(zip(unique_tile_indices, cast(List[npt.NDArray], point_indices_per_tile)), desc=desc)
                 ):
                     tile = cast(PointCloud, point_cloud.iloc[point_indices].copy())
-                    tile["point_indices"] = point_indices
+                    if "full_resolution_index" in tile.columns:
+                        tile["point_indices"] = tile["full_resolution_index"].to_numpy(dtype=np.int64)
+                    else:
+                        tile["point_indices"] = point_indices
                     tile.identifier = self._point_cloud_identifier("tile", (tile_idx[0], tile_idx[1]))
+
+                    tile_array = tile.to_structured_array(dtype=tile_point_dtype)
+                    start_idx = num_written_points
+                    end_idx = start_idx + len(tile_array)
+                    tile_points_dataset[start_idx:end_idx] = tile_array
+
+                    tile_index_entries[tile_list_idx] = (tile_idx[0], tile_idx[1], start_idx, end_idx)
+                    self._tile_row_ranges[(int(tile_idx[0]), int(tile_idx[1]))] = (start_idx, end_idx)
+                    num_written_points = end_idx
+
                     if in_memory:
                         self._tiles[(tile_idx[0], tile_idx[1])] = tile
-                    hdf_store.put(f"tile_{tile_idx[0]}_{tile_idx[1]}", tile, **hdf_kwargs)  # type: ignore[arg-type]
 
                     if preprocess_instances:
                         relevant_instance_points_mask, all_instance_tiles = self._update_instance_data_per_tile(
                             tile_idx, tile, relevant_instance_points_mask, instance_num_points, all_instance_tiles
                         )
 
+                h5file.create_dataset("tile_index", data=tile_index_entries)
+
                 if self._task in ["instance_segmentation", "panoptic_segmentation"] and self._stage != "predict":
-                    instance_df = pd.DataFrame(
-                        cast(npt.NDArray, self._instance_sizes).reshape(-1, 1),
-                        columns=["instance_sizes"],
-                    )
+                    h5file.create_dataset("instance_sizes", data=cast(npt.NDArray, self._instance_sizes))
 
                     if preprocess_instances:
                         self._compute_instance_origins_and_shapes(
                             point_cloud, relevant_instance_points_mask, all_instance_tiles
                         )
-                        instance_df[self._instance_origin_columns] = self._instance_origins
-                        instance_df[self._instance_shape_columns] = self._instance_shapes
-                        instance_df["tiles"] = self._instance_tiles  # type: ignore[assignment]
+                        h5file.create_dataset(
+                            "instance_origins",
+                            data=cast(npt.NDArray, self._instance_origins),
+                            shuffle=True,
+                        )
+                        h5file.create_dataset(
+                            "instance_shapes",
+                            data=cast(npt.NDArray, self._instance_shapes),
+                            shuffle=True,
+                        )
 
-                    hdf_store.put("instances", instance_df, **hdf_kwargs)  # type: ignore[arg-type]
-                hdf_store.put("complete", pd.DataFrame({"complete": [True]}), **hdf_kwargs)  # type: ignore[arg-type]
+                        # for each instance, we store a list of the tiles that contain parts of the instance
+                        # since the index lists for different instances may have a different length, we flatten them
+                        # into a single array and store offsets indicating where the information for each tile starts
+                        instance_tile_offsets = np.zeros(len(self._instance_tiles) + 1, dtype=np.int64)
+                        num_instance_tiles = 0
+                        for instance_idx, instance_tiles in enumerate(self._instance_tiles):
+                            num_instance_tiles += len(instance_tiles)
+                            instance_tile_offsets[instance_idx + 1] = num_instance_tiles
+
+                        instance_tiles_array = np.empty((num_instance_tiles, 2), dtype=np.int64)
+                        current_offset = 0
+                        for instance_tile_list in self._instance_tiles:
+                            next_offset = current_offset + len(instance_tile_list)
+                            if next_offset > current_offset:
+                                instance_tiles_array[current_offset:next_offset] = np.asarray(
+                                    instance_tile_list, dtype=np.int64
+                                )
+                            current_offset = next_offset
+
+                        h5file.create_dataset("instance_tile_offsets", data=instance_tile_offsets)
+                        h5file.create_dataset("instance_tiles", data=instance_tiles_array, shuffle=True)
+
+                h5file.attrs["complete"] = True
 
         else:
-            try:  # always, if present, load instance-related metadata into memory
-                instance_df = cast(pd.DataFrame, pd.read_hdf(self._tiles_path, key="instances"))
-                self._instance_sizes = instance_df["instance_sizes"].to_numpy()
-                self._instance_origins = instance_df[self._instance_origin_columns].to_numpy()
-                self._instance_shapes = instance_df[self._instance_shape_columns].to_numpy()
-                self._instance_tiles = instance_df["tiles"].tolist()
-            except KeyError:
-                pass
+            self._load_tile_cache_metadata()
             if in_memory:
                 self.load_tiles()
 
-    def _get_tiles_by_index(self, tile_indices: List[Tuple[int, int]]) -> PointCloud:
+    def _get_tiles_by_index(  # pylint: disable=too-many-locals, too-many-branches
+        self, tile_indices: List[Tuple[int, int]]
+    ) -> PointCloud:
         """
         Loads all requested point cloud tiles from disk or memory, based on the given grid indices. Only present and
         unique tiles are returned, so invalid, missing or duplicate indices are ignored.
@@ -569,35 +686,51 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             A point cloud representing all present and unique requested tiles, or an empty point cloud in case no
             tile is present. The point cloud uses this dataset object's ID as identifier.
         """
-
-        unique_tile_indices = set(tile_indices)  # avoid reloading duplicate tiles
-        tiles = []
-        if len(self._tiles) > 0:
+        unique_tile_indices = list(dict.fromkeys(tile_indices))
+        if len(self._tiles) > 0:  # tiles are already in memory
+            tiles = []
             for tile_idx in unique_tile_indices:
                 if (tile_idx[0], tile_idx[1]) in self._tiles:
                     tiles.append(self._tiles[(tile_idx[0], tile_idx[1])])
-        else:
-            with pd.HDFStore(self._tiles_path, "r") as hdf_store:
-                for tile_idx in unique_tile_indices:
-                    key = f"tile_{tile_idx[0]}_{tile_idx[1]}"
-                    if key in hdf_store:
-                        tiles.append(PointCloud(hdf_store.get(key)))
 
-        if len(tiles) == 0:
-            columns = [
-                "x",
-                "y",
-                "z",
-                self._semantic_segmentation_target_column,
-                self._instance_segmentation_target_column,
-                *self._columns,
-                *self._extra_columns,
-            ]
-            return PointCloud([], columns=columns, identifier=self.dataset_id)
-        concat_tiles = pd.concat(tiles)
+            if len(tiles) == 0:
+                return PointCloud([], columns=self._tile_columns, identifier=self.dataset_id)
+
+            concat_tiles = pd.concat(cast(List[pd.DataFrame], tiles))
+            if self._stage != "train":  # beware duplicate points due to applied buffer
+                concat_tiles = concat_tiles.drop_duplicates(subset=["point_indices"], ignore_index=True)
+            return PointCloud(concat_tiles, identifier=self.dataset_id)
+
+        tile_points = self._tile_cache_file()["tile_points"]
+        row_ranges = []
+        for tile_idx in unique_tile_indices:
+            row_range = self._tile_row_ranges.get((tile_idx[0], tile_idx[1]))
+            if row_range is not None:
+                row_ranges.append(row_range)
+
+        if len(row_ranges) == 0:
+            return PointCloud([], columns=self._tile_columns, identifier=self.dataset_id)
+
+        row_ranges.sort(key=lambda row_range: row_range[0])
+        coalesced_ranges = [list(row_ranges[0])]
+        for start_idx, end_idx in row_ranges[1:]:
+            previous_range = coalesced_ranges[-1]
+            if start_idx <= previous_range[1]:
+                previous_range[1] = max(previous_range[1], end_idx)
+            else:
+                coalesced_ranges.append([start_idx, end_idx])
+
+        tile_arrays = [tile_points[start_idx:end_idx] for start_idx, end_idx in coalesced_ranges]
+        if len(tile_arrays) == 1:
+            combined_tiles = tile_arrays[0]
+        else:
+            combined_tiles = np.concatenate(tile_arrays)
+
         if self._stage != "train":  # beware duplicate points due to applied buffer
-            concat_tiles = concat_tiles.drop_duplicates(subset=["point_indices"], ignore_index=True)
-        return PointCloud(concat_tiles, identifier=self.dataset_id)
+            _, unique_indices = np.unique(combined_tiles["point_indices"], return_index=True)
+            combined_tiles = combined_tiles[np.sort(unique_indices)]
+
+        return PointCloud.from_structured_array(combined_tiles, identifier=self.dataset_id)
 
     def _fetch_tiles(self, query_point: npt.NDArray) -> PointCloud:  # pylint: disable=too-many-locals
         r"""
@@ -747,8 +880,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             and self._task in ["instance_segmentation", "panoptic_segmentation"]
             and self._stage != "predict"
         ):
+            point_cloud_instance_ids = point_cloud[self._instance_segmentation_target_column].to_numpy(dtype=np.int64)
             instance_sizes = {}
-            for instance_id in np.unique(point_cloud[self._instance_segmentation_target_column]):
+            for instance_id in np.unique(point_cloud_instance_ids):
                 if instance_id in [self._invalid_instance_id, self._unlabeled_instance_id]:
                     continue
                 instance_sizes[instance_id] = cast(npt.NDArray, self._instance_sizes)[
@@ -1066,14 +1200,14 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
         if len(self._tiles) > 0:
             return
-        with pd.HDFStore(self._tiles_path, "r") as hdf_store:
-            for key in hdf_store.keys():
-                if key.startswith("/tile_"):
-                    key = key.removeprefix("/")
-                    tile_idx = [int(idx) for idx in key.removeprefix("tile_").split("_")]
-                    tuple_key = (tile_idx[0], tile_idx[1])
-                    tile_identifier = self._point_cloud_identifier("tile", tuple_key)
-                    self._tiles[tuple_key] = PointCloud(hdf_store.get(key), identifier=tile_identifier)
+        with h5py.File(self._tiles_path, "r") as h5file:
+            tile_points = h5file["tile_points"][:]
+
+        for tile_idx, (start_idx, end_idx) in self._tile_row_ranges.items():
+            tile_identifier = self._point_cloud_identifier("tile", tile_idx)
+            self._tiles[tile_idx] = PointCloud.from_structured_array(
+                tile_points[start_idx:end_idx], identifier=tile_identifier
+            )
 
     def unload_tiles(self):
         """
@@ -1081,6 +1215,14 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         """
 
         self._tiles.clear()
+        self._close_tile_cache_file()
+
+    def __del__(self):
+        """
+        Closes open HDF5 handle for the tile cache file when the dataset object is garbage-collected.
+        """
+
+        self._close_tile_cache_file()
 
     def instance_data(self) -> Tuple[Optional[npt.NDArray], Optional[npt.NDArray], Optional[npt.NDArray]]:
         r"""

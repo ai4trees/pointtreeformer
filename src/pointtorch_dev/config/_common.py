@@ -178,7 +178,7 @@ class EvaluationConfig:
     deterministic: str = "none"
     logger_type: str = "wandb"
     output_dir: Optional[Union[str, Path]] = None
-    output_format: Optional[str] = None
+    output_format: str = "laz"
     allow_partial_labels: bool = True
     profiler: Any = None
 
@@ -198,7 +198,7 @@ class PredictConfig:
     log_dir: str = MISSING
     cache_dir: str = MISSING
     num_sanity_val_steps: Optional[int] = 2
-    output_format: Optional[str] = None
+    output_format: str = "laz"
     subsets: Optional[List[str]] = None
     precision: str = "16-mixed"
     seed: Optional[int] = 42
