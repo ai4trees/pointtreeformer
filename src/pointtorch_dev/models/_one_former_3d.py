@@ -73,9 +73,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         save_intermediate_results_dir: Path of a directory in which intermediate results of the model should be saved as
             files. This option is provided for debugging purposes and disabled by default.
         tile_merger: Merging strategy to be used to merge predicted instances from neighboring tiles. Defaults to
-            :code:`None`, which means that a score-based merger is used. When the configured tile merger requires mask
-            probabilities, an additional per-point output :code:`"instance_probabilities"` is generated during
-            post-processing.
+            :code:`None`, which means that a score-based merger is used.
 
     Raises:
         ValueError: If :code:`coarse_semantic_seg_heads` is empty and crown top / ForestFormer3D / treeX query
@@ -154,11 +152,13 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 f"Invalid merging strategy '{type(tile_merger)}' for OneFormer3D.\n"
                 f"Available strategies: {', '.join([key.__name__ for key in tile_mergers])}."
             )
-        self._use_mask_probabilities_for_tile_merging = False
+        self._store_instance_mask_probabilities = False
+        if self._save_intermediate_results_dir is not None:
+            self._store_instance_mask_probabilities = True
         if isinstance(tile_merger, OverlapBasedTileMergerConfig) and (
             tile_merger.instance_write_resolution == "probability" or tile_merger.use_soft_overlap
         ):
-            self._use_mask_probabilities_for_tile_merging = True
+            self._store_instance_mask_probabilities = True
 
         self._id_to_class = id_to_class
         self._class_to_id = self.class_to_id(id_to_class)
@@ -274,7 +274,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         for state_config in self.instance_segmentation_state(self._invalid_instance_id):
             self.add_state_array(**state_config)
 
-        if self._use_mask_probabilities_for_tile_merging:
+        if self._store_instance_mask_probabilities:
             self.add_state_array("instance_probabilities", default=0.0, dtype=np.float32)
 
         for metric_config in self.instance_segmentation_metrics(
@@ -499,7 +499,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             - :code:`"instance_segmentation"`: Predicted instance IDs
             - :code:`"instance_scores"`: Quality scores of the predicted instances
             - :code:`"instance_probabilities"`: Per-point probabilities of the written instances, if required for tile
-              merging
+              merging or intermediate-result export
             - :code:`"coarse_semantic_segmentation_target_not_selected"`: Coarse semantic segmentation labels for points
               not selected as model input, if semantic segmentation labels are provided in :code:`batch`
 
@@ -550,9 +550,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         batch["semantic_segmentation"] = torch.argmax(batch["semantic_segmentation"], dim=-1).to(torch.long)
         return_mask_probabilities = (
-            self.hparams["mask_write_resolution"] == "point_probability"
-            or self._use_mask_probabilities_for_tile_merging
-            or self._save_intermediate_results_dir is not None
+            self.hparams["mask_write_resolution"] == "point_probability" or self._store_instance_mask_probabilities
         )
 
         instance_masks, instance_scores, selected_query_indices, instance_mask_probabilities, query_scores = (
@@ -586,10 +584,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         instance_scores_dict: Dict[int, Dict[int, float]] = {batch_idx: {} for batch_idx in range(batch_size)}
 
         best_instance_probabilities = None
-        if (
-            self.hparams["mask_write_resolution"] == "point_probability"
-            or self._use_mask_probabilities_for_tile_merging
-        ):
+        if self.hparams["mask_write_resolution"] == "point_probability" or self._store_instance_mask_probabilities:
             best_instance_probabilities = torch.full(
                 (len(batch["points"]),), fill_value=-1, dtype=batch["points"].dtype, device=batch["points"].device
             )
@@ -632,7 +627,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             instance_offset += len(instance_scores[instance_batch_idx])
 
         batch["instance_segmentation"] = instance_ids
-        if self._use_mask_probabilities_for_tile_merging:
+        if self._store_instance_mask_probabilities:
             batch["instance_probabilities"] = best_instance_probabilities
         batch["instance_scores"] = [instance_scores_dict[batch_idx] for batch_idx in range(batch_size)]
 
@@ -750,14 +745,16 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             batch_item_mask = np.flatnonzero(batch_indices == tile_idx)
 
             point_cloud = PointCloud(xyz[batch_item_mask], columns=["x", "y", "z"])
-            if "instance_segmentation_target" in batch:
-                point_cloud["instance_segmentation_target"] = (
-                    batch["instance_segmentation_target"].cpu().numpy()[batch_item_mask]
-                )
-            if "semantic_segmentation_target" in batch:
-                point_cloud["semantic_segmentation_target"] = (
-                    batch["semantic_segmentation_target"].cpu().numpy()[batch_item_mask]
-                )
+            point_cloud["point_indices"] = batch["indices"].cpu().numpy()[batch_item_mask]
+            for column in [
+                "instance_segmentation_target",
+                "semantic_segmentation_target",
+                "is_in_center",
+                "is_in_overlap",
+                "is_in_buffer",
+            ]:
+                if column in batch:
+                    point_cloud[column] = batch[column].cpu().numpy()[batch_item_mask]
             point_cloud["is_query"] = np.full(len(point_cloud), fill_value=-1, dtype=np.int32)
             instance_queries_point_cloud = PointCloud(
                 xyz[batch_item_mask][point_query_indices[tile_idx]], columns=["x", "y", "z"]
