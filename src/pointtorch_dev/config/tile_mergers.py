@@ -37,15 +37,18 @@ class OverlapBasedTileMergerConfig(TileMergerConfig):
     """
 
     merging_criterion: str = "iou"
-    merging_threshold: float = 0.5
-    attenuate_buffer: Optional[float] = None
+    merging_threshold_iou: float = 0.5
+    merging_threshold_overlap_smaller: float = 0.5
     allow_multiple_matches: bool = True
     compute_overlap_only_for_overlapping_area: bool = True
     discard_buffer_threshold: Optional[float] = 0.8
+    discard_fragment_threshold: Optional[float] = 0.5
     instance_write_resolution: str = "preserve_existing"
     use_soft_overlap: bool = False
     min_points_per_instance: Optional[int] = None
+    overlap_smaller_use_global_size: bool = True
     overlap_smaller_containment_attenuation: bool = True
+    overlap_smaller_containment_threshold: Optional[float] = None
 
 
 @dataclass

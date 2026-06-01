@@ -12,8 +12,10 @@ def _write_instance_ids(
     indices: npt.NDArray,
     instance_id: int,
     full_instance_ids: npt.NDArray,
+    is_new_instance: bool,
     invalid_instance_id: int = -1,
     *,
+    discard_fragment_threshold: Optional[float] = 0.5,
     instance_write_resolution: Literal["preserve_existing", "probability"] = "preserve_existing",
     instance_probabilities: Optional[npt.NDArray] = None,
     full_instance_probabilities: Optional[npt.NDArray] = None,
@@ -32,6 +34,8 @@ def _write_instance_ids(
         instance_id: Instance ID to write.
         full_instance_ids: Per-point instance IDs of the full point cloud.
         invalid_instance_id: ID assigned to points not yet assigned to any instance.
+        discard_fragment_threshold: If not :code:`None`, discard new instances when more than this fraction of their
+            points are already assigned to existing instances.
         instance_write_resolution: Strategy for writing the new instance to already assigned points.
         instance_probabilities: Probabilities of the new instance for the points specified by :code:`indices`.
         full_instance_probabilities: Per-point probabilities of the existing instances currently stored in
@@ -55,6 +59,15 @@ def _write_instance_ids(
     if instance_write_resolution == "preserve_existing":
         update_mask = full_instance_ids[indices] <= invalid_instance_id
         update_indices = indices[update_mask]
+        already_taken_fraction = 1 - len(update_indices) / len(indices)
+
+        if (
+            is_new_instance
+            and discard_fragment_threshold is not None
+            and already_taken_fraction > discard_fragment_threshold
+        ):
+            return False
+
         full_instance_ids[update_indices] = instance_id
         if full_instance_probabilities is not None and instance_probabilities is not None:
             full_instance_probabilities[update_indices] = instance_probabilities[update_mask]
@@ -65,6 +78,15 @@ def _write_instance_ids(
 
     update_mask = instance_probabilities > full_instance_probabilities[indices]
     update_indices = indices[update_mask]
+    already_taken_fraction = 1 - len(update_indices) / len(indices)
+
+    if (
+        is_new_instance
+        and discard_fragment_threshold is not None
+        and already_taken_fraction > discard_fragment_threshold
+    ):
+        return False
+
     full_instance_ids[update_indices] = instance_id
     full_instance_probabilities[update_indices] = instance_probabilities[update_mask]
 
@@ -137,16 +159,19 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
     full_instance_probabilities: Optional[npt.NDArray] = None,
     tile_instance_probabilities: Optional[npt.NDArray] = None,
     discard_buffer_threshold: Optional[float] = 0.8,
+    discard_fragment_threshold: Optional[float] = 0.5,
     compute_overlap_only_for_overlapping_area: bool = True,
     min_points_per_instance: Optional[int] = None,
     instance_write_resolution: Literal["preserve_existing", "probability"] = "preserve_existing",
     invalid_instance_id: int = -1,
     merging_criterion: Literal["iou", "overlap_smaller", "iou_overlap_smaller"] = "iou",
-    merging_threshold: float = 0.5,
+    merging_threshold_iou: float = 0.5,
+    merging_threshold_overlap_smaller: float = 0.8,
     allow_multiple_matches: bool = True,
+    overlap_smaller_use_global_size : bool = True,
     overlap_smaller_containment_attenuation: bool = True,
+    overlap_smaller_containment_threshold: Optional[float] = None,
     use_soft_overlap: bool = False,
-    attenuate_buffer: Optional[float] = None,
 ) -> npt.NDArray:
     r"""
     Merges the instance IDs of a point cloud tile with existing instance IDs for the point cloud. If the instances in
@@ -178,10 +203,12 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         tile_instance_probabilities: Per-point probabilities of the instances stored in :code:`tile_instance_ids`. Must
             be provided if :code:`use_soft_overlap` is :code:`True`, or :code:`instance_write_resolution` is set to 
             :code:`"probability"`.
-        discard_buffer_threshold: If not :code:`None` and not a negative number, buffer points are discarded before
+        discard_buffer_threshold: If not :code:`None` and a positive number, buffer points are discarded before
             merging. Before discarding them, any tile instance for which more than :code:`discard_buffer_threshold` of
             its points lie in the buffer is entirely set to :code:`invalid_instance_id`. If set to :code:`None`, the
             buffer is kept. Defaults to 0.8.
+        discard_fragment_threshold: If not :code:`None`, discard newly added instances when more than this fraction of
+            are already assigned to existing instances. Defaults to :code:`0.5`.
         compute_overlap_only_for_overlapping_area: Whether the overlap between instances should be computed only for the
             area in which the point cloud tile overlaps with the existing predictions (:code:`is_in_overlap`) instead of
             for the entire point cloud. Setting this option to :code:`False` corresponds to the setting used in the
@@ -196,19 +223,26 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             smaller of the two instances is considered. This corresponds to the setting used in the ForAINet pipeline. |
             :code:`"iou_overlap_smaller"`: The maximum of the results from :code:`"iou"` and :code:`"overlap_smaller"`
             is used as the criterion.
-        merging_threshold: Threshold value for the overlap of instances from which the instances are to be merged.
+        merging_threshold_iou: Threshold value for IoU-based matches.
+        merging_threshold_overlap_smaller: Threshold value for overlap-smaller-based matches.
         allow_multiple_matches: Whether the matching should allow a new instance to merge with multiple existing
-            instances if the respective values for the merging criterion are above the merging threshold. When multiple
-            merge operations from the same tile touch the same original existing instances, they are consolidated during
-            the deferred write stage so they end up in one shared final instance.
+            instances if the respective values for the active merging criteria are above their thresholds. When
+            multiple merge operations from the same tile touch the same original existing instances, they are
+            consolidated during the deferred write stage so they end up in one shared final instance.
+        overlap_smaller_use_global_size: Whether the :code:`"overlap_smaller"` criterion should determine the
+            smaller instance based on total instance size instead of only the size within the region used for overlap
+            computation. If set to :code:`False`, the smaller instance is determined from the instance sizes within the
+            overlap computation area, i.e. within :code:`is_in_overlap` if
+            :code:`compute_overlap_only_for_overlapping_area` is :code:`True`, or otherwise within the current tile.
         overlap_smaller_containment_attenuation: Whether containment-based attenuation should be applied when
             :code:`merging_criterion` includes :code:`"overlap_smaller"`. If enabled, the
             :code:`"overlap_smaller"` score is multiplied with the containment fraction of the instance that appears
             in the denominator of that score. Only relevant if :code:`compute_overlap_only_for_overlapping_area` is
             :code:`True`. Defaults to :code:`True`.
+        overlap_smaller_containment_threshold: Optional minimum containment required before an
+            :code:`"overlap_smaller"` score is kept. If set to :code:`None`, no hard cutoff is applied.
         use_soft_overlap: Whether to compute instance overlaps using mask probabilities instead of binary masks.
             Requires :code:`full_instance_probabilities` and :code:`tile_instance_probabilities`.
-        attenuate_buffer: Factor for attenuation instance probabilities in buffer regions.
 
     Returns:
         Updated instance IDs of the full point cloud.
@@ -232,8 +266,8 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         ValueError: If :code:`use_soft_overlap` is :code:`True` or :code:`instance_write_resolution` is
             :code:`"probability"` but :code:`full_instance_probabilities` or :code:`tile_instance_probabilities` is
             :code:`None`.
-        ValueError: If :code`full_instance_ids` already contains instance predictions for areas of the tile that should
-            not be included in other tiles.
+        ValueError: If :code:`full_instance_ids` already contains instance masks in areas that should only be covered
+            by the new tile.
     """
 
     if (use_soft_overlap or instance_write_resolution == "probability") and (
@@ -263,9 +297,6 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             )
             mainly_in_buffer_ids = unique_instance_ids[buffer_counts > discard_buffer_threshold * instance_sizes]
             tile_instance_ids[np.isin(tile_instance_ids, mainly_in_buffer_ids)] = invalid_instance_id
-
-    if tile_instance_probabilities is not None and attenuate_buffer is not None:
-        tile_instance_probabilities[is_in_buffer] *= attenuate_buffer
 
     reference_full_instance_ids = full_instance_ids.copy()
 
@@ -298,6 +329,12 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
     sorted_instance_order = np.argsort(tile_instance_ids)
     instance_start_indices = np.flatnonzero(np.diff(tile_instance_ids[sorted_instance_order])) + 1
 
+    if not np.logical_or(
+        is_in_overlap,
+        reference_full_instance_ids[point_indices] <= invalid_instance_id
+    ).all():
+        raise ValueError("Encountered existing instances in non-overlapping areas of the tile.")
+
     for instance_indices in np.split(sorted_instance_order, instance_start_indices):
         instance_id = tile_instance_ids[instance_indices[0]]
         if instance_id == invalid_instance_id:
@@ -318,7 +355,11 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             previous_instance_ids_merge_area = previous_instance_ids
 
         # all points of the instance are already assigned
-        if (previous_instance_ids > invalid_instance_id).all() and instance_write_resolution != "probability":
+        if (
+            (previous_instance_ids > invalid_instance_id).all()
+            and instance_write_resolution != "probability"
+            and not allow_multiple_matches
+        ):
             continue
 
         # no points of the instance are already assigned
@@ -329,6 +370,7 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
                     "instance_id": next_instance_id,
                     "merge_existing_ids": np.empty((0,), dtype=np.int64),
                     "instance_probabilities": instance_probabilities,
+                    "is_new_instance": True,
                 }
             )
             next_instance_id += 1
@@ -372,45 +414,95 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         iou: Optional[npt.NDArray] = None
         overlap_smaller: Optional[npt.NDArray] = None
         if "overlap_smaller" in merging_criterion:
-            overlap_smaller = intersections / np.minimum(previous_instance_sizes, current_instance_size)
-            if overlap_smaller_containment_attenuation and compute_overlap_only_for_overlapping_area:
+            previous_instance_sizes_total = instance_sizes_full[overlapping_instance_ids]
 
-                previous_instance_sizes_total = instance_sizes_full[overlapping_instance_ids]
+            if use_soft_overlap:
+                current_instance_total_size = cast(npt.NDArray, instance_probabilities).sum()
+            else:
+                current_instance_total_size = len(instance)
 
-                if use_soft_overlap:
-                    current_instance_total_size = cast(npt.NDArray, instance_probabilities).sum()
-                else:
-                    current_instance_total_size = len(instance)
+            if overlap_smaller_use_global_size:
+                reference_mask = previous_instance_sizes_total > current_instance_total_size
+            else:
+                reference_mask = previous_instance_sizes > current_instance_size
 
+            overlap_smaller = intersections / np.where(reference_mask, current_instance_size, previous_instance_sizes)
+
+            best_idx = np.argmax(overlap_smaller)
+            best_overlap_smaller = overlap_smaller[best_idx]
+
+            is_larger_instance = current_instance_total_size > previous_instance_sizes_total[best_idx]
+
+            # we expect that larger instances can be merged with multiple smaller instances
+            # but smaller instances can only be merged with a single, larger instance
+            if is_larger_instance: 
+                overlap_smaller[previous_instance_sizes_total > current_instance_total_size] = 0
+            else:
+                # prevent merges with multiple instances if the instance is smaller
+                overlap_smaller[:] = 0
+                overlap_smaller[best_idx] = best_overlap_smaller
+
+            if overlap_smaller_containment_threshold is not None or (
+                overlap_smaller_containment_attenuation and compute_overlap_only_for_overlapping_area
+            ):
                 existing_containment = previous_instance_sizes / previous_instance_sizes_total
                 current_containment = current_instance_size / current_instance_total_size
-                containment = np.where(
-                    previous_instance_sizes > current_instance_size, current_containment, existing_containment
-                )
+                containment = np.where(reference_mask, current_containment, existing_containment)
 
-                overlap_smaller = overlap_smaller * containment
+                if overlap_smaller_containment_threshold is not None:
+                    overlap_smaller[containment < overlap_smaller_containment_threshold] = 0.0
+
+                if overlap_smaller_containment_attenuation and compute_overlap_only_for_overlapping_area:
+                    overlap_smaller = overlap_smaller * containment
         if "iou" in merging_criterion:
             iou = intersections / (previous_instance_sizes + current_instance_size - intersections)
 
-        overlap: npt.NDArray
-        if merging_criterion == "overlap_smaller":
-            overlap = cast(npt.NDArray, overlap_smaller)
-        elif merging_criterion == "iou":
-            overlap = cast(npt.NDArray, iou)
-        else:
-            overlap = np.maximum(cast(npt.NDArray, iou), cast(npt.NDArray, overlap_smaller))
+        best_match_iou = -1
+        best_match_overlap_smaller = -1
 
-        if len(overlap) > 0:
-            best_match = int(np.argmax(overlap))
-        else:
-            best_match = -1
+        if "overlap_smaller" in merging_criterion:
+            overlap_smaller = cast(npt.NDArray, overlap_smaller)
+            if len(overlap_smaller) > 0:
+                matching_idx = int(np.argmax(overlap_smaller))
+                if overlap_smaller[matching_idx] > merging_threshold_overlap_smaller:
+                    best_match_overlap_smaller = matching_idx
 
-        if best_match >= 0 and overlap[best_match] > merging_threshold:
+        if "iou" in merging_criterion:
+            iou = cast(npt.NDArray, iou)
+            if len(iou) > 0:
+                matching_idx = int(np.argmax(iou))
+                if iou[matching_idx] > merging_threshold_iou:
+                    best_match_iou = matching_idx
+
+        if best_match_iou >= 0 or best_match_overlap_smaller >= 0:
+            if best_match_iou >= 0 and best_match_overlap_smaller >= 0:
+                if (
+                    cast(npt.NDArray, iou)[best_match_iou]
+                    >= cast(npt.NDArray, overlap_smaller)[best_match_overlap_smaller]
+                ):
+                    best_match = best_match_iou
+                else:
+                    best_match = best_match_overlap_smaller
+            elif best_match_iou >= 0:
+                best_match = best_match_iou
+            else:
+                best_match = best_match_overlap_smaller
+
             merged_instance_id = overlapping_instance_ids[best_match]
 
             merge_existing_ids = np.empty((0,), dtype=np.int64)
             if allow_multiple_matches:
-                merge_existing_ids = overlapping_instance_ids[overlap > merging_threshold]
+                if iou is not None:
+                    merge_existing_ids = np.append(
+                        merge_existing_ids, overlapping_instance_ids[iou > merging_threshold_iou]
+                    )
+                if overlap_smaller is not None:
+                    merge_existing_ids = np.append(
+                        merge_existing_ids,
+                        overlapping_instance_ids[overlap_smaller > merging_threshold_overlap_smaller],
+                    )
+
+                merge_existing_ids = np.unique(merge_existing_ids)
 
             pending_write_operations.append(
                 {
@@ -418,6 +510,7 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
                     "instance_id": merged_instance_id,
                     "merge_existing_ids": merge_existing_ids,
                     "instance_probabilities": instance_probabilities,
+                    "is_new_instance": False,
                 }
             )
         else:
@@ -427,6 +520,7 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
                     "instance_id": next_instance_id,
                     "merge_existing_ids": np.empty((0,), dtype=np.int64),
                     "instance_probabilities": instance_probabilities,
+                    "is_new_instance": True,
                 }
             )
             next_instance_id += 1
@@ -464,7 +558,9 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             cast(npt.NDArray, operation["indices"]),
             merged_instance_id,
             full_instance_ids,
+            operation["is_new_instance"],
             invalid_instance_id=invalid_instance_id,
+            discard_fragment_threshold=discard_fragment_threshold,
             instance_write_resolution=instance_write_resolution,
             instance_probabilities=cast(Optional[npt.NDArray], operation["instance_probabilities"]),
             full_instance_probabilities=full_instance_probabilities,
