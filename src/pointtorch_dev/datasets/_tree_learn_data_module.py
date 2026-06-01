@@ -33,6 +33,8 @@ class TreeLearnDataModule(PointCloudDataModule):
             preprocessing.
         downsampling_voxel_size: Voxel size to be used for voxel-based downsampling. Defaults to :code:`None`, which
             means that the point clouds are not downsampled.
+        voxel_downsampling_point_aggregation: Point aggregation mode used during voxel downsampling:
+            :code:`"nearest_neighbor"` | :code:`"random"`.
         features_to_add: Names of geometric point features to be computed during preprocessing.
         instance_segmentation_target_column: Name of the point cloud column containing the instance IDs for instance
             segmentation.
@@ -175,6 +177,7 @@ class TreeLearnDataModule(PointCloudDataModule):
         columns: Optional[List[str]] = None,
         columns_to_normalize: Optional[List[str]] = None,
         downsampling_voxel_size: Optional[float] = None,
+        voxel_downsampling_point_aggregation: Literal["nearest_neighbor", "random"] = "nearest_neighbor",
         features_to_add: Optional[List[Literal["verticality"]]] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
@@ -196,6 +199,7 @@ class TreeLearnDataModule(PointCloudDataModule):
             columns=columns,
             columns_to_normalize=columns_to_normalize,
             downsampling_voxel_size=downsampling_voxel_size,
+            voxel_downsampling_point_aggregation=voxel_downsampling_point_aggregation,
             features_to_add=features_to_add,
             instance_segmentation_target_column=instance_segmentation_target_column,
             invalid_instance_id=invalid_instance_id,
