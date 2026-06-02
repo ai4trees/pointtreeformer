@@ -1066,9 +1066,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         center_radius = self._center_radius if self._center_radius is not None else self._query_radius
 
         if self._center_radius is not None:
-            overlap_radius = self._center_radius - (self._query_radius - self._center_radius)
+            overlap_radius = self._center_radius - (self._query_radius - self._center_radius) - self._buffer_width
         else:
-            overlap_radius = self._query_radius
+            overlap_radius = self._query_radius - self._buffer_width
 
         is_in_center = cast(npt.NDArray, (np.abs(xy) <= center_radius).all(axis=-1))
 
@@ -1120,7 +1120,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             |
             | :math:`N` = number of points
         """
-        query_point = query_point.reshape(-1).astype(np.float32)
+        query_point = query_point.reshape(1, -1).astype(np.float32)
 
         if is_in_buffer is not None and mask[~is_in_buffer].sum() == 0 or mask.sum() == 0:
             empty_tile: Dict[str, Union[str, npt.NDArray, Dict[int, float]]] = {
