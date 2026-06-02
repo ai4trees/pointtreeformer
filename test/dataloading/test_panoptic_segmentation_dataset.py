@@ -222,7 +222,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
     @pytest.mark.parametrize("query_point", [np.array([0.0, 1.0]), np.array([0.0, 1.0, 0.0])])
     @pytest.mark.parametrize("full_resolution", [True, False])
     @pytest.mark.parametrize("stage", ["train", "predict"])
-    @pytest.mark.parametrize("center_width", [None, 1.4])
+    @pytest.mark.parametrize("center_width", [None, 1.9])
     @pytest.mark.parametrize("return_not_selected_points", [True, False])
     def test_panoptic_segmentation_dataset(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements, too-many-positional-arguments
         self,
@@ -257,8 +257,8 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             dataset_id=point_cloud.identifier,
             cache_dir=cache_dir,
             task=task,
-            tile_width=2,
-            buffer_width=0.55,
+            tile_width=2.7,
+            buffer_width=0.3,
             center_width=center_width,
             columns=columns,
             return_not_selected_points=return_not_selected_points,
@@ -283,7 +283,10 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         expected_is_in_center = (
             np.array([False, True, False]) if center_width is not None else np.array([True, True, False])
         )
-        expected_is_in_overlap = np.array([True, False, True])
+        if center_width is None:
+            expected_is_in_overlap = np.array([False, False, True])
+        else:
+            expected_is_in_overlap = np.array([True, False, True])
         expected_is_in_buffer = np.array([False, False, True])
         expected_semantic_segmentation_target = point_cloud.iloc[expected_indices][
             semantic_segmentation_target_column
@@ -291,15 +294,19 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
 
         assert expected_dataset_id == tile["dataset_id"]
         np.testing.assert_almost_equal(cast(npt.NDArray, tile["points"][tile_sort_indices]), expected_points)
-        np.testing.assert_array_equal(tile["tile_center"], query_point[:2])
+        np.testing.assert_array_equal(tile["tile_center"], query_point[:2].reshape(1, -1))
         np.testing.assert_array_equal(tile["indices"][tile_sort_indices], expected_indices)
-        np.testing.assert_array_equal(tile["is_in_buffer"][tile_sort_indices], expected_is_in_buffer)
-        np.testing.assert_array_equal(tile["is_in_center"][tile_sort_indices], expected_is_in_center)
 
         if stage != "train":
+            # during training is_in_buffer and is_in_center mask may be different due to tile rotation
+            # this is already tested in test_is_buffer_and_center, so we only test validation here
+            np.testing.assert_array_equal(tile["is_in_buffer"][tile_sort_indices], expected_is_in_buffer)
+            np.testing.assert_array_equal(tile["is_in_center"][tile_sort_indices], expected_is_in_center)
             np.testing.assert_array_equal(tile["is_in_overlap"][tile_sort_indices], expected_is_in_overlap)
         else:
             assert "is_in_overlap" not in tile
+            assert "is_in_center" in tile
+            assert "is_in_buffer" in tile
 
         if task in ["semantic_segmentation", "panoptic_segmentation"] and stage != "predict":
             np.testing.assert_array_equal(
@@ -750,22 +757,17 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         if in_memory:
             assert dataset.get_instances_by_id(np.array([0])) is not None
 
-    @pytest.mark.parametrize("center_width", [None, 1.4])
-    @pytest.mark.parametrize("stage", ["train", "predict"])
-    @pytest.mark.parametrize("move_to_to_tile_corner", [True, False])
-    def test_is_buffer_and_center(
-        self, point_cloud: PointCloud, cache_dir: Path, center_width: float, stage: str, move_to_to_tile_corner: bool
-    ):
-        if move_to_to_tile_corner:
-            point_cloud.loc[0, ["x", "y"]] = [-1, 0]
+    @pytest.mark.parametrize("center_width", [None, 2.0])
+    @pytest.mark.parametrize("stage", ["predict", "train"])  # "train",
+    def test_is_buffer_and_center(self, point_cloud: PointCloud, cache_dir: Path, center_width: float, stage: str):
 
         dataset = PanopticSegmentationDataset(
             point_cloud,
             dataset_id=point_cloud.identifier,
             cache_dir=cache_dir,
             task="panoptic_segmentation",
-            tile_width=2.1,
-            buffer_width=0.6,
+            tile_width=2.7,
+            buffer_width=0.3,
             center_width=center_width,
             return_overlap_mask=True,
             stage=stage,
@@ -775,25 +777,30 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         tile = dataset[query_point]
         tile_sort_indices = np.argsort(tile["indices"])
 
-        # in train mode, a random rotation is applied to the tile that would move corner points from within (excludes
-        # buffer region) out of the center region
-        expected_is_in_buffer = (
-            np.array([True, False, True])
-            if (stage == "train" and move_to_to_tile_corner)
-            else np.array([False, False, True])
-        )
-        np.testing.assert_array_equal(expected_is_in_buffer, tile["is_in_buffer"][tile_sort_indices])
-        np.testing.assert_array_equal(tile["tile_center"], query_point)
+        # in train mode, a random rotation is applied to the tile that can move corner points out of the buffer region
+        if stage == "train":
+            possible_is_in_buffer = (np.array([False, False, True]), np.array([False, False, False]))
+            is_in_buffer_is_correct = False
+            expected_is_in_buffer = possible_is_in_buffer[0]
+
+            for possible_expected_is_in_buffer in possible_is_in_buffer:
+                if (tile["is_in_buffer"][tile_sort_indices] == possible_expected_is_in_buffer).all():
+                    expected_is_in_buffer = possible_expected_is_in_buffer
+                    is_in_buffer_is_correct = True
+                    break
+
+            assert is_in_buffer_is_correct
+        else:
+            expected_is_in_buffer = np.array([False, False, True])
+            np.testing.assert_array_equal(tile["is_in_buffer"][tile_sort_indices], expected_is_in_buffer)
+
+        np.testing.assert_array_equal(tile["tile_center"], query_point.reshape(1, -1))
 
         if center_width is None:
             expected_is_in_center = ~expected_is_in_buffer
-            expected_is_in_overlap = np.array([True, False, True])
-            if move_to_to_tile_corner and stage == "train":
-                expected_is_in_overlap = np.array([True, False, True])
-            else:
-                expected_is_in_overlap = np.array([False, False, True])
+            expected_is_in_overlap = np.array([False, False, True])
         else:
-            expected_is_in_center = np.array([False, True, False])
+            expected_is_in_center = np.array([True, True, False])
             expected_is_in_overlap = np.array([True, False, True])
 
         np.testing.assert_array_equal(tile["is_in_center"][tile_sort_indices], expected_is_in_center)
@@ -1077,8 +1084,6 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         )
 
         tile = dataset[np.array([0.0, 1.0])]
-
-        print("tile", tile)
 
         if buffer_width > 0:
             expected_indices = [0, 1, 2]

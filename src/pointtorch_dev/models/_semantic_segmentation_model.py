@@ -71,7 +71,9 @@ class SemanticSegmentationModel(BaseModel, SemanticSegmentationMixin):
     ):
         super().__init__(backbone_model, epochs, task, **kwargs)
 
-        self.save_hyperparameters(ignore=["labeling_types"])
+        self.save_hyperparameters(
+            ignore=["input_files", "save_input_dir", "save_intermediate_results_dir", "labeling_types"]
+        )
 
         self._id_to_class = id_to_class
         self._class_to_id = self.class_to_id(id_to_class)

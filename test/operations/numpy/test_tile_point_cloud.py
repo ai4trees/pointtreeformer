@@ -220,6 +220,36 @@ class TestTilePointCloud:
         else:
             assert point_indices_per_tile is None
 
+    def test_tile_indices_remain_unique_with_non_integer_width(self):
+        # this is a regression test
+        # in a previous version, the tile centers and indices were sometimes not correct because of floating point
+        # rounding issues - this is now fixed by only using integer arithmetic for computing the tile indices
+
+        point_cloud = np.array(
+            [
+                [0.0, 0.0, 0.0],
+                [0.0, 1.0, 2.0],
+                [0.0, 2.5, 1.0],
+                [0.0, 4.0, 0.0],
+                [0.0, 5.0, 0.0],
+            ],
+            dtype=np.float64,
+        )
+
+        tile_indices, tile_centers, point_indices_per_tile = tile_point_cloud(
+            point_cloud, tile_width=2.4, dim=2, return_points_per_tile=True
+        )
+
+        expected_tile_indices = np.array([[0, 0], [0, 1], [0, 2]], dtype=np.int64)
+        expected_tile_centers = np.array([[1.2, 1.2], [1.2, 3.6], [1.2, 6.0]], dtype=np.float64)
+
+        np.testing.assert_array_equal(tile_indices, expected_tile_indices)
+        np.testing.assert_allclose(tile_centers, expected_tile_centers)
+        assert point_indices_per_tile is not None
+        np.testing.assert_array_equal(point_indices_per_tile[0], np.array([0, 1], dtype=np.int64))
+        np.testing.assert_array_equal(point_indices_per_tile[1], np.array([2, 3], dtype=np.int64))
+        np.testing.assert_array_equal(point_indices_per_tile[2], np.array([4], dtype=np.int64))
+
     @pytest.mark.parametrize("return_points_per_tile", (True, False))
     def test_empty_input(self, return_points_per_tile: bool):
         points = np.empty((0, 2), dtype=np.float64)

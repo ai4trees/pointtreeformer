@@ -73,6 +73,7 @@ class TestBaseModel:
             score_net=score_net_config,
             class_distribution=dataloader.class_distribution(),
             id_to_class=dataloader.id_to_class(),
+            input_files=dataloader.file_paths(),
             learning_rate=0.01,
         ).to(device)
 
@@ -129,23 +130,34 @@ class TestBaseModel:
         seed_everything(42)
 
         point_cloud = PointCloud(
-            [[0.10, 0.90, 0.20], [0.85, 0.15, 0.80], [0.25, 0.75, 0.10], [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]],
-            columns=["x", "y", "z"],
+            [
+                [0.10, 0.90, 0.20, True, 0],
+                [0.85, 0.15, 0.80, True, 1],
+                [0.25, 0.75, 0.10, True, 2],
+                [0.51, 0.5, 0.5, True, 3],
+                [0.57, 0.5, 0.5, True, 3],
+                [0.11, 0.9, 0.2, False, 0],
+                [0.51, 0.5, 0.5, False, 3],
+            ],
+            columns=["x", "y", "z", "is_in_downsampled", "voxel_index"],
         )
         point_cloud.id = "point_cloud_1"
         point_cloud_path = cache_dir / "point_cloud_1.ply"
         point_cloud.to(point_cloud_path)
 
+        selected_mask = point_cloud["is_in_downsampled"].to_numpy(dtype=bool)
+        not_selected_mask = ~selected_mask
+
         data = [
             {
                 "dataset_id": [point_cloud.id],
                 "points": torch.tensor(
-                    point_cloud.xyz(),
+                    point_cloud.xyz()[selected_mask],
                     dtype=torch.float,
                     device=device,
                 ),
                 "points_not_selected": torch.tensor(
-                    [[0.11, 0.9, 0.2], [0.5, 0.5, 0.5]], dtype=torch.float, device=device
+                    point_cloud.xyz()[not_selected_mask], dtype=torch.float, device=device
                 ),
                 "tile_center": point_cloud.xyz().mean(axis=0),
                 "semantic_segmentation_target": torch.tensor([0, 1, 2, 1, 1], dtype=torch.long, device=device),
@@ -283,6 +295,51 @@ class TestBaseModel:
         expected_weight = model_weight - learning_rate * (expected_gradient + model_weight * weight_decay)
         weight_after_update = cast(List[torch.nn.Linear], model.semantic_seg_head.layers)[0].weight[0, 0]
         assert weight_after_update.item() == pytest.approx(expected_weight)
+
+    def test_prediction_upsampling_uses_voxels_and_knn_fallback(self, cache_dir: Path):
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
+
+        semantic_segmentation_head_config = SemanticSegmentationHeadConfig(loss="cross_entropy")
+        point_cloud = PointCloud(
+            [
+                [0.0, 0.0, 0.0, True, 0],
+                [1.0, 0.0, 0.0, True, 1],
+                [4.0, 0.0, 0.0, True, 2],
+                [0.1, 0.0, 0.0, False, 0],
+                [1.1, 0.0, 0.0, False, 1],
+                [4.1, 0.0, 0.0, False, 2],
+            ],
+            columns=["x", "y", "z", "is_in_downsampled", "voxel_index"],
+        )
+        point_cloud.identifier = "point_cloud_upsampling"
+        point_cloud_path = cache_dir / "point_cloud_upsampling.ply"
+        point_cloud.to(point_cloud_path)
+
+        model = SemanticSegmentationModel(
+            backbone_model=backbone_config,
+            class_distribution=np.array([1, 1], dtype=np.int64),
+            epochs=1,
+            id_to_class={0: "terrain", 1: "tree"},
+            task="semantic_segmentation",
+            semantic_segmentation_head=semantic_segmentation_head_config,
+            input_files=[point_cloud_path],
+        )
+
+        model._reset_state()  # pylint: disable=protected-access
+        model._initialize_state("test", point_cloud.identifier, len(point_cloud))  # pylint: disable=protected-access
+
+        model.state_array_semantic_segmentation["test"][point_cloud.identifier][0] = 7
+        model.state_array_semantic_segmentation["test"][point_cloud.identifier][2] = 9
+        model._has_prediction["test"][point_cloud.identifier][[0, 2]] = True  # pylint: disable=protected-access
+
+        model._upsample_predictions_to_full_resolution(  # pylint: disable=protected-access
+            "test", point_cloud.identifier
+        )
+
+        np.testing.assert_array_equal(
+            model.state_array_semantic_segmentation["test"][point_cloud.identifier],
+            np.array([7, 7, 9, 7, 7, 9], dtype=np.int64),
+        )
 
     @pytest.mark.parametrize("learning_rate_scheduler", ["cosine_annealing", "polynomial"])
     @pytest.mark.parametrize("trained_epochs, total_epochs", [(0, 5), (2, 5), (5, 5)])

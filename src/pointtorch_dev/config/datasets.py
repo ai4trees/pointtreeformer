@@ -34,6 +34,7 @@ class DataModuleConfig:
     columns: Optional[List[str]] = None
     columns_to_normalize: Optional[List[str]] = None
     downsampling_voxel_size: Optional[float] = None
+    voxel_downsampling_point_aggregation: str = "random"
     features_to_add: Optional[List[str]] = None
     instance_segmentation_target_column: str = "instance_id"
     invalid_instance_id: int = -1

@@ -312,12 +312,23 @@ class TestPointCloudDataModule:  # pylint: disable=too-many-public-methods
                 {"downsampling_voxel_size": 1},
                 np.array(
                     [
-                        [0.5, 0, 0, 1, -1, -2],
-                        [5, 0.5, 0, 5, 3, 0],
-                        [5, 8, 1, 5, -1, -2],
-                        [0.5, 10, 0, 5, 2, 1],
-                        [5, 10, 0, 5, 2, 2],
-                    ]
+                        (0.5, 0, 0, 1, -1, -2, 0),
+                        (5, 0.5, 0, 5, 3, 0, 3),
+                        (5, 8, 1, 5, -1, -2, 5),
+                        (0.5, 10, 0, 5, 2, 1, 6),
+                        (5, 10, 0, 5, 2, 2, 7),
+                    ],
+                    dtype=np.dtype(
+                        [
+                            ("x", np.float64),
+                            ("y", np.float64),
+                            ("z", np.float64),
+                            ("intensity", np.uint16),
+                            ("classification", np.int64),
+                            ("instance_id", np.int64),
+                            ("full_resolution_index", np.int64),
+                        ]
+                    ),
                 ),
                 np.array([0, 0, 1, 1, 3, 2, 3, 4, 4]),
             ),
@@ -343,18 +354,36 @@ class TestPointCloudDataModule:  # pylint: disable=too-many-public-methods
         np.testing.assert_array_equal(preprocessed_point_cloud["voxel_index"].to_numpy(), expected_voxel_indices)
 
         preprocessed_point_cloud = read(for_instance_data_module.file_paths(subset="train", downsampled=True)[1])
-        np.testing.assert_array_equal(preprocessed_point_cloud.to_numpy(), expected_points_downsampled)
+        np.testing.assert_array_equal(preprocessed_point_cloud.to_structured_array(), expected_points_downsampled)
 
     @pytest.mark.parametrize(
         "for_instance_data_module, expected_columns",
         [
             (
                 {"semantic_segmentation_target_column": "semantic_target"},
-                ["x", "y", "z", "intensity", "semantic_target", "instance_id", "is_in_downsampled", "voxel_index"],
+                [
+                    "x",
+                    "y",
+                    "z",
+                    "intensity",
+                    "semantic_target",
+                    "instance_id",
+                    "is_in_downsampled",
+                    "voxel_index",
+                ],
             ),
             (
                 {"instance_segmentation_target_column": "segment_id"},
-                ["x", "y", "z", "intensity", "classification", "segment_id", "is_in_downsampled", "voxel_index"],
+                [
+                    "x",
+                    "y",
+                    "z",
+                    "intensity",
+                    "classification",
+                    "segment_id",
+                    "is_in_downsampled",
+                    "voxel_index",
+                ],
             ),
         ],
         indirect=["for_instance_data_module"],

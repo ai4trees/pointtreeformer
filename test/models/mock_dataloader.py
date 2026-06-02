@@ -88,10 +88,11 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
 
             if self._voxel_size is not None:
                 is_in_downsampled = np.zeros(len(xyz), dtype=bool)
-                _, selected_indices, _ = voxel_downsampling(xyz, voxel_size=self._voxel_size)
+                _, selected_indices, voxel_index = voxel_downsampling(xyz, voxel_size=self._voxel_size)
                 is_in_downsampled[selected_indices] = True
             else:
                 is_in_downsampled = np.ones(len(xyz), dtype=bool)
+                voxel_index = np.arange(len(xyz), dtype=np.int64)
 
             for class_id in range(3):
                 self._class_distribution[class_id] += (classification == class_id).sum()
@@ -99,8 +100,17 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
             if output_folder is not None:
                 output_folder.mkdir(exist_ok=True, parents=True)
                 point_cloud = PointCloud(
-                    np.column_stack([xyz, intensities, classification, instance_ids, is_in_downsampled]),
-                    columns=["x", "y", "z", "intensity", "classification", "instance_id", "is_in_downsampled"],
+                    np.column_stack([xyz, intensities, classification, instance_ids, is_in_downsampled, voxel_index]),
+                    columns=[
+                        "x",
+                        "y",
+                        "z",
+                        "intensity",
+                        "classification",
+                        "instance_id",
+                        "is_in_downsampled",
+                        "voxel_index",
+                    ],
                 )
                 output_file_path = output_folder / f"test_{idx}.h5"
                 point_cloud.to(output_file_path)

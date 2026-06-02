@@ -63,7 +63,7 @@ def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-lo
 
     data_loader_kwargs = {"return_instance_size_ratios": isinstance(model, Oneformer3D)}
     data_loader_kwargs.update(heterogeneous_label_kwargs)
-    data_loader, file_paths = create_prediction_data_loader(config, model, data_module, "test", **data_loader_kwargs)
+    data_loader, _ = create_prediction_data_loader(config, model, data_module, "test", **data_loader_kwargs)
 
     logger: Union[WandbLogger, CSVLogger]
     if config.logger_type == "wandb":
@@ -83,9 +83,7 @@ def test_model(config: EvaluationConfig) -> None:  # pylint: disable=too-many-lo
 
     callbacks: List[Callback] = []
     if config.output_dir is not None:
-        prediction_writer = PredictionWriter(
-            input_files=file_paths, output_dir=config.output_dir, output_format=config.output_format
-        )
+        prediction_writer = PredictionWriter(output_dir=config.output_dir, output_format=config.output_format)
         callbacks.append(prediction_writer)
 
     trainer = Trainer(

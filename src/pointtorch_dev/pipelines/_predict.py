@@ -3,6 +3,7 @@
 __all__ = ["predict"]
 
 from lightning.pytorch import Trainer, seed_everything
+import numpy as np
 import torch
 
 from pointtorch_dev.config import PredictConfig
@@ -32,6 +33,9 @@ def predict(config: PredictConfig):
         seed=config.seed,
     )
 
+    # add dummy class distribution to avoid errors in model constructor when model used class weighting during training
+    class_distribution = np.ones(len(data_module.class_map()))
+
     model = load_model_from_checkpoint(
         config.ckpt_path,
         model_inference_config=config.model,
@@ -41,16 +45,13 @@ def predict(config: PredictConfig):
         unlabeled_class_id=data_module.unlabeled_class_id(),
         unlabeled_instance_id=data_module.unlabeled_instance_id(),
         class_distribution_per_labeling_type=None,
+        class_distribution=class_distribution,
     )
     model.eval()
 
-    data_loader, file_paths = create_prediction_data_loader(
-        config, model, data_module, "predict", cache_dir=config.cache_dir
-    )
+    data_loader, _ = create_prediction_data_loader(config, model, data_module, "predict", cache_dir=config.cache_dir)
 
-    prediction_writer = PredictionWriter(
-        input_files=file_paths, output_dir=config.output_dir, output_format=config.output_format
-    )
+    prediction_writer = PredictionWriter(output_dir=config.output_dir, output_format=config.output_format)
 
     torch.set_float32_matmul_precision("high")
 

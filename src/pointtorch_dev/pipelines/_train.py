@@ -104,7 +104,7 @@ def train_model(  # pylint: disable=too-many-locals,too-many-branches,too-many-s
     )
 
     train_data_loader = PanopticSegmentationLoader(
-        input_paths=data_module.file_paths(subset="train"),
+        input_paths=data_module.file_paths(subset="train", downsampled=True),
         file_ids=data_module.file_ids(subset="train"),
         stage="train",
         id_to_class=data_module.class_map(),
@@ -161,6 +161,9 @@ def train_model(  # pylint: disable=too-many-locals,too-many-branches,too-many-s
     else:
         class_distribution = None
 
+    if model_config_dict.get("labeling_types") is not None:
+        model_config_dict["class_distribution_per_labeling_type"] = class_distribution_per_labeling_type
+
     model: BaseModel
     if isinstance(config.model, OneFormer3DModelConfig):
         model = Oneformer3D(
@@ -170,7 +173,6 @@ def train_model(  # pylint: disable=too-many-locals,too-many-branches,too-many-s
             instance_segmentation_config=config.instance_segmentation,
             task=config.task,  # type: ignore[arg-type]
             seed=config.seed,
-            class_distribution_per_labeling_type=class_distribution_per_labeling_type,
             **model_config_dict,
         )
     elif isinstance(config.model, PointGroupModelConfig):
@@ -181,7 +183,6 @@ def train_model(  # pylint: disable=too-many-locals,too-many-branches,too-many-s
             class_distribution=class_distribution,
             instance_segmentation_config=config.instance_segmentation,
             seed=config.seed,
-            class_distribution_per_labeling_type=class_distribution_per_labeling_type,
             **model_config_dict,
         )
     else:
@@ -192,7 +193,6 @@ def train_model(  # pylint: disable=too-many-locals,too-many-branches,too-many-s
             class_distribution=class_distribution,  # type: ignore[arg-type]
             task=config.task,  # type: ignore[arg-type]
             seed=config.seed,
-            class_distribution_per_labeling_type=class_distribution_per_labeling_type,
             **model_config_dict,
         )
 

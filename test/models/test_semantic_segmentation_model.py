@@ -80,6 +80,7 @@ class TestSemanticSegmentationModel:
             semantic_segmentation_head=semantic_segmentation_head_config,
             coarse_semantic_segmentation_heads=coarse_semantic_segmentation_heads,
             class_distribution=dataloader.class_distribution(),
+            input_files=dataloader.file_paths(),
             id_to_class=dataloader.id_to_class(),
             include_buffer_in_loss=include_buffer_in_loss,
             learning_rate=0.1,
@@ -138,9 +139,7 @@ class TestSemanticSegmentationModel:
 
         prediction_dir = cache_dir / "predictions"
 
-        prediction_writer = PredictionWriter(
-            input_files=dataloader.file_paths(), output_dir=prediction_dir, output_format="laz"
-        )
+        prediction_writer = PredictionWriter(output_dir=prediction_dir, output_format="laz")
 
         torch.set_float32_matmul_precision("medium")
 
@@ -305,6 +304,7 @@ class TestSemanticSegmentationModel:
             task="semantic_segmentation",
             semantic_segmentation_head=semantic_segmentation_head_config,
             coarse_semantic_segmentation_heads=[coarse_semantic_segmentation_head_config],
+            input_files=dataloader.file_paths(),
             id_to_class=dataloader.id_to_class(),
             class_distribution=dataloader.class_distribution(),
             learning_rate=0.01,

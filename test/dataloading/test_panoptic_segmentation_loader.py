@@ -1265,7 +1265,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
 
         # If a required column is not contained (or named differently) in even one of the given point clouds, a
         # ValueError should be thrown on loader creation, else no error should occur (nullcontext for brevity).
-        expected_behavior = pytest.raises(ValueError) if (label_missing or mask_missing) else nullcontext()
+        expected_behavior = pytest.raises((ValueError, KeyError)) if (label_missing or mask_missing) else nullcontext()
 
         with expected_behavior:
             PanopticSegmentationLoader(

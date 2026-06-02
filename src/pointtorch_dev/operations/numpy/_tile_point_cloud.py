@@ -105,17 +105,19 @@ def tile_point_cloud(  # pylint: disable=too-many-locals, too-many-branches, too
     tile_idx_max = tile_indices.max(axis=0)
     # trim redundant tiles
 
-    center_indices_per_dim = np.meshgrid(
-        *[np.arange(min_idx, max_idx + 1, dtype=np.float64) for min_idx, max_idx in zip(tile_idx_min, tile_idx_max)]
-    )
-    possible_tile_centers = np.column_stack([idx.ravel() for idx in center_indices_per_dim])
-    possible_tile_centers = possible_tile_centers * stride + stride / 2
+    tile_index_ranges = [
+        np.arange(min_idx, max_idx + 1, dtype=np.int64) for min_idx, max_idx in zip(tile_idx_min, tile_idx_max)
+    ]
+    tile_indices_per_dim = np.meshgrid(*tile_index_ranges)
+    possible_tile_indices = np.column_stack([idx.ravel() for idx in tile_indices_per_dim])
+    possible_tile_centers = possible_tile_indices.astype(np.float64) * stride + stride / 2
 
     kd_tree = KDTree(points)
 
     neighbor_distances, _ = kd_tree.query(possible_tile_centers, k=1, p=np.inf)
 
     occupied_indices = np.flatnonzero(neighbor_distances <= tile_width / 2)
+    tile_indices = possible_tile_indices[occupied_indices]
     tile_centers = possible_tile_centers[occupied_indices]
 
     # when the closest point is exactly on the tile border, we have to check on which border the point is located
@@ -134,6 +136,7 @@ def tile_point_cloud(  # pylint: disable=too-many-locals, too-many-branches, too
             point_indices_np = np.asarray(point_indices)
             mask = (points[point_indices] < tile_center + tile_width / 2).all(axis=-1)
             occupied_mask[idx] = mask.sum() > 0
+        tile_indices = tile_indices[occupied_mask]
         tile_centers = tile_centers[occupied_mask]
 
     tile_radius = tile_width / 2 + buffer_width
@@ -148,9 +151,5 @@ def tile_point_cloud(  # pylint: disable=too-many-locals, too-many-branches, too
             point_indices_per_tile.append(point_indices_np[mask])
     else:
         point_indices_per_tile = None
-
-    tile_origins = tile_centers - stride / 2
-
-    tile_indices = np.floor(tile_origins / stride).astype(np.int64)
 
     return tile_indices, tile_centers + origin, point_indices_per_tile

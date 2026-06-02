@@ -17,7 +17,7 @@ __all__ = [
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, List, Literal, Optional, Union
+from typing import Any, List, Optional, Union
 
 from omegaconf import MISSING
 
@@ -72,8 +72,8 @@ class InstanceSegmentationConfig:
     detection_metric_matching_method: str = "panoptic_segmentation"
     detection_metric_count_fp_if_matched_with_fn: bool = True
     segmentation_metric_matching_method: str = "for_ai_net_coverage"
-    detection_metric_average: Literal["global", "per_point_cloud"] = "global"
-    segmentation_metric_average: Literal["global", "per_point_cloud"] = "global"
+    detection_metric_average: str = "global"
+    segmentation_metric_average: str = "global"
 
 
 @dataclass
@@ -178,7 +178,7 @@ class EvaluationConfig:
     deterministic: str = "none"
     logger_type: str = "wandb"
     output_dir: Optional[Union[str, Path]] = None
-    output_format: Optional[str] = None
+    output_format: str = "laz"
     allow_partial_labels: bool = True
     profiler: Any = None
 
@@ -198,7 +198,7 @@ class PredictConfig:
     log_dir: str = MISSING
     cache_dir: str = MISSING
     num_sanity_val_steps: Optional[int] = 2
-    output_format: Optional[str] = None
+    output_format: str = "laz"
     subsets: Optional[List[str]] = None
     precision: str = "16-mixed"
     seed: Optional[int] = 42

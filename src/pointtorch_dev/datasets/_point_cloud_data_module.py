@@ -70,6 +70,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             preprocessing.
         downsampling_voxel_size: Voxel size to be used for voxel-based downsampling. Defaults to :code:`None`, which
             means that the point clouds are not downsampled.
+        voxel_downsampling_point_aggregation: Point aggregation mode used during voxel downsampling:
+            :code:`"nearest_neighbor"` | :code:`"random"`.
         features_to_add: Names of geometric point features to be computed during preprocessing.
         instance_segmentation_target_column: Name to be given to the point cloud column containing the instance IDs for
             instance segmentation, if the dataset contains such labels. Defaults to `"instance_id"`.
@@ -102,6 +104,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         columns: Optional[List[str]] = None,
         columns_to_normalize: Optional[List[str]] = None,
         downsampling_voxel_size: Optional[float] = None,
+        voxel_downsampling_point_aggregation: Literal["nearest_neighbor", "random"] = "nearest_neighbor",
         features_to_add: Optional[List[Literal["verticality"]]] = None,
         instance_segmentation_target_column: str = "instance_id",
         invalid_instance_id: int = -1,
@@ -121,6 +124,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         self._num_processes = num_processes
         self._classes_to_drop = classes_to_drop
         self._downsampling_voxel_size = downsampling_voxel_size
+        self._voxel_downsampling_point_aggregation = voxel_downsampling_point_aggregation
         self._remap_classes = remap_classes
         self._class_order = class_order
         self._columns = columns
@@ -925,7 +929,10 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             return point_cloud, np.arange(len(point_cloud), dtype=np.int64), np.arange(len(point_cloud), dtype=np.int64)
 
         _, indices, voxel_indices = voxel_downsampling(
-            point_cloud.xyz(), self._downsampling_voxel_size, point_aggregation="nearest_neighbor"
+            point_cloud.xyz(),
+            self._downsampling_voxel_size,
+            point_aggregation=self._voxel_downsampling_point_aggregation,
+            preserve_order=True,
         )
         return point_cloud.iloc[indices], indices, voxel_indices
 
@@ -1033,6 +1040,8 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         file_path_full.parent.mkdir(parents=True, exist_ok=True)
         point_cloud.to(file_path_full)
 
+        downsampled_point_cloud["full_resolution_index"] = indices
+
         file_path_downsampled.parent.mkdir(parents=True, exist_ok=True)
         downsampled_point_cloud.to(file_path_downsampled)
 
@@ -1060,6 +1069,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             str(self._columns),
             str(self._columns_to_normalize),
             str(self._downsampling_voxel_size),
+            str(self._voxel_downsampling_point_aggregation),
             str(self._features_to_add),
             str(self._remap_classes),
             str(self._class_order),
