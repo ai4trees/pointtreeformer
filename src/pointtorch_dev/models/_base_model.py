@@ -1116,11 +1116,13 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         for i, dataset_id in enumerate(cast(List[str], batch_interpolated["dataset_id"])):
             point_indices = cast(torch.Tensor, batch_interpolated["indices"][i]).detach().cpu().numpy()
+            is_in_center = cast(torch.Tensor, batch_interpolated["is_in_center"][i]).detach().cpu().numpy()
             point_indices_full = cast(torch.Tensor, batch_interpolated["indices_full"][i]).detach().cpu().numpy()
             is_in_center_full = cast(torch.Tensor, batch_interpolated["is_in_center_full"][i]).detach().cpu().numpy()
             # has_prediction tracks only points selected as model input while has_prediction_in_center tracks all points
-            self._has_prediction[dataset_partition][dataset_id][point_indices] = True
+            self._has_prediction[dataset_partition][dataset_id][point_indices[is_in_center]] = True
             self._has_prediction_in_center[dataset_partition][dataset_id][point_indices_full[is_in_center_full]] = True
+
             if dataset_partition == "predict":
                 self.prediction_finished[dataset_partition][dataset_id] = cast(
                     bool,
