@@ -124,7 +124,9 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         if mask_write_resolution not in ["prefer_higher_score", "point_probability"]:
             raise ValueError(f"Invalid value for mask_write_resolution: {mask_write_resolution}")
 
-        self.save_hyperparameters(ignore=["labeling_types", "save_intermediate_results_dir"])
+        self.save_hyperparameters(
+            ignore=["input_files", "save_input_dir", "save_intermediate_results_dir", "labeling_types"]
+        )
 
         self._instance_seg_config = instance_segmentation_config or InstanceSegmentationConfig()
 

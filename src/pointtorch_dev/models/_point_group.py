@@ -143,7 +143,9 @@ class PointGroup(  # pylint: disable=too-many-instance-attributes
     ):
         super().__init__(backbone_model, epochs, task, **kwargs)
 
-        self.save_hyperparameters(ignore=["labeling_types"])
+        self.save_hyperparameters(
+            ignore=["input_files", "save_input_dir", "save_intermediate_results_dir", "labeling_types"]
+        )
 
         self._instance_seg_config = instance_segmentation_config or InstanceSegmentationConfig()
 
