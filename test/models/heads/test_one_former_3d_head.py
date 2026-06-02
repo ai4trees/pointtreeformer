@@ -335,11 +335,17 @@ class TestOneFormer3DHead:
                 expected_selected_query_indices_batch,
             )
             if return_mask_probabilities:
-                assert isinstance(instance_mask_probabilities[batch_idx], torch.Tensor)
-                assert len(instance_masks_binary[batch_idx]) == len(instance_mask_probabilities[batch_idx])
+                assert isinstance(
+                    instance_mask_probabilities[batch_idx], torch.Tensor  # pylint: disable=unsubscriptable-object
+                )
+                assert len(instance_masks_binary[batch_idx]) == len(
+                    instance_mask_probabilities[batch_idx]  # pylint: disable=unsubscriptable-object
+                )
 
                 np.testing.assert_array_equal(
-                    instance_mask_probabilities[batch_idx].cpu().numpy()[sorting_indices],
+                    instance_mask_probabilities[batch_idx]  # pylint: disable=unsubscriptable-object
+                    .cpu()
+                    .numpy()[sorting_indices],
                     expected_mask_probs[batch_idx][expected_selected_query_indices_batch],
                 )
 
@@ -354,7 +360,7 @@ class TestOneFormer3DHead:
             )
 
             if return_query_scores:
-                assert query_scores[batch_idx] is not None
+                assert query_scores[batch_idx] is not None  # pylint: disable=unsubscriptable-object
 
     def test_get_instance_proposals_score_normalization(  # pylint: disable=too-many-locals
         self, device: str, model_config: Dict[str, Any]
@@ -434,9 +440,11 @@ class TestOneFormer3DHead:
         np.testing.assert_almost_equal(instance_scores[0].cpu().numpy(), expected_query_scores[0][1], decimal=5)
 
         for batch_idx, expected_query_scores_batch_item in enumerate(expected_query_scores):
-            assert query_scores[batch_idx] is not None
+            assert query_scores[batch_idx] is not None  # pylint: disable=unsubscriptable-object
             np.testing.assert_almost_equal(
-                cast(torch.Tensor, query_scores[batch_idx]).cpu().numpy(), expected_query_scores_batch_item, decimal=5
+                cast(torch.Tensor, query_scores[batch_idx]).cpu().numpy(),  # pylint: disable=unsubscriptable-object
+                expected_query_scores_batch_item,
+                decimal=5,
             )
 
     def test_get_instance_proposals_invalid_inputs(self, device: str, model_config: Dict[str, Any]):

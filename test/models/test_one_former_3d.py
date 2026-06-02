@@ -5,6 +5,7 @@ import glob
 import os
 from pathlib import Path
 import shutil
+from types import SimpleNamespace
 from typing import List
 
 from lightning.pytorch import Trainer, seed_everything
@@ -532,6 +533,55 @@ class TestOneformer3d:
                 invalid_instance_id=None,
             )
 
+    def test_discard_instance_fragment_threshold(self):
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
+        oneformer_3d_head = OneFormer3DHeadConfig(
+            voxel_size=0.2,
+            query_initializers=[VoxelSamplingQueryInitializerConfig()],
+            matcher_config=SparseMatcherConfig(),
+            max_instances=50,
+            min_points_per_instance=10,
+        )
+
+        model = Oneformer3D(
+            backbone_model=backbone_config,
+            class_distribution=np.array([1, 2], dtype=np.int64),
+            epochs=1,
+            id_to_class={0: "class_a", 1: "class_b"},
+            oneformer_3d_head=oneformer_3d_head,
+            task="panoptic_segmentation",
+            discard_instance_fragment_threshold=0.6,
+        )
+        model.training = False
+        model._trainer = SimpleNamespace(  # pylint: disable=protected-access
+            state=SimpleNamespace(stage=SimpleNamespace(value="predict"))
+        )
+        model.save_instance_mask_intermediate_results = lambda *args, **kwargs: None
+
+        def get_instance_proposals(*args, **kwargs):
+            del args, kwargs
+            instance_masks = [torch.tensor([[True, True, False], [False, True, True]], dtype=torch.bool)]
+            instance_scores = [torch.tensor([0.9, 0.8], dtype=torch.float32)]
+            selected_query_indices = [torch.tensor([0, 1], dtype=torch.long)]
+            return instance_masks, instance_scores, selected_query_indices, None, None
+
+        model.oneformer_3d_head.get_instance_proposals = get_instance_proposals  # type: ignore[method-assign]
+
+        batch = {
+            "points": torch.tensor([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]], dtype=torch.float32),
+            "batch_indices": torch.zeros(3, dtype=torch.long),
+            "point_cloud_sizes": torch.tensor([3], dtype=torch.long),
+            "semantic_segmentation": torch.tensor([[1.0, 0.0], [1.0, 0.0], [1.0, 0.0]], dtype=torch.float32),
+            "oneformer_3d": {},
+        }
+
+        batch = model.postprocess_predictions(batch, batch_idx=0)
+
+        torch.testing.assert_close(batch["instance_segmentation"], torch.tensor([0, 0, -1], dtype=torch.long))
+        assert len(batch["instance_scores"][0]) == 1
+        assert 0 in batch["instance_scores"][0]
+        assert batch["instance_scores"][0][0] == pytest.approx(0.9)
+
     @pytest.mark.parametrize(
         "query_initializer",
         (
@@ -595,4 +645,26 @@ class TestOneformer3d:
                 oneformer_3d_head=oneformer_3d_head,
                 task="panoptic_segmentation",
                 instance_segmentation_config=instance_seg_config,
+            )
+
+    def test_invalid_discard_instance_fragment_threshold(self):
+        backbone_config = UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.1)
+
+        oneformer_3d_head = OneFormer3DHeadConfig(
+            voxel_size=0.2,
+            query_initializers=[VoxelSamplingQueryInitializerConfig()],
+            matcher_config=SparseMatcherConfig(),
+            max_instances=50,
+            min_points_per_instance=10,
+        )
+
+        with pytest.raises(ValueError):
+            Oneformer3D(
+                backbone_model=backbone_config,
+                class_distribution=np.array([1, 2], dtype=np.int64),
+                epochs=1,
+                id_to_class={0: "class_a", 1: "class_b"},
+                oneformer_3d_head=oneformer_3d_head,
+                task="panoptic_segmentation",
+                discard_instance_fragment_threshold=1.5,
             )

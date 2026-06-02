@@ -66,6 +66,9 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         invalid_instance_id: A target value that marks points not belonging to any instance.
         unlabeled_instance_id: A target value that is ignored in instance segmentation loss and metric computation.
         unlabeled_class_id: A target value that is ignored in semantic segmentation loss and metric computation.
+        discard_instance_fragment_threshold: Minimum fraction of points from an instance proposal that must remain
+            after resolving conflicts with already written instances. If fewer points remain, the whole instance
+            proposal is discarded. Defaults to :code:`None`.
         mask_write_resolution: Strategy for resolving overlapping instance masks within a batch item.
             :code:`"prefer_higher_score"` writes instances in ascending score order so higher-scoring instances are
             written last and can overwrite lower-scoring masks. :code:`"point_probability"` resolves overlaps point-wise
@@ -84,6 +87,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         ValueError: If an invalid tile merger is specified.
         ValueError: If :code:`mask_write_resolution` is set to an invalid value.
         ValueError: If :code:`invalid_instance_id` is :code:`None`.
+        ValueError: If :code:`discard_instance_fragment_threshold` is set to an invalid value.
 
     For additional keyword arguments, see the documentation of :code:`pointtorch_dev.models.BaseModel`.
     """
@@ -110,6 +114,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         invalid_instance_id: Optional[int] = -1,
         unlabeled_instance_id: Optional[int] = None,
         unlabeled_class_id: Optional[int] = -1,
+        discard_instance_fragment_threshold: Optional[float] = None,
         mask_write_resolution: Literal[  # pylint: disable=unused-argument
             "prefer_higher_score", "point_probability"
         ] = "prefer_higher_score",
@@ -123,6 +128,11 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         if mask_write_resolution not in ["prefer_higher_score", "point_probability"]:
             raise ValueError(f"Invalid value for mask_write_resolution: {mask_write_resolution}")
+        if discard_instance_fragment_threshold is not None and not 0 <= discard_instance_fragment_threshold <= 1:
+            raise ValueError(
+                "discard_instance_fragment_threshold must be in the range [0, 1] if specified, "
+                f"got {discard_instance_fragment_threshold}."
+            )
 
         self.save_hyperparameters(
             ignore=["input_files", "save_input_dir", "save_intermediate_results_dir", "labeling_types"]
@@ -470,7 +480,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         elif self.current_epoch == self.warmup_epochs:
             self._unfreeze_oneformer_3d_head()
 
-    def postprocess_predictions(  # pylint: disable=too-many-locals
+    def postprocess_predictions(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements
         self,
         batch: Dict[str, Any],
         batch_idx: int,
@@ -584,6 +594,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         batch_size = len(batch["point_cloud_sizes"])
         instance_scores_dict: Dict[int, Dict[int, float]] = {batch_idx: {} for batch_idx in range(batch_size)}
+        discard_instance_fragment_threshold = self.hparams["discard_instance_fragment_threshold"]
 
         best_instance_probabilities = None
         if self.hparams["mask_write_resolution"] == "point_probability" or self._store_instance_mask_probabilities:
@@ -594,14 +605,13 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         instance_offset = 0
         for instance_batch_idx in range(batch_size):
             batch_mask_indices = torch.nonzero(batch["batch_indices"] == instance_batch_idx).flatten()
-            for local_instance_idx in torch.argsort(instance_scores[instance_batch_idx], stable=True):
+            for local_instance_idx in torch.argsort(instance_scores[instance_batch_idx], stable=True, descending=True):
                 local_instance_idx = int(local_instance_idx.item())
                 instance_id = self._invalid_instance_id + 1 + instance_offset + local_instance_idx
 
                 instance_score = instance_scores[instance_batch_idx][local_instance_idx].item()
                 local_instance_mask = instance_masks[instance_batch_idx][local_instance_idx]
                 instance_proposal = batch_mask_indices[local_instance_mask]
-                instance_scores_dict[instance_batch_idx][instance_id] = instance_score
 
                 if best_instance_probabilities is not None:
                     instance_point_probabilities = cast(torch.Tensor, instance_mask_probabilities[instance_batch_idx])[
@@ -614,17 +624,33 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                         torch.Tensor, instance_point_probabilities  # pylint: disable=possibly-used-before-assignment
                     )
                     update_mask = instance_point_probabilities >= best_instance_probabilities[instance_proposal]
+                    if (
+                        update_mask.sum() == 0
+                        or discard_instance_fragment_threshold is not None
+                        and update_mask.sum() < len(instance_proposal) * discard_instance_fragment_threshold
+                    ):
+                        continue
                     update_indices = instance_proposal[update_mask]
                     instance_ids[update_indices] = instance_id
                     best_instance_probabilities[update_indices] = instance_point_probabilities[update_mask].to(
                         best_instance_probabilities.dtype
                     )
                 else:
-                    instance_ids[instance_proposal] = instance_id
+                    update_mask = instance_ids[instance_proposal] == self._invalid_instance_id
+                    if (
+                        update_mask.sum() == 0
+                        or discard_instance_fragment_threshold is not None
+                        and update_mask.sum() < len(instance_proposal) * discard_instance_fragment_threshold
+                    ):
+                        continue
+
+                    update_indices = instance_proposal[update_mask]
+                    instance_ids[update_indices] = instance_id
                     if best_instance_probabilities is not None:
-                        best_instance_probabilities[instance_proposal] = instance_point_probabilities.to(
+                        best_instance_probabilities[update_indices] = instance_point_probabilities[update_mask].to(
                             best_instance_probabilities.dtype
                         )
+                instance_scores_dict[instance_batch_idx][instance_id] = instance_score
 
             instance_offset += len(instance_scores[instance_batch_idx])
 
