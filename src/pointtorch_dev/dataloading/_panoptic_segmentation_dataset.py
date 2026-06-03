@@ -893,7 +893,11 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             point_cloud, switched_ids, inserted_instance_sizes = self.tree_mixer(point_cloud)
 
             if instance_sizes is not None:
-                instance_sizes.update(dict(zip(switched_ids, inserted_instance_sizes)))
+                for switched_id, inserted_instance_size in zip(switched_ids, inserted_instance_sizes):
+                    if inserted_instance_size > 0:
+                        instance_sizes[int(switched_id)] = int(inserted_instance_size)
+                    else:
+                        instance_sizes.pop(int(switched_id), None)
 
             point_cloud, is_in_center, is_in_overlap, is_in_buffer = self._crop_input_tile(
                 point_cloud, query_point, rotation_seed

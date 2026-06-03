@@ -2,13 +2,17 @@
 
 __all__ = ["TreeMixer"]
 
-from typing import cast, Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import cast, Dict, List, Literal, Optional, Tuple, TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+import scipy
+from scipy.spatial import KDTree
 
 from pointtorch import PointCloud
+from pointtorch.operations.numpy import make_labels_consecutive
+from pointtorch.operations.numpy import voxel_downsampling
 from ._random_rotate import RandomRotate
 from ._remap_classes import RemapClasses
 
@@ -52,6 +56,32 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         randomly_rotate_replacements: Whether to rotate replacements about a random angle around the z-axis. For
             efficiency, the same angle is applied to all replacements, which - if the mixing is called multiple times -
             should not reduce the overall data variety. Defaults to :code:`True`.
+        reduce_overlaps_with_elastic_distortion: Whether inserted instances should be elastically distorted
+            away from voxels that are occupied by neighboring instances. Defaults to :code:`False`.
+        max_overlap: Maximum allowed overlap ratio between an inserted instance and the surrounding context.
+            Overlap is computed as the fraction of inserted points whose nearest context point lies within
+            :code:`max_dist_overlap`. If :code:`None`, no overlap-based filtering is applied. Defaults to
+            :code:`None`.
+        max_dist_overlap: Distance threshold used for the overlap check between inserted instances and surrounding
+            context. Defaults to :code:`0.5`.
+        overlap_rejection_policy: Behavior when a sampled replacement exceeds :code:`max_overlap`.
+            :code:`"keep_replaced"` keeps the original instance by canceling that replacement.
+            :code:`"leave_empty"` removes the original instance and inserts nothing, matching the original
+            ForAINet behavior. Defaults to :code:`"keep_replaced"`.
+        inserted_tree_voxel_size: Optional voxel size used to downsample transformed replacement trees before overlap
+            handling and insertion. If :code:`None`, no downsampling is applied. Defaults to :code:`None`.
+        inserted_tree_point_aggregation: Point aggregation mode used when downsampling replacement trees. Defaults to
+            :code:`"random"`.
+        elastic_distortion_voxel_size: Voxel size used to detect overlaps and build the elastic distortion grid.
+            Defaults to :code:`0.5`.
+        elastic_distortion_margin: Padding around inserted trees for the elastic distortion grid. Defaults to
+            :code:`1.0`.
+        elastic_distortion_max_offset: Maximum offset magnitude applied to any replacement point by elastic distortion.
+            Defaults to :code:`1.0`.
+        elastic_distortion_num_smoothing_iterations: Number of smoothing iterations applied to the elastic -distortion
+            grid. Defaults to :code:`2`.
+        elastic_distortion_max_grid_cells: Maximum number of cells allowed in the elastic distortion grid. If the
+            local grid would be larger, elastic distortion is skipped. Defaults to :code:`2000000`.
         replace_probability_per_instance: Probability that any given instance will be replaced. Defaults to `0.1`.
         rescale_to_replaced_instance: Whether to rescale replacement instances to match the replaced instance's shape.
             Defaults to :code:`True`.
@@ -82,6 +112,12 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         ValueError:
             | If :code:`max_num_replacements_per_input` is specified, but negative.
             | If :code:`max_shape_deviation_to_replaced_instance` is specified, but negative.
+            | If :code:`max_overlap` is specified, but not in [0, 1].
+            | If :code:`max_dist_overlap` is not positive.
+            | If :code:`overlap_rejection_policy` is invalid.
+            | If :code:`inserted_tree_voxel_size` is specified, but not positive.
+            | If :code:`inserted_tree_point_aggregation` is invalid.
+            | If an elastic distortion parameter is invalid.
             | If :code:`replace_probability_per_instance` is not in [0, 1].
             | If only a subset of the heterogenous-label remapping arguments is provided.
 
@@ -89,7 +125,7 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         generator: Numpy random generator used for probabilistic operations.
     """
 
-    def __init__(  # pylint: disable=too-many-arguments, too-many-locals
+    def __init__(  # pylint: disable=too-many-arguments, too-many-locals, too-many-statements, too-many-branches
         self,
         *,
         generator: Optional[np.random.Generator] = None,
@@ -100,6 +136,18 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         max_num_replacements_per_input: Optional[int] = None,
         max_shape_deviation_to_replaced_instance: Optional[float] = None,
         randomly_rotate_replacements: bool = True,
+        reduce_overlaps_with_elastic_distortion: bool = False,
+        max_overlap: Optional[float] = None,
+        max_dist_overlap: float = 0.5,
+        overlap_rejection_policy: str = "keep_replaced",
+        inserted_tree_voxel_size: Optional[float] = None,
+        inserted_tree_point_aggregation: Literal["nearest_neighbor", "random"] = "random",
+        elastic_distortion_voxel_size: float = 0.5,
+        elastic_distortion_margin: float = 1.0,
+        elastic_distortion_max_offset: float = 1.0,
+        elastic_distortion_z_scale: float = 0.25,
+        elastic_distortion_num_smoothing_iterations: int = 2,
+        elastic_distortion_max_grid_cells: int = 2_000_000,
         replace_probability_per_instance: float = 0.1,
         rescale_to_replaced_instance: bool = True,
         allow_partial_labels: bool = True,
@@ -121,10 +169,49 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
                 f"{max_shape_deviation_to_replaced_instance}."
             )
 
+        if max_overlap is not None and not 0 <= max_overlap <= 1:
+            raise ValueError(f"If specified, 'max_overlap' must be in [0, 1]: {max_overlap}.")
+
+        if max_dist_overlap <= 0:
+            raise ValueError("'max_dist_overlap' must be larger than 0.")
+
+        if overlap_rejection_policy not in ["keep_replaced", "leave_empty"]:
+            raise ValueError(
+                "'overlap_rejection_policy' must be one of ['keep_replaced', 'leave_empty']:"
+                f" {overlap_rejection_policy}."
+            )
+
+        if inserted_tree_voxel_size is not None and inserted_tree_voxel_size <= 0:
+            raise ValueError("'inserted_tree_voxel_size' must be larger than 0.")
+
+        if inserted_tree_point_aggregation not in ["nearest_neighbor", "random"]:
+            raise ValueError(
+                "'inserted_tree_point_aggregation' must be one of ['nearest_neighbor', 'random']:"
+                f" {inserted_tree_point_aggregation}."
+            )
+
         if not 0 <= replace_probability_per_instance <= 1:
             raise ValueError(
                 f"'replace_probability_per_instance' must be in [0, 1]: {replace_probability_per_instance}."
             )
+
+        if elastic_distortion_voxel_size <= 0:
+            raise ValueError("'elastic_distortion_voxel_size' must be larger than 0.")
+
+        if elastic_distortion_margin < 0:
+            raise ValueError("'elastic_distortion_margin' must be non-negative.")
+
+        if elastic_distortion_max_offset < 0:
+            raise ValueError("'elastic_distortion_max_offset' must be non-negative.")
+
+        if elastic_distortion_z_scale < 0:
+            raise ValueError("'elastic_distortion_z_scale' must be non-negative.")
+
+        if elastic_distortion_num_smoothing_iterations < 0:
+            raise ValueError("'elastic_distortion_num_smoothing_iterations' must be non-negative.")
+
+        if elastic_distortion_max_grid_cells <= 0:
+            raise ValueError("'elastic_distortion_max_grid_cells' must be larger than 0.")
 
         self._instance_id_column = instance_id_column
         self._invalid_instance_id = invalid_instance_id
@@ -134,6 +221,17 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         self._max_num_replacements_per_input = max_num_replacements_per_input
         self._max_shape_deviation_to_replaced_instance = max_shape_deviation_to_replaced_instance
         self._randomly_rotate_replacements = randomly_rotate_replacements
+        self._reduce_overlaps_with_elastic_distortion = reduce_overlaps_with_elastic_distortion
+        self._max_overlap = max_overlap
+        self._max_dist_overlap = max_dist_overlap
+        self._overlap_rejection_policy = overlap_rejection_policy
+        self._inserted_tree_voxel_size = inserted_tree_voxel_size
+        self._inserted_tree_point_aggregation = inserted_tree_point_aggregation
+        self._elastic_distortion_voxel_size = elastic_distortion_voxel_size
+        self._elastic_distortion_margin = elastic_distortion_margin
+        self._elastic_distortion_max_offset = elastic_distortion_max_offset
+        self._elastic_distortion_num_smoothing_iterations = elastic_distortion_num_smoothing_iterations
+        self._elastic_distortion_max_grid_cells = elastic_distortion_max_grid_cells
         self._replace_probability_per_instance = replace_probability_per_instance
         self._rescale_to_replaced_instance = rescale_to_replaced_instance
         self.generator = np.random.default_rng() if generator is None else generator
@@ -468,6 +566,203 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
 
         return switch_in_instances
 
+    def _reduce_switch_in_overlaps(  # pylint: disable=too-many-locals
+        self, point_cloud_without_switch_out: PointCloud, switch_in_instances: PointCloud
+    ) -> PointCloud:
+        r"""
+        Distorts replacement instances away from occupied context voxels after the replaced instances were removed.
+
+        A local voxel grid is built around the transformed replacement instances. Voxels occupied by context points are
+        treated as obstacles. Voxels occupied by replacement trees that collide with obstacles receive an offset to the
+        nearest free voxel. The resulting sparse offset field is smoothed and interpolated to obtain the per-point
+        offsets.
+
+        Args:
+            point_cloud_without_switch_out: Input point cloud after removing the instances that will be replaced.
+            switch_in_instances: Transformed replacement instances before insertion.
+
+        Returns:
+            Replacement instances with a collision-aware elastic distortion applied.
+        """
+
+        if len(point_cloud_without_switch_out) == 0 or len(switch_in_instances) == 0:
+            return switch_in_instances
+
+        switch_in_xyz = switch_in_instances.xyz()
+        min_xyz = switch_in_xyz.min(axis=0) - self._elastic_distortion_margin
+        max_xyz = switch_in_xyz.max(axis=0) + self._elastic_distortion_margin
+        voxel_size = self._elastic_distortion_voxel_size
+        grid_dimensions = np.floor((max_xyz - min_xyz) / voxel_size).astype(np.int64) + 1
+
+        if np.prod(grid_dimensions, dtype=np.int64) > self._elastic_distortion_max_grid_cells:
+            return switch_in_instances
+
+        context_xyz = point_cloud_without_switch_out.xyz()
+        context_in_grid = ((context_xyz >= min_xyz) & (context_xyz <= max_xyz)).all(axis=-1)
+
+        if not context_in_grid.any():
+            return switch_in_instances
+
+        context_voxel_indices = np.floor((context_xyz[context_in_grid] - min_xyz) / voxel_size).astype(np.int64)
+        context_voxel_indices = np.clip(context_voxel_indices, 0, grid_dimensions - 1)
+
+        switch_in_voxel_indices = np.floor((switch_in_xyz - min_xyz) / voxel_size).astype(np.int64)
+        switch_in_voxel_indices = np.clip(switch_in_voxel_indices, 0, grid_dimensions - 1)
+
+        occupied_by_context = np.zeros(grid_dimensions, dtype=bool)
+        occupied_by_context[tuple(context_voxel_indices.T)] = True
+
+        collides_with_context = occupied_by_context[tuple(switch_in_voxel_indices.T)]
+
+        if not collides_with_context.any() or occupied_by_context.all():
+            return switch_in_instances
+
+        # nearest_free_indices has shape (3, D_1, D_2, D_3)
+        _, nearest_free_indices = scipy.ndimage.distance_transform_edt(
+            occupied_by_context, return_distances=True, return_indices=True
+        )
+
+        offset_grid = np.zeros((*grid_dimensions, 3), dtype=np.float32)
+        colliding_voxel_indices = switch_in_voxel_indices[collides_with_context]
+        unique_colliding_indices = np.unique(colliding_voxel_indices, axis=0)
+        nearest_indices = nearest_free_indices[(slice(None), *unique_colliding_indices.T)].T
+        offsets = (nearest_indices - unique_colliding_indices).astype(np.float32) * voxel_size
+        offset_grid[tuple(unique_colliding_indices.T)] = offsets
+
+        box_blur_x = np.ones((3, 1, 1, 1), dtype=np.float32) / 3.0
+        box_blur_y = np.ones((1, 3, 1, 1), dtype=np.float32) / 3.0
+        box_blur_z = np.ones((1, 1, 3, 1), dtype=np.float32) / 3.0
+        for _ in range(self._elastic_distortion_num_smoothing_iterations):
+            offset_grid = scipy.ndimage.convolve(offset_grid, box_blur_x, mode="constant", cval=0.0)
+            offset_grid = scipy.ndimage.convolve(offset_grid, box_blur_y, mode="constant", cval=0.0)
+            offset_grid = scipy.ndimage.convolve(offset_grid, box_blur_z, mode="constant", cval=0.0)
+
+        # compute per-point offsets by interpolating between the nearest grid cells
+        grid_points = [min_xyz[axis] + np.arange(grid_dimensions[axis]) * voxel_size for axis in range(3)]
+        interpolator = scipy.interpolate.RegularGridInterpolator(
+            grid_points, offset_grid, bounds_error=False, fill_value=0.0
+        )
+        point_offsets = interpolator(switch_in_xyz)
+
+        offset_norms = np.linalg.norm(point_offsets, axis=1)
+        too_large = offset_norms > self._elastic_distortion_max_offset
+        if too_large.any():
+            # clip too large offsets to maximum magnitude
+            rescaling_factors = self._elastic_distortion_max_offset / np.maximum(offset_norms[too_large], 1e-6)
+            rescaling_factors = rescaling_factors.reshape(-1, 1)
+            point_offsets[too_large] *= rescaling_factors
+
+        switch_in_instances[["x", "y", "z"]] = switch_in_xyz + point_offsets
+
+        return switch_in_instances
+
+    def _downsample_switch_in_instances(self, switch_in_instances: PointCloud) -> PointCloud:
+        """
+        Optionally voxel-downsamples all transformed replacement instances together.
+
+        Args:
+            switch_in_instances: Replacement instances after geometric transformation.
+
+        Returns:
+            Downsampled replacement instances if configured, otherwise the original point cloud.
+        """
+
+        if self._inserted_tree_voxel_size is None or len(switch_in_instances) == 0:
+            return switch_in_instances
+
+        _, kept_indices, _ = voxel_downsampling(
+            switch_in_instances[["x", "y", "z"]].to_numpy(),
+            self._inserted_tree_voxel_size,
+            point_aggregation=self._inserted_tree_point_aggregation,
+            preserve_order=True,
+        )
+        return cast(PointCloud, switch_in_instances.iloc[kept_indices].copy())
+
+    def _calculate_overlap_ratio(self, inserted_xyz: npt.NDArray, context_xyz: npt.NDArray, threshold: float) -> float:
+        """
+        Computes the fraction of points in one point cloud whose nearest neighbor in another point cloud lies within a
+        given distance threshold.
+
+        Args:
+            inserted_xyz: Points for which overlap should be evaluated.
+            context_xyz: Reference points against which overlap is measured.
+            threshold: Maximum distance for a point to be counted as overlapping.
+
+        Returns:
+            Overlap ratio in the interval [0, 1].
+        """
+
+        if len(inserted_xyz) == 0 or len(context_xyz) == 0:
+            return 0.0
+
+        tree = KDTree(context_xyz)
+        distances, _ = tree.query(inserted_xyz, k=1, distance_upper_bound=threshold)
+        valid_distances = distances != float("inf")
+        return np.sum(valid_distances) / float(len(inserted_xyz))
+
+    def _filter_switch_in_instances_by_overlap(
+        self,
+        point_cloud_without_switch_out: PointCloud,
+        switch_in_instances: PointCloud,
+        switch_out_ids: npt.NDArray,
+        switch_in_global_indices: npt.NDArray,
+    ) -> Tuple[PointCloud, npt.NDArray, npt.NDArray, npt.NDArray]:
+        """
+        Removes replacement instances whose overlap with the surrounding context exceeds the configured threshold.
+
+        Args:
+            point_cloud_without_switch_out: Input point cloud after removing the instances that would be replaced.
+            switch_in_instances: Replacement instances after all geometric transforms.
+            switch_out_ids: Instance IDs to be replaced in the input point cloud.
+            switch_in_global_indices: Global indices of the sampled replacement instances.
+
+        Returns:
+            Filtered replacement instances, replacement IDs, replacement global indices and the mask of sampled
+            replacements that survived the overlap filter.
+        """
+
+        if self._max_overlap is None or len(switch_in_instances) == 0 or len(point_cloud_without_switch_out) == 0:
+            return (
+                switch_in_instances,
+                switch_out_ids,
+                switch_in_global_indices,
+                np.ones(len(switch_out_ids), dtype=bool),
+            )
+
+        context_xyz = point_cloud_without_switch_out.xyz()
+        keep_instance_mask = np.zeros(len(switch_out_ids), dtype=bool)
+
+        for local_instance_idx in range(len(switch_out_ids)):
+            instance_xyz = switch_in_instances.loc[
+                switch_in_instances["tmp_instance_id"] == local_instance_idx, ["x", "y", "z"]
+            ].to_numpy()
+            overlap_ratio = self._calculate_overlap_ratio(instance_xyz, context_xyz, threshold=self._max_dist_overlap)
+            keep_instance_mask[local_instance_idx] = overlap_ratio < self._max_overlap
+
+        if keep_instance_mask.all():
+            return switch_in_instances, switch_out_ids, switch_in_global_indices, keep_instance_mask
+
+        keep_mask = np.isin(switch_in_instances["tmp_instance_id"].to_numpy(), np.flatnonzero(keep_instance_mask))
+        switch_in_instances = cast(PointCloud, switch_in_instances[keep_mask].copy())
+
+        if len(switch_in_instances) > 0:
+            switch_in_instances["tmp_instance_id"] = make_labels_consecutive(  # type: ignore[assignment]
+                switch_in_instances["tmp_instance_id"].to_numpy(dtype=np.int64)
+            )
+
+        if self._overlap_rejection_policy == "keep_replaced":
+            switch_out_ids = switch_out_ids[keep_instance_mask]
+            switch_in_global_indices = switch_in_global_indices[keep_instance_mask]
+        else:
+            switch_in_global_indices = switch_in_global_indices[keep_instance_mask]
+
+        return (
+            switch_in_instances,
+            switch_out_ids,
+            switch_in_global_indices,
+            keep_instance_mask,
+        )
+
     def _update_point_cloud(
         self, point_cloud: PointCloud, switch_in_instances: PointCloud, switch_out_ids: npt.NDArray
     ) -> PointCloud:
@@ -574,8 +869,42 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
 
         switch_out_ids = switch_out_indices + self._start_instance_id
 
+        if self._reduce_overlaps_with_elastic_distortion:
+            point_cloud_without_switch_out = cast(
+                PointCloud, point_cloud[~point_cloud[self._instance_id_column].isin(switch_out_ids)]
+            )
+            switch_in_instances = self._reduce_switch_in_overlaps(point_cloud_without_switch_out, switch_in_instances)
+
+        switch_in_instances = self._downsample_switch_in_instances(switch_in_instances)
+
+        point_cloud_without_switch_out = cast(
+            PointCloud, point_cloud[~point_cloud[self._instance_id_column].isin(switch_out_ids)]
+        )
+
+        (
+            switch_in_instances,
+            switch_out_ids,
+            switch_in_global_indices,
+            kept_replacement_mask,
+        ) = self._filter_switch_in_instances_by_overlap(
+            point_cloud_without_switch_out, switch_in_instances, switch_out_ids, switch_in_global_indices
+        )
+
+        if len(switch_out_ids) == 0:
+            return point_cloud, np.array([], dtype=np.int64), np.array([], dtype=np.int64)
+
+        if self._inserted_tree_voxel_size is not None:
+            inserted_instance_sizes = np.bincount(
+                switch_in_instances["tmp_instance_id"].to_numpy(dtype=np.int64), minlength=len(switch_in_global_indices)
+            ).astype(np.int64)
+        else:
+            inserted_instance_sizes = self._instance_sizes[switch_in_global_indices]
+
         point_cloud = self._update_point_cloud(point_cloud, switch_in_instances, switch_out_ids)
 
-        inserted_instance_sizes = self._instance_sizes[switch_in_global_indices]
+        if self._overlap_rejection_policy == "leave_empty":
+            full_inserted_instance_sizes = np.zeros(len(kept_replacement_mask), dtype=np.int64)
+            full_inserted_instance_sizes[kept_replacement_mask] = inserted_instance_sizes
+            inserted_instance_sizes = full_inserted_instance_sizes
 
         return point_cloud, switch_out_ids, inserted_instance_sizes
