@@ -1,4 +1,4 @@
-"""Tests for pointtorch.transforms.TreeMixer."""
+"""Tests for pointtorch.transforms.TreeMixer."""  # pylint: disable=too-many-lines
 
 from typing import Dict, List, Literal, Optional, Tuple
 
@@ -26,6 +26,7 @@ class MockPanopticSegmentationDataset:
         self.dataset_id = point_cloud.identifier
         self._point_cloud = point_cloud
         self._instance_id_column = instance_id_column
+        self._invalid_instance_id = invalid_instance_id
 
         self._instance_origins: Optional[npt.NDArray] = None
         self._instance_shapes: Optional[npt.NDArray] = None
@@ -52,12 +53,15 @@ class MockPanopticSegmentationDataset:
                 self._instance_sizes[i] = len(instance_center_xy)
 
     def instance_data(self) -> Tuple[Optional[npt.NDArray], Optional[npt.NDArray], Optional[npt.NDArray]]:
-        has_valid_instances = (
-            self._instance_id_column in self._point_cloud.columns
-            and len(np.unique(self._point_cloud[self._instance_id_column])) > 1
-        )
+        has_valid_instances = False
+        if self._instance_id_column in self._point_cloud.columns:
+            instance_labels = self._point_cloud[self._instance_id_column]
+            instance_labels = instance_labels[instance_labels != self._invalid_instance_id]
+            has_valid_instances = len(instance_labels) > 0
+
         if has_valid_instances:
             return self._instance_origins, self._instance_shapes, self._instance_sizes
+
         return None, None, None
 
     def get_instances_by_id(self, instance_ids: npt.NDArray) -> List[PointCloud]:
@@ -526,6 +530,55 @@ class TestTreeMixer:  # pylint: disable=too-many-public-methods
             cdist_factor = cdist_factor[cdist_factor != 0]  # focus on factor of non-zero values
             assert len(cdist_factor) == 0 or np.allclose(cdist_factor, cdist_factor[0])
 
+    def test_reduce_switch_in_overlaps_with_elastic_distortion(self):
+        columns = ["x", "y", "z", "classification", "instance_id"]
+        target_point_cloud = PointCloud(
+            [
+                [0.5, 0.0, 0.0, 1, 0],
+                [0.5, 0.0, 0.0, 1, 0],
+                [0.0, 0.0, 0.0, 0, -1],
+            ],
+            columns=columns,
+            identifier="target",
+        )
+        source_point_cloud = PointCloud(
+            [
+                [0.0, 0.0, 0.0, 1, 0],
+                [1.0, 0.0, 0.0, 1, 0],
+            ],
+            columns=columns,
+            identifier="source",
+        )
+
+        datasets = [
+            MockPanopticSegmentationDataset(target_point_cloud),
+            MockPanopticSegmentationDataset(source_point_cloud),
+        ]
+
+        mixer = TreeMixer(
+            generator=np.random.default_rng(0),
+            replace_probability_per_instance=1,
+            randomly_rotate_replacements=False,
+            rescale_to_replaced_instance=False,
+            reduce_overlaps_with_elastic_distortion=True,
+            elastic_distortion_voxel_size=1.0,
+            elastic_distortion_margin=0.0,
+            elastic_distortion_max_offset=1.0,
+            elastic_distortion_num_smoothing_iterations=0,
+        )
+        mixer.set_datasets(datasets)  # type: ignore[arg-type]
+
+        transformed_point_cloud, switched_ids, inserted_instance_sizes = mixer(target_point_cloud)
+
+        np.testing.assert_array_equal(switched_ids, np.array([0], dtype=np.int64))
+        np.testing.assert_array_equal(inserted_instance_sizes, np.array([2.0]))
+
+        swapped_points = transformed_point_cloud[transformed_point_cloud["instance_is_swapped"] == 1]
+        swapped_xyz = swapped_points.xyz()
+
+        assert len(swapped_xyz) == 2
+        assert not any(np.allclose(point, np.array([0.0, 0.0, 0.0])) for point in swapped_xyz)
+
     def test_semantic_segmentation_label_remapping(  # pylint: disable=too-many-locals
         self,
         point_clouds: List[PointCloud],
@@ -764,6 +817,103 @@ class TestTreeMixer:  # pylint: disable=too-many-public-methods
         )
         assert len(transformed_point_cloud[transformed_point_cloud["instance_id"] == 1]) > 1
 
+    @pytest.mark.parametrize("overlap_rejection_policy", ["keep_replaced", "leave_empty"])
+    def test_max_overlap_filters_insertions(self, overlap_rejection_policy: Literal["keep_replaced", "leave_empty"]):
+        columns = ["x", "y", "z", "classification", "instance_id"]
+        target_point_cloud = PointCloud(
+            [
+                [0.0, 0.0, 0.0, 1, 0],
+                [0.1, 0.0, 0.0, 1, 0],
+                [0.0, 0.05, 0.0, 0, -1],
+                [0.05, 0.0, 0.0, 0, -1],
+            ],
+            columns=columns,
+            identifier="target",
+        )
+        source_point_cloud = PointCloud(
+            [
+                [1.0, 1.0, 0.0, 1, 0],
+                [1.1, 1.0, 0.0, 1, 0],
+            ],
+            columns=columns,
+            identifier="source",
+        )
+
+        datasets = [
+            MockPanopticSegmentationDataset(target_point_cloud),
+            MockPanopticSegmentationDataset(source_point_cloud),
+        ]
+
+        mixer = TreeMixer(
+            generator=np.random.default_rng(0),
+            replace_probability_per_instance=1,
+            max_shape_deviation_to_replaced_instance=0,
+            randomly_rotate_replacements=False,
+            rescale_to_replaced_instance=False,
+            max_overlap=0.5,
+            max_dist_overlap=0.5,
+            overlap_rejection_policy=overlap_rejection_policy,
+        )
+        mixer.set_datasets(datasets)  # type: ignore[arg-type]
+
+        expected_point_cloud = target_point_cloud.copy()
+        expected_point_cloud["instance_is_swapped"] = np.zeros(len(expected_point_cloud), dtype=np.uint8)
+
+        transformed_point_cloud, switched_ids, inserted_instance_sizes = mixer(target_point_cloud)
+
+        if overlap_rejection_policy == "keep_replaced":
+            assert len(switched_ids) == 0
+            assert len(inserted_instance_sizes) == 0
+        else:
+            expected_point_cloud = expected_point_cloud.iloc[[2, 3]]
+            np.testing.assert_array_equal(switched_ids, np.array([0], dtype=np.int64))
+            np.testing.assert_array_equal(inserted_instance_sizes, np.array([0]))
+
+        np.testing.assert_array_equal(
+            transformed_point_cloud.to_structured_array(), expected_point_cloud.to_structured_array()
+        )
+
+    def test_inserted_tree_voxel_downsampling(self):
+        columns = ["x", "y", "z", "classification", "instance_id"]
+        target_point_cloud = PointCloud(
+            [
+                [5.0, 5.0, 0.0, 1, 0],
+                [5.2, 5.0, 0.0, 1, 0],
+            ],
+            columns=columns,
+            identifier="target",
+        )
+        source_point_cloud = PointCloud(
+            [
+                [0.0, 0.0, 0.0, 1, 0],
+                [0.1, 0.0, 0.0, 1, 0],
+                [0.2, 0.0, 0.0, 1, 0],
+            ],
+            columns=columns,
+            identifier="source",
+        )
+
+        datasets = [
+            MockPanopticSegmentationDataset(target_point_cloud),
+            MockPanopticSegmentationDataset(source_point_cloud),
+        ]
+
+        mixer = TreeMixer(
+            generator=np.random.default_rng(0),
+            replace_probability_per_instance=1,
+            randomly_rotate_replacements=False,
+            rescale_to_replaced_instance=False,
+            inserted_tree_voxel_size=1.0,
+            inserted_tree_point_aggregation="random",
+        )
+        mixer.set_datasets(datasets)  # type: ignore[arg-type]
+
+        transformed_point_cloud, switched_ids, inserted_instance_sizes = mixer(target_point_cloud)
+
+        np.testing.assert_array_equal(switched_ids, np.array([0], dtype=np.int64))
+        np.testing.assert_array_equal(inserted_instance_sizes, np.array([1], dtype=np.int64))
+        assert len(transformed_point_cloud[transformed_point_cloud["instance_id"] == 0]) == 1
+
     def test_missing_instance_id_column_in_input(
         self, datasets: List[MockPanopticSegmentationDataset], input_point_cloud: PointCloud
     ):
@@ -797,6 +947,25 @@ class TestTreeMixer:  # pylint: disable=too-many-public-methods
     def test_invalid_max_shape_deviation_to_replaced_instance(self):
         with pytest.raises(ValueError):
             TreeMixer(max_shape_deviation_to_replaced_instance=-0.5)
+
+    def test_invalid_max_overlap(self):
+        with pytest.raises(ValueError):
+            TreeMixer(max_overlap=-0.1)
+
+        with pytest.raises(ValueError):
+            TreeMixer(max_overlap=1.1)
+
+        with pytest.raises(ValueError):
+            TreeMixer(max_dist_overlap=0.0)
+
+        with pytest.raises(ValueError):
+            TreeMixer(overlap_rejection_policy="invalid")
+
+        with pytest.raises(ValueError):
+            TreeMixer(inserted_tree_voxel_size=0.0)
+
+        with pytest.raises(ValueError):
+            TreeMixer(inserted_tree_point_aggregation="invalid")  # type: ignore[arg-type]
 
     @pytest.mark.parametrize("replace_probability_per_instance", [-0.5, 1.5])
     def test_invalid_replace_probability_per_instance(self, replace_probability_per_instance: float):

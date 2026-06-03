@@ -2,7 +2,6 @@
 
 __all__ = [
     "DataloaderConfig",
-    "TreeMixingConfig",
     "InstanceSegmentationConfig",
     "ProfilerConfig",
     "SimpleProfilerConfig",
@@ -23,6 +22,7 @@ from omegaconf import MISSING
 
 from .datasets import DataModuleConfig
 from .models import ModelConfig, InferenceModelConfig
+from .transforms import TreeMixingConfig
 
 
 @dataclass
@@ -47,19 +47,6 @@ class DataloaderConfig:
     sampling_tile_width: Optional[float] = None
     transforms: Optional[List[Any]] = None
     use_variable_batching: bool = True
-
-
-@dataclass
-class TreeMixingConfig:
-    """
-    Tree mixing configuration.
-    """
-
-    max_num_replacements_per_input: Optional[int] = None
-    max_shape_deviation_to_replaced_instance: Optional[float] = None
-    randomly_rotate_replacements: bool = True
-    replace_probability_per_instance: float = 0.1
-    rescale_to_replaced_instance: bool = False
 
 
 @dataclass

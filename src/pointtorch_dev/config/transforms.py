@@ -12,7 +12,7 @@ __all__ = [
 ]
 
 from dataclasses import dataclass
-from typing import List, Literal, Optional, Tuple
+from typing import List, Optional, Tuple
 
 import numpy as np
 from omegaconf import MISSING
@@ -57,7 +57,7 @@ class RandomRotateConfig(DataTransformConfig):
     """
 
     type: str = "random_rotate"
-    axis: Literal["x", "y", "z"] = "z"
+    axis: str = "z"
     angle_interval: Tuple[float, float] = (0.0, 2 * np.pi)
 
 
@@ -94,7 +94,7 @@ class TranslateToOriginConfig(DataTransformConfig):
 
 
 @dataclass
-class TreeMixingConfig:
+class TreeMixingConfig:  # pylint: disable=too-many-instance-attributes
     """
     Tree mixing configuration.
     """
@@ -102,5 +102,16 @@ class TreeMixingConfig:
     max_num_replacements_per_input: Optional[int] = None
     max_shape_deviation_to_replaced_instance: Optional[float] = None
     randomly_rotate_replacements: bool = True
+    reduce_overlaps_with_elastic_distortion: bool = False
+    max_overlap: Optional[float] = None
+    max_dist_overlap: float = 0.5
+    overlap_rejection_policy: str = "keep_replaced"
+    inserted_tree_voxel_size: Optional[float] = None
+    inserted_tree_point_aggregation: str = "random"
+    elastic_distortion_voxel_size: float = 0.5
+    elastic_distortion_margin: float = 1.0
+    elastic_distortion_max_offset: float = 1.0
+    elastic_distortion_num_smoothing_iterations: int = 2
+    elastic_distortion_max_grid_cells: int = 2_000_000
     replace_probability_per_instance: float = 0.1
     rescale_to_replaced_instance: bool = False

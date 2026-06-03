@@ -395,6 +395,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                     cache_dir=cache_dir,
                     columns=columns,
                     extra_columns=extra_columns,
+                    generated_extra_columns=["instance_is_swapped"] if tree_mixer is not None else None,
                     input_tile_stride=input_tile_stride,
                     instance_segmentation_target_column=instance_segmentation_target_column,
                     invalid_instance_id=invalid_instance_id,
@@ -530,6 +531,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         cache_dir: Union[str, Path],
         columns: Optional[List[str]],
         extra_columns: Optional[List[str]],
+        generated_extra_columns: Optional[List[str]],
         instance_segmentation_target_column: str,
         invalid_instance_id: int,
         mask_column: Optional[str],
@@ -555,7 +557,8 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             file_path: Path to a file representing a point cloud that is to be wrapped in the dataset.
             file_id: File ID of the point cloud that should be used as the dataset ID.
             numpy_generator: Numpy random generator to be used for data shuffling and augmentation.
-
+            generated_extra_columns: Names of columns listed in :code:`extra_columns` that are not present in the
+                input point clouds but are generated on the fly by data transforms.
         Returns: A tuple with the following elements:
             - :code:`dataset`: The dataset object.
             - :code:`num_samples`: The number of samples to be drawn from the dataset.
@@ -607,7 +610,13 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         if columns is not None:
             columns_to_load.extend([column for column in columns if column not in columns_to_load])
         if extra_columns is not None:
-            columns_to_load.extend([column for column in extra_columns if column not in columns_to_load])
+            columns_to_load.extend(
+                [
+                    column
+                    for column in extra_columns
+                    if column not in columns_to_load and column not in (generated_extra_columns or [])
+                ]
+            )
         if mask_column is not None:
             columns_to_load.append(mask_column)
         if self._stage == "predict" and "full_resolution_index" not in columns_to_load:
