@@ -160,10 +160,12 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         self._save_intermediate_results_dir = save_intermediate_results_dir
 
         self._point_cloud: Dict[str, Dict[str, PointCloud]] = {}
-        # stores whether a point has received a model prediction, i.e. it was covered by any model input
+        # stores whether a downsampled point has received a model prediction
         self._has_prediction: Dict[str, Dict[str, np.ndarray]] = {}
-        # stores whether a point was covered by the center area of any processed tile
+        # stores whether a downsampled point was covered by the center area of any processed tile
         self._has_prediction_in_center: Dict[str, Dict[str, np.ndarray]] = {}
+        # stores whether a full-resolution point was covered by the center area of any processed tile
+        self._has_prediction_in_center_full: Dict[str, Dict[str, np.ndarray]] = {}
         self._prediction_is_upsampled: Dict[str, Dict[str, bool]] = {}
         self.prediction_finished: Dict[str, Dict[str, bool]] = {}
 
@@ -667,6 +669,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         self._has_prediction[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
         self._has_prediction_in_center[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
+        self._has_prediction_in_center_full[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
         self._prediction_is_upsampled[dataset_partition][dataset_id] = False
         self.prediction_finished[dataset_partition][dataset_id] = False
 
@@ -701,6 +704,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         self._has_prediction = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self._has_prediction_in_center = {"train": {}, "val": {}, "test": {}, "predict": {}}
+        self._has_prediction_in_center_full = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self._prediction_is_upsampled = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self.prediction_finished = {"train": {}, "val": {}, "test": {}, "predict": {}}
 
@@ -756,12 +760,14 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                         self._point_cloud[dataset_partition].pop(dataset_id, None)
                         self._has_prediction[dataset_partition].pop(dataset_id)
                         self._has_prediction_in_center[dataset_partition].pop(dataset_id)
+                        self._has_prediction_in_center_full[dataset_partition].pop(dataset_id)
                         self._prediction_is_upsampled[dataset_partition].pop(dataset_id)
                         self.prediction_finished[dataset_partition].pop(dataset_id)
             else:
                 self._point_cloud[dataset_partition] = {}
                 self._has_prediction[dataset_partition] = {}
                 self._has_prediction_in_center[dataset_partition] = {}
+                self._has_prediction_in_center_full[dataset_partition] = {}
                 self._prediction_is_upsampled[dataset_partition] = {}
                 self.prediction_finished[dataset_partition] = {}
 
@@ -1119,9 +1125,11 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             is_in_center = cast(torch.Tensor, batch_interpolated["is_in_center"][i]).detach().cpu().numpy()
             point_indices_full = cast(torch.Tensor, batch_interpolated["indices_full"][i]).detach().cpu().numpy()
             is_in_center_full = cast(torch.Tensor, batch_interpolated["is_in_center_full"][i]).detach().cpu().numpy()
-            # has_prediction tracks only points selected as model input while has_prediction_in_center tracks all points
-            self._has_prediction[dataset_partition][dataset_id][point_indices[is_in_center]] = True
-            self._has_prediction_in_center[dataset_partition][dataset_id][point_indices_full[is_in_center_full]] = True
+            self._has_prediction[dataset_partition][dataset_id][point_indices] = True
+            self._has_prediction_in_center[dataset_partition][dataset_id][point_indices[is_in_center]] = True
+            self._has_prediction_in_center_full[dataset_partition][dataset_id][
+                point_indices_full[is_in_center_full]
+            ] = True
 
             if dataset_partition == "predict":
                 self.prediction_finished[dataset_partition][dataset_id] = cast(
@@ -1130,7 +1138,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 )
             else:
                 self.prediction_finished[dataset_partition][dataset_id] = cast(
-                    bool, self._has_prediction_in_center[dataset_partition][dataset_id].all()
+                    bool, self._has_prediction_in_center_full[dataset_partition][dataset_id].all()
                 )
 
             extra_state_arrays = {}
@@ -1161,10 +1169,11 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
                 if "is_in_overlap" in state_tile_dict:
                     point_indices = cast(torch.Tensor, state_tile_dict["indices"]).cpu().numpy()
+                    is_in_overlap = cast(torch.Tensor, state_tile_dict["is_in_overlap"]).cpu().numpy()
+
                     state_tile_dict["is_in_overlap"] = torch.from_numpy(
                         np.logical_and(
-                            cast(torch.Tensor, state_tile_dict["is_in_overlap"]).cpu().numpy(),
-                            self._has_prediction[dataset_partition][dataset_id][point_indices],
+                            is_in_overlap, self._has_prediction[dataset_partition][dataset_id][point_indices]
                         )
                     ).to(cast(torch.Tensor, state_tile_dict["is_in_overlap"]).device)
 
