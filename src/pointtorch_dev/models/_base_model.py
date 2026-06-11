@@ -13,6 +13,7 @@ import numpy.typing as npt
 from pointtorch import PointCloud, read
 from pointtorch.operations.numpy import voxel_downsampling
 from pointtorch.operations.torch import knn_search
+from scipy.spatial import KDTree
 from timm.scheduler import CosineLRScheduler, PolyLRScheduler
 from timm.scheduler.scheduler import Scheduler as TimmScheduler
 import torch
@@ -1197,11 +1198,8 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         During tile merging, prediction state arrays are only written for points that were actually used as model
         input. This method expands the merged prediction state to all original points of the point cloud.
 
-        For each voxel, a the representative point is used if a prediction is available for it. Representative points
-        whose predictions are missing due to per-tile random subsampling during data loading are assigned the prediction
-        of their nearest neighbor with a prediction in the voxelized point cloud. The resulting voxel-level predictions
-        are then propagated to all full-resolution points through :code:`voxel_index` computed during data
-        preprocessing.
+        All points without a prediction are assigned the prediction of their nearest neighboring point that
+        has a prediction.
         """
 
         if self._prediction_is_upsampled[dataset_partition][dataset_id]:
@@ -1210,66 +1208,21 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         point_cloud = self.load_point_cloud(dataset_partition, dataset_id)
 
         xyz = point_cloud.xyz()
-        voxel_index = point_cloud["voxel_index"].to_numpy(dtype=np.int64)
-        is_in_downsampled = point_cloud["is_in_downsampled"].to_numpy(dtype=bool)
-        has_prediction_in_center = self._has_prediction_in_center[dataset_partition][dataset_id]
         has_prediction = self._has_prediction[dataset_partition][dataset_id]
+        predicted_indices = np.flatnonzero(has_prediction)
 
-        representative_indices = np.flatnonzero(is_in_downsampled)
-        representative_voxel_indices = voxel_index[representative_indices]
-        center_predicted_representative_mask = has_prediction_in_center[representative_indices]
-
-        num_voxels = int(voxel_index.max()) + 1 if len(voxel_index) > 0 else 0
-        representative_index_per_voxel_center = np.full(num_voxels, fill_value=-1, dtype=np.int64)
-        representative_index_per_voxel_center[representative_voxel_indices[center_predicted_representative_mask]] = (
-            representative_indices[center_predicted_representative_mask]
-        )
-
-        missing_center_representative_indices = representative_indices[~center_predicted_representative_mask]
-        if len(missing_center_representative_indices) > 0 and center_predicted_representative_mask.any():
-            neighbor_indices, _ = knn_search(
-                torch.from_numpy(xyz[representative_indices[center_predicted_representative_mask]]).to(torch.float32),
-                torch.from_numpy(xyz[missing_center_representative_indices]).to(torch.float32),
-                torch.zeros(center_predicted_representative_mask.sum(), dtype=torch.long),
-                torch.zeros(len(missing_center_representative_indices), dtype=torch.long),
-                torch.tensor([center_predicted_representative_mask.sum()], dtype=torch.long),
-                torch.tensor([len(missing_center_representative_indices)], dtype=torch.long),
-                k=1,
-            )
-            representative_index_per_voxel_center[voxel_index[missing_center_representative_indices]] = (
-                representative_indices[center_predicted_representative_mask][neighbor_indices.flatten().cpu().numpy()]
-            )
-
-        if np.any(representative_index_per_voxel_center == -1):
-            raise RuntimeError(
-                f"Failed to determine center-based representative labels for all voxels of point cloud {dataset_id}."
-            )
-
-        # for semantic segmentation, only points with predictions in the center area can be considered for prediction,
-        # while instance segmentation can use all predicted points
-        center_only_upsampling_indices = representative_index_per_voxel_center[voxel_index]
-        predicted_representative_mask = has_prediction[representative_indices]
-        non_center_only_predicted_mask = np.logical_and(
-            predicted_representative_mask, np.logical_not(center_predicted_representative_mask)
-        )
-        representative_index_per_voxel = representative_index_per_voxel_center.copy()
-        representative_index_per_voxel[representative_voxel_indices[non_center_only_predicted_mask]] = (
-            representative_indices[non_center_only_predicted_mask]
-        )
-        upsampling_indices = representative_index_per_voxel[voxel_index]
+        upsampling_indices = np.arange(len(xyz), dtype=np.int64)
+        missing_indices = np.flatnonzero(~has_prediction)
+        if len(missing_indices) > 0:
+            kd_tree = KDTree(xyz[predicted_indices])
+            _, neighbor_indices = kd_tree.query(xyz[missing_indices], k=1)
+            upsampling_indices[missing_indices] = predicted_indices[np.asarray(neighbor_indices, dtype=np.int64)]
 
         for key, config in self._state_array_config.items():
             if config["is_target"]:
                 continue
-
-            if key.startswith("semantic_segmentation"):
-                current_upsampling_indices = center_only_upsampling_indices
-            else:
-                current_upsampling_indices = upsampling_indices
             state_array = getattr(self, f"state_array_{key}")
-            state_array[dataset_partition][dataset_id] = state_array[dataset_partition][dataset_id][
-                current_upsampling_indices
-            ]
+            state_array[dataset_partition][dataset_id] = state_array[dataset_partition][dataset_id][upsampling_indices]
 
         self._prediction_is_upsampled[dataset_partition][dataset_id] = True
 

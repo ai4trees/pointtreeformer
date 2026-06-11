@@ -1035,7 +1035,6 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         is_in_downsampled[indices] = True
 
         point_cloud["is_in_downsampled"] = is_in_downsampled
-        point_cloud["voxel_index"] = inverse_indices
 
         file_path_full.parent.mkdir(parents=True, exist_ok=True)
         point_cloud.to(file_path_full)

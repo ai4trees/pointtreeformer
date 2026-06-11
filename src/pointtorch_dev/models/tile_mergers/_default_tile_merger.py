@@ -3,6 +3,7 @@
 __all__ = ["DefaultTileMerger"]
 
 from typing import Dict, Any, cast, List, Optional, final
+import numpy as np
 import numpy.typing as npt
 
 import torch
@@ -131,9 +132,17 @@ class DefaultTileMerger:
 
         is_in_center = tile_dict_np["is_in_center"]
         point_indices = tile_dict_np["indices"]
+
+        if state_array_key.startswith("semantic_segmentation"):
+            # Semantic predictions from the tile center always overwrite existing labels.
+            # Outside the center, write only points that have not received any prediction yet.
+            update_mask = np.logical_or(is_in_center, state_array[point_indices] == -1)
+            update_indices = point_indices[update_mask]
+            state_array[update_indices] = tile_labels[update_mask]
+            return state_array
+
         tile_labels_without_buffer = tile_labels[is_in_center]
         point_indices_without_buffer = point_indices[is_in_center]
-
         state_array[point_indices_without_buffer] = tile_labels_without_buffer
 
         return state_array

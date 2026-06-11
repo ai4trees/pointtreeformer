@@ -67,7 +67,7 @@ class PredictionWriter(Callback):
 
         point_cloud = pl_module.load_point_cloud(dataset_partition, dataset_id).copy()
 
-        point_cloud.drop(["is_in_downsampled", "voxel_index"], axis=1, inplace=True, errors="ignore")
+        point_cloud.drop(["is_in_downsampled"], axis=1, inplace=True, errors="ignore")
 
         for column_name, state_key in pl_module.output_columns().items():
             prediction = getattr(pl_module, f"state_array_{state_key}")[dataset_partition][dataset_id]
