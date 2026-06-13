@@ -2,7 +2,7 @@
 
 __all__ = ["score_based_tile_merging"]
 
-from typing import Dict, Literal, Tuple, Union
+from typing import Dict, Literal, Optional, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
@@ -21,6 +21,7 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
     tile_instance_scores: Dict[int, float],
     min_instance_score: float,
     *,
+    discard_fragment_threshold: Optional[float] = 0.3,
     invalid_instance_id: int = -1,
     matrix_nms_kernel: Literal["linear", "gaussian"] = "linear",
     device: Union[str, torch.device] = "cpu",
@@ -35,8 +36,9 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
     This merging approach works as follows: (1) Instances in the new tile that overlap with the buffer area of the tile,
     according to :code:`is_in_buffer`, are discarded. (2) Matrix-based non-maximum suppression is applied to the
     remaining instances from the new tile and the existing instances that potentially overlap with them. (3) If after
-    the non-maximum suppression points remain assigned to multiple instances, they are assigned to the instance with the
-    highest quality score if :code:`resolve_overlaps` is :code:`True`.
+    non-maximum suppression points remain assigned to multiple instances, they are assigned to the instance with the
+    highest quality score if :code:`resolve_overlaps` is :code:`True`. Newly added instances can optionally be
+    discarded afterward if too much of their area is lost during this overlap resolution.
 
     Args:
         full_instance_ids: Existing instance IDs of the full point cloud. Must be consecutive (modified in place).
@@ -46,6 +48,8 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
         existing_instance_scores: Quality scores of the existing instances in :code:`full_instance_ids`.
         tile_instance_scores: Quality scores of the new instances in :code:`tile_instance_ids`.
         min_instance_score: Minimum confidence score of the instances to keep after non-maximum suppression.
+        discard_fragment_threshold: If not :code:`None`, newly added instances are discarded when more than this
+            fraction of their points is lost during overlap resolution after merging.
         invalid_instance_id: ID assigned to points not (yet) assigned to any instance. Must be either zero or a negative
             number. Defaults to `-1`.
         matrix_nms_kernel: Kernel to be used for matrix-based non-maximum suppression: :code:`"linear"` |
@@ -60,18 +64,29 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
         - Dictionary containing the quality scores of the instances after merging.
     """
 
+    min_remaining_fragment_fraction = None if discard_fragment_threshold is None else 1 - discard_fragment_threshold
+
     instance_ids_in_buffer = np.unique(tile_instance_ids[is_in_buffer], sorted=False)
 
     # consider only new instances that do not overlap with the tile buffer
-    instance_ids_in_tile = np.unique(tile_instance_ids[np.logical_not(is_in_buffer)])
-    instance_ids_in_tile = instance_ids_in_tile[instance_ids_in_tile != invalid_instance_id]
+    valid_mask = tile_instance_ids != invalid_instance_id
+    non_buffer_valid_mask = np.logical_and(np.logical_not(is_in_buffer), valid_mask)
+    instance_ids_in_tile = np.unique(tile_instance_ids[non_buffer_valid_mask])
+
+    instance_sizes = np.bincount(tile_instance_ids[non_buffer_valid_mask])
+
+    # consider only new instances that do not overlap with the tile buffer
     instance_ids_in_tile = instance_ids_in_tile[np.logical_not(np.isin(instance_ids_in_tile, instance_ids_in_buffer))]
+    instance_sizes = instance_sizes[instance_ids_in_tile]
 
     filter_mask = np.isin(tile_instance_ids, instance_ids_in_tile)
     point_indices_filtered = point_indices[filter_mask]
     tile_instance_ids_filtered = tile_instance_ids[filter_mask]
+    original_instance_sizes = {
+        int(instance_id): int(size) for instance_id, size in zip(instance_ids_in_tile.tolist(), instance_sizes.tolist())
+    }
 
-    del filter_mask, instance_ids_in_buffer
+    del filter_mask, valid_mask, non_buffer_valid_mask, instance_ids_in_buffer, instance_sizes
 
     new_instance_scores = existing_instance_scores.copy()
 
@@ -150,33 +165,55 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
 
     selected_new_instance_ids = instance_ids_in_tile[selected_mask[len(overlapping_instance_ids) :]]
 
-    instance_id_remapping = discard_existing_instance_ids
+    new_instance_output_ids = discard_existing_instance_ids
     if len(selected_new_instance_ids) > len(discard_existing_instance_ids):
-        ids_to_add = len(selected_new_instance_ids) - len(instance_id_remapping)
-        instance_id_remapping = np.concatenate(
-            (instance_id_remapping, np.arange(next_instance_id, next_instance_id + ids_to_add, dtype=np.int64))
+        ids_to_add = len(selected_new_instance_ids) - len(new_instance_output_ids)
+        new_instance_output_ids = np.concatenate(
+            (new_instance_output_ids, np.arange(next_instance_id, next_instance_id + ids_to_add, dtype=np.int64))
         )
 
-    instance_ids_to_insert: npt.NDArray
+    local_new_instance_indices_to_insert: npt.NDArray
     if resolved_overlaps:
         overwrite_mask = (
             instance_batch_indices >= first_index_of_new_instances  # pylint: disable=possibly-used-before-assignment
         )
         overwrite_indices = relevant_point_indices[instances[overwrite_mask]]
-        instance_ids_to_insert = instance_batch_indices[overwrite_mask] - first_index_of_new_instances
+        local_new_instance_indices_to_insert = instance_batch_indices[overwrite_mask] - first_index_of_new_instances
     else:
         overwrite_mask = np.isin(tile_instance_ids_filtered, selected_new_instance_ids)
         overwrite_indices = point_indices_filtered[overwrite_mask]
 
-        instance_ids_to_insert = make_labels_consecutive(  # type: ignore[assignment]
+        local_new_instance_indices_to_insert = make_labels_consecutive(  # type: ignore[assignment]
             tile_instance_ids_filtered[overwrite_mask], start_id=0
         )
 
-    instance_ids_to_insert = instance_id_remapping[instance_ids_to_insert]
+    if min_remaining_fragment_fraction is not None and len(local_new_instance_indices_to_insert) > 0:
+        inserted_instance_sizes = np.bincount(
+            local_new_instance_indices_to_insert,
+            minlength=len(selected_new_instance_ids),
+        )
+        original_sizes = np.array(
+            [original_instance_sizes[int(instance_id)] for instance_id in selected_new_instance_ids],
+            dtype=np.int64,
+        )
+        kept_new_instance_mask = inserted_instance_sizes >= original_sizes * min_remaining_fragment_fraction
 
-    full_instance_ids[overwrite_indices] = instance_ids_to_insert
+        if not kept_new_instance_mask.all():
+            keep_point_mask = kept_new_instance_mask[local_new_instance_indices_to_insert]
 
-    for new_instance_id, old_instance_id in zip(instance_id_remapping, sorted(selected_new_instance_ids)):
+            overwrite_indices = overwrite_indices[keep_point_mask]
+            local_new_instance_indices_to_insert = make_labels_consecutive(  # type: ignore[assignment]
+                local_new_instance_indices_to_insert[keep_point_mask], start_id=0
+            )
+            selected_new_instance_ids = selected_new_instance_ids[kept_new_instance_mask]
+            new_instance_output_ids = new_instance_output_ids[kept_new_instance_mask]
+
+    if len(selected_new_instance_ids) == 0:
+        return full_instance_ids, new_instance_scores
+
+    full_instance_ids[overwrite_indices] = new_instance_output_ids[local_new_instance_indices_to_insert]
+
+    for new_instance_id, old_instance_id in zip(new_instance_output_ids, selected_new_instance_ids):
         new_instance_scores[new_instance_id] = tile_instance_scores[old_instance_id]
 
     return full_instance_ids, new_instance_scores

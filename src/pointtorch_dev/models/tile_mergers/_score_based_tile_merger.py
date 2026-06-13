@@ -24,6 +24,8 @@ class ScoreBasedTileMerger(DefaultTileMerger):
         resolve_overlaps: If :code:`True`, any points that remain assigned to multiple instances after non-maximum
             suppression are assigned to the instance with the highest quality score. If :code:`False`, overlapping
             points are assigned arbitrarily among the instances that contain them. Defaults to :code:`False`.
+        discard_fragment_threshold: If not :code:`None`, newly added instances are discarded when more than this
+            fraction of their points is lost during overlap resolution after merging. Defaults to :code:`0.5`.
     """
 
     def __init__(
@@ -33,11 +35,13 @@ class ScoreBasedTileMerger(DefaultTileMerger):
         min_instance_score: float = 0.4,
         matrix_nms_kernel: Literal["linear", "gaussian"] = "linear",
         resolve_instance_overlaps: bool = False,
+        discard_fragment_threshold: Optional[float] = 0.3,
     ):
         self._invalid_instance_id = invalid_instance_id
         self._min_instance_score = min_instance_score
         self._matrix_nms_kernel = matrix_nms_kernel
         self._resolve_instance_overlaps = resolve_instance_overlaps
+        self._discard_fragment_threshold = discard_fragment_threshold
 
     def _merge_tiles(  # pylint: disable=too-many-positional-arguments
         self,
@@ -111,6 +115,7 @@ class ScoreBasedTileMerger(DefaultTileMerger):
             instance_scores_state_dict,
             cast(Dict[int, float], tile_dict_np["instance_scores"]),
             min_instance_score=self._min_instance_score,
+            discard_fragment_threshold=self._discard_fragment_threshold,
             invalid_instance_id=invalid_instance_id,
             matrix_nms_kernel=self._matrix_nms_kernel,
             device=cast(torch.Tensor, tile_dict["instance_segmentation"]).device,

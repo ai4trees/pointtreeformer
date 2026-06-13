@@ -28,6 +28,7 @@ class ScoreBasedTileMergerConfig(TileMergerConfig):
     min_instance_score: float = 0.4
     matrix_nms_kernel: str = "linear"
     resolve_instance_overlaps: bool = False
+    discard_fragment_threshold: Optional[float] = 0.3
 
 
 @dataclass
