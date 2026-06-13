@@ -973,6 +973,8 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             if config["is_target"]:
                 if dataset_partition != "predict":
                     full_resolution_keys.append(key)
+                    if self._save_intermediate_results_dir is not None:
+                        predicted_keys.append(key)
             else:
                 predicted_keys.append(key)
 

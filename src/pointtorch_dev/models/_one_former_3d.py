@@ -66,8 +66,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         invalid_instance_id: A target value that marks points not belonging to any instance.
         unlabeled_instance_id: A target value that is ignored in instance segmentation loss and metric computation.
         unlabeled_class_id: A target value that is ignored in semantic segmentation loss and metric computation.
-        discard_instance_fragment_threshold: Minimum fraction of points from an instance proposal that must remain
-            after resolving conflicts with already written instances. If fewer points remain, the whole instance
+        discard_instance_fragment_threshold: Maximum fraction of points from an instance proposal that may be lost
+            after resolving conflicts with already written instances. If more points are lost, the whole instance
             proposal is discarded. Defaults to :code:`None`.
         mask_write_resolution: Strategy for resolving overlapping instance masks within a batch item.
             :code:`"prefer_higher_score"` writes instances in ascending score order so higher-scoring instances are
@@ -596,6 +596,11 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         batch_size = len(batch["point_cloud_sizes"])
         instance_scores_dict: Dict[int, Dict[int, float]] = {batch_idx: {} for batch_idx in range(batch_size)}
         discard_instance_fragment_threshold = self.hparams["discard_instance_fragment_threshold"]
+        min_remaining_instance_fraction = (
+            None
+            if discard_instance_fragment_threshold is None
+            else 1 - discard_instance_fragment_threshold
+        )
 
         best_instance_probabilities = None
         if self.hparams["mask_write_resolution"] == "point_probability" or self._store_instance_mask_probabilities:
@@ -605,7 +610,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         instance_offset = 0
         num_instance_proposals = sum(len(scores) for scores in instance_scores)
-        instance_sizes = np.zeros(num_instance_proposals, dtype=np.float64)
+        instance_sizes = torch.zeros(num_instance_proposals, dtype=torch.float32, device=device)
         instance_batch_indices = np.zeros(num_instance_proposals, dtype=np.int64)
         for instance_batch_idx in range(batch_size):
             batch_mask_indices = torch.nonzero(batch["batch_indices"] == instance_batch_idx).flatten()
@@ -639,8 +644,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                     update_mask = instance_ids[instance_proposal] == self._invalid_instance_id
                     if (
                         update_mask.sum() == 0
-                        or discard_instance_fragment_threshold is not None
-                        and update_mask.sum() < len(instance_proposal) * discard_instance_fragment_threshold
+                        or min_remaining_instance_fraction is not None
+                        and update_mask.sum() < len(instance_proposal) * min_remaining_instance_fraction
                     ):
                         continue
 
@@ -656,7 +661,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         if (
             self.hparams["mask_write_resolution"] == "point_probability"
-            and discard_instance_fragment_threshold is not None
+            and min_remaining_instance_fraction is not None
         ):
             instance_id_offset = self._invalid_instance_id + 1
             written_instance_mask = instance_ids != self._invalid_instance_id
@@ -665,7 +670,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 minlength=num_instance_proposals,
             )
 
-            discard_instance_mask = remaining_instance_sizes < instance_sizes * discard_instance_fragment_threshold
+            discard_instance_mask = remaining_instance_sizes < instance_sizes * min_remaining_instance_fraction
             discarded_instance_ids = (
                 torch.arange(num_instance_proposals, dtype=torch.long, device=device)[discard_instance_mask]
                 + instance_id_offset
