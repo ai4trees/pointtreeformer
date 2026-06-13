@@ -177,6 +177,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         self._num_classes = len(id_to_class)
         self._class_distribution = class_distribution
         self._labeling_types = labeling_types
+        self._min_points_per_instance = oneformer_3d_head.min_points_per_instance
 
         oneformer_3d_head_config = asdict(oneformer_3d_head)
         oneformer_3d_head_config.pop("query_initializers")
@@ -597,9 +598,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         instance_scores_dict: Dict[int, Dict[int, float]] = {batch_idx: {} for batch_idx in range(batch_size)}
         discard_instance_fragment_threshold = self.hparams["discard_instance_fragment_threshold"]
         min_remaining_instance_fraction = (
-            None
-            if discard_instance_fragment_threshold is None
-            else 1 - discard_instance_fragment_threshold
+            None if discard_instance_fragment_threshold is None else 1 - discard_instance_fragment_threshold
         )
 
         best_instance_probabilities = None
@@ -659,10 +658,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
             instance_offset += len(instance_scores[instance_batch_idx])
 
-        if (
-            self.hparams["mask_write_resolution"] == "point_probability"
-            and min_remaining_instance_fraction is not None
-        ):
+        if self.hparams["mask_write_resolution"] == "point_probability" and min_remaining_instance_fraction is not None:
             instance_id_offset = self._invalid_instance_id + 1
             written_instance_mask = instance_ids != self._invalid_instance_id
             remaining_instance_sizes = torch.bincount(
@@ -721,6 +717,10 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                     Dict[str, Dict[str, npt.NDArray]], self.state_array_instance_segmentation
                 )
 
+                state_array_instance_segmentation[dataset_partition][dataset_id] = self.discard_small_instances(
+                    state_array_instance_segmentation[dataset_partition][dataset_id]
+                )
+
                 state_array_instance_segmentation[dataset_partition][dataset_id] = (
                     make_labels_consecutive(  # type: ignore[assignment]
                         state_array_instance_segmentation[dataset_partition][dataset_id],
@@ -728,6 +728,41 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                         ignore_id=invalid_instance_id,
                     )
                 )
+
+    def discard_small_instances(
+        self,
+        instance_ids: npt.NDArray,
+    ):
+        """
+        Discards instance masks with fewer than :code:`self.oneformer_3d_head.min_points_per_instance`.
+
+        Args:
+            instance_ids: Instance IDs to be filtered.
+
+        Returns:
+            Filtered instance IDs.
+
+        Shape:
+            - :attr:`instance_ids`: :math:`(N)`
+            - Output: :math:`(N)`
+
+            | where
+            |
+            | :math:`N` = number of points
+        """
+
+        valid_instance_mask = instance_ids != self._invalid_instance_id
+        if valid_instance_mask.any():
+            valid_instance_ids = instance_ids[valid_instance_mask]
+            unique_instance_ids, instance_sizes = np.unique(
+                valid_instance_ids,
+                return_counts=True,
+            )
+            small_instances = unique_instance_ids[instance_sizes < self._min_points_per_instance]
+
+            instance_ids[np.isin(instance_ids, small_instances)] = self._invalid_instance_id
+
+        return instance_ids
 
     def save_instance_mask_intermediate_results(  # pylint: disable=too-many-positional-arguments, too-many-locals, too-many-statements
         self,
