@@ -41,6 +41,7 @@ class OverlapBasedTileMergerConfig(TileMergerConfig):
     merging_threshold_iou: float = 0.5
     merging_threshold_overlap_smaller: float = 0.5
     allow_multiple_matches: bool = True
+    multiple_matches_max_containment: float = 0.7
     compute_overlap_only_for_overlapping_area: bool = True
     discard_buffer_threshold: Optional[float] = 0.8
     discard_fragment_threshold: Optional[float] = 0.5

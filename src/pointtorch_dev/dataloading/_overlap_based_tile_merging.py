@@ -35,7 +35,7 @@ def _write_instance_ids(
         full_instance_ids: Per-point instance IDs of the full point cloud.
         invalid_instance_id: ID assigned to points not yet assigned to any instance.
         discard_fragment_threshold: If not :code:`None`, discard new instances when more than this fraction of their
-            points are already assigned to existing instances.
+            points cannot be written because those points remain assigned to existing instances.
         instance_write_resolution: Strategy for writing the new instance to already assigned points.
         instance_probabilities: Probabilities of the new instance for the points specified by :code:`indices`.
         full_instance_probabilities: Per-point probabilities of the existing instances currently stored in
@@ -56,14 +56,16 @@ def _write_instance_ids(
         | :math:`N_i` = number of points belonging to the new instance
     """
 
+    min_remaining_fragment_fraction = None if discard_fragment_threshold is None else 1 - discard_fragment_threshold
+
     if instance_write_resolution == "preserve_existing":
         update_mask = full_instance_ids[indices] <= invalid_instance_id
         update_indices = indices[update_mask]
 
         if (
             is_new_instance
-            and discard_fragment_threshold is not None
-            and len(update_indices) < len(indices) * discard_fragment_threshold
+            and min_remaining_fragment_fraction is not None
+            and len(update_indices) < len(indices) * min_remaining_fragment_fraction
         ):
             return False
 
@@ -80,8 +82,8 @@ def _write_instance_ids(
 
     if (
         is_new_instance
-        and discard_fragment_threshold is not None
-        and len(update_indices) < len(indices) * discard_fragment_threshold
+        and min_remaining_fragment_fraction is not None
+        and len(update_indices) < len(indices) * min_remaining_fragment_fraction
     ):
         return False
 
@@ -166,7 +168,8 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
     merging_threshold_iou: float = 0.5,
     merging_threshold_overlap_smaller: float = 0.8,
     allow_multiple_matches: bool = True,
-    overlap_smaller_use_global_size : bool = True,
+    multiple_matches_max_containment: float = 0.7,
+    overlap_smaller_use_global_size: bool = True,
     overlap_smaller_containment_attenuation: bool = True,
     overlap_smaller_containment_threshold: Optional[float] = None,
     use_soft_overlap: bool = False,
@@ -206,7 +209,8 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             its points lie in the buffer is entirely set to :code:`invalid_instance_id`. If set to :code:`None`, the
             buffer is kept. Defaults to 0.8.
         discard_fragment_threshold: If not :code:`None`, discard newly added instances when more than this fraction of
-            are already assigned to existing instances. Defaults to :code:`0.5`.
+            their points cannot be written because those points are assigned to other instances during conflict
+            resolution. Defaults to :code:`0.5`.
         compute_overlap_only_for_overlapping_area: Whether the overlap between instances should be computed only for the
             area in which the point cloud tile overlaps with the existing predictions (:code:`is_in_overlap`) instead of
             for the entire point cloud. Setting this option to :code:`False` corresponds to the setting used in the
@@ -227,6 +231,9 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             instances if the respective values for the active merging criteria are above their thresholds. When
             multiple merge operations from the same tile touch the same original existing instances, they are
             consolidated during the deferred write stage so they end up in one shared final instance.
+        multiple_matches_max_containment: Maximum containment of the current tile instances within the overlap
+            computation area for which a larger tile instance is still allowed to merge with multiple smaller existing
+            instances. If the current larger instance exceeds this containment, only the best single merge is kept.
         overlap_smaller_use_global_size: Whether the :code:`"overlap_smaller"` criterion should determine the
             smaller instance based on total instance size instead of only the size within the region used for overlap
             computation. If set to :code:`False`, the smaller instance is determined from the instance sizes within the
@@ -267,9 +274,6 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         ValueError: If :code:`full_instance_ids` already contains instance masks in areas that should only be covered
             by the new tile.
     """
-
-    # print("******************************************")
-    # print("New tile")
 
     if (use_soft_overlap or instance_write_resolution == "probability") and (
         full_instance_probabilities is None or tile_instance_probabilities is None
@@ -330,16 +334,11 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
     sorted_instance_order = np.argsort(tile_instance_ids)
     instance_start_indices = np.flatnonzero(np.diff(tile_instance_ids[sorted_instance_order])) + 1
 
-    if not np.logical_or(
-        is_in_overlap,
-        reference_full_instance_ids[point_indices] <= invalid_instance_id
-    ).all():
+    if not np.logical_or(is_in_overlap, reference_full_instance_ids[point_indices] <= invalid_instance_id).all():
         raise ValueError("Encountered existing instances in non-overlapping areas of the tile.")
 
     for instance_indices in np.split(sorted_instance_order, instance_start_indices):
         instance_id = tile_instance_ids[instance_indices[0]]
-        # print("***************")
-        # print("Instance", instance_id)
         if instance_id == invalid_instance_id:
             continue
         instance = point_indices[instance_indices]
@@ -431,27 +430,18 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             else:
                 reference_mask = previous_instance_sizes > current_instance_size
 
-            # print("overlapping_instance_ids", overlapping_instance_ids)
-            # print("previous_instance_sizes_total", previous_instance_sizes_total)
-            # print("current_instance_total_size", current_instance_total_size)
-            # print("intersections", intersections)
-
             overlap_smaller = intersections / np.where(reference_mask, current_instance_size, previous_instance_sizes)
 
-            # print("overlap_smaller", overlap_smaller)
+            existing_containment = previous_instance_sizes / previous_instance_sizes_total
+            current_containment = current_instance_size / current_instance_total_size
 
             if overlap_smaller_containment_threshold is not None or (
                 overlap_smaller_containment_attenuation and compute_overlap_only_for_overlapping_area
             ):
-                existing_containment = previous_instance_sizes / previous_instance_sizes_total
-                current_containment = current_instance_size / current_instance_total_size
                 containment = np.where(reference_mask, current_containment, existing_containment)
-
-                # print("containment", containment)
 
                 if overlap_smaller_containment_threshold is not None:
                     overlap_smaller[containment < overlap_smaller_containment_threshold] = 0.0
-                # print("overlap smaller with containment", overlap_smaller)
 
                 if overlap_smaller_containment_attenuation and compute_overlap_only_for_overlapping_area:
                     overlap_smaller = overlap_smaller * containment
@@ -461,19 +451,16 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
 
             is_larger_instance = current_instance_total_size > previous_instance_sizes_total[best_idx]
 
-            # print("is_larger_instance", is_larger_instance)
-
-            # we expect that larger instances can be merged with multiple smaller instances
-            # but smaller instances can only be merged with a single, larger instance
-            if is_larger_instance: 
+            # we expect that larger instances can be merged with multiple smaller instances if they are not fully
+            # contained in the overlapping area
+            # but smaller instances or large instances that are fully contained in the overlap area can only be merged
+            # with a single, larger instance
+            if is_larger_instance and current_containment < multiple_matches_max_containment:
                 overlap_smaller[previous_instance_sizes_total > current_instance_total_size] = 0
-                # print("only merge with smaller instances", overlap_smaller)
             else:
                 # prevent merges with multiple instances if the instance is smaller
                 overlap_smaller[:] = 0
                 overlap_smaller[best_idx] = best_overlap_smaller
-                # print("only do a single merge", overlap_smaller)
-
 
         if "iou" in merging_criterion:
             iou = intersections / (previous_instance_sizes + current_instance_size - intersections)
@@ -525,8 +512,6 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
 
                 merge_existing_ids = np.unique(merge_existing_ids)
 
-            # print("Merge with", merged_instance_id, merge_existing_ids)
-
             pending_write_operations.append(
                 {
                     "indices": instance,
@@ -537,7 +522,6 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
                 }
             )
         else:
-            # print("Don't merge, write as new")
             pending_write_operations.append(
                 {
                     "indices": instance,
