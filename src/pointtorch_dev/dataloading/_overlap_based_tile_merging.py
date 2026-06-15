@@ -362,12 +362,10 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             and instance_write_resolution != "probability"
             and not allow_multiple_matches
         ):
-            print("Skip because all points already assigned")
             continue
 
         # no points of the instance are already assigned
         if (previous_instance_ids <= invalid_instance_id).all():
-            print("no points assigned, write as new")
             pending_write_operations.append(
                 {
                     "indices": instance,
