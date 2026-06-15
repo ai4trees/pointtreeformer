@@ -529,7 +529,6 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             | :math:`N'` = number of points not selected as model input
             | :math:`I` = number of instances
         """
-        device = batch["points"].device
         stage = getattr(self.trainer.state.stage, "value")
 
         labeling_types = self._labeling_types_for_batch(batch, labeling_types=self._labeling_types)
@@ -591,7 +590,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             (len(batch["points"]),),
             fill_value=self._invalid_instance_id,
             dtype=torch.long,
-            device=device,
+            device=batch["points"].device,
         )
 
         batch_size = len(batch["point_cloud_sizes"])
@@ -608,9 +607,7 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             )
 
         instance_offset = 0
-        num_instance_proposals = sum(len(scores) for scores in instance_scores)
-        instance_sizes = torch.zeros(num_instance_proposals, dtype=torch.float32, device=device)
-        instance_batch_indices = np.zeros(num_instance_proposals, dtype=np.int64)
+
         for instance_batch_idx in range(batch_size):
             batch_mask_indices = torch.nonzero(batch["batch_indices"] == instance_batch_idx).flatten()
             for local_instance_idx in torch.argsort(instance_scores[instance_batch_idx], stable=True, descending=True):
@@ -632,8 +629,12 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                         torch.Tensor, instance_point_probabilities  # pylint: disable=possibly-used-before-assignment
                     )
                     update_mask = instance_point_probabilities > best_instance_probabilities[instance_proposal]
-                    instance_sizes[instance_offset + local_instance_idx] = len(instance_proposal)
-                    instance_batch_indices[instance_offset + local_instance_idx] = instance_batch_idx
+                    if (
+                        update_mask.sum() == 0
+                        or min_remaining_instance_fraction is not None
+                        and update_mask.sum() < len(instance_proposal) * min_remaining_instance_fraction
+                    ):
+                        continue
                     update_indices = instance_proposal[update_mask]
                     instance_ids[update_indices] = instance_id
                     best_instance_probabilities[update_indices] = instance_point_probabilities[update_mask].to(
@@ -657,30 +658,6 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 instance_scores_dict[instance_batch_idx][instance_id] = instance_score
 
             instance_offset += len(instance_scores[instance_batch_idx])
-
-        if self.hparams["mask_write_resolution"] == "point_probability" and min_remaining_instance_fraction is not None:
-            instance_id_offset = self._invalid_instance_id + 1
-            written_instance_mask = instance_ids != self._invalid_instance_id
-            remaining_instance_sizes = torch.bincount(
-                instance_ids[written_instance_mask] - instance_id_offset,
-                minlength=num_instance_proposals,
-            )
-
-            discard_instance_mask = remaining_instance_sizes < instance_sizes * min_remaining_instance_fraction
-            discarded_instance_ids = (
-                torch.arange(num_instance_proposals, dtype=torch.long, device=device)[discard_instance_mask]
-                + instance_id_offset
-            )
-            discard_point_mask = torch.isin(
-                instance_ids,
-                discarded_instance_ids,
-            )
-
-            instance_ids[discard_point_mask] = self._invalid_instance_id
-            for discarded_instance_idx in torch.nonzero(discard_instance_mask).flatten().cpu().tolist():
-                discarded_instance_id = instance_id_offset + discarded_instance_idx
-                discarded_batch_idx = int(instance_batch_indices[discarded_instance_idx])
-                instance_scores_dict[discarded_batch_idx].pop(discarded_instance_id, None)
 
         batch["instance_segmentation"] = instance_ids
         if self._store_instance_mask_probabilities:
