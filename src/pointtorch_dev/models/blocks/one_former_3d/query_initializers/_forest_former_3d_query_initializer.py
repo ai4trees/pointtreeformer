@@ -53,9 +53,14 @@ class ForestFormer3DQueryInitializer(nn.Module):
         understory_density_grid_size: Size of the grid cells that are used to estimate the understory density when
             :code:`adaptive_num_instance_queries` is :code:`True`. Required if :code:`adaptive_num_instance_queries` is
             :code:`True` and ignored otherwise.
+        understory_classes: Names of the semantic classes (referring to the input semantic labels) of classes whose
+            points should be used for computing the understory density when code:`adaptive_num_instance_queries` is
+            :code:`True`. If not set, all points belonging to :code:`target_classes` are considered for computing the
+            understory density.
 
     Raises:
-        ValueError: If :code:`target_classes` is not :code:`None` but :code:`id_to_class` is :code:`None`.
+        ValueError: If :code:`target_classes`, :code:`terrain_classes`, or :code:`understory_classes` is not
+            :code:`None` but :code:`id_to_class` is :code:`None`.
         ValueError: If :code:`adaptive_num_instance_queries` is :code:`True` and :code:`terrain_classes`,
             :code:`min_num_instance_queries` is :code:`None`, :code:`max_num_instance_queries`,
             :code:`understory_density_min_height`, :code:`understory_density_max_height`, or
@@ -79,6 +84,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
         target_classes: Optional[List[str]] = None,
         adaptive_num_instance_queries: bool = False,
         terrain_classes: Optional[List[str]] = None,
+        understory_classes: Optional[List[str]] = None,
         min_num_instance_queries: Optional[int] = None,
         max_num_instance_queries: Optional[int] = None,
         understory_density_min_height: Optional[float] = None,
@@ -88,25 +94,30 @@ class ForestFormer3DQueryInitializer(nn.Module):
     ):
         super().__init__()
 
+        if class_to_id is None and (target_classes or terrain_classes or understory_classes):
+            raise ValueError("class_to_id must be provided if target, terrain, or understory classes are set.")
+
         self.target_class_ids: Optional[torch.Tensor]
         if target_classes is not None:
-            if class_to_id is None:
-                raise ValueError("class_to_id must be provided if target_classes is set.")
 
-            target_class_ids = [class_to_id[class_name] for class_name in target_classes]
+            target_class_ids = [cast(Dict[str, int], class_to_id)[class_name] for class_name in target_classes]
             self.register_buffer("target_class_ids", torch.tensor(target_class_ids, dtype=torch.long))
         else:
             self.target_class_ids = None
 
         self.terrain_class_ids: Optional[npt.NDArray]
         if terrain_classes is not None:
-            if class_to_id is None:
-                raise ValueError("class_to_id must be provided if terrain_classes is set.")
-
-            terrain_class_ids = [class_to_id[class_name] for class_name in terrain_classes]
+            terrain_class_ids = [cast(Dict[str, int], class_to_id)[class_name] for class_name in terrain_classes]
             self.terrain_class_ids = np.array(terrain_class_ids)
         else:
-            self.terrain_class_ids = terrain_classes
+            self.terrain_class_ids = None
+
+        self.understory_class_ids: Optional[npt.NDArray]
+        if understory_classes is not None:
+            understory_class_ids = [cast(Dict[str, int], class_to_id)[class_name] for class_name in understory_classes]
+            self.understory_class_ids = np.array(understory_class_ids)
+        else:
+            self.understory_class_ids = None
 
         self.num_instance_queries = num_instance_queries
         self._adaptive_num_instance_queries = adaptive_num_instance_queries
@@ -181,12 +192,26 @@ class ForestFormer3DQueryInitializer(nn.Module):
 
         terrain_points = xyz[np.isin(semantic_labels, cast(npt.NDArray, self.terrain_class_ids))]
 
-        if len(terrain_points) == 0:
+        if self.understory_class_ids is not None:
+            understory_indices = np.flatnonzero(np.isin(semantic_labels, self.understory_class_ids))
+            understory_xyz = xyz[understory_indices]
+        elif self.target_class_ids is not None:
+            understory_indices = np.flatnonzero(np.isin(semantic_labels, self.target_class_ids))
+            understory_xyz = xyz[understory_indices]
+        else:
+            understory_xyz = xyz
+
+        if len(understory_xyz) == 0:
             return 0.0
 
-        dtm_kwargs: dict[str, Any] = {"k": 400, "p": 1, "grid_resolution": 0.5, "voxel_size": None}
-        dtm, dtm_offset = create_digital_terrain_model(terrain_points, **dtm_kwargs)
-        dists_to_dtm = distance_to_dtm(xyz, dtm, dtm_offset, cast(float, dtm_kwargs["grid_resolution"]))
+        dtm_kwargs: dict[str, Any] = {"k": 400, "p": 1, "grid_resolution": 0.25, "voxel_size": None}
+        if len(terrain_points) > dtm_kwargs["k"]:
+            dtm, dtm_offset = create_digital_terrain_model(terrain_points, **dtm_kwargs)
+
+            dists_to_dtm = distance_to_dtm(understory_xyz, dtm, dtm_offset, cast(float, dtm_kwargs["grid_resolution"]))
+        else:
+            min_z = xyz[:, 2].min()
+            dists_to_dtm = understory_xyz[:, 2] - min_z
 
         understory_mask = np.logical_and(
             dists_to_dtm >= cast(float, self._understory_density_min_height),
@@ -203,7 +228,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
         grid_indices_total = np.floor((xy - min_xy) / grid_size).astype(np.int64)
         num_cells = len(np.unique(grid_indices_total, axis=0, sorted=False))
 
-        understory_xy = xy[understory_mask]
+        understory_xy = understory_xyz[understory_mask, :2]
         grid_indices_understory = np.floor((understory_xy - min_xy) / grid_size).astype(np.int64)
         num_understory_cells = len(np.unique(grid_indices_understory, axis=0, sorted=False))
 
@@ -248,6 +273,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
 
         for batch_xyz, batch_semantic_labels in zip(xyz_list, semantic_labels_list):
             density = self._compute_understory_density(batch_xyz.cpu().numpy(), batch_semantic_labels.cpu().numpy())
+            density = np.clip(density, 0, 0.5) / 0.5
             query_counts.append(
                 int(np.clip(np.ceil(min_queries + density * (max_queries - min_queries)), min_queries, max_queries))
             )
