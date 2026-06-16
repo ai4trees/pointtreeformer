@@ -417,6 +417,8 @@ def load_model_from_checkpoint(
         constructor_kwargs.update(kwargs)
 
         model = model_types[ckpt["model_type"]](**constructor_kwargs)  # pylint: disable=no-value-for-parameter
+        # should be overridden by inference config
+        ckpt["state_dict"].pop("oneformer_3d_head.query_initializers.0.target_class_ids")
         model.load_state_dict(ckpt["state_dict"], strict=False)
 
     return model
