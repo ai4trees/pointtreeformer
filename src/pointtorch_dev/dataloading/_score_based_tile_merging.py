@@ -165,11 +165,18 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
 
     selected_new_instance_ids = instance_ids_in_tile[selected_mask[len(overlapping_instance_ids) :]]
 
-    new_instance_output_ids = discard_existing_instance_ids
-    if len(selected_new_instance_ids) > len(discard_existing_instance_ids):
-        ids_to_add = len(selected_new_instance_ids) - len(new_instance_output_ids)
+    if len(selected_new_instance_ids) == 0:
+        return full_instance_ids, new_instance_scores
+
+    if len(selected_new_instance_ids) <= len(discard_existing_instance_ids):
+        new_instance_output_ids = discard_existing_instance_ids[: len(selected_new_instance_ids)]
+    else:
+        ids_to_add = len(selected_new_instance_ids) - len(discard_existing_instance_ids)
         new_instance_output_ids = np.concatenate(
-            (new_instance_output_ids, np.arange(next_instance_id, next_instance_id + ids_to_add, dtype=np.int64))
+            (
+                discard_existing_instance_ids,
+                np.arange(next_instance_id, next_instance_id + ids_to_add, dtype=np.int64),
+            )
         )
 
     local_new_instance_indices_to_insert: npt.NDArray
@@ -207,9 +214,6 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
             )
             selected_new_instance_ids = selected_new_instance_ids[kept_new_instance_mask]
             new_instance_output_ids = new_instance_output_ids[kept_new_instance_mask]
-
-    if len(selected_new_instance_ids) == 0:
-        return full_instance_ids, new_instance_scores
 
     full_instance_ids[overwrite_indices] = new_instance_output_ids[local_new_instance_indices_to_insert]
 
