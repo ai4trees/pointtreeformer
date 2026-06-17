@@ -93,6 +93,7 @@ class OneFormer3DQueryInitializerConfig:
     """
 
     type: str = MISSING
+    use_query_projection_from: Optional[str] = None
 
 
 @dataclass

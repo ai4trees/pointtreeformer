@@ -60,7 +60,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         class_to_id: Mapping from detailed class names to numeric class IDs.
         voxel_size: Voxel size for downsampling the input points.
         decoder_config: Configuration for the OneFormer3D query decoder.
-        query_initializers: List of configurations for the initialization of the queries.
+        query_initializers: List of configurations for the initialization of the queries. Individual initializers may
+            reuse the :code:`query_projection` module of another initializer via :code:`use_query_projection_from`.
         matcher_config: Configuration for the matching of predicted and ground-truth instances in the loss computation.
         max_instances: Maximum number of instances to predict.
         min_points_per_instance: Minimum number of points for the instance predictions to output.
@@ -239,81 +240,119 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         )
         self.query_initializer_types = [query_initializer.type for query_initializer in query_initializers]
 
+        query_initializers_dict: Dict[str, nn.Module] = {}
+        query_initializer_counts_per_type: Dict[str, int] = {}
+
         for initializer_config in query_initializers:
             query_initializer_config_dict = asdict(initializer_config)
             query_initializer_type = query_initializer_config_dict.pop("type")
             semantic_masking_head = query_initializer_config_dict.pop("semantic_masking_head", None)
             self.query_initializer_semantic_masking.append(semantic_masking_head)
+            query_initializer_config_dict.pop("use_query_projection_from")
 
             selected_coarse_class_to_id = None
             if query_initializer_config_dict.get("target_classes") is not None and semantic_masking_head is None:
                 raise ValueError("semantic_masking_head must be specified when target_classes are set.")
-            if semantic_masking_head is not None:
-                if coarse_class_to_id is None or semantic_masking_head not in coarse_class_to_id:
+            if coarse_class_to_id is not None and semantic_masking_head is not None:
+                if semantic_masking_head not in coarse_class_to_id:
                     raise KeyError(f"Unknown semantic masking head: {semantic_masking_head}.")
                 selected_coarse_class_to_id = coarse_class_to_id[semantic_masking_head]
             elif query_initializer_type == "treeiso_net":
                 raise ValueError("coarse_class_to_id must be specified for TreeisoNet query initializer.")
 
             if query_initializer_type == "learned_queries":
-                self.query_initializers.append(
-                    LearnedQueriesInitializer(
-                        embedding_dim=decoder_config_dict["embedding_dim"],
-                        num_classes=self.num_classes,
-                        **query_initializer_config_dict,
-                    )
+                query_initializer = LearnedQueriesInitializer(
+                    embedding_dim=decoder_config_dict["embedding_dim"],
+                    num_classes=self.num_classes,
+                    **query_initializer_config_dict,
                 )
             elif query_initializer_type == "voxel_sampling":
-                self.query_initializers.append(
-                    VoxelSamplingQueryInitializer(
-                        input_channels=input_channels,
-                        embedding_dim=decoder_config_dict["embedding_dim"],
-                        num_classes=self.num_classes,
-                        **query_initializer_config_dict,
-                    )
-                )
-            elif query_initializer_type == "crown_top":
-                self.query_initializers.append(
-                    CrownTopQueryInitializer(
-                        input_channels=input_channels,
-                        embedding_dim=decoder_config_dict["embedding_dim"],
-                        num_classes=self.num_classes,
-                        class_to_id=selected_coarse_class_to_id,
-                        **query_initializer_config_dict,
-                    )
+                query_initializer = VoxelSamplingQueryInitializer(
+                    input_channels=input_channels,
+                    embedding_dim=decoder_config_dict["embedding_dim"],
+                    num_classes=self.num_classes,
+                    **query_initializer_config_dict,
                 )
             elif query_initializer_type == "forest_former_3d":
-                self.query_initializers.append(
-                    ForestFormer3DQueryInitializer(
-                        input_channels=input_channels,
-                        embedding_dim=decoder_config_dict["embedding_dim"],
-                        num_classes=self.num_classes,
-                        class_to_id=selected_coarse_class_to_id,
-                        **query_initializer_config_dict,
-                    )
+                query_initializer = ForestFormer3DQueryInitializer(
+                    input_channels=input_channels,
+                    embedding_dim=decoder_config_dict["embedding_dim"],
+                    num_classes=self.num_classes,
+                    class_to_id=selected_coarse_class_to_id,
+                    **query_initializer_config_dict,
+                )
+            elif query_initializer_type == "crown_top":
+                query_initializer = CrownTopQueryInitializer(
+                    input_channels=input_channels,
+                    embedding_dim=decoder_config_dict["embedding_dim"],
+                    num_classes=self.num_classes,
+                    class_to_id=selected_coarse_class_to_id,
+                    **query_initializer_config_dict,
                 )
             elif query_initializer_type == "treeiso_net":
-                self.query_initializers.append(
-                    TreeisoNetQueryInitializer(
-                        input_channels=input_channels,
-                        embedding_dim=decoder_config_dict["embedding_dim"],
-                        num_classes=self.num_classes,
-                        class_to_id=cast(Dict[str, int], selected_coarse_class_to_id),
-                        **query_initializer_config_dict,
-                    )
+                query_initializer = TreeisoNetQueryInitializer(
+                    input_channels=input_channels,
+                    embedding_dim=decoder_config_dict["embedding_dim"],
+                    num_classes=self.num_classes,
+                    class_to_id=cast(Dict[str, int], selected_coarse_class_to_id),
+                    **query_initializer_config_dict,
                 )
             elif query_initializer_type == "tree_x":
-                self.query_initializers.append(
-                    TreeXQueryInitializer(
-                        input_channels=input_channels,
-                        embedding_dim=decoder_config_dict["embedding_dim"],
-                        num_classes=self.num_classes,
-                        class_to_id=selected_coarse_class_to_id,
-                        **query_initializer_config_dict,
-                    )
+                query_initializer = TreeXQueryInitializer(
+                    input_channels=input_channels,
+                    embedding_dim=decoder_config_dict["embedding_dim"],
+                    num_classes=self.num_classes,
+                    class_to_id=selected_coarse_class_to_id,
+                    **query_initializer_config_dict,
                 )
             else:
                 raise ValueError(f"Unknown query initializer type: {query_initializer_type}.")
+
+            query_initializer_counts_per_type[query_initializer_type] = (
+                query_initializer_counts_per_type.get(query_initializer_type, 0) + 1
+            )
+
+            query_initializers_dict[
+                f"{query_initializer_type}_{query_initializer_counts_per_type[query_initializer_type] - 1}"
+            ] = query_initializer
+            self.query_initializers.append(query_initializer)
+
+        for initializer_config, query_initializer in zip(query_initializers, query_initializers_dict.values()):
+            query_initializer_config_dict = asdict(initializer_config)
+            query_initializer_type = query_initializer_config_dict.pop("type")
+            use_query_projection_from = query_initializer_config_dict.get("use_query_projection_from", None)
+
+            if use_query_projection_from is None:
+                continue
+
+            if not hasattr(query_initializer, "query_projection"):
+                raise ValueError(
+                    f"Query initializer '{query_initializer_type}' does not support query projection sharing."
+                )
+
+            referenced_query_initializer = None
+            if use_query_projection_from in [
+                "learned_queries",
+                "voxel_sampling",
+                "forest_former_3d",
+                "crown_top",
+                "treeiso_net",
+                "tree_x",
+            ]:
+                referenced_query_initializer = query_initializers_dict.get(f"{use_query_projection_from}_0")
+            elif use_query_projection_from is not None:
+                referenced_query_initializer = query_initializers_dict.get(use_query_projection_from)
+            if referenced_query_initializer is None:
+                raise KeyError(
+                    f"Unknown query initializer specified for projection initialization: {use_query_projection_from}."
+                )
+
+            if not hasattr(referenced_query_initializer, "query_projection"):
+                raise ValueError(
+                    f"Referenced query initializer '{use_query_projection_from}' does not provide a query projection."
+                )
+
+            query_initializer.query_projection = referenced_query_initializer.query_projection
 
         if "learned_queries" in self.query_initializer_types and self.matcher_type != "hungarian":
             raise ValueError("Learned query initializer requires Hungarian matcher.")
