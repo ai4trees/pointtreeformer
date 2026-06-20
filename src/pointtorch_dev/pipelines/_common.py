@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, List, Literal, Tuple, Type, Union, cast
 
 from hydra.core.config_store import ConfigStore
-from lightning.pytorch.profilers import AdvancedProfiler, Profiler, PyTorchProfiler, SimpleProfiler
+from lightning.pytorch.profilers import AdvancedProfiler, PassThroughProfiler, Profiler, PyTorchProfiler, SimpleProfiler
 import numpy as np
 import torch
 
@@ -75,7 +75,7 @@ from pointtorch_dev.datasets import (
 from pointtorch_dev.models import BaseModel, Oneformer3D, PointGroup, SemanticSegmentationModel
 
 
-def create_lightning_profiler(profiler_config: Optional[ProfilerConfig]) -> Optional[Profiler]:
+def create_lightning_profiler(profiler_config: Optional[ProfilerConfig]) -> Profiler:
     """
     Creates a PyTorch Lightning profiler from a profiler configuration.
 
@@ -83,14 +83,14 @@ def create_lightning_profiler(profiler_config: Optional[ProfilerConfig]) -> Opti
         profiler_config: Profiler configuration. If :code:`None`, profiling is disabled.
 
     Returns:
-        Configured PyTorch Lightning profiler, or :code:`None` if profiling is disabled.
+        Configured PyTorch Lightning profiler, or :code:`PassThroughProfiler` if profiling is disabled.
 
     Raises:
         ValueError: If the profiler type is unknown.
     """
 
     if profiler_config is None:
-        return None
+        return PassThroughProfiler()
 
     if isinstance(profiler_config, SimpleProfilerConfig):
         return SimpleProfiler(

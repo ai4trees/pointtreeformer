@@ -6,6 +6,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union, cast
 
+from lightning.pytorch.profilers import Profiler
 import numpy as np
 import numpy.typing as npt
 from pointtorch import PointCloud
@@ -120,10 +121,16 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         ] = "prefer_higher_score",
         save_intermediate_results_dir: Optional[Union[str, Path]] = None,
         tile_merger: Optional[TileMergerConfig] = None,
+        profiler: Optional[Profiler] = None,
         **kwargs,
     ):
         super().__init__(
-            backbone_model, epochs, task, save_intermediate_results_dir=save_intermediate_results_dir, **kwargs
+            backbone_model,
+            epochs,
+            task,
+            profiler=profiler,
+            save_intermediate_results_dir=save_intermediate_results_dir,
+            **kwargs,
         )
 
         if mask_write_resolution not in ["prefer_higher_score", "point_probability"]:
@@ -566,103 +573,107 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             self.hparams["mask_write_resolution"] == "point_probability" or self._store_instance_mask_probabilities
         )
 
-        instance_masks, instance_scores, selected_query_indices, instance_mask_probabilities, query_scores = (
-            self.oneformer_3d_head.get_instance_proposals(
-                batch["oneformer_3d"],
-                batch["batch_indices"],
-                return_mask_probabilities=return_mask_probabilities,
-                return_query_scores=self._save_intermediate_results_dir is not None,
-            )
-        )
-
-        self.save_instance_mask_intermediate_results(
-            batch,
-            instance_masks,
-            instance_scores,
-            instance_mask_probabilities,
-            selected_query_indices,
-            query_scores,
-            self.dataset_partition(dataloader_idx=dataloader_idx),
-            batch_idx,
-        )
-
-        instance_ids = torch.full(
-            (len(batch["points"]),),
-            fill_value=self._invalid_instance_id,
-            dtype=torch.long,
-            device=batch["points"].device,
-        )
-
-        batch_size = len(batch["point_cloud_sizes"])
-        instance_scores_dict: Dict[int, Dict[int, float]] = {batch_idx: {} for batch_idx in range(batch_size)}
-        discard_instance_fragment_threshold = self.hparams["discard_instance_fragment_threshold"]
-        min_remaining_instance_fraction = (
-            None if discard_instance_fragment_threshold is None else 1 - discard_instance_fragment_threshold
-        )
-
-        best_instance_probabilities = None
-        if self.hparams["mask_write_resolution"] == "point_probability" or self._store_instance_mask_probabilities:
-            best_instance_probabilities = torch.full(
-                (len(batch["points"]),), fill_value=-1, dtype=batch["points"].dtype, device=batch["points"].device
+        with self._profiler.profile("instance_mask_postprocessing"):
+            instance_masks, instance_scores, selected_query_indices, instance_mask_probabilities, query_scores = (
+                self.oneformer_3d_head.get_instance_proposals(
+                    batch["oneformer_3d"],
+                    batch["batch_indices"],
+                    return_mask_probabilities=return_mask_probabilities,
+                    return_query_scores=self._save_intermediate_results_dir is not None,
+                )
             )
 
-        instance_offset = 0
+            self.save_instance_mask_intermediate_results(
+                batch,
+                instance_masks,
+                instance_scores,
+                instance_mask_probabilities,
+                selected_query_indices,
+                query_scores,
+                self.dataset_partition(dataloader_idx=dataloader_idx),
+                batch_idx,
+            )
 
-        for instance_batch_idx in range(batch_size):
-            batch_mask_indices = torch.nonzero(batch["batch_indices"] == instance_batch_idx).flatten()
-            for local_instance_idx in torch.argsort(instance_scores[instance_batch_idx], stable=True, descending=True):
-                local_instance_idx = int(local_instance_idx.item())
-                instance_id = self._invalid_instance_id + 1 + instance_offset + local_instance_idx
+            instance_ids = torch.full(
+                (len(batch["points"]),),
+                fill_value=self._invalid_instance_id,
+                dtype=torch.long,
+                device=batch["points"].device,
+            )
 
-                instance_score = instance_scores[instance_batch_idx][local_instance_idx].item()
-                local_instance_mask = instance_masks[instance_batch_idx][local_instance_idx]
-                instance_proposal = batch_mask_indices[local_instance_mask]
+            batch_size = len(batch["point_cloud_sizes"])
+            instance_scores_dict: Dict[int, Dict[int, float]] = {batch_idx: {} for batch_idx in range(batch_size)}
+            discard_instance_fragment_threshold = self.hparams["discard_instance_fragment_threshold"]
+            min_remaining_instance_fraction = (
+                None if discard_instance_fragment_threshold is None else 1 - discard_instance_fragment_threshold
+            )
 
-                if best_instance_probabilities is not None:
-                    instance_point_probabilities = cast(torch.Tensor, instance_mask_probabilities[instance_batch_idx])[
-                        local_instance_idx
-                    ][local_instance_mask]
+            best_instance_probabilities = None
+            if self.hparams["mask_write_resolution"] == "point_probability" or self._store_instance_mask_probabilities:
+                best_instance_probabilities = torch.full(
+                    (len(batch["points"]),), fill_value=-1, dtype=batch["points"].dtype, device=batch["points"].device
+                )
 
-                if self.hparams["mask_write_resolution"] == "point_probability":
-                    best_instance_probabilities = cast(torch.Tensor, best_instance_probabilities)
-                    instance_point_probabilities = cast(
-                        torch.Tensor, instance_point_probabilities  # pylint: disable=possibly-used-before-assignment
-                    )
-                    update_mask = instance_point_probabilities > best_instance_probabilities[instance_proposal]
-                    if (
-                        update_mask.sum() == 0
-                        or min_remaining_instance_fraction is not None
-                        and update_mask.sum() < len(instance_proposal) * min_remaining_instance_fraction
-                    ):
-                        continue
-                    update_indices = instance_proposal[update_mask]
-                    instance_ids[update_indices] = instance_id
-                    best_instance_probabilities[update_indices] = instance_point_probabilities[update_mask].to(
-                        best_instance_probabilities.dtype
-                    )
-                else:
-                    update_mask = instance_ids[instance_proposal] == self._invalid_instance_id
-                    if (
-                        update_mask.sum() == 0
-                        or min_remaining_instance_fraction is not None
-                        and update_mask.sum() < len(instance_proposal) * min_remaining_instance_fraction
-                    ):
-                        continue
+            instance_offset = 0
 
-                    update_indices = instance_proposal[update_mask]
-                    instance_ids[update_indices] = instance_id
+            for instance_batch_idx in range(batch_size):
+                batch_mask_indices = torch.nonzero(batch["batch_indices"] == instance_batch_idx).flatten()
+                for local_instance_idx in torch.argsort(
+                    instance_scores[instance_batch_idx], stable=True, descending=True
+                ):
+                    local_instance_idx = int(local_instance_idx.item())
+                    instance_id = self._invalid_instance_id + 1 + instance_offset + local_instance_idx
+
+                    instance_score = instance_scores[instance_batch_idx][local_instance_idx].item()
+                    local_instance_mask = instance_masks[instance_batch_idx][local_instance_idx]
+                    instance_proposal = batch_mask_indices[local_instance_mask]
+
                     if best_instance_probabilities is not None:
+                        instance_point_probabilities = cast(
+                            torch.Tensor, instance_mask_probabilities[instance_batch_idx]
+                        )[local_instance_idx][local_instance_mask]
+
+                    if self.hparams["mask_write_resolution"] == "point_probability":
+                        best_instance_probabilities = cast(torch.Tensor, best_instance_probabilities)
+                        instance_point_probabilities = cast(
+                            torch.Tensor,
+                            instance_point_probabilities,  # pylint: disable=possibly-used-before-assignment
+                        )
+                        update_mask = instance_point_probabilities > best_instance_probabilities[instance_proposal]
+                        if (
+                            update_mask.sum() == 0
+                            or min_remaining_instance_fraction is not None
+                            and update_mask.sum() < len(instance_proposal) * min_remaining_instance_fraction
+                        ):
+                            continue
+                        update_indices = instance_proposal[update_mask]
+                        instance_ids[update_indices] = instance_id
                         best_instance_probabilities[update_indices] = instance_point_probabilities[update_mask].to(
                             best_instance_probabilities.dtype
                         )
-                instance_scores_dict[instance_batch_idx][instance_id] = instance_score
+                    else:
+                        update_mask = instance_ids[instance_proposal] == self._invalid_instance_id
+                        if (
+                            update_mask.sum() == 0
+                            or min_remaining_instance_fraction is not None
+                            and update_mask.sum() < len(instance_proposal) * min_remaining_instance_fraction
+                        ):
+                            continue
 
-            instance_offset += len(instance_scores[instance_batch_idx])
+                        update_indices = instance_proposal[update_mask]
+                        instance_ids[update_indices] = instance_id
+                        if best_instance_probabilities is not None:
+                            best_instance_probabilities[update_indices] = instance_point_probabilities[update_mask].to(
+                                best_instance_probabilities.dtype
+                            )
+                    instance_scores_dict[instance_batch_idx][instance_id] = instance_score
 
-        batch["instance_segmentation"] = instance_ids
-        if self._store_instance_mask_probabilities:
-            batch["instance_probabilities"] = best_instance_probabilities
-        batch["instance_scores"] = [instance_scores_dict[batch_idx] for batch_idx in range(batch_size)]
+                instance_offset += len(instance_scores[instance_batch_idx])
+
+            batch["instance_segmentation"] = instance_ids
+            if self._store_instance_mask_probabilities:
+                batch["instance_probabilities"] = best_instance_probabilities
+            batch["instance_scores"] = [instance_scores_dict[batch_idx] for batch_idx in range(batch_size)]
 
         return batch
 
@@ -827,6 +838,12 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             ]:
                 if column in batch:
                     point_cloud[column] = batch[column].cpu().numpy()[batch_item_mask]
+
+            for dim in range(batch["instance_embeddings"].shape[1]):
+                point_cloud[f"instance_embedding_{dim}"] = (
+                    batch["instance_embeddings"].cpu().numpy().astype(np.float32)[batch_item_mask, dim]
+                )
+
             point_cloud["is_query"] = np.full(len(point_cloud), fill_value=-1, dtype=np.int32)
             instance_queries_point_cloud = PointCloud(
                 xyz[batch_item_mask][point_query_indices[tile_idx]], columns=["x", "y", "z"]

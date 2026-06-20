@@ -8,6 +8,7 @@ import re
 from typing import Any, Dict, List, Literal, NotRequired, Optional, Sequence, Tuple, Type, TypedDict, Union, cast
 
 from lightning.pytorch import LightningModule
+from lightning.pytorch.profilers import Profiler, PassThroughProfiler
 import numpy as np
 import numpy.typing as npt
 from pointtorch import PointCloud, read
@@ -83,6 +84,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             If set to :code:`None`, no downsampling is applied and the metrics are computed using the full point cloud
             resolution. Defaults to :code:`None`.
         optimizer: Optimizer type: :code:`"adam"` | :code:`"adam_w"` | :code:`"sgd"`. Defaults to :code:`"adam_w"`.
+        profiler: Pytorch lightning profiler for performance measurements. Defaults to :code:`None`.
         save_input_dir: Path of a directory in which the model inputs should be saved as files. This option is provided
             for debugging purposes and disabled by default.
         save_intermediate_results_dir: Path of a directory in which intermediate results of the model should be saved as
@@ -126,6 +128,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         metrics_device: str = "cpu",
         metrics_voxel_size: Optional[float] = None,
         optimizer: Literal["adam", "adam_w", "sgd"] = "adam_w",
+        profiler: Optional[Profiler] = None,
         save_input_dir: Optional[Union[str, Path]] = None,
         save_intermediate_results_dir: Optional[Union[str, Path]] = None,
         seed: Optional[int] = None,
@@ -145,6 +148,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         self._base_seed = seed
         self._metrics_device = metrics_device
         self._metrics_voxel_size = metrics_voxel_size
+        self._profiler = profiler or PassThroughProfiler()
 
         backbone_architectures = {
             "u_net": UNet,
@@ -488,7 +492,10 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         # thus, we have to manually empty the cache to prevent out-of-memory errors
         torch.cuda.empty_cache()
 
-        batch.update(self(points, batch["batch_indices"], batch["point_cloud_sizes"], batch, batch.get("is_in_buffer")))
+        with self._profiler.profile("forward"):
+            batch.update(
+                self(points, batch["batch_indices"], batch["point_cloud_sizes"], batch, batch.get("is_in_buffer"))
+            )
 
         loss = None
         if stage in ["train", "validate", "test"] and not (stage == "validate" and dataset_partition == "train"):
@@ -507,12 +514,14 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             )
 
         if stage != "train" or self._save_input_dir is not None:
-            batch = self.postprocess_predictions(batch, batch_idx, dataloader_idx=dataloader_idx)
+            with self._profiler.profile("postprocess_predictions"):
+                batch = self.postprocess_predictions(batch, batch_idx, dataloader_idx=dataloader_idx)
 
         self.save_inputs(batch, batch_idx, dataloader_idx=dataloader_idx)
 
         if stage != "train":
-            batch_prepared = self.prepare_predictions_for_merging(batch, dataset_partition)
+            with self._profiler.profile("prepare_predictions_for_merging"):
+                batch_prepared = self.prepare_predictions_for_merging(batch, dataset_partition)
 
             del batch
 
@@ -528,11 +537,13 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
                 if dataset_id not in self._has_prediction[dataset_partition]:
                     # initialize state and metrics if new dataset ID is encountered
-                    self._initialize_state(dataset_partition, dataset_id, dataset_size)
-                    if stage != "predict":
-                        self._initialize_metrics(dataset_partition, dataset_id)
+                    with self._profiler.profile("initialize_state"):
+                        self._initialize_state(dataset_partition, dataset_id, dataset_size)
+                        if stage != "predict":
+                            self._initialize_metrics(dataset_partition, dataset_id)
 
-            self._store_predictions(batch_prepared, dataset_partition, batch_idx)
+            with self._profiler.profile("store_predictions"):
+                self._store_predictions(batch_prepared, dataset_partition, batch_idx)
 
             for dataset_id in dataset_ids:
                 if self.prediction_finished[dataset_partition][dataset_id]:
@@ -1181,13 +1192,14 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                     ).to(cast(torch.Tensor, state_tile_dict["is_in_overlap"]).device)
 
                 state_array = getattr(self, f"state_array_{key}")
-                state_array[dataset_partition][dataset_id] = self._tile_merger(
-                    key,
-                    state_array[dataset_partition][dataset_id],
-                    state_tile_dict,
-                    extra_state_arrays=extra_state_arrays,
-                    extra_state_dicts=extra_state_dicts,
-                )
+                with self._profiler.profile("tile_merging"):
+                    state_array[dataset_partition][dataset_id] = self._tile_merger(
+                        key,
+                        state_array[dataset_partition][dataset_id],
+                        state_tile_dict,
+                        extra_state_arrays=extra_state_arrays,
+                        extra_state_dicts=extra_state_dicts,
+                    )
 
             self.save_tile_merging_intermediate_results(tile_dict, dataset_partition, dataset_id, batch_idx, i)
 
@@ -1209,24 +1221,35 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         point_cloud = self.load_point_cloud(dataset_partition, dataset_id)
 
-        xyz = point_cloud.xyz()
-        has_prediction = self._has_prediction[dataset_partition][dataset_id]
-        predicted_indices = np.flatnonzero(has_prediction)
+        with self._profiler.profile("upsample_predictions"):
+            xyz = point_cloud.xyz()
+            has_prediction = self._has_prediction[dataset_partition][dataset_id]
 
-        upsampling_indices = np.arange(len(xyz), dtype=np.int64)
-        missing_indices = np.flatnonzero(~has_prediction)
-        if len(missing_indices) > 0:
-            kd_tree = KDTree(xyz[predicted_indices])
-            _, neighbor_indices = kd_tree.query(xyz[missing_indices], k=1)
-            upsampling_indices[missing_indices] = predicted_indices[np.asarray(neighbor_indices, dtype=np.int64)]
+            missing_indices = np.flatnonzero(~has_prediction)
 
-        for key, config in self._state_array_config.items():
-            if config["is_target"]:
-                continue
-            state_array = getattr(self, f"state_array_{key}")
-            state_array[dataset_partition][dataset_id] = state_array[dataset_partition][dataset_id][upsampling_indices]
+            if missing_indices.size > 0:
+                predicted_indices = np.flatnonzero(has_prediction)
 
-        self._prediction_is_upsampled[dataset_partition][dataset_id] = True
+                if predicted_indices.size == 0:
+                    raise ValueError("Cannot upsample predictions: no predicted points available.")
+
+                kd_tree = KDTree(xyz[predicted_indices])
+                _, neighbor_indices = kd_tree.query(
+                    xyz[missing_indices],
+                    k=1,
+                    workers=-1,
+                )
+
+                source_indices = predicted_indices[np.asarray(neighbor_indices, dtype=np.intp)]
+
+                for key, config in self._state_array_config.items():
+                    if config["is_target"]:
+                        continue
+
+                    state_array = getattr(self, f"state_array_{key}")[dataset_partition][dataset_id]
+                    state_array[missing_indices] = state_array[source_indices]
+
+            self._prediction_is_upsampled[dataset_partition][dataset_id] = True
 
     def load_point_cloud(self, dataset_partition: str, dataset_id: str) -> PointCloud:
         """
@@ -1251,30 +1274,31 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         if self._input_files is None:
             raise ValueError("Input file paths must be provided when loading full point clouds is required.")
 
-        current_file_path = None
+        with self._profiler.profile("load_point_cloud"):
+            current_file_path = None
 
-        pattern_1 = rf".*{re.escape(dataset_id)}\.[a-zA-Z]+"
-        pattern_2 = None
+            pattern_1 = rf".*{re.escape(dataset_id)}\.[a-zA-Z]+"
+            pattern_2 = None
 
-        # when using LearnFromAnyTree, the dataset IDs include the name of the subset
-        if "/" in dataset_id or "\\" in dataset_id:
-            dataset_dir, dataset_name = re.split(r"[\\/]", dataset_id, maxsplit=1)
-            pattern_2 = rf".*[\\/]{re.escape(dataset_dir)}[\\/].*[\\/]{re.escape(dataset_name)}\.[a-zA-Z]+"
+            # when using LearnFromAnyTree, the dataset IDs include the name of the subset
+            if "/" in dataset_id or "\\" in dataset_id:
+                dataset_dir, dataset_name = re.split(r"[\\/]", dataset_id, maxsplit=1)
+                pattern_2 = rf".*[\\/]{re.escape(dataset_dir)}[\\/].*[\\/]{re.escape(dataset_name)}\.[a-zA-Z]+"
 
-        for file_path in cast(Sequence[Union[str, Path]], self._input_files):
-            matches = re.findall(pattern_1, str(file_path))
-            if len(matches) == 0 and pattern_2 is not None:
-                matches = re.findall(pattern_2, str(file_path))
-            if len(matches) > 0:
-                current_file_path = file_path
-                break
+            for file_path in cast(Sequence[Union[str, Path]], self._input_files):
+                matches = re.findall(pattern_1, str(file_path))
+                if len(matches) == 0 and pattern_2 is not None:
+                    matches = re.findall(pattern_2, str(file_path))
+                if len(matches) > 0:
+                    current_file_path = file_path
+                    break
 
-        if current_file_path is None:
-            raise ValueError(f"Could not find point cloud {dataset_id}")
+            if current_file_path is None:
+                raise ValueError(f"Could not find point cloud {dataset_id}")
 
-        point_cloud = read(current_file_path)
+            point_cloud = read(current_file_path)
 
-        self._point_cloud[dataset_partition][dataset_id] = point_cloud
+            self._point_cloud[dataset_partition][dataset_id] = point_cloud
 
         return point_cloud
 

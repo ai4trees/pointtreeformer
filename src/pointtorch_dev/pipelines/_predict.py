@@ -25,35 +25,45 @@ def predict(config: PredictConfig):
         config: Prediction configuration.
     """
 
+    profiler = create_lightning_profiler(config.profiler)
+
     if config.seed is not None:
         seed_everything(config.seed)
 
-    data_module = create_data_module(
-        config.dataset,
-        seed=config.seed,
-    )
+    with profiler.profile("data_module_preprocessing"):
+        data_module = create_data_module(
+            config.dataset,
+            seed=config.seed,
+        )
 
-    # add dummy class distribution to avoid errors in model constructor when model used class weighting during training
-    class_distribution = np.ones(len(data_module.class_map()))
+        # add dummy class distribution to avoid errors in model constructor when model used class weighting during training
+        class_distribution = np.ones(len(data_module.class_map()))
 
-    model = load_model_from_checkpoint(
-        config.ckpt_path,
-        model_inference_config=config.model,
-        input_files=data_module.file_paths(downsampled=False),
-        instance_segmentation_config=config.instance_segmentation,
-        invalid_instance_id=data_module.invalid_instance_id(),
-        unlabeled_class_id=data_module.unlabeled_class_id(),
-        unlabeled_instance_id=data_module.unlabeled_instance_id(),
-        class_distribution_per_labeling_type=None,
-        class_distribution=class_distribution,
-    )
-    model.eval()
+    with profiler.profile("model_loading"):
+        model = load_model_from_checkpoint(
+            config.ckpt_path,
+            model_inference_config=config.model,
+            input_files=data_module.file_paths(downsampled=False),
+            instance_segmentation_config=config.instance_segmentation,
+            invalid_instance_id=data_module.invalid_instance_id(),
+            unlabeled_class_id=data_module.unlabeled_class_id(),
+            unlabeled_instance_id=data_module.unlabeled_instance_id(),
+            class_to_id_per_labeling_type=None,
+            class_distribution_per_labeling_type=None,
+            class_aggregation_per_labeling_type=None,
+            class_distribution=class_distribution,
+            profiler=profiler,
+        )
+        model.eval()
 
-    data_loader, _ = create_prediction_data_loader(config, model, data_module, "predict", cache_dir=config.cache_dir)
+        prediction_writer = PredictionWriter(output_dir=config.output_dir, output_format=config.output_format)
 
-    prediction_writer = PredictionWriter(output_dir=config.output_dir, output_format=config.output_format)
+        torch.set_float32_matmul_precision("high")
 
-    torch.set_float32_matmul_precision("high")
+    with profiler.profile("data_loader_preprocessing"):
+        data_loader, _ = create_prediction_data_loader(
+            config, model, data_module, "predict", cache_dir=config.cache_dir
+        )
 
     trainer = Trainer(
         precision=config.precision,  # type: ignore[arg-type]
@@ -62,7 +72,7 @@ def predict(config: PredictConfig):
         benchmark=config.deterministic == "none",
         inference_mode=True,
         callbacks=[prediction_writer],
-        profiler=create_lightning_profiler(config.profiler),
+        profiler=profiler,
     )
 
     trainer.predict(model=model, dataloaders=data_loader, return_predictions=False)
