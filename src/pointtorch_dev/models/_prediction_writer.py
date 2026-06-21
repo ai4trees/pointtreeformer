@@ -71,6 +71,10 @@ class PredictionWriter(Callback):
 
         for column_name, state_key in pl_module.output_columns().items():
             prediction = getattr(pl_module, f"state_array_{state_key}")[dataset_partition][dataset_id]
+            if self._output_format in ["las", "laz"]:
+                if len(column_name) > 32:
+                    column_name = column_name.replace("prediction", "pred")
+                    column_name = column_name[:32]
             point_cloud[column_name] = prediction
 
         output_file_path = self._output_dir / f"{dataset_id}.{self._output_format}"
