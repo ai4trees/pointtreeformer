@@ -934,7 +934,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             point_aggregation=self._voxel_downsampling_point_aggregation,
             preserve_order=True,
         )
-        return point_cloud.iloc[indices], indices, voxel_indices
+        return point_cloud.iloc[indices].copy(), indices, voxel_indices
 
     def _prepare_dataset(self) -> None:
         """
@@ -1035,9 +1035,7 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         is_in_downsampled[indices] = True
 
         point_cloud["is_in_downsampled"] = is_in_downsampled
-        downsampled_index = np.full(len(point_cloud), fill_value=-1, dtype=np.int64)
-        downsampled_index[indices] = np.arange(len(indices), dtype=np.int64)
-        point_cloud["downsampled_index"] = downsampled_index
+        point_cloud["voxel_index"] = inverse_indices.astype(np.int64)
 
         file_path_full.parent.mkdir(parents=True, exist_ok=True)
         point_cloud.to(file_path_full)

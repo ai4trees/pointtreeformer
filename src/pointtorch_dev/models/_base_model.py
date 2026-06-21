@@ -1225,8 +1225,8 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         with self._profiler.profile("upsample_predictions"):
             xyz = point_cloud.xyz()
-            downsampled_index = point_cloud["downsampled_index"].to_numpy(dtype=np.int64)
-            is_in_downsampled = downsampled_index >= 0
+            downsampled_index = point_cloud["voxel_index"].to_numpy(dtype=np.int64)
+            is_in_downsampled = point_cloud["is_in_downsampled"].to_numpy(dtype=bool)
             has_prediction_downsampled = self._has_prediction[dataset_partition][dataset_id]
             has_prediction_full = np.zeros(len(point_cloud), dtype=bool)
             has_prediction_full[is_in_downsampled] = has_prediction_downsampled[downsampled_index[is_in_downsampled]]
