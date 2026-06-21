@@ -654,6 +654,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             Optional[torch.Tensor],
             List[torch.Tensor],
             Dict[str, Union[List[torch.Tensor], List[Dict[str, List[torch.Tensor]]]]],
+            List[Dict[str, int]]
         ],
     ]:
         r"""
@@ -767,6 +768,8 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         queries_list: List[List[torch.Tensor]] = []
         voxel_query_indices_list: List[Optional[List[torch.Tensor]]] = []
 
+        num_queries_per_initializer = [{} for _ in range(batch_size)]
+
         for query_initializer_type, query_initializer, semantic_masking_head in zip(
             self.query_initializer_types, self.query_initializers, self.query_initializer_semantic_masking
         ):
@@ -840,6 +843,12 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
                 )
             else:
                 raise ValueError(f"Unknown query initializer type: {query_initializer_type}")
+
+            for batch_idx in range(batch_size):
+                num_queries_per_initializer[batch_idx][query_initializer_type] = num_queries_per_initializer[
+                    batch_idx
+                ].get(query_initializer_type, 0) + (len(queries[batch_idx]) - self.num_classes)
+
             queries_list.append(queries)
             voxel_query_indices_list.append(voxel_query_indices)
 
@@ -875,6 +884,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             "voxel_to_point": voxel_to_point,
             "point_to_voxel": selected_indices,
             "voxel_query_indices": voxel_query_indices,
+            "num_queries_per_initializer": num_queries_per_initializer,
         }
 
     def remap_target(

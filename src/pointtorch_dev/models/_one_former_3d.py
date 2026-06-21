@@ -811,6 +811,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             offset = 0 if idx == 0 else point_cloud_boundaries[idx - 1]
             point_to_voxel_per_batch_item.append(point_to_voxel[batch_indices_voxel == idx] - offset)
 
+        num_queries_per_initializer = batch["oneformer_3d"]["num_queries_per_initializer"]
+
         # all query indices on voxel level
         voxel_query_indices = batch["oneformer_3d"]["voxel_query_indices"]
         # query indices on point level
@@ -845,10 +847,22 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 )
 
             point_cloud["is_query"] = np.full(len(point_cloud), fill_value=-1, dtype=np.int32)
+            query_type = np.full(len(point_query_indices[tile_idx]), fill_value=-1, dtype=np.int32)
+
+            start_idx = 0
+            for query_initializer_idx, num_queries in enumerate(num_queries_per_initializer[tile_idx].values()):
+                query_type[start_idx : start_idx + num_queries] = query_initializer_idx
+                start_idx += num_queries
+
+            query_type_full = np.full(len(point_cloud), fill_value=-1, dtype=np.int32)
+            query_type_full[point_query_indices[tile_idx]] = query_type
+            point_cloud["query_type"] = query_type_full
+
             instance_queries_point_cloud = PointCloud(
                 xyz[batch_item_mask][point_query_indices[tile_idx]], columns=["x", "y", "z"]
             )
             instance_queries_point_cloud["point_idx"] = point_query_indices[tile_idx]
+            instance_queries_point_cloud["query_type"] = query_type
             instance_queries_point_cloud["instance_id"] = np.full(
                 len(instance_queries_point_cloud), fill_value=-1, dtype=np.int32
             )
