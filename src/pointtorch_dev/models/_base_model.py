@@ -169,8 +169,6 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         self._has_prediction: Dict[str, Dict[str, np.ndarray]] = {}
         # stores whether a downsampled point was covered by the center area of any processed tile
         self._has_prediction_in_center: Dict[str, Dict[str, np.ndarray]] = {}
-        # stores whether a full-resolution point was covered by the center area of any processed tile
-        self._has_prediction_in_center_full: Dict[str, Dict[str, np.ndarray]] = {}
         self._prediction_is_upsampled: Dict[str, Dict[str, bool]] = {}
         self.prediction_finished: Dict[str, Dict[str, bool]] = {}
 
@@ -531,14 +529,23 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
             for dataset_id in dataset_ids:
                 if stage == "predict":
-                    dataset_size = len(self.load_point_cloud(dataset_partition, dataset_id))
+                    full_resolution_dataset_size = len(self.load_point_cloud(dataset_partition, dataset_id))
+                    downsampled_dataset_size = cast(int, dataloader.dataset_size(dataset_id))
                 else:
-                    dataset_size = cast(int, dataloader.dataset_size(dataset_id))
+                    full_resolution_dataset_size = cast(int, dataloader.dataset_size(dataset_id))
+                    downsampled_dataset_size = self.load_point_cloud(dataset_partition, dataset_id)[
+                        "is_in_downsampled"
+                    ].sum()
 
                 if dataset_id not in self._has_prediction[dataset_partition]:
                     # initialize state and metrics if new dataset ID is encountered
                     with self._profiler.profile("initialize_state"):
-                        self._initialize_state(dataset_partition, dataset_id, dataset_size)
+                        self._initialize_state(
+                            dataset_partition,
+                            dataset_id,
+                            full_resolution_dataset_size,
+                            downsampled_dataset_size,
+                        )
                         if stage != "predict":
                             self._initialize_metrics(dataset_partition, dataset_id)
 
@@ -665,7 +672,8 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         self,
         dataset_partition: Literal["train", "val", "test", "predict"],
         dataset_id: str,
-        dataset_size: int,
+        full_resolution_dataset_size: int,
+        downsampled_dataset_size: Optional[int] = None,
     ) -> None:
         """
         Initializes state arrays and dictionaries for storing the predictions and targets of the model for the point
@@ -676,12 +684,17 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             dataset_partition: Subset the point cloud to be processed belongs to: :code:`"train"` | :code:`"val"` |
                 :code:`"test"` | :code:`"predict"`.
             dataset_id: Unique identifier of the point cloud to be processed.
-            dataset_size: Number of points in the point cloud to be processed.
+            full_resolution_dataset_size: Number of points in the full-resolution point cloud to be processed.
+            downsampled_dataset_size: Number of points in the corresponding downsampled point cloud. If not specified,
+                defaults to the full-resolution size.
         """
 
-        self._has_prediction[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
-        self._has_prediction_in_center[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
-        self._has_prediction_in_center_full[dataset_partition][dataset_id] = np.zeros((dataset_size,), dtype=bool)
+        downsampled_dataset_size = downsampled_dataset_size or full_resolution_dataset_size
+
+        self._has_prediction[dataset_partition][dataset_id] = np.zeros((downsampled_dataset_size,), dtype=bool)
+        self._has_prediction_in_center[dataset_partition][dataset_id] = np.zeros(
+            (downsampled_dataset_size,), dtype=bool
+        )
         self._prediction_is_upsampled[dataset_partition][dataset_id] = False
         self.prediction_finished[dataset_partition][dataset_id] = False
 
@@ -695,8 +708,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 # the state array already has been initialized
                 continue
 
+            state_array_size = full_resolution_dataset_size if config["is_target"] else downsampled_dataset_size
             state_array[dataset_partition][dataset_id] = np.full(
-                (dataset_size,), fill_value=config["default"], dtype=config["dtype"]
+                (state_array_size,), fill_value=config["default"], dtype=config["dtype"]
             )
 
         for key in self._state_dict_config:
@@ -716,7 +730,6 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         self._has_prediction = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self._has_prediction_in_center = {"train": {}, "val": {}, "test": {}, "predict": {}}
-        self._has_prediction_in_center_full = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self._prediction_is_upsampled = {"train": {}, "val": {}, "test": {}, "predict": {}}
         self.prediction_finished = {"train": {}, "val": {}, "test": {}, "predict": {}}
 
@@ -772,14 +785,12 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                         self._point_cloud[dataset_partition].pop(dataset_id, None)
                         self._has_prediction[dataset_partition].pop(dataset_id)
                         self._has_prediction_in_center[dataset_partition].pop(dataset_id)
-                        self._has_prediction_in_center_full[dataset_partition].pop(dataset_id)
                         self._prediction_is_upsampled[dataset_partition].pop(dataset_id)
                         self.prediction_finished[dataset_partition].pop(dataset_id)
             else:
                 self._point_cloud[dataset_partition] = {}
                 self._has_prediction[dataset_partition] = {}
                 self._has_prediction_in_center[dataset_partition] = {}
-                self._has_prediction_in_center_full[dataset_partition] = {}
                 self._prediction_is_upsampled[dataset_partition] = {}
                 self.prediction_finished[dataset_partition] = {}
 
@@ -972,7 +983,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             output_batch["is_last_tile_of_dataset"] = batch["is_last_tile_of_dataset"]
 
         # keys which are needed for merging predictions
-        predicted_keys = ["is_in_center", "indices"]
+        predicted_keys = ["is_in_center", "downsampled_indices"]
         # keys which are needed for merging targets on the fill resolution
         full_resolution_keys = ["is_in_center", "indices"]
         for key in ["is_in_overlap", "is_in_buffer", "instance_is_swapped"]:
@@ -1135,25 +1146,14 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         """
 
         for i, dataset_id in enumerate(cast(List[str], batch_interpolated["dataset_id"])):
-            point_indices = cast(torch.Tensor, batch_interpolated["indices"][i]).detach().cpu().numpy()
+            point_indices = cast(torch.Tensor, batch_interpolated["downsampled_indices"][i]).detach().cpu().numpy()
             is_in_center = cast(torch.Tensor, batch_interpolated["is_in_center"][i]).detach().cpu().numpy()
-            point_indices_full = cast(torch.Tensor, batch_interpolated["indices_full"][i]).detach().cpu().numpy()
-            is_in_center_full = cast(torch.Tensor, batch_interpolated["is_in_center_full"][i]).detach().cpu().numpy()
             self._has_prediction[dataset_partition][dataset_id][point_indices] = True
             self._has_prediction_in_center[dataset_partition][dataset_id][point_indices[is_in_center]] = True
-            self._has_prediction_in_center_full[dataset_partition][dataset_id][
-                point_indices_full[is_in_center_full]
-            ] = True
-
-            if dataset_partition == "predict":
-                self.prediction_finished[dataset_partition][dataset_id] = cast(
-                    bool,
-                    cast(torch.Tensor, batch_interpolated["is_last_tile_of_dataset"][i]).item(),
-                )
-            else:
-                self.prediction_finished[dataset_partition][dataset_id] = cast(
-                    bool, self._has_prediction_in_center_full[dataset_partition][dataset_id].all()
-                )
+            self.prediction_finished[dataset_partition][dataset_id] = cast(
+                bool,
+                cast(torch.Tensor, batch_interpolated["is_last_tile_of_dataset"][i]).item(),
+            )
 
             extra_state_arrays = {}
             extra_state_dicts = {}
@@ -1181,15 +1181,17 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                             state_tile_dict[optional_key] = tile_dict[full_key]
                     state_tile_dict[key] = tile_dict[f"{key}_full"]
 
-                if "is_in_overlap" in state_tile_dict:
-                    point_indices = cast(torch.Tensor, state_tile_dict["indices"]).cpu().numpy()
-                    is_in_overlap = cast(torch.Tensor, state_tile_dict["is_in_overlap"]).cpu().numpy()
+                else:
+                    state_tile_dict["indices"] = tile_dict["downsampled_indices"]
+                    if "is_in_overlap" in state_tile_dict:
+                        point_indices = cast(torch.Tensor, state_tile_dict["indices"]).cpu().numpy()
+                        is_in_overlap = cast(torch.Tensor, state_tile_dict["is_in_overlap"]).cpu().numpy()
 
-                    state_tile_dict["is_in_overlap"] = torch.from_numpy(
-                        np.logical_and(
-                            is_in_overlap, self._has_prediction[dataset_partition][dataset_id][point_indices]
-                        )
-                    ).to(cast(torch.Tensor, state_tile_dict["is_in_overlap"]).device)
+                        state_tile_dict["is_in_overlap"] = torch.from_numpy(
+                            np.logical_and(
+                                is_in_overlap, self._has_prediction[dataset_partition][dataset_id][point_indices]
+                            )
+                        ).to(cast(torch.Tensor, state_tile_dict["is_in_overlap"]).device)
 
                 state_array = getattr(self, f"state_array_{key}")
                 with self._profiler.profile("tile_merging"):
@@ -1223,12 +1225,18 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         with self._profiler.profile("upsample_predictions"):
             xyz = point_cloud.xyz()
-            has_prediction = self._has_prediction[dataset_partition][dataset_id]
+            downsampled_index = point_cloud["downsampled_index"].to_numpy(dtype=np.int64)
+            is_in_downsampled = downsampled_index >= 0
+            has_prediction_downsampled = self._has_prediction[dataset_partition][dataset_id]
+            has_prediction_full = np.zeros(len(point_cloud), dtype=bool)
+            has_prediction_full[is_in_downsampled] = has_prediction_downsampled[downsampled_index[is_in_downsampled]]
 
-            missing_indices = np.flatnonzero(~has_prediction)
+            source_prediction_indices = np.full(len(point_cloud), fill_value=-1, dtype=np.int64)
+            source_prediction_indices[has_prediction_full] = downsampled_index[has_prediction_full]
 
+            missing_indices = np.flatnonzero(~has_prediction_full)
             if missing_indices.size > 0:
-                predicted_indices = np.flatnonzero(has_prediction)
+                predicted_indices = np.flatnonzero(has_prediction_full)
 
                 if predicted_indices.size == 0:
                     raise ValueError("Cannot upsample predictions: no predicted points available.")
@@ -1239,15 +1247,16 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                     k=1,
                     workers=-1,
                 )
+                source_prediction_indices[missing_indices] = downsampled_index[
+                    predicted_indices[np.asarray(neighbor_indices, dtype=np.intp).reshape(-1)]
+                ]
 
-                source_indices = predicted_indices[np.asarray(neighbor_indices, dtype=np.intp)]
+            for key, config in self._state_array_config.items():
+                if config["is_target"]:
+                    continue
 
-                for key, config in self._state_array_config.items():
-                    if config["is_target"]:
-                        continue
-
-                    state_array = getattr(self, f"state_array_{key}")[dataset_partition][dataset_id]
-                    state_array[missing_indices] = state_array[source_indices]
+                state_array_dict = getattr(self, f"state_array_{key}")[dataset_partition]
+                state_array_dict[dataset_id] = state_array_dict[dataset_id][source_prediction_indices]
 
             self._prediction_is_upsampled[dataset_partition][dataset_id] = True
 
@@ -1397,15 +1406,17 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         tile_full_output_path = base_path / f"tile_full_{batch_idx}_{tile_idx}.{output_format}"
         merged_output_path = base_path / f"merged_{batch_idx}_{tile_idx}.{output_format}"
 
-        xyz = self.load_point_cloud(dataset_partition, dataset_id).xyz()
+        point_cloud = self.load_point_cloud(dataset_partition, dataset_id)
+        xyz = point_cloud.xyz()
+        downsampled_index = point_cloud["downsampled_index"].to_numpy(dtype=np.int64)
 
-        tile_xyz = xyz[tile_dict["indices"].cpu().numpy()]
+        tile_xyz = xyz[np.isin(downsampled_index, tile_dict["downsampled_indices"].cpu().numpy())]
         tile_full_xyz = xyz[tile_dict["indices_full"].cpu().numpy()]
 
         tile_point_cloud = PointCloud(tile_xyz, columns=["x", "y", "z"])
         tile_full_point_cloud = PointCloud(tile_full_xyz, columns=["x", "y", "z"])
         has_prediction = self._has_prediction[dataset_partition][dataset_id]
-        merged_point_cloud = PointCloud(xyz[has_prediction], columns=["x", "y", "z"])
+        merged_point_cloud = PointCloud(xyz[np.isin(downsampled_index, np.flatnonzero(has_prediction))], columns=["x", "y", "z"])
 
         if "instance_segmentation_target" in tile_dict:
             tile_point_cloud["instance_segmentation_target"] = tile_dict["instance_segmentation_target"].cpu().numpy()

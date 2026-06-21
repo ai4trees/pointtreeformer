@@ -570,8 +570,13 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                     self._instance_shapes = np.full((num_instances, len(self._instance_shape_columns)), np.nan)
                     self._instance_tiles = cast(List[List[Tuple[int, int]]], [[] for _ in range(num_instances)])
                     all_instance_tiles: List[List[Tuple[int, int]]] = [[] for _ in range(num_instances)]
-            self._tile_columns = [*point_cloud.columns, "point_indices"]
-            tile_point_dtype = point_cloud.structured_dtype(extra_fields=[("point_indices", np.dtype(np.int64))])
+            self._tile_columns = [*point_cloud.columns, "point_indices", "downsampled_point_indices"]
+            tile_point_dtype = point_cloud.structured_dtype(
+                extra_fields=[
+                    ("point_indices", np.dtype(np.int64)),
+                    ("downsampled_point_indices", np.dtype(np.int64)),
+                ]
+            )
             tile_index_dtype = np.dtype(
                 [("tile_x", np.int64), ("tile_y", np.int64), ("start", np.int64), ("end", np.int64)]
             )
@@ -602,8 +607,10 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                     tile = cast(PointCloud, point_cloud.iloc[point_indices].copy())
                     if "full_resolution_index" in tile.columns:
                         tile["point_indices"] = tile["full_resolution_index"].to_numpy(dtype=np.int64)
-                    else:
+                        tile["downsampled_point_indices"] = point_indices
+                    else:  # "downsampled_index" should be in tile columns
                         tile["point_indices"] = point_indices
+                        tile["downsampled_point_indices"] = tile["downsampled_index"].to_numpy(dtype=np.int64)
                     tile.identifier = self._point_cloud_identifier("tile", (tile_idx[0], tile_idx[1]))
 
                     tile_array = tile.to_structured_array(dtype=tile_point_dtype)
@@ -920,24 +927,6 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         else:
             mask = np.ones(len(point_cloud), dtype=bool)
 
-        # The voxel grid used for point cloud downsampling is not guaranteed to align
-        # with tile boundaries. As a result, a voxel may contain points both inside
-        # and outside a tile's center region, while the selected representative point
-        # lies outside the center region.
-        #
-        # Consequently, after downsampling, some tiles may contain no points in their
-        # center region even though relevant points existed before downsampling.
-        #
-        # During inference, such tiles must still be processed to ensure predictions
-        # cover the full-resolution point cloud.
-        if (
-            self._mask_column is not None
-            and self._stage != "train"
-            and is_in_buffer is not None
-            and mask[~is_in_buffer].sum() == 0
-        ):
-            mask = np.ones(len(point_cloud), dtype=bool)
-
         if self._max_points_per_tile is not None and mask.sum() > self._max_points_per_tile:
             center_points_masked = is_in_center[mask]
             center_points_to_draw = math.ceil(
@@ -1126,11 +1115,26 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         """
         query_point = query_point.reshape(1, -1).astype(np.float32)
 
-        if is_in_buffer is not None and mask[~is_in_buffer].sum() == 0 or mask.sum() == 0:
+        # The voxel grid used for point cloud downsampling is not guaranteed to align
+        # with tile boundaries. As a result, a voxel may contain points both inside
+        # and outside a tile's center region, while the selected representative point
+        # lies outside the center region.
+        #
+        # Consequently, after downsampling, some tiles may contain no points in their
+        # center region even though relevant points existed before downsampling.
+        #
+        # During inference, such tiles must still be processed to ensure predictions
+        # cover the full-resolution point cloud.
+        is_empty_tile = mask.sum() == 0
+        if self._stage == "train" and is_in_buffer is not None:
+            is_empty_tile = is_empty_tile or mask[~is_in_buffer].sum() == 0
+
+        if is_empty_tile:
             empty_tile: Dict[str, Union[str, npt.NDArray, Dict[int, float]]] = {
                 "points": np.empty((0, 3), dtype=np.float32),
                 "tile_center": query_point,
                 "indices": np.empty((0,), dtype=np.int64),
+                "downsampled_indices": np.empty((0,), dtype=np.int64),
             }
             return empty_tile
 
@@ -1166,6 +1170,7 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
             tile[f"points{suffix}"] = _point_cloud[self._columns].to_numpy(dtype=np.float32)
             tile[f"indices{suffix}"] = _point_cloud["point_indices"].to_numpy(dtype=np.int64)
+            tile[f"downsampled_indices{suffix}"] = _point_cloud["downsampled_point_indices"].to_numpy(dtype=np.int64)
             tile[f"is_in_center{suffix}"] = _is_in_center
             if _is_in_overlap is not None:
                 tile[f"is_in_overlap{suffix}"] = _is_in_overlap

@@ -654,7 +654,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             Optional[torch.Tensor],
             List[torch.Tensor],
             Dict[str, Union[List[torch.Tensor], List[Dict[str, List[torch.Tensor]]]]],
-            List[Dict[str, int]]
+            List[Dict[str, int]],
         ],
     ]:
         r"""
