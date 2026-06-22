@@ -128,15 +128,24 @@ class ForestFormer3DQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     num_instance_queries: int = MISSING
     semantic_masking_head: Optional[str] = None
     target_classes: Optional[List[str]] = None
-    adaptive_num_instance_queries: bool = False
     terrain_classes: Optional[List[str]] = None
     understory_classes: Optional[List[str]] = None
     min_num_instance_queries: Optional[int] = None
     max_num_instance_queries: Optional[int] = None
+    num_understory_queries: Optional[int] = None
+    num_overstory_queries: Optional[int] = None
+    adaptive_num_overstory_queries: bool = False
     understory_density_min_height: Optional[float] = None
     understory_density_max_height: Optional[float] = None
+    understory_max_height: Optional[float] = None
     understory_density_grid_size: Optional[float] = None
-    fps_distance_metric: Literal["euclidean", "cosine"] = "euclidean"
+    overstory_crown_top_grid_size: float = 0.2
+    overstory_min_distance_crown_tops: float = 2
+    overstory_min_points_crown_detection: float = 50
+    overstory_min_tree_height: float = 2.5
+    overstory_smooth_canopy_height_model: bool = True
+    overstory_smooth_sigma: float = 1
+    fps_distance_metric: str = "euclidean"
     discriminative_loss_weight: float = 1.0
     bisemantic_loss_weight: float = 1.0
 
