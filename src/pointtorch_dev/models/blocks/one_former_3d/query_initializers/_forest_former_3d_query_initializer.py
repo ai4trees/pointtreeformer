@@ -143,7 +143,9 @@ class ForestFormer3DQueryInitializer(nn.Module):
                 + "Available metrics: 'euclidean', 'cosine'."
             )
 
-        self._adaptive_num_instance_queries = (min_num_instance_queries is not None) or (max_num_instance_queries is not None)
+        self._adaptive_num_instance_queries = (min_num_instance_queries is not None) or (
+            max_num_instance_queries is not None
+        )
         if self._adaptive_num_instance_queries and (
             min_num_instance_queries is None or max_num_instance_queries is None
         ):
@@ -206,9 +208,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
                 )
             if understory_max_height < 0:
                 raise ValueError("understory_max_height must be non-negative.")
-            if not adaptive_num_overstory_queries and (
-                num_overstory_queries is None or num_overstory_queries < 0
-            ):
+            if not adaptive_num_overstory_queries and (num_overstory_queries is None or num_overstory_queries < 0):
                 raise ValueError(
                     "num_overstory_queries must be provided and non-negative when using understory/overstory sampling."
                 )
