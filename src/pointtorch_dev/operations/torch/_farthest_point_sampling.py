@@ -2,9 +2,10 @@
 
 __all__ = ["farthest_point_sampling"]
 
-from typing import Optional
+from typing import Literal, Optional
 
 import torch
+import torch.nn.functional as F
 
 from pointtorch.operations.torch import knn_search
 
@@ -14,6 +15,7 @@ def farthest_point_sampling(
     k: int,
     initialization: Optional[torch.Tensor] = None,
     include_initialization_in_output: bool = True,
+    distance_metric: Literal["euclidean", "cosine"] = "euclidean",
 ):
     """
     Selects a subset of points using farthest point sampling (FPS). Starting from an optional set of initialization
@@ -26,6 +28,7 @@ def farthest_point_sampling(
         initialization: Indices of points that are treated as already selected before FPS starts. These points are
             included in the returned indices and are not counted towards :code:`k`.
         include_initialization_in_output: Whether the initialization indices should be included in the output.
+        distance_metric: Distance metric used to determine the farthest point: :code:`"euclidean"` | :code:`"cosine"`.
 
     Returns:
         Indices of the selected points.
@@ -42,6 +45,8 @@ def farthest_point_sampling(
         | :math:`I` = number of initialization points
         | :math:`K' = min(k, N - I)` = number of sampled points
     """
+    if distance_metric not in ("euclidean", "cosine"):
+        raise ValueError(f"Unsupported distance metric '{distance_metric}'. Available metrics: 'euclidean', 'cosine'.")
 
     if initialization is not None:
         if len(initialization) > len(points):
@@ -59,17 +64,22 @@ def farthest_point_sampling(
 
         centers = points[is_center]
 
-        _, distances_to_nearest_center = knn_search(
-            centers,
-            points,
-            torch.zeros(len(centers), dtype=torch.long, device=points.device),
-            torch.zeros(len(points), dtype=torch.long, device=points.device),
-            torch.tensor([len(centers)], dtype=torch.long, device=points.device),
-            torch.tensor([len(points)], dtype=torch.long, device=points.device),
-            k=1,
-            return_sorted=False,
-        )
-        distances_to_nearest_center = distances_to_nearest_center.squeeze(-1)
+        if distance_metric == "euclidean":
+            _, distances_to_nearest_center = knn_search(
+                centers,
+                points,
+                torch.zeros(len(centers), dtype=torch.long, device=points.device),
+                torch.zeros(len(points), dtype=torch.long, device=points.device),
+                torch.tensor([len(centers)], dtype=torch.long, device=points.device),
+                torch.tensor([len(points)], dtype=torch.long, device=points.device),
+                k=1,
+                return_sorted=False,
+            )
+            distances_to_nearest_center = distances_to_nearest_center.squeeze(-1)
+        else:
+            normalized_centers = F.normalize(centers, dim=1)
+            normalized_points = F.normalize(points, dim=1)
+            distances_to_nearest_center = (1 - normalized_points @ normalized_centers.T).min(dim=1).values
     else:
         distances_to_nearest_center = torch.full(
             (len(points),), fill_value=torch.inf, device=device, dtype=points.dtype
@@ -81,10 +91,14 @@ def farthest_point_sampling(
         is_center[farthest_point] = True
 
         # Recalculate distances from all points to the new center
-        new_distances = torch.minimum(
-            torch.linalg.norm(points - points[farthest_point], dim=1),  # pylint: disable=not-callable
-            distances_to_nearest_center,
-        )
+        if distance_metric == "euclidean":
+            point_distances = torch.linalg.norm(points - points[farthest_point], dim=1)  # pylint: disable=not-callable
+        else:
+            normalized_center = F.normalize(points[farthest_point].unsqueeze(0), dim=1)
+            normalized_points = F.normalize(points, dim=1)
+            point_distances = 1 - (normalized_points @ normalized_center.T).squeeze(1)
+
+        new_distances = torch.minimum(point_distances, distances_to_nearest_center)
         distances_to_nearest_center = new_distances
 
     if not include_initialization_in_output and initialization is not None:
