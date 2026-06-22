@@ -159,7 +159,6 @@ class ForestFormer3DQueryInitializer(nn.Module):
             num_understory_queries is not None
             or num_overstory_queries is not None
             or understory_max_height is not None
-            or adaptive_num_overstory_queries
         )
         self._fps_distance_metric = fps_distance_metric
         self._min_num_understory_queries = min_num_understory_queries
@@ -220,19 +219,19 @@ class ForestFormer3DQueryInitializer(nn.Module):
                     "num_understory_queries must be provided and non-negative when adaptive understory query counts "
                     + "are not configured."
                 )
-            if adaptive_num_overstory_queries:
-                self._crown_top_counter = CrownTopQueryInitializer(
-                    input_channels=1,
-                    embedding_dim=1,
-                    num_classes=1,
-                    grid_size=overstory_crown_top_grid_size,
-                    min_distance_crown_tops=overstory_min_distance_crown_tops,
-                    min_points_crown_detection=overstory_min_points_crown_detection,
-                    min_tree_height=overstory_min_tree_height,
-                    smooth_canopy_height_model=overstory_smooth_canopy_height_model,
-                    smooth_sigma=overstory_smooth_sigma,
-                    include_crown_data_in_query=False,
-                )
+        if adaptive_num_overstory_queries:
+            self._crown_top_counter = CrownTopQueryInitializer(
+                input_channels=1,
+                embedding_dim=1,
+                num_classes=1,
+                grid_size=overstory_crown_top_grid_size,
+                min_distance_crown_tops=overstory_min_distance_crown_tops,
+                min_points_crown_detection=overstory_min_points_crown_detection,
+                min_tree_height=overstory_min_tree_height,
+                smooth_canopy_height_model=overstory_smooth_canopy_height_model,
+                smooth_sigma=overstory_smooth_sigma,
+                include_crown_data_in_query=False,
+            )
 
         self.query_projection = nn.Sequential(
             nn.Linear(input_channels, embedding_dim),
@@ -569,7 +568,11 @@ class ForestFormer3DQueryInitializer(nn.Module):
         elif self._use_height_stratification:
             understory_query_counts = torch.full(
                 (batch_size,),
-                fill_value=cast(int, self._num_understory_queries),
+                fill_value=(
+                    cast(int, self._num_understory_queries)
+                    if self._num_understory_queries is not None
+                    else self.num_instance_queries
+                ),
                 dtype=torch.long,
                 device=device,
             )
@@ -607,13 +610,25 @@ class ForestFormer3DQueryInitializer(nn.Module):
                     int(point_cloud_sizes[batch_idx].item()), dtype=torch.long, device=device
                 )[batch_filter_mask]
                 batch_xyz = cast(List[torch.Tensor], xyz_list)[batch_idx].cpu().numpy().astype(np.float32)
-                overstory_query_counts[batch_idx] = self._compute_num_overstory_queries(
-                    batch_xyz[filtered_indices_batch_item.cpu().numpy()]
-                )
+                if self._use_height_stratification:
+                    batch_heights = cast(List[npt.NDArray[np.float32]], heights_above_terrain_list)[batch_idx]
+                    filtered_heights = torch.from_numpy(batch_heights).to(device=device)[filtered_indices_batch_item]
+                    overstory_candidate_indices = filtered_indices_batch_item[
+                        filtered_heights >= cast(float, self._understory_max_height)
+                    ]
+                    candidate_xyz = batch_xyz[overstory_candidate_indices.cpu().numpy()]
+                else:
+                    candidate_xyz = batch_xyz[filtered_indices_batch_item.cpu().numpy()]
+
+                overstory_query_counts[batch_idx] = self._compute_num_overstory_queries(candidate_xyz)
 
         total_query_counts = understory_query_counts + overstory_query_counts
         non_empty_batch_items = filtered_point_cloud_sizes != 0
-        if self._adaptive_num_instance_queries or self._use_height_stratification:
+        if (
+            self._adaptive_num_instance_queries
+            or self._use_height_stratification
+            or self._adaptive_num_overstory_queries
+        ):
             non_empty_batch_items = torch.logical_and(non_empty_batch_items, total_query_counts > 0)
 
         num_non_empty_batch_items = int(non_empty_batch_items.sum().item())
@@ -628,6 +643,9 @@ class ForestFormer3DQueryInitializer(nn.Module):
             and not self._use_height_stratification
         )
         if use_fast_fps:
+            fast_fps_mask = non_empty_batch_items[filtered_batch_indices]
+            fast_fps_indices = filtered_indices[fast_fps_mask]
+            fast_fps_batch_indices = filtered_batch_indices[fast_fps_mask]
             sampling_ratios = torch.minimum(
                 total_query_counts[non_empty_batch_items].to(torch.float)
                 / filtered_point_cloud_sizes[non_empty_batch_items].to(torch.float),
@@ -635,11 +653,11 @@ class ForestFormer3DQueryInitializer(nn.Module):
             )
 
             selected_indices_torch = fps(
-                instance_embeddings[filtered_indices],
-                cast(torch.Tensor, make_labels_consecutive(filtered_batch_indices)),
+                instance_embeddings[fast_fps_indices],
+                cast(torch.Tensor, make_labels_consecutive(fast_fps_batch_indices)),
                 ratio=sampling_ratios,
             )
-            selected_indices_torch = filtered_indices[selected_indices_torch]
+            selected_indices_torch = fast_fps_indices[selected_indices_torch]
 
             num_samples_per_batch_item = torch.bincount(batch_indices[selected_indices_torch], minlength=batch_size)
             instance_queries = self.query_projection(backbone_features[selected_indices_torch])
@@ -705,7 +723,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
                 selected_indices_batch_item = self._sample_candidate_indices(
                     batch_instance_embeddings,
                     filtered_indices_batch_item,
-                    int(understory_query_counts[batch_idx].item()),
+                    int(total_query_counts[batch_idx].item()),
                     initialization=initialization,
                 )
 
