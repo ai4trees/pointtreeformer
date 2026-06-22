@@ -130,8 +130,8 @@ class ForestFormer3DQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     target_classes: Optional[List[str]] = None
     terrain_classes: Optional[List[str]] = None
     understory_classes: Optional[List[str]] = None
-    min_num_instance_queries: Optional[int] = None
-    max_num_instance_queries: Optional[int] = None
+    min_num_understory_queries: Optional[int] = None
+    max_num_understory_queries: Optional[int] = None
     num_understory_queries: Optional[int] = None
     num_overstory_queries: Optional[int] = None
     adaptive_num_overstory_queries: bool = False

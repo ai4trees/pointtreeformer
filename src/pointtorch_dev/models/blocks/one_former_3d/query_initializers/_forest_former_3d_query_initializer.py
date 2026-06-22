@@ -26,12 +26,13 @@ class ForestFormer3DQueryInitializer(nn.Module):
     1. Standard FPS over all candidate points.
     2. Stratified sampling where sampling is separated by understory and overstory layer. 
     
-    The approaches can be combined with adaptive sampling strategies:
-    1. Adaptive sampling where the number of queries is adjusted to the estimated understory density. This can be
-       combined with both sampling modes. For stratified sampling, only the number of understory samples is adjusted to
-       the understory density, while keeping the number of samples from the overstory layer constant.
-    2. Adaptive sampling where the number of queries is adjusted to the number of detected crown tops. This can only be
-       used together with stratified sampling.
+    Both approaches can be combined with adaptive sampling strategies:
+    1. Adaptive sampling where the number of queries is adjusted to the estimated understory density. For stratified
+        sampling, this adjusts only the samples from the understory layer, while keeping the number of samples from
+        the overstory layer constant.
+    2. Adaptive sampling where the number of queries is adjusted to the number of detected crown tops. For stratified
+        sampling, this adjusts only the samples from the overstory layer, while keeping the number of samples from
+        the understory layer constant.
 
     Args:
         input_channels: Number of input feature channels.
@@ -45,9 +46,9 @@ class ForestFormer3DQueryInitializer(nn.Module):
         terrain_classes: Names of semantic classes whose points are used to construct the terrain model.
         understory_classes: Optional semantic classes to consider when computing understory density. If omitted,
             :code:`target_classes` are used when available and otherwise all points are considered.
-        min_num_instance_queries: Minimum number of instance/understory queries when adaptive query allocation based on
+        min_num_understory_queries: Minimum number of instance/understory queries when adaptive query allocation based on
             understory density is enabled.
-        max_num_instance_queries: Maximum number of instance/understory queries when adaptive query allocation based on
+        max_num_understory_queries: Maximum number of instance/understory queries when adaptive query allocation based on
             understory density is enabled.
         num_understory_queries: Fixed number of queries to sample below :code:`understory_max_height`. Ignored when
             adaptive understory query counts are enabled.
@@ -73,7 +74,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
     Raises:
         ValueError: If target, terrain, or understory classes are configured without :code:`class_to_id`.
         ValueError: If an invalid FPS distance metric is specified.
-        ValueError: If only one of :code:`min_num_instance_queries` and :code:`max_num_instance_queries` is set.
+        ValueError: If only one of :code:`min_num_understory_queries` and :code:`max_num_understory_queries` is set.
         ValueError: If the adaptive query-count configuration is incomplete or invalid.
         ValueError: If the stratified understory/overstory configuration is incomplete or invalid.
     """
@@ -89,8 +90,8 @@ class ForestFormer3DQueryInitializer(nn.Module):
         target_classes: Optional[List[str]] = None,
         terrain_classes: Optional[List[str]] = None,
         understory_classes: Optional[List[str]] = None,
-        min_num_instance_queries: Optional[int] = None,
-        max_num_instance_queries: Optional[int] = None,
+        min_num_understory_queries: Optional[int] = None,
+        max_num_understory_queries: Optional[int] = None,
         num_understory_queries: Optional[int] = None,
         num_overstory_queries: Optional[int] = None,
         adaptive_num_overstory_queries: bool = False,
@@ -143,14 +144,14 @@ class ForestFormer3DQueryInitializer(nn.Module):
                 + "Available metrics: 'euclidean', 'cosine'."
             )
 
-        self._adaptive_num_instance_queries = (min_num_instance_queries is not None) or (
-            max_num_instance_queries is not None
+        self._adaptive_num_instance_queries = (min_num_understory_queries is not None) or (
+            max_num_understory_queries is not None
         )
         if self._adaptive_num_instance_queries and (
-            min_num_instance_queries is None or max_num_instance_queries is None
+            min_num_understory_queries is None or max_num_understory_queries is None
         ):
             raise ValueError(
-                "min_num_instance_queries and max_num_instance_queries must be specified together if either is set."
+                "min_num_understory_queries and max_num_understory_queries must be specified together if either is set."
             )
 
         self.num_instance_queries = num_instance_queries
@@ -161,8 +162,8 @@ class ForestFormer3DQueryInitializer(nn.Module):
             or adaptive_num_overstory_queries
         )
         self._fps_distance_metric = fps_distance_metric
-        self._min_num_instance_queries = min_num_instance_queries
-        self._max_num_instance_queries = max_num_instance_queries
+        self._min_num_understory_queries = min_num_understory_queries
+        self._max_num_understory_queries = max_num_understory_queries
         self._num_understory_queries = num_understory_queries
         self._num_overstory_queries = num_overstory_queries
         self._adaptive_num_overstory_queries = adaptive_num_overstory_queries
@@ -173,15 +174,15 @@ class ForestFormer3DQueryInitializer(nn.Module):
         self._crown_top_counter: Optional[CrownTopQueryInitializer] = None
 
         if self._adaptive_num_instance_queries:
-            if min_num_instance_queries is None or max_num_instance_queries is None:
+            if min_num_understory_queries is None or max_num_understory_queries is None:
                 raise ValueError(
-                    "min_num_instance_queries and max_num_instance_queries must be provided if "
+                    "min_num_understory_queries and max_num_understory_queries must be provided if "
                     + "adaptive query counts are enabled."
                 )
-            if min_num_instance_queries < 0 or max_num_instance_queries <= 0:
-                raise ValueError("min_num_instance_queries and max_num_instance_queries must be positive.")
-            if min_num_instance_queries > max_num_instance_queries:
-                raise ValueError("min_num_instance_queries must not be greater than max_num_instance_queries.")
+            if min_num_understory_queries < 0 or max_num_understory_queries <= 0:
+                raise ValueError("min_num_understory_queries and max_num_understory_queries must be positive.")
+            if min_num_understory_queries > max_num_understory_queries:
+                raise ValueError("min_num_understory_queries must not be greater than max_num_understory_queries.")
             if (
                 terrain_classes is None
                 or understory_density_min_height is None
@@ -375,8 +376,8 @@ class ForestFormer3DQueryInitializer(nn.Module):
         heights_above_terrain: Optional[List[npt.NDArray[np.float32]]] = None,
     ) -> torch.Tensor:
         """
-        Computes the number of understory queries by interpolating between :code:`min_num_instance_queries` and
-        :code:`max_num_instance_queries` based on the understory density.
+        Computes the number of understory queries by interpolating between :code:`min_num_understory_queries` and
+        :code:`max_num_understory_queries` based on the understory density.
 
         Args:
             xyz: xyz-coordinates of the input points.
@@ -403,8 +404,8 @@ class ForestFormer3DQueryInitializer(nn.Module):
         xyz_list = list(torch.split(xyz, point_cloud_sizes.tolist()))
         semantic_labels_list = list(torch.split(semantic_labels, point_cloud_sizes.tolist()))
         query_counts = []
-        min_queries = cast(int, self._min_num_instance_queries)
-        max_queries = cast(int, self._max_num_instance_queries)
+        min_queries = cast(int, self._min_num_understory_queries)
+        max_queries = cast(int, self._max_num_understory_queries)
 
         for batch_idx, (batch_xyz, batch_semantic_labels) in enumerate(zip(xyz_list, semantic_labels_list)):
             density = self._compute_understory_density(
@@ -595,7 +596,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
             filtered_batch_indices = batch_indices
             filtered_point_cloud_sizes = point_cloud_sizes
 
-        if self._use_height_stratification and self._adaptive_num_overstory_queries:
+        if self._adaptive_num_overstory_queries:
             for batch_idx in range(batch_size):
                 if filtered_point_cloud_sizes[batch_idx] == 0:
                     continue
@@ -605,14 +606,9 @@ class ForestFormer3DQueryInitializer(nn.Module):
                 filtered_indices_batch_item = torch.arange(
                     int(point_cloud_sizes[batch_idx].item()), dtype=torch.long, device=device
                 )[batch_filter_mask]
-                batch_heights = cast(List[npt.NDArray[np.float32]], heights_above_terrain_list)[batch_idx]
-                filtered_heights = torch.from_numpy(batch_heights).to(device=device)[filtered_indices_batch_item]
-                overstory_candidate_indices = filtered_indices_batch_item[
-                    filtered_heights >= cast(float, self._understory_max_height)
-                ]
                 batch_xyz = cast(List[torch.Tensor], xyz_list)[batch_idx].cpu().numpy().astype(np.float32)
                 overstory_query_counts[batch_idx] = self._compute_num_overstory_queries(
-                    batch_xyz[overstory_candidate_indices.cpu().numpy()]
+                    batch_xyz[filtered_indices_batch_item.cpu().numpy()]
                 )
 
         total_query_counts = understory_query_counts + overstory_query_counts
@@ -633,7 +629,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
         )
         if use_fast_fps:
             sampling_ratios = torch.minimum(
-                understory_query_counts[non_empty_batch_items].to(torch.float)
+                total_query_counts[non_empty_batch_items].to(torch.float)
                 / filtered_point_cloud_sizes[non_empty_batch_items].to(torch.float),
                 torch.ones(num_non_empty_batch_items, dtype=torch.float, device=device),
             )
