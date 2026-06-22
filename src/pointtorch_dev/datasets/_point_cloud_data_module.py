@@ -1041,7 +1041,6 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
         point_cloud.to(file_path_full)
 
         downsampled_point_cloud["full_resolution_index"] = indices
-        downsampled_point_cloud["downsampled_index"] = np.arange(len(downsampled_point_cloud), dtype=np.int64)
 
         file_path_downsampled.parent.mkdir(parents=True, exist_ok=True)
         downsampled_point_cloud.to(file_path_downsampled)

@@ -983,7 +983,7 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             output_batch["is_last_tile_of_dataset"] = batch["is_last_tile_of_dataset"]
 
         # keys which are needed for merging predictions
-        predicted_keys = ["is_in_center", "downsampled_indices"]
+        predicted_keys = ["is_in_center", "indices", "downsampled_indices"]
         # keys which are needed for merging targets on the fill resolution
         full_resolution_keys = ["is_in_center", "indices"]
         for key in ["is_in_overlap", "is_in_buffer", "instance_is_swapped"]:
@@ -1408,15 +1408,17 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         point_cloud = self.load_point_cloud(dataset_partition, dataset_id)
         xyz = point_cloud.xyz()
-        downsampled_index = point_cloud["downsampled_index"].to_numpy(dtype=np.int64)
+        tile_point_indices = tile_dict["indices"].cpu().numpy()
+        tile_full_point_indices = tile_dict["indices_full"].cpu().numpy()
+        is_in_downsampled = point_cloud["is_in_downsampled"].to_numpy(dtype=bool)
 
-        tile_xyz = xyz[np.isin(downsampled_index, tile_dict["downsampled_indices"].cpu().numpy())]
-        tile_full_xyz = xyz[tile_dict["indices_full"].cpu().numpy()]
+        tile_xyz = xyz[tile_point_indices]
+        tile_full_xyz = xyz[tile_full_point_indices]
 
         tile_point_cloud = PointCloud(tile_xyz, columns=["x", "y", "z"])
         tile_full_point_cloud = PointCloud(tile_full_xyz, columns=["x", "y", "z"])
         has_prediction = self._has_prediction[dataset_partition][dataset_id]
-        merged_point_cloud = PointCloud(xyz[np.isin(downsampled_index, np.flatnonzero(has_prediction))], columns=["x", "y", "z"])
+        merged_point_cloud = PointCloud(xyz[is_in_downsampled][has_prediction], columns=["x", "y", "z"])
 
         if "instance_segmentation_target" in tile_dict:
             tile_point_cloud["instance_segmentation_target"] = tile_dict["instance_segmentation_target"].cpu().numpy()

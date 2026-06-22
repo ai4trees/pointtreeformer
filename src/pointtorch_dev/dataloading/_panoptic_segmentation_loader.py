@@ -619,8 +619,8 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             )
         if mask_column is not None:
             columns_to_load.append(mask_column)
-        if self._stage in ["val", "test"] and "downsampled_index" not in columns_to_load:
-            columns_to_load.append("downsampled_index")
+        if self._stage in ["val", "test"] and "voxel_index" not in columns_to_load:
+            columns_to_load.append("voxel_index")
         if self._stage == "predict" and "full_resolution_index" not in columns_to_load:
             columns_to_load.append("full_resolution_index")
 
