@@ -2,7 +2,7 @@
 
 __all__ = ["ForestFormer3DQueryInitializer"]
 
-from typing import Any, cast, Dict, List, Optional, Tuple
+from typing import Any, cast, Dict, List, Literal, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -90,6 +90,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
         understory_density_min_height: Optional[float] = None,
         understory_density_max_height: Optional[float] = None,
         understory_density_grid_size: Optional[float] = None,
+        fps_distance_metric: Literal["euclidean", "cosine"] = "euclidean",
         **kwargs,
     ):
         super().__init__()
@@ -121,6 +122,12 @@ class ForestFormer3DQueryInitializer(nn.Module):
 
         self.num_instance_queries = num_instance_queries
         self._adaptive_num_instance_queries = adaptive_num_instance_queries
+        if fps_distance_metric not in ("euclidean", "cosine"):
+            raise ValueError(
+                f"Unsupported fps_distance_metric '{fps_distance_metric}'. "
+                + "Available metrics: 'euclidean', 'cosine'."
+            )
+        self._fps_distance_metric = fps_distance_metric
 
         if self._adaptive_num_instance_queries:
             if min_num_instance_queries is None or max_num_instance_queries is None:
@@ -385,7 +392,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
 
         queries = []
         selected_indices_list = []
-        if other_query_indices is None:
+        if other_query_indices is None and self._fps_distance_metric == "euclidean":
             sampling_ratios = torch.zeros(num_non_empty_batch_items, dtype=torch.float, device=device)
             sampling_ratios = torch.minimum(
                 num_instance_queries[non_empty_batch_items] / filtered_point_cloud_sizes[non_empty_batch_items],
@@ -430,16 +437,18 @@ class ForestFormer3DQueryInitializer(nn.Module):
                     point_cloud_sizes[batch_idx].item(), dtype=torch.long, device=device
                 )[batch_filter_mask]
 
-                other_queries_mask = torch.zeros(
-                    cast(int, point_cloud_sizes[batch_idx].item()), device=device, dtype=torch.bool
-                )
-                other_queries_mask[other_query_indices[batch_idx]] = True
-                other_queries_mask = other_queries_mask[filtered_indices_batch_item]
-                initialization = torch.nonzero(other_queries_mask, as_tuple=False).flatten()
+                initialization = None
+                if other_query_indices is not None:
+                    other_queries_mask = torch.zeros(
+                        cast(int, point_cloud_sizes[batch_idx].item()), device=device, dtype=torch.bool
+                    )
+                    other_queries_mask[other_query_indices[batch_idx]] = True
+                    other_queries_mask = other_queries_mask[filtered_indices_batch_item]
+                    initialization = torch.nonzero(other_queries_mask, as_tuple=False).flatten()
 
                 num_queries_batch_item = min(
                     int(num_instance_queries[batch_idx].item()),
-                    max(0, len(filtered_indices_batch_item) - len(initialization)),
+                    max(0, len(filtered_indices_batch_item) - (0 if initialization is None else len(initialization))),
                 )
                 if num_queries_batch_item == 0:
                     queries.append(self.query_embedding.weight.clone())
@@ -449,8 +458,9 @@ class ForestFormer3DQueryInitializer(nn.Module):
                 selected_indices_torch = farthest_point_sampling(
                     batch_instance_embeddings[filtered_indices_batch_item],
                     k=num_queries_batch_item,
-                    initialization=initialization if len(initialization) > 0 else None,
+                    initialization=initialization if initialization is not None and len(initialization) > 0 else None,
                     include_initialization_in_output=False,
+                    distance_metric=self._fps_distance_metric,
                 )
                 selected_indices_batch_item = filtered_indices_batch_item[selected_indices_torch]
                 selected_indices_list.append(selected_indices_batch_item)

@@ -20,7 +20,7 @@ __all__ = [
 # pylint: disable=too-many-instance-attributes
 
 from dataclasses import dataclass, field
-from typing import Any, List, Optional
+from typing import Any, List, Literal, Optional
 
 from omegaconf import MISSING
 
@@ -136,6 +136,7 @@ class ForestFormer3DQueryInitializerConfig(OneFormer3DQueryInitializerConfig):
     understory_density_min_height: Optional[float] = None
     understory_density_max_height: Optional[float] = None
     understory_density_grid_size: Optional[float] = None
+    fps_distance_metric: Literal["euclidean", "cosine"] = "euclidean"
     discriminative_loss_weight: float = 1.0
     bisemantic_loss_weight: float = 1.0
 
