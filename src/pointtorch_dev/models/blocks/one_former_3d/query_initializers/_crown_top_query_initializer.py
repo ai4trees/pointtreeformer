@@ -225,9 +225,12 @@ class CrownTopQueryInitializer(nn.Module):
             ValueError: If :code:`semantic_segmentation` is :code:`None` and :code:`target_classes` (constructor
                 argument) is not :code:`None`.
         """
+        original_indices = np.arange(len(xyz), dtype=np.int64)
         if self._target_class_ids is not None:
             if semantic_segmentation is not None:
-                xyz = xyz[np.isin(semantic_segmentation, self._target_class_ids)]
+                target_mask = np.isin(semantic_segmentation, self._target_class_ids)
+                xyz = xyz[target_mask]
+                original_indices = original_indices[target_mask]
             else:
                 raise ValueError("Semantic segmentation labels must be provided if target class IDs are specified.")
 
@@ -269,6 +272,7 @@ class CrownTopQueryInitializer(nn.Module):
         )
 
         crown_top_indices = indices_map[crown_top_positions_grid[:, 0], crown_top_positions_grid[:, 1]]
+        crown_top_indices = original_indices[crown_top_indices]
 
         # map grid coordinates to point coordinates
         crown_top_positions = crown_top_positions_grid.astype(np.float64)
