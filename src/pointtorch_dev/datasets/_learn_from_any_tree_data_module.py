@@ -102,6 +102,9 @@ class LearnFromAnyTreeDataModule(PointCloudDataModule):
         **kwargs,  # pylint: disable=unused-argument
     ):
         super().__init__(unprocessed_dir=unprocessed_dir, preprocessed_dir=preprocessed_dir)
+        self._unlabeled_class_id = unlabeled_class_id
+        self._invalid_instance_id = invalid_instance_id
+        self._unlabeled_instance_id = unlabeled_instance_id
         dataset_kwargs = {
             "semantic_segmentation_target_column": semantic_segmentation_target_column,
             "downsampling_voxel_size": downsampling_voxel_size,
@@ -135,6 +138,7 @@ class LearnFromAnyTreeDataModule(PointCloudDataModule):
                 self._preprocessed_dir / "benchmarking",
                 remap_classes={"non-tree": ["Non-tree"], "tree": ["Tree"]},
                 class_order=["non-tree", "tree"],
+                filter_non_tree_points=True,
                 **dataset_kwargs,  # type: ignore[arg-type]
             )
         if "evo" in subsets:
@@ -298,6 +302,14 @@ class LearnFromAnyTreeDataModule(PointCloudDataModule):
         """
         return None
 
+    def unlabeled_class_id(self) -> Optional[int]:
+        """
+        ID assigned to points without semantic labels. If the dataset does not contain unlabeled points for instance
+            segmentation, :code:`None` is returned.
+        """
+
+        return self._unlabeled_class_id
+
     def _unprocessed_invalid_instance_id(self) -> Optional[int]:
         """
         Returns:
@@ -307,12 +319,27 @@ class LearnFromAnyTreeDataModule(PointCloudDataModule):
 
         return -1
 
+    def invalid_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points not belonging to any instance. If the dataset does not contain labels for instance
+            segmentation, :code:`None` is returned.
+        """
+
+        return self._invalid_instance_id
+
     def _unprocessed_unlabeled_instance_id(self) -> Optional[int]:
         """
         ID assigned to points without instance labels in the unprocessed point cloud files. If the dataset does not
         contain unlabeled points for instance segmentation, :code:`None` should be returned.
         """
         return None
+
+    def unlabeled_instance_id(self) -> Optional[int]:
+        """
+        ID assigned to points without instance labels. If the dataset does not contain unlabeled points for instance
+        segmentation, :code:`None` is returned.
+        """
+        return self._unlabeled_instance_id
 
     def _unprocessed_classes_with_instance_labels(self) -> Dict[str, List[str]]:
         """
