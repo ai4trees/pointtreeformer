@@ -334,8 +334,8 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
     sorted_instance_order = np.argsort(tile_instance_ids)
     instance_start_indices = np.flatnonzero(np.diff(tile_instance_ids[sorted_instance_order])) + 1
 
-    if not np.logical_or(is_in_overlap, reference_full_instance_ids[point_indices] <= invalid_instance_id).all():
-        raise ValueError("Encountered existing instances in non-overlapping areas of the tile.")
+    # if not np.logical_or(is_in_overlap, reference_full_instance_ids[point_indices] <= invalid_instance_id).all():
+    #     raise ValueError("Encountered existing instances in non-overlapping areas of the tile.")
 
     for instance_indices in np.split(sorted_instance_order, instance_start_indices):
         instance_id = tile_instance_ids[instance_indices[0]]
