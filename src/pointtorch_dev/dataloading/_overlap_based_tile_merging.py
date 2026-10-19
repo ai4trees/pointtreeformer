@@ -149,6 +149,46 @@ def _compute_existing_instance_sizes(  # pylint: disable=too-many-positional-arg
     ).astype(np.float32)
 
 
+def _restrict_multiple_match_scores(
+    overlap_scores: npt.NDArray,
+    previous_instance_sizes_total: npt.NDArray,
+    current_instance_total_size: float,
+    current_containment: float,
+    multiple_matches_max_containment: float,
+) -> npt.NDArray:
+    """
+    Restricts matching scores for a local instance, potentially matching multiple global instances. The best match is
+    always retained. Additional matches are kept only if the local instance is larger than its best match and only a
+    sufficiently small fraction of the local instance lies in the overlap area.
+
+    Args:
+        overlap_scores: Matching score for each overlapping global instance.
+        previous_instance_sizes_total: Total size of each overlapping global instance in the full point cloud.
+        current_instance_total_size: Total size of the local instance.
+        current_containment: Fraction of the local instance that lies in the overlap region.
+        multiple_matches_max_containment: Maximum containment that still allows multiple matches.
+
+    Returns:
+        Copy of :code:`overlap_scores` with scores suppressed according to the multiple-match restrictions.
+    """
+
+    if len(overlap_scores) == 0:
+        return overlap_scores
+
+    best_idx = np.argmax(overlap_scores)
+    best_score = overlap_scores[best_idx]
+    is_larger_instance = current_instance_total_size > previous_instance_sizes_total[best_idx]
+    restricted_scores = overlap_scores.copy()
+
+    if is_larger_instance and current_containment <= multiple_matches_max_containment:
+        restricted_scores[previous_instance_sizes_total > current_instance_total_size] = 0
+        return restricted_scores
+
+    restricted_scores[:] = 0
+    restricted_scores[best_idx] = best_score
+    return restricted_scores
+
+
 def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements, too-many-arguments
     full_instance_ids: npt.NDArray,
     tile_instance_ids: npt.NDArray,
@@ -413,16 +453,16 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
                 current_instance_size = len(instance)
         previous_instance_sizes = instance_sizes_for_score[overlapping_instance_ids]
 
+        previous_instance_sizes_total = instance_sizes_full[overlapping_instance_ids]
+        if use_soft_overlap:
+            current_instance_total_size = cast(npt.NDArray, instance_probabilities).sum()
+        else:
+            current_instance_total_size = len(instance)
+        current_containment = current_instance_size / current_instance_total_size
+
         iou: Optional[npt.NDArray] = None
         overlap_smaller: Optional[npt.NDArray] = None
         if "overlap_smaller" in merging_criterion:
-            previous_instance_sizes_total = instance_sizes_full[overlapping_instance_ids]
-
-            if use_soft_overlap:
-                current_instance_total_size = cast(npt.NDArray, instance_probabilities).sum()
-            else:
-                current_instance_total_size = len(instance)
-
             if overlap_smaller_use_global_size:
                 reference_mask = previous_instance_sizes_total > current_instance_total_size
             else:
@@ -431,7 +471,6 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             overlap_smaller = intersections / np.where(reference_mask, current_instance_size, previous_instance_sizes)
 
             existing_containment = previous_instance_sizes / previous_instance_sizes_total
-            current_containment = current_instance_size / current_instance_total_size
 
             if overlap_smaller_containment_threshold is not None or (
                 overlap_smaller_containment_attenuation and compute_overlap_only_for_overlapping_area
@@ -444,24 +483,25 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
                 if overlap_smaller_containment_attenuation and compute_overlap_only_for_overlapping_area:
                     overlap_smaller = overlap_smaller * containment
 
-            best_idx = np.argmax(overlap_smaller)
-            best_overlap_smaller = overlap_smaller[best_idx]
-
-            is_larger_instance = current_instance_total_size > previous_instance_sizes_total[best_idx]
-
-            # we expect that larger instances can be merged with multiple smaller instances if they are not fully
-            # contained in the overlapping area
-            # but smaller instances or large instances that are fully contained in the overlap area can only be merged
-            # with a single, larger instance
-            if is_larger_instance and current_containment < multiple_matches_max_containment:
-                overlap_smaller[previous_instance_sizes_total > current_instance_total_size] = 0
-            else:
-                # prevent merges with multiple instances if the instance is smaller
-                overlap_smaller[:] = 0
-                overlap_smaller[best_idx] = best_overlap_smaller
+            if allow_multiple_matches:
+                overlap_smaller = _restrict_multiple_match_scores(
+                    overlap_smaller,
+                    previous_instance_sizes_total,
+                    current_instance_total_size,
+                    current_containment,
+                    multiple_matches_max_containment,
+                )
 
         if "iou" in merging_criterion:
             iou = intersections / (previous_instance_sizes + current_instance_size - intersections)
+            if allow_multiple_matches:
+                iou = _restrict_multiple_match_scores(
+                    iou,
+                    previous_instance_sizes_total,
+                    current_instance_total_size,
+                    current_containment,
+                    multiple_matches_max_containment,
+                )
 
         best_match_iou = -1
         best_match_overlap_smaller = -1
