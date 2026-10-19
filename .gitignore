@@ -169,3 +169,9 @@ eigen3/
 
 # VSCode
 .vscode/
+
+# PyTorch lightning logs
+lightning_logs/
+
+# Temporary directory for testing
+tmp/
