@@ -357,10 +357,18 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         "invalid_instance_id": invalid_instance_id,
     }
 
+    score_scope: Literal["overlap", "tile"] = "overlap" if compute_overlap_only_for_overlapping_area else "tile"
     instance_sizes_for_score = _compute_existing_instance_sizes(
-        scope="overlap" if compute_overlap_only_for_overlapping_area else "tile",
+        scope=score_scope,
         **instance_size_kwargs,
     )
+    if score_scope == "overlap":
+        instance_sizes_overlap = instance_sizes_for_score
+    else:
+        instance_sizes_overlap = _compute_existing_instance_sizes(
+            scope="overlap",
+            **instance_size_kwargs,
+        )
     instance_sizes_full = _compute_existing_instance_sizes(
         scope="full",
         **instance_size_kwargs,
@@ -441,24 +449,20 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             overlapping_instance_ids = overlapping_instance_ids[overlapping_instance_ids > invalid_instance_id]
             intersections = intersections.astype(np.float32)
 
-        if compute_overlap_only_for_overlapping_area:
-            if use_soft_overlap:
-                current_instance_size = cast(npt.NDArray, instance_probabilities)[merge_area_mask].sum()
-            else:
-                current_instance_size = merge_area_mask.sum()
-        else:
-            if use_soft_overlap:
-                current_instance_size = cast(npt.NDArray, instance_probabilities).sum()
-            else:
-                current_instance_size = len(instance)
-        previous_instance_sizes = instance_sizes_for_score[overlapping_instance_ids]
-
-        previous_instance_sizes_total = instance_sizes_full[overlapping_instance_ids]
         if use_soft_overlap:
             current_instance_total_size = cast(npt.NDArray, instance_probabilities).sum()
+            current_instance_overlap_size = cast(npt.NDArray, instance_probabilities)[instance_is_in_overlap].sum()
         else:
-            current_instance_total_size = len(instance)
-        current_containment = current_instance_size / current_instance_total_size
+            current_instance_total_size = float(len(instance))
+            current_instance_overlap_size = float(instance_is_in_overlap.sum())
+
+        current_instance_size = (
+            current_instance_overlap_size if compute_overlap_only_for_overlapping_area else current_instance_total_size
+        )
+        previous_instance_sizes = instance_sizes_for_score[overlapping_instance_ids]
+        previous_instance_sizes_overlap = instance_sizes_overlap[overlapping_instance_ids]
+        previous_instance_sizes_total = instance_sizes_full[overlapping_instance_ids]
+        current_containment = current_instance_overlap_size / current_instance_total_size
 
         iou: Optional[npt.NDArray] = None
         overlap_smaller: Optional[npt.NDArray] = None
@@ -470,11 +474,10 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
 
             overlap_smaller = intersections / np.where(reference_mask, current_instance_size, previous_instance_sizes)
 
-            existing_containment = previous_instance_sizes / previous_instance_sizes_total
-
             if overlap_smaller_containment_threshold is not None or (
                 overlap_smaller_containment_attenuation and compute_overlap_only_for_overlapping_area
             ):
+                existing_containment = previous_instance_sizes_overlap / previous_instance_sizes_total
                 containment = np.where(reference_mask, current_containment, existing_containment)
 
                 if overlap_smaller_containment_threshold is not None:
