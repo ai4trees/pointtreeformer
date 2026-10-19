@@ -27,7 +27,7 @@ class OverlapBasedTileMerger(DefaultTileMerger):
             smaller of the two instances is considered. :code:`iou_overlap_smaller`: The maximum of both criteria is
             considered. Defaults to :code:`"overlap_smaller"`.
         merging_threshold_iou: Threshold value for IoU-based matches. Defaults to `0.5`.
-        merging_threshold_overlap_smaller: Threshold value for overlap-smaller-based matches. Defaults to `0.1`.
+        merging_threshold_overlap_smaller: Threshold value for overlap-smaller-based matches. Defaults to `0.7`.
         allow_multiple_matches: Whether the matching should allow a new instance to merge with multiple existing
             instances if the respective values for the active merging criteria are above their thresholds. When
             multiple merge operations from the same tile touch the same original existing instances, they are
@@ -40,10 +40,10 @@ class OverlapBasedTileMerger(DefaultTileMerger):
             cloud). Defaults to :code:`True`.
         discard_buffer_threshold: If not :code:`None` and not a negative number, tile instances with more than this
             fraction of their points in the buffer are discarded before merging. If set to :code:`None`, all instances
-            in the buffer are kept. Defaults to :code:`None`.
+            in the buffer are kept. Defaults to :code:`0.5`.
         discard_fragment_threshold: If not :code:`None`, newly added instances are discarded when more than this
             fraction of their points are lost because those points remain assigned to existing instances after conflict
-            resolution. Defaults to :code:`0.5`.
+            resolution. Defaults to :code:`0.7`.
         min_points_per_instance: Minimum number of points required for an instance to remain after all merge operations
             of a tile have been applied. Instances with fewer points are discarded. Defaults to :code:`None`.
         instance_write_resolution: Strategy for writing instance IDs to points that already have an assigned instance
@@ -54,9 +54,10 @@ class OverlapBasedTileMerger(DefaultTileMerger):
             smaller instance based on total instance size instead of only the size within the region used for overlap
             computation.
         overlap_smaller_containment_attenuation: Whether containment-based attenuation should be applied for
-            :code:`"overlap_smaller"`-based matches. Defaults to :code:`True`.
+            :code:`"overlap_smaller"`-based matches. Defaults to :code:`False`.
         overlap_smaller_containment_threshold: Optional minimum containment required before an
-            :code:`"overlap_smaller"` score is kept. If set to :code:`None`, no hard cutoff is applied.
+            :code:`"overlap_smaller"` score is kept. If set to :code:`None`, no hard cutoff is applied. Defaults to
+            :code:`0.2`.
         use_soft_overlap: Whether to compute overlap values from mask probabilities instead of binary masks. Defaults to
             :code:`False`.
         instance_probability_key: Name of the state array containing per-point instance probabilities.
@@ -68,19 +69,19 @@ class OverlapBasedTileMerger(DefaultTileMerger):
         self,
         *,
         invalid_instance_id: int = -1,
-        merging_criterion: Literal["iou", "overlap_smaller", "iou_overlap_smaller"] = "iou_overlap_smaller",
+        merging_criterion: Literal["iou", "overlap_smaller", "iou_overlap_smaller"] = "overlap_smaller",
         merging_threshold_iou: float = 0.5,
-        merging_threshold_overlap_smaller: float = 0.3,
+        merging_threshold_overlap_smaller: float = 0.7,
         allow_multiple_matches: bool = True,
         multiple_matches_max_containment: float = 0.7,
         compute_overlap_only_for_overlapping_area: bool = True,
-        discard_buffer_threshold: Optional[float] = None,
-        discard_fragment_threshold: Optional[float] = 0.5,
+        discard_buffer_threshold: Optional[float] = 0.5,
+        discard_fragment_threshold: Optional[float] = 0.7,
         min_points_per_instance: Optional[int] = None,
         instance_write_resolution: Literal["preserve_existing", "probability"] = "preserve_existing",
         overlap_smaller_use_global_size: bool = True,
-        overlap_smaller_containment_attenuation: bool = True,
-        overlap_smaller_containment_threshold: Optional[float] = None,
+        overlap_smaller_containment_attenuation: bool = False,
+        overlap_smaller_containment_threshold: Optional[float] = 0.2,
         use_soft_overlap: bool = False,
         instance_probability_key: str = "instance_probabilities",
     ):

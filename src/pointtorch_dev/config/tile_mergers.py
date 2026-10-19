@@ -37,20 +37,20 @@ class OverlapBasedTileMergerConfig(TileMergerConfig):
     Configuration for the extended overlap-based tile merger.
     """
 
-    merging_criterion: str = "iou"
+    merging_criterion: str = "overlap_smaller"
     merging_threshold_iou: float = 0.5
-    merging_threshold_overlap_smaller: float = 0.5
+    merging_threshold_overlap_smaller: float = 0.7
     allow_multiple_matches: bool = True
     multiple_matches_max_containment: float = 0.7
     compute_overlap_only_for_overlapping_area: bool = True
-    discard_buffer_threshold: Optional[float] = 0.8
-    discard_fragment_threshold: Optional[float] = 0.5
+    discard_buffer_threshold: Optional[float] = 0.5
+    discard_fragment_threshold: Optional[float] = 0.7
     instance_write_resolution: str = "preserve_existing"
     use_soft_overlap: bool = False
     min_points_per_instance: Optional[int] = None
     overlap_smaller_use_global_size: bool = True
-    overlap_smaller_containment_attenuation: bool = True
-    overlap_smaller_containment_threshold: Optional[float] = None
+    overlap_smaller_containment_attenuation: bool = False
+    overlap_smaller_containment_threshold: Optional[float] = 0.2
 
 
 @dataclass

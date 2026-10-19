@@ -15,7 +15,7 @@ def _write_instance_ids(
     is_new_instance: bool,
     invalid_instance_id: int = -1,
     *,
-    discard_fragment_threshold: Optional[float] = 0.5,
+    discard_fragment_threshold: Optional[float] = 0.7,
     instance_write_resolution: Literal["preserve_existing", "probability"] = "preserve_existing",
     instance_probabilities: Optional[npt.NDArray] = None,
     full_instance_probabilities: Optional[npt.NDArray] = None,
@@ -198,20 +198,20 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
     is_in_buffer: Optional[npt.NDArray] = None,
     full_instance_probabilities: Optional[npt.NDArray] = None,
     tile_instance_probabilities: Optional[npt.NDArray] = None,
-    discard_buffer_threshold: Optional[float] = 0.8,
-    discard_fragment_threshold: Optional[float] = 0.5,
+    discard_buffer_threshold: Optional[float] = 0.5,
+    discard_fragment_threshold: Optional[float] = 0.7,
     compute_overlap_only_for_overlapping_area: bool = True,
     min_points_per_instance: Optional[int] = None,
     instance_write_resolution: Literal["preserve_existing", "probability"] = "preserve_existing",
     invalid_instance_id: int = -1,
-    merging_criterion: Literal["iou", "overlap_smaller", "iou_overlap_smaller"] = "iou",
+    merging_criterion: Literal["iou", "overlap_smaller", "iou_overlap_smaller"] = "overlap_smaller",
     merging_threshold_iou: float = 0.5,
-    merging_threshold_overlap_smaller: float = 0.8,
+    merging_threshold_overlap_smaller: float = 0.7,
     allow_multiple_matches: bool = True,
     multiple_matches_max_containment: float = 0.7,
     overlap_smaller_use_global_size: bool = True,
-    overlap_smaller_containment_attenuation: bool = True,
-    overlap_smaller_containment_threshold: Optional[float] = None,
+    overlap_smaller_containment_attenuation: bool = False,
+    overlap_smaller_containment_threshold: Optional[float] = 0.2,
     use_soft_overlap: bool = False,
 ) -> npt.NDArray:
     r"""
@@ -247,10 +247,10 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         discard_buffer_threshold: If not :code:`None` and a positive number, buffer points are discarded before
             merging. Before discarding them, any tile instance for which more than :code:`discard_buffer_threshold` of
             its points lie in the buffer is entirely set to :code:`invalid_instance_id`. If set to :code:`None`, the
-            buffer is kept. Defaults to 0.8.
+            buffer is kept. Defaults to :code:`0.5`.
         discard_fragment_threshold: If not :code:`None`, discard newly added instances when more than this fraction of
             their points cannot be written because those points are assigned to other instances during conflict
-            resolution. Defaults to :code:`0.5`.
+            resolution. Defaults to :code:`0.7`.
         compute_overlap_only_for_overlapping_area: Whether the overlap between instances should be computed only for the
             area in which the point cloud tile overlaps with the existing predictions (:code:`is_in_overlap`) instead of
             for the entire point cloud. Setting this option to :code:`False` corresponds to the setting used in the
@@ -260,13 +260,15 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         instance_write_resolution: Strategy for writing instance IDs to points that are already assigned to an instance
             in :code:`full_instance_ids`. :code:`"preserve_existing"`: writes only to previously unassigned points |
             :code:`"probability"`: updates points whose new instance probability is higher than the stored probability.
+            Defaults to :code:`"preserve_existing"`.
         merging_criterion: Criterion that should be used to decide whether to merge two instances: `"iou"`: the
             intersection over union of two instances is considered | `"overlap_smaller"`: the overlap with the
             smaller of the two instances is considered. This corresponds to the setting used in the ForAINet pipeline. |
             :code:`"iou_overlap_smaller"`: The maximum of the results from :code:`"iou"` and :code:`"overlap_smaller"`
-            is used as the criterion.
-        merging_threshold_iou: Threshold value for IoU-based matches.
-        merging_threshold_overlap_smaller: Threshold value for overlap-smaller-based matches.
+            is used as the criterion. Defaults to :code:`"overlap_smaller"`.
+        merging_threshold_iou: Threshold value for IoU-based matches. Defaults to :code:`0.5`.
+        merging_threshold_overlap_smaller: Threshold value for overlap-smaller-based matches. Defaults to
+            :code:`0.7`.
         allow_multiple_matches: Whether the matching should allow a new instance to merge with multiple existing
             instances if the respective values for the active merging criteria are above their thresholds. When
             multiple merge operations from the same tile touch the same original existing instances, they are
@@ -283,9 +285,10 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             :code:`merging_criterion` includes :code:`"overlap_smaller"`. If enabled, the
             :code:`"overlap_smaller"` score is multiplied with the containment fraction of the instance that appears
             in the denominator of that score. Only relevant if :code:`compute_overlap_only_for_overlapping_area` is
-            :code:`True`. Defaults to :code:`True`.
+            :code:`True`. Defaults to :code:`False`.
         overlap_smaller_containment_threshold: Optional minimum containment required before an
-            :code:`"overlap_smaller"` score is kept. If set to :code:`None`, no hard cutoff is applied.
+            :code:`"overlap_smaller"` score is kept. If set to :code:`None`, no hard cutoff is applied. Defaults to
+            :code:`0.2`.
         use_soft_overlap: Whether to compute instance overlaps using mask probabilities instead of binary masks.
             Requires :code:`full_instance_probabilities` and :code:`tile_instance_probabilities`.
 
