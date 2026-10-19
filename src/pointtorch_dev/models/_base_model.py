@@ -1148,6 +1148,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         for i, dataset_id in enumerate(cast(List[str], batch_interpolated["dataset_id"])):
             point_indices = cast(torch.Tensor, batch_interpolated["downsampled_indices"][i]).detach().cpu().numpy()
             is_in_center = cast(torch.Tensor, batch_interpolated["is_in_center"][i]).detach().cpu().numpy()
+            is_in_overlap_with_previous_tiles = self._has_prediction[dataset_partition][dataset_id][
+                point_indices
+            ].copy()
             self._has_prediction[dataset_partition][dataset_id][point_indices] = True
             self._has_prediction_in_center[dataset_partition][dataset_id][point_indices[is_in_center]] = True
             self.prediction_finished[dataset_partition][dataset_id] = cast(
@@ -1184,14 +1187,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 else:
                     state_tile_dict["indices"] = tile_dict["downsampled_indices"]
                     if "is_in_overlap" in state_tile_dict:
-                        point_indices = cast(torch.Tensor, state_tile_dict["indices"]).cpu().numpy()
-                        is_in_overlap = cast(torch.Tensor, state_tile_dict["is_in_overlap"]).cpu().numpy()
-
-                        state_tile_dict["is_in_overlap"] = torch.from_numpy(
-                            np.logical_and(
-                                is_in_overlap, self._has_prediction[dataset_partition][dataset_id][point_indices]
-                            )
-                        ).to(cast(torch.Tensor, state_tile_dict["is_in_overlap"]).device)
+                        state_tile_dict["is_in_overlap"] = torch.from_numpy(is_in_overlap_with_previous_tiles).to(
+                            cast(torch.Tensor, state_tile_dict["is_in_overlap"]).device
+                        )
 
                 state_array = getattr(self, f"state_array_{key}")
                 with self._profiler.profile("tile_merging"):

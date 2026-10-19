@@ -311,8 +311,6 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
         ValueError: If :code:`use_soft_overlap` is :code:`True` or :code:`instance_write_resolution` is
             :code:`"probability"` but :code:`full_instance_probabilities` or :code:`tile_instance_probabilities` is
             :code:`None`.
-        ValueError: If :code:`full_instance_ids` already contains instance masks in areas that should only be covered
-            by the new tile.
     """
 
     if (use_soft_overlap or instance_write_resolution == "probability") and (
@@ -382,9 +380,6 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
     sorted_instance_order = np.argsort(tile_instance_ids)
     instance_start_indices = np.flatnonzero(np.diff(tile_instance_ids[sorted_instance_order])) + 1
 
-    # if not np.logical_or(is_in_overlap, reference_full_instance_ids[point_indices] <= invalid_instance_id).all():
-    #     raise ValueError("Encountered existing instances in non-overlapping areas of the tile.")
-
     for instance_indices in np.split(sorted_instance_order, instance_start_indices):
         instance_id = tile_instance_ids[instance_indices[0]]
         if instance_id == invalid_instance_id:
@@ -397,12 +392,10 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
 
         previous_instance_ids = reference_full_instance_ids[instance]
         if compute_overlap_only_for_overlapping_area:
-            # all points in the tile overlap region are considered for overlap computation
-            merge_area_mask = np.logical_and(instance_is_in_overlap, previous_instance_ids >= invalid_instance_id)
-            previous_instance_ids_merge_area = previous_instance_ids[merge_area_mask]
+            merge_area_mask = instance_is_in_overlap
         else:
             merge_area_mask = np.ones(len(instance), dtype=bool)
-            previous_instance_ids_merge_area = previous_instance_ids
+        previous_instance_ids_merge_area = previous_instance_ids[merge_area_mask]
 
         # all points of the instance are already assigned
         if (
@@ -426,8 +419,9 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
             next_instance_id += 1
             continue
 
-        merge_area_valid_mask = previous_instance_ids_merge_area > invalid_instance_id
         if use_soft_overlap:
+            merge_area_valid_mask = previous_instance_ids_merge_area > invalid_instance_id
+
             previous_instance_probabilities_merge_area = cast(npt.NDArray, full_instance_probabilities)[instance][
                 merge_area_mask
             ]
