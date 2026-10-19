@@ -313,6 +313,10 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
         self.add_state_dict("instance_scores")
 
+        for state_dict_key in self._tile_merger.additional_state_dicts():
+            if state_dict_key not in self._state_dict_config:
+                self.add_state_dict(state_dict_key)
+
     @property
     def _is_in_warmup(self) -> bool:
         """Whether the model is currently in the OneFormer3D head warmup phase."""

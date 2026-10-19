@@ -1013,7 +1013,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
             ]
 
         for key in self._state_dict_config:
-            output_batch[key] = batch[key]
+            # some state dictionaries only hold internal tile merging state and have no per-tile model output
+            if key in batch:
+                output_batch[key] = batch[key]
 
         return output_batch
 

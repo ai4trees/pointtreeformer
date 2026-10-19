@@ -10,7 +10,7 @@ from pointtorch_dev.dataloading import overlap_based_tile_merging
 from ._default_tile_merger import DefaultTileMerger
 
 
-class OverlapBasedTileMerger(DefaultTileMerger):
+class OverlapBasedTileMerger(DefaultTileMerger):  # pylint: disable=too-many-instance-attributes
     """
     Tile merger class that uses an overlap-based approach to merge instances.
 
@@ -18,6 +18,12 @@ class OverlapBasedTileMerger(DefaultTileMerger):
     1. To resolve write conflicts when a point already has an assigned instance ID.
     2. To compute a soft overlap score instead of a binary overlap value when matching new instances to
        already existing instances.
+
+    To keep the merging cost independent of the point cloud size across the many tiles of one point cloud, the merger
+    maintains an instance merge index for each point cloud. The index is stored in the state dictionary
+    :code:`"instance_merge_state"` (see :code:`additional_state_dicts()`), which the caller must provide per point cloud
+    via :code:`extra_state_dicts` and must reset whenever the corresponding :code:`instance_segmentation` state array
+    is reset.
 
     Args:
         invalid_instance_id: ID assigned to points not (yet) assigned to any instance. Must be either zero or
@@ -56,8 +62,7 @@ class OverlapBasedTileMerger(DefaultTileMerger):
         overlap_smaller_containment_attenuation: Whether containment-based attenuation should be applied for
             :code:`"overlap_smaller"`-based matches. Defaults to :code:`False`.
         overlap_smaller_containment_threshold: Optional minimum containment required before an
-            :code:`"overlap_smaller"` score is kept. If set to :code:`None`, no hard cutoff is applied. Defaults to
-            :code:`0.2`.
+            :code:`"overlap_smaller"` score is kept. Defaults to :code:`0.2`.
         use_soft_overlap: Whether to compute overlap values from mask probabilities instead of binary masks. Defaults to
             :code:`False`.
         instance_probability_key: Name of the state array containing per-point instance probabilities.
@@ -65,7 +70,7 @@ class OverlapBasedTileMerger(DefaultTileMerger):
             :code:`probability` or :code:`use_soft_overlap` is :code:`True`.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments, too-many-locals
         self,
         *,
         invalid_instance_id: int = -1,
@@ -179,6 +184,7 @@ class OverlapBasedTileMerger(DefaultTileMerger):
             is_in_buffer=tile_dict_np.get("is_in_buffer"),
             full_instance_probabilities=full_instance_probabilities,
             tile_instance_probabilities=tile_instance_probabilities,
+            instance_merge_state=extra_state_dicts["instance_merge_state"],  # type: ignore[index]
             compute_overlap_only_for_overlapping_area=self._compute_overlap_only_for_overlapping_area,
             discard_buffer_threshold=self._discard_buffer_threshold,
             discard_fragment_threshold=self._discard_fragment_threshold,
@@ -195,6 +201,19 @@ class OverlapBasedTileMerger(DefaultTileMerger):
             overlap_smaller_containment_threshold=self._overlap_smaller_containment_threshold,
             use_soft_overlap=self._use_soft_overlap,
         )
+
+    def additional_state_dicts(self) -> List[str]:
+        """
+        Returns:
+            Names of additionally necessary state dictionaries that should be provided by the caller to
+            :code:`merge_tiles`.
+
+            The :code:`"instance_merge_state"` dictionary holds the instance merge index of a point cloud. It must be
+            empty when the first tile of a point cloud is merged and must be reset together with the
+            :code:`instance_segmentation` state array, as the index has to stay in sync with that array.
+        """
+
+        return ["instance_merge_state"]
 
     def additional_state_arrays(self) -> List[str]:
         """

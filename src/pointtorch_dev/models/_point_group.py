@@ -334,6 +334,10 @@ class PointGroup(  # pylint: disable=too-many-instance-attributes
         for output_column_config in self.instance_segmentation_output_columns():
             self.add_output_column(**output_column_config)
 
+        for state_dict_key in self._tile_merger.additional_state_dicts():
+            if state_dict_key not in self._state_dict_config:
+                self.add_state_dict(state_dict_key)
+
     def forward(  # pylint: disable=too-many-positional-arguments, too-many-locals, too-many-branches
         self,
         points: torch.Tensor,
