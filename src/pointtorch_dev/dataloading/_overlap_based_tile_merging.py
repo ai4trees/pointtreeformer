@@ -851,9 +851,9 @@ def overlap_based_tile_merging(  # pylint: disable=too-many-locals, too-many-bra
 
         if "overlap_smaller" in merging_criterion:
             if overlap_smaller_use_global_size:
-                reference_mask = previous_instance_sizes_total > current_instance_total_size
+                reference_mask = previous_instance_sizes_total >= current_instance_total_size
             else:
-                reference_mask = previous_instance_sizes > current_instance_size
+                reference_mask = previous_instance_sizes >= current_instance_size
 
             overlap_smaller = intersections / np.where(reference_mask, current_instance_size, previous_instance_sizes)
 
