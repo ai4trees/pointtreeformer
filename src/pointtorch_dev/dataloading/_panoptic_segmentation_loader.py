@@ -101,7 +101,9 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             Defaults to :code:`None`.
         mask_column: Name of a point cloud column to be used as a mask for selecting the model input points. If
             specified, the column must contain a boolean mask. Defaults to :code:`None`, which means that no point
-            masking is applied.
+            masking is applied. In the :code:`"predict"` stage, input files with a mask column are expected to be
+            full-resolution point clouds with a :code:`"voxel_index"` column, while input files without a mask column
+            are expected to be downsampled point clouds with a :code:`"full_resolution_index"` column.
         max_points_per_tile: Maximum number of points that should be contained in a model input tile. If a tile contains
             more points, :code:`max_points_per_tile` points are randomly sampled from it. Defaults to :code:`None`,
             which means that all points are kept.
@@ -619,9 +621,15 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             )
         if mask_column is not None:
             columns_to_load.append(mask_column)
-        if self._stage in ["val", "test"] and "voxel_index" not in columns_to_load:
+        # during prediction, the input files are usually the downsampled point clouds, which store the indices of their
+        # points in the full-resolution point clouds; if a mask column is used, the input files are the
+        # full-resolution point clouds, which store the indices of the points in the downsampled point clouds
+        loads_full_resolution_files = self._stage in ["val", "test"] or (
+            self._stage == "predict" and mask_column is not None
+        )
+        if loads_full_resolution_files and "voxel_index" not in columns_to_load:
             columns_to_load.append("voxel_index")
-        if self._stage == "predict" and "full_resolution_index" not in columns_to_load:
+        if self._stage == "predict" and mask_column is None and "full_resolution_index" not in columns_to_load:
             columns_to_load.append("full_resolution_index")
 
         # depending on the point cloud's file format and according internal reader, this operation could already fail

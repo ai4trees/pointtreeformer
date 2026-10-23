@@ -72,7 +72,16 @@ from pointtorch_dev.datasets import (
     LocalDataModule,
     NibioMlsDataModule,
 )
-from pointtorch_dev.models import BaseModel, Oneformer3D, PointGroup, SemanticSegmentationModel
+from pointtorch_dev.models import (
+    BaseModel,
+    Oneformer3D,
+    Oneformer3DTileUpsampling,
+    PointGroup,
+    PointGroupTileUpsampling,
+    SemanticSegmentationModel,
+    SemanticSegmentationModelTileUpsampling,
+    TileUpsamplingBaseModel,
+)
 
 
 def create_lightning_profiler(profiler_config: Optional[ProfilerConfig]) -> Profiler:
@@ -217,7 +226,8 @@ def create_prediction_data_loader(
     file_paths: List[Path]
     loader_file_paths: List[Path]
     file_ids: List[str]
-    use_downsampled_loader_files = stage == "predict"
+    # models with tile-wise upsampling require full-resolution tiles
+    use_downsampled_loader_files = stage == "predict" and not isinstance(model, TileUpsamplingBaseModel)
     mask_column = None if use_downsampled_loader_files else "is_in_downsampled"
 
     if hasattr(config, "subset"):
@@ -388,7 +398,11 @@ def _merge_configs(base_config: Any, override_config: Any) -> Any:  # pylint: di
 
 
 def load_model_from_checkpoint(
-    ckpt_path: Union[str, Path], *, model_inference_config: Optional[InferenceModelConfig] = None, **kwargs
+    ckpt_path: Union[str, Path],
+    *,
+    model_inference_config: Optional[InferenceModelConfig] = None,
+    upsample_on_tile_level: bool = False,
+    **kwargs,
 ) -> BaseModel:
     """
     Loads model from checkpoint file.
@@ -397,6 +411,9 @@ def load_model_from_checkpoint(
         ckpt_path: Path of the checkpoint file to load.
         model_inference_config: Inference model configuration that should override the settings stored in the
             checkpoint.
+        upsample_on_tile_level: Whether the checkpoint should be loaded into the variant of the model type stored in
+            the checkpoint that upsamples predictions tile-wise before tile merging (see
+            :code:`TileUpsamplingBaseModel`). Defaults to :code:`False`.
         kwargs: Additional keyword arguments that override both checkpoint hyperparameters and
             :code:`model_inference_config`.
     """
@@ -405,6 +422,9 @@ def load_model_from_checkpoint(
         "SemanticSegmentationModel": SemanticSegmentationModel,
         "Oneformer3D": Oneformer3D,
         "PointGroup": PointGroup,
+        "SemanticSegmentationModelTileUpsampling": SemanticSegmentationModelTileUpsampling,
+        "Oneformer3DTileUpsampling": Oneformer3DTileUpsampling,
+        "PointGroupTileUpsampling": PointGroupTileUpsampling,
     }
 
     with torch.serialization.safe_globals(_checkpoint_safe_globals()):
@@ -416,7 +436,11 @@ def load_model_from_checkpoint(
 
         constructor_kwargs.update(kwargs)
 
-        model = model_types[ckpt["model_type"]](**constructor_kwargs)  # pylint: disable=no-value-for-parameter
+        model_type = ckpt["model_type"]
+        if upsample_on_tile_level and not model_type.endswith("TileUpsampling"):
+            model_type = f"{model_type}TileUpsampling"
+
+        model = model_types[model_type](**constructor_kwargs)  # pylint: disable=no-value-for-parameter
         # should be overridden by inference config
         ckpt["state_dict"].pop("oneformer_3d_head.query_initializers.0.target_class_ids")
         model.load_state_dict(ckpt["state_dict"], strict=False)

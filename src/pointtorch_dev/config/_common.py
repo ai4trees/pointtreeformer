@@ -168,6 +168,7 @@ class EvaluationConfig:
     output_format: str = "laz"
     allow_partial_labels: bool = True
     profiler: Any = None
+    upsample_on_tile_level: bool = False
 
 
 @dataclass
@@ -192,3 +193,4 @@ class PredictConfig:
     instance_segmentation: Optional[InstanceSegmentationConfig] = None
     deterministic: str = "none"
     profiler: Any = None
+    upsample_on_tile_level: bool = False

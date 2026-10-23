@@ -1688,3 +1688,47 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
                 cache_dir=cache_dir,
                 columns=["x", "y", "z"],
             )
+
+    def test_predict_with_full_resolution_files(self, cache_dir: Path):
+        point_cloud = PointCloud(
+            np.array(
+                [
+                    [0.0, 0.0, 0.0, 1, 0],
+                    [0.05, 0.0, 0.0, 0, 0],
+                    [0.5, 0.5, 0.0, 1, 1],
+                    [0.55, 0.5, 0.0, 0, 1],
+                ]
+            ),
+            columns=["x", "y", "z", "is_in_downsampled", "voxel_index"],
+            identifier="point_cloud_full_resolution",
+        )
+        point_cloud["is_in_downsampled"] = point_cloud["is_in_downsampled"].astype(bool)
+        point_cloud["voxel_index"] = point_cloud["voxel_index"].astype(np.int64)
+        file_path = cache_dir / "point_cloud_full_resolution.h5"
+        point_cloud.to(file_path)
+
+        loader = PanopticSegmentationLoader(
+            [file_path],
+            ["point_cloud_full_resolution"],
+            task="panoptic_segmentation",
+            input_tile_width=2.0,
+            input_buffer_width=0.0,
+            batch_size=1,
+            stage="predict",
+            cache_dir=cache_dir,
+            id_to_class={0: "test_0", 1: "test_1"},
+            mask_column="is_in_downsampled",
+        )
+
+        assert loader.dataset_size("point_cloud_full_resolution") == len(point_cloud)
+
+        tile = loader[0]
+        sort_indices = np.argsort(tile["indices"])
+        sort_indices_not_selected = np.argsort(tile["indices_not_selected"])
+
+        np.testing.assert_array_equal(np.array([0, 2]), tile["indices"][sort_indices])
+        np.testing.assert_array_equal(np.array([0, 1]), tile["downsampled_indices"][sort_indices])
+        np.testing.assert_array_equal(np.array([1, 3]), tile["indices_not_selected"][sort_indices_not_selected])
+        np.testing.assert_array_equal(
+            np.array([0, 1]), tile["downsampled_indices_not_selected"][sort_indices_not_selected]
+        )
