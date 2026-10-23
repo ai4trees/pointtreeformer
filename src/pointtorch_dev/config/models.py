@@ -75,6 +75,8 @@ class OneFormer3DModelConfig(ModelConfig):
     discard_instance_fragment_threshold: Optional[float] = None
     mask_write_resolution: str = "prefer_higher_score"
     tile_merger: Optional[TileMergerConfig] = None
+    coarse_instance_masking_head: Optional[str] = None
+    instance_ignore_classes: Optional[List[str]] = None
 
 
 @dataclass
@@ -87,6 +89,8 @@ class OneFormer3DInferenceModelConfig(InferenceModelConfig):
     discard_instance_fragment_threshold: Optional[float] = None
     mask_write_resolution: str = "prefer_higher_score"
     tile_merger: Optional[TileMergerConfig] = None
+    coarse_instance_masking_head: Optional[str] = None
+    instance_ignore_classes: Optional[List[str]] = None
 
 
 @dataclass

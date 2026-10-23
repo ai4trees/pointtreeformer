@@ -78,6 +78,11 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
             files. This option is provided for debugging purposes and disabled by default.
         tile_merger: Merging strategy to be used to merge predicted instances from neighboring tiles. Defaults to
             :code:`None`, which means that a score-based merger is used.
+        coarse_instance_masking_head: Name of the coarse semantic segmentation head whose predictions should be used
+            when applying :code:`instance_ignore_classes`. If :code:`None`, the main semantic segmentation predictions
+            are used.
+        instance_ignore_classes: Semantic classes for which predicted instance IDs should be removed after instance
+            mask postprocessing.
 
     Raises:
         ValueError: If :code:`coarse_semantic_seg_heads` is empty and crown top / ForestFormer3D / treeX query
@@ -89,6 +94,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         ValueError: If :code:`mask_write_resolution` is set to an invalid value.
         ValueError: If :code:`invalid_instance_id` is :code:`None`.
         ValueError: If :code:`discard_instance_fragment_threshold` is set to an invalid value.
+        ValueError: If :code:`coarse_instance_masking_head` does not exist or :code:`instance_ignore_classes` contains
+            unknown classes.
 
     For additional keyword arguments, see the documentation of :code:`pointtorch_dev.models.BaseModel`.
     """
@@ -121,6 +128,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         ] = "prefer_higher_score",
         save_intermediate_results_dir: Optional[Union[str, Path]] = None,
         tile_merger: Optional[TileMergerConfig] = None,
+        coarse_instance_masking_head: Optional[str] = None,
+        instance_ignore_classes: Optional[List[str]] = None,
         profiler: Optional[Profiler] = None,
         **kwargs,
     ):
@@ -185,6 +194,8 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
         self._class_distribution = class_distribution
         self._labeling_types = labeling_types
         self._min_points_per_instance = oneformer_3d_head.min_points_per_instance
+        self._instance_masking_output_name = "semantic_segmentation"
+        self._instance_ignore_class_ids: Optional[torch.Tensor] = None
 
         oneformer_3d_head_config = asdict(oneformer_3d_head)
         oneformer_3d_head_config.pop("query_initializers")
@@ -240,6 +251,30 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 self.coarse_semantic_seg_heads[head_name] = coarse_head
                 coarse_id_to_class[head_name] = coarse_head.id_to_class()
                 coarse_class_to_id[head_name] = coarse_head.class_to_id()
+
+        if instance_ignore_classes is not None:
+            masking_class_to_id = self._class_to_id
+            if coarse_instance_masking_head is not None:
+                if coarse_instance_masking_head not in self.coarse_semantic_seg_heads:
+                    raise ValueError(
+                        "Instances were configured to be filtered using the coarse semantic segmentation results from "
+                        + f"the head {coarse_instance_masking_head} but no such head exists."
+                    )
+                self._instance_masking_output_name = f"semantic_segmentation_{coarse_instance_masking_head}"
+                masking_class_to_id = cast(
+                    CoarseClassificationHead,
+                    self.coarse_semantic_seg_heads[coarse_instance_masking_head],
+                ).class_to_id()
+
+            missing_classes = [
+                class_name for class_name in instance_ignore_classes if class_name not in masking_class_to_id
+            ]
+            if len(missing_classes) > 0:
+                raise ValueError(f"Unknown instance ignore classes: {', '.join(missing_classes)}.")
+            self._instance_ignore_class_ids = torch.tensor(
+                [masking_class_to_id[class_name] for class_name in instance_ignore_classes],
+                dtype=torch.long,
+            )
 
         for query_initializer_config in oneformer_3d_head.query_initializers:
             if query_initializer_config.type not in ["forest_former_3d"]:
@@ -674,12 +709,71 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
 
                 instance_offset += len(instance_scores[instance_batch_idx])
 
+            instance_ids, instance_scores_dict, best_instance_probabilities = (
+                self._filter_instances_with_semantic_labels(
+                    batch,
+                    instance_ids,
+                    instance_scores_dict,
+                    best_instance_probabilities,
+                )
+            )
             batch["instance_segmentation"] = instance_ids
             if self._store_instance_mask_probabilities:
                 batch["instance_probabilities"] = best_instance_probabilities
             batch["instance_scores"] = [instance_scores_dict[batch_idx] for batch_idx in range(batch_size)]
 
         return batch
+
+    def _filter_instances_with_semantic_labels(
+        self,
+        batch: Dict[str, Any],
+        instance_ids: torch.Tensor,
+        instance_scores_dict: Dict[int, Dict[int, float]],
+        best_instance_probabilities: Optional[torch.Tensor],
+    ) -> Tuple[torch.Tensor, Dict[int, Dict[int, float]], Optional[torch.Tensor]]:
+        """
+        Filters instance masks based on semantic labels.
+
+        Args:
+            batch: Batch dictionary containing semantic predictions and batch indices.
+            instance_ids: Predicted instance IDs for all points.
+            instance_scores_dict: Per-batch mapping from predicted instance IDs to their scores.
+            best_instance_probabilities: Per-point probabilities of the written instances, if tracked.
+
+        Returns:
+            Tuple with the following elements:
+            - Filtered instance IDs.
+            - Filtered per-batch instance score dictionaries.
+            - Filtered per-point instance probabilities, if provided.
+
+        Shape:
+            - :attr:`instance_ids`: :math:`(N)`
+            - :attr:`best_instance_probabilities`: :math:`(N)`
+
+            | where
+            |
+            | :math:`N` = number of points
+        """
+        if self._instance_ignore_class_ids is None:
+            return instance_ids, instance_scores_dict, best_instance_probabilities
+
+        instance_ignore_mask = torch.isin(
+            cast(torch.Tensor, batch[self._instance_masking_output_name]),
+            self._instance_ignore_class_ids.to(device=instance_ids.device),
+        )
+        instance_ids[instance_ignore_mask] = self._invalid_instance_id
+        if best_instance_probabilities is not None:
+            best_instance_probabilities[instance_ignore_mask] = -1
+
+        remaining_instance_ids = set(instance_ids[instance_ids != self._invalid_instance_id].cpu().tolist())
+        for instance_batch_idx in range(len(batch["point_cloud_sizes"])):
+            instance_scores_dict[instance_batch_idx] = {
+                instance_id: instance_score
+                for instance_id, instance_score in instance_scores_dict[instance_batch_idx].items()
+                if instance_id in remaining_instance_ids
+            }
+
+        return instance_ids, instance_scores_dict, best_instance_probabilities
 
     def _store_predictions(  # pylint: disable=too-many-locals
         self,
