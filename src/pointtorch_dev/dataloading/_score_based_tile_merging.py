@@ -2,6 +2,7 @@
 
 __all__ = ["score_based_tile_merging"]
 
+import logging
 from typing import Dict, Literal, Optional, Tuple, Union
 
 import numpy as np
@@ -10,6 +11,8 @@ from pointtorch.operations.numpy import make_labels_consecutive, resolve_instanc
 import torch
 
 from pointtorch_dev.operations.torch import mask_matrix_nms
+
+logger = logging.getLogger(__name__)
 
 
 def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, too-many-locals, too-many-statements
@@ -131,12 +134,33 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
         (torch.from_numpy(binary_instance_masks_1).to(device), *binary_instance_masks_2)
     )
 
-    _, _, selected_indices_torch = mask_matrix_nms(
-        binary_instance_masks,
-        torch.tensor(instance_scores, dtype=torch.float, device=device),
-        filter_threshold=min_instance_score,
-        kernel=matrix_nms_kernel,
-    )
+    selected_indices_torch = None
+    try:
+        _, _, selected_indices_torch = mask_matrix_nms(
+            binary_instance_masks,
+            torch.tensor(instance_scores, dtype=torch.float, device=device),
+            filter_threshold=min_instance_score,
+            kernel=matrix_nms_kernel,
+        )
+    except torch.cuda.OutOfMemoryError:
+        # the fallback is run outside the except block since the traceback keeps the GPU tensors allocated in
+        # mask_matrix_nms alive
+        pass
+
+    if selected_indices_torch is None:
+        logger.warning(
+            "Matrix NMS for %d instances and %d points ran out of GPU memory. Falling back to CPU.",
+            len(binary_instance_masks),
+            len(relevant_point_indices),
+        )
+        binary_instance_masks = binary_instance_masks.cpu()
+        torch.cuda.empty_cache()
+        _, _, selected_indices_torch = mask_matrix_nms(
+            binary_instance_masks,
+            torch.tensor(instance_scores, dtype=torch.float),
+            filter_threshold=min_instance_score,
+            kernel=matrix_nms_kernel,
+        )
     selected_indices = selected_indices_torch.cpu().numpy()
 
     resolved_overlaps = False
