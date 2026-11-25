@@ -47,6 +47,8 @@ dataloading:
   max_points_per_tile: 640000
   transforms:
     - type: translate_to_origin
+  train_transforms:
+    - type: translate_to_origin
     - type: random_mirror
       axes:
         - x

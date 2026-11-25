@@ -2,7 +2,7 @@
 
 from pathlib import Path
 import shutil
-from typing import cast, List
+from typing import cast, List, Optional
 
 from lightning.pytorch import Trainer, seed_everything
 from lightning.pytorch.loggers import CSVLogger
@@ -340,6 +340,47 @@ class TestBaseModel:
             model.state_array_semantic_segmentation["test"][point_cloud.identifier],
             np.array([7, 7, 9, 7, 7, 9], dtype=np.int64),
         )
+
+    @pytest.mark.parametrize("num_sanity_val_steps, limit_val_batches", [(1, None), (0, 1)])
+    def test_validation_with_limited_number_of_batches(
+        self, num_sanity_val_steps: int, limit_val_batches: Optional[int], cache_dir: Path
+    ):
+        dataloader = DummyTreesDataloader("cpu", intensity=False, output_folder=cache_dir / "inputs", voxel_size=0.2)
+
+        model = SemanticSegmentationModel(
+            backbone_model=UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.2),
+            epochs=1,
+            task="semantic_segmentation",
+            semantic_segmentation_head=SemanticSegmentationHeadConfig(loss="cross_entropy"),
+            class_distribution=dataloader.class_distribution(),
+            id_to_class=dataloader.id_to_class(),
+            input_files=dataloader.file_paths(),
+        )
+        model.backbone_model = MockBackboneModel(3, 32)
+
+        log_dir = cache_dir / "logs"
+
+        trainer = Trainer(
+            max_epochs=1,
+            limit_train_batches=1,
+            limit_val_batches=limit_val_batches,
+            num_sanity_val_steps=num_sanity_val_steps,
+            enable_checkpointing=False,
+            enable_model_summary=False,
+            enable_progress_bar=False,
+            logger=CSVLogger(log_dir, name="test"),
+            deterministic=True,
+            benchmark=False,
+            accelerator="cpu",
+        )
+
+        # the first batch only contains the first of two tiles of the second point cloud, so that its prediction is
+        # incomplete when the sanity check or the limited validation switches from the training to the validation set
+        trainer.fit(model=model, train_dataloaders=dataloader, val_dataloaders=[dataloader, dataloader])
+
+        metrics = pd.read_csv(log_dir / "test/version_0/metrics.csv")
+        for dataset_partition in ["train", "val"]:
+            assert not metrics[f"{dataset_partition}/total/m_iou"].dropna().empty
 
     @pytest.mark.parametrize("learning_rate_scheduler", ["cosine_annealing", "polynomial"])
     @pytest.mark.parametrize("trained_epochs, total_epochs", [(0, 5), (2, 5), (5, 5)])

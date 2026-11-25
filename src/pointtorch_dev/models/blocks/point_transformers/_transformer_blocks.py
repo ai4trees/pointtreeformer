@@ -273,8 +273,10 @@ class SerializedBlock(nn.Module):
         enable_flash: Whether to use flash attention. It is recommended to use flash attention when using serialized
             attention, but in case flash attention is not installed, this option allows disabling it. Defaults to
             :code:`True`.
-        enable_checkpointing: Whether to enable checkpointing for the grouped vector attention module. Defaults to
-            :code:`False`.
+        enable_checkpointing: Whether to enable gradient checkpointing for the serialized attention module and the MLP.
+            If enabled, the intermediate activations of these modules are not stored during the forward pass but
+            recomputed during the backward pass. The normalization layers are not checkpointed so that the running
+            statistics of batch normalization layers are not updated twice. Defaults to :code:`False`.
         upcast_attention: Whether to upcast the query and key tensors to 32-bit float precision before computing the
             attention. Since flash attention only works with 16-bit float precision, this has to be set to :code:`False`
             when flash attention is used. Defaults to :code:`False`.
@@ -418,17 +420,21 @@ class SerializedBlock(nn.Module):
         shortcut = features
         if self.pre_norm and self.norm1 is not None:
             features = self.norm1(features)
-        features = self.drop_path(
-            self.attention(
-                features,
-                serialization_order,
-                serialization_inverse,
-                padding_indices,
-                unpadding_indices,
-                patch_offsets,
-                relative_positions,
-            )
+        use_checkpointing = self.enable_checkpointing and self.training and torch.is_grad_enabled()
+        attention_inputs = (
+            features,
+            serialization_order,
+            serialization_inverse,
+            padding_indices,
+            unpadding_indices,
+            patch_offsets,
+            relative_positions,
         )
+        if not use_checkpointing:
+            features = self.attention(*attention_inputs)
+        else:
+            features = checkpoint(self.attention, *attention_inputs, use_reentrant=False)
+        features = self.drop_path(features)
         features += shortcut
         if not self.pre_norm and self.norm1 is not None:
             features = self.norm1(features)
@@ -436,7 +442,11 @@ class SerializedBlock(nn.Module):
         shortcut = features
         if self.pre_norm and self.norm2 is not None:
             features = self.norm2(features)
-        features = self.drop_path(self.mlp(features))
+        if not use_checkpointing:
+            features = self.mlp(features)
+        else:
+            features = checkpoint(self.mlp, features, use_reentrant=False)
+        features = self.drop_path(features)
         features += shortcut
         if not self.pre_norm and self.norm2 is not None:
             features = self.norm2(features)

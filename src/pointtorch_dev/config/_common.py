@@ -46,6 +46,7 @@ class DataloaderConfig:
     sampling_radius: Optional[float] = None
     sampling_tile_width: Optional[float] = None
     transforms: Optional[List[Any]] = None
+    train_transforms: Optional[List[Any]] = None
     use_variable_batching: bool = True
 
 

@@ -184,16 +184,24 @@ class TileUpsamplingBaseModel(BaseModel):
                 if dataset_partition == "predict" and config["is_target"]:
                     continue
 
+                state_array = getattr(self, f"state_array_{key}")
+
+                if config["is_target"]:
+                    # same as in BaseModel, targets are not merged by the tile merger but the targets of all tile points
+                    # are written directly, since each point has the same target in all tiles that contain it
+                    targets = cast(torch.Tensor, tile_dict[key]).detach().cpu().numpy()
+                    state_array[dataset_partition][dataset_id][point_indices] = targets
+                    continue
+
                 # same as in BaseModel, predictions are only considered to overlap where previous tiles already
-                # produced predictions, while targets use the overlap mask from the data loader
+                # produced predictions
                 state_tile_dict = tile_dict
-                if not config["is_target"] and "is_in_overlap" in tile_dict:
+                if "is_in_overlap" in tile_dict:
                     state_tile_dict = tile_dict.copy()
                     state_tile_dict["is_in_overlap"] = torch.from_numpy(is_in_overlap_with_previous_tiles).to(
                         cast(torch.Tensor, tile_dict["is_in_overlap"]).device
                     )
 
-                state_array = getattr(self, f"state_array_{key}")
                 with self._profiler.profile("tile_merging"):
                     state_array[dataset_partition][dataset_id] = self._tile_merger(
                         key,

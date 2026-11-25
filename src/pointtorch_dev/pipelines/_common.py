@@ -535,7 +535,8 @@ def set_data_transform_types(
     config: Union[TrainingConfig, EvaluationConfig, PredictConfig],
 ) -> Union[TrainingConfig, EvaluationConfig, PredictConfig]:
     """
-    Converts duck-typed dataloader transform configs into their true dataclass types based on their 'type' attribute.
+    Converts duck-typed dataloader transform configs (:code:`transforms` and :code:`train_transforms`) into their true
+    dataclass types based on their 'type' attribute.
 
     Args:
         config: Pipeline configuration that may contain dataloader transform configs.
@@ -548,18 +549,26 @@ def set_data_transform_types(
     """
     config = deepcopy(config)
 
-    if hasattr(config, "dataloading") and config.dataloading.transforms is not None:
-        transform_types = {
-            "random_jitter": RandomJitterConfig,
-            "random_mirror": RandomMirrorConfig,
-            "random_rotate": RandomRotateConfig,
-            "random_scale": RandomScaleConfig,
-            "random_shift": RandomShiftConfig,
-            "translate_to_origin": TranslateToOriginConfig,
-        }
+    if not hasattr(config, "dataloading"):
+        return config
+
+    transform_types = {
+        "random_jitter": RandomJitterConfig,
+        "random_mirror": RandomMirrorConfig,
+        "random_rotate": RandomRotateConfig,
+        "random_scale": RandomScaleConfig,
+        "random_shift": RandomShiftConfig,
+        "translate_to_origin": TranslateToOriginConfig,
+    }
+
+    for field_name in ["transforms", "train_transforms"]:
+        transform_configs = getattr(config.dataloading, field_name)
+        if transform_configs is None:
+            continue
+
         typed_transform_configs: List[DataTransformConfig] = []
 
-        for transform_config in config.dataloading.transforms:
+        for transform_config in transform_configs:
             if isinstance(transform_config, dict):
                 class_name = transform_config["type"]
                 if class_name in transform_types:
@@ -569,6 +578,6 @@ def set_data_transform_types(
             else:
                 typed_transform_configs.append(transform_config)
 
-        config.dataloading.transforms = typed_transform_configs
+        setattr(config.dataloading, field_name, typed_transform_configs)
 
     return config

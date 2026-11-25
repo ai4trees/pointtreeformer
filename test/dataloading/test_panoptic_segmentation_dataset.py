@@ -1109,7 +1109,8 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         point_cloud = cast(PointCloud, point_cloud_full_resolution.copy())
 
         # Mimic a downsampled tile in which the only selected representative point lies in the buffer region, while all
-        # non-buffer points of the tile are masked out.
+        # non-buffer points of the tile are masked out. Such tiles are returned as empty tiles in all stages (outside of
+        # training, the PanopticSegmentationLoader does not create query points for them).
         point_cloud["is_in_downsampled"] = np.array([False, False, False, False, True, True, True], dtype=bool)
 
         dataset = PanopticSegmentationDataset(
@@ -1124,14 +1125,10 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         )
 
         tile = dataset[np.array([0.0, 1.0])]
-        selected_indices = cast(npt.NDArray, tile["indices"])
-        tile_sort_indices = np.argsort(selected_indices)
 
-        np.testing.assert_array_equal(np.array([0, 1, 2, 3, 4], dtype=np.int64), selected_indices[tile_sort_indices])
-        np.testing.assert_array_equal(
-            np.array([False, False, False, False, True]), cast(npt.NDArray, tile["is_in_buffer"])[tile_sort_indices]
-        )
-        assert len(tile["indices_not_selected"]) == 0
+        assert len(tile["points"]) == 0
+        assert len(tile["indices"]) == 0
+        assert "dataset_id" not in tile
 
     @pytest.mark.parametrize("stage", ["train", "predict"])
     def test_random_rotation_in_train(self, point_cloud: PointCloud, cache_dir: Path, stage: str):

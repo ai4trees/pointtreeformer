@@ -159,6 +159,95 @@ class TestSerializedBlock:
 
         assert features.shape == out_features.shape
 
+    @pytest.mark.parametrize("use_flash_attention", [True, False])
+    def test_checkpointing(self, use_flash_attention: bool):
+        if not torch.cuda.is_available():
+            pytest.skip()  # spconv backward only works for CUDA
+        if use_flash_attention and not flash_attention_is_available():
+            pytest.skip()
+
+        device = "cuda"
+        batch_size = 2
+        neighborhood_size = 128
+        grid_size = 0.01
+        feature_dim = 32
+        num_heads = 2
+        patch_size = 16
+        orders = ("z", "z-trans")
+
+        gc.collect()
+        torch.cuda.empty_cache()
+
+        point_count = batch_size * neighborhood_size
+        coords = torch.randn((point_count, 3), device=device)
+        features = torch.randn((point_count, feature_dim), device=device)
+
+        batch_indices = torch.arange(batch_size, device=coords.device, dtype=torch.long)
+        batch_indices = batch_indices.unsqueeze(-1).expand(batch_size, neighborhood_size).flatten()
+        _, point_cloud_sizes = torch.unique(batch_indices, return_counts=True)
+        grid_coords = torch.div(coords - coords.min(0)[0], grid_size, rounding_mode="trunc").int()
+        _, sparse_conv_points = sparsify_point_cloud(features, batch_indices, grid_coords)
+        (
+            _,
+            _,
+            serialization_order,
+            serialization_inverse,
+        ) = serialize_point_cloud(batch_indices, point_cloud_sizes, grid_coords, orders)
+
+        padding_indices, unpadding_indices, patch_offsets = get_padding_and_inverse(
+            patch_size,
+            point_cloud_sizes,
+            pad_small_point_clouds=use_flash_attention,
+        )
+
+        outputs = []
+        gradients = []
+        norm_running_means = []
+        reference_state_dict = None
+        for enable_checkpointing in [False, True]:
+            block = SerializedBlock(
+                feature_dim,
+                num_heads,
+                patch_size=patch_size,
+                enable_flash=use_flash_attention,
+                enable_rpe=False,
+                norm_layer=torch.nn.BatchNorm1d,
+                enable_checkpointing=enable_checkpointing,
+            ).to(device)
+            if reference_state_dict is None:
+                reference_state_dict = {key: value.clone() for key, value in block.state_dict().items()}
+            else:
+                block.load_state_dict(reference_state_dict)
+            block.train()
+
+            input_features = features.clone().requires_grad_(True)
+            out_features = block(
+                input_features,
+                sparse_conv_points,
+                serialization_order,
+                serialization_inverse,
+                padding_indices,
+                unpadding_indices,
+                patch_offsets,
+            )
+            out_features.sum().backward()
+
+            outputs.append(out_features.detach())
+            gradients.append(
+                [input_features.grad]
+                + [parameter.grad for parameter in block.parameters() if parameter.grad is not None]
+            )
+            norm_running_means.append([block.norm1.running_mean.clone(), block.norm2.running_mean.clone()])
+
+        tolerance = 1e-2 if use_flash_attention else 1e-5
+        torch.testing.assert_close(outputs[0], outputs[1], atol=tolerance, rtol=tolerance)
+        assert len(gradients[0]) == len(gradients[1])
+        for gradient, checkpointed_gradient in zip(gradients[0], gradients[1]):
+            torch.testing.assert_close(gradient, checkpointed_gradient, atol=tolerance, rtol=tolerance)
+        # batch normalization statistics must not be updated twice when checkpointing is enabled
+        for running_mean, checkpointed_running_mean in zip(norm_running_means[0], norm_running_means[1]):
+            torch.testing.assert_close(running_mean, checkpointed_running_mean)
+
 
 class TestBlockSequence:
     """Tests BlockSequence of TransformerV2 architecture."""

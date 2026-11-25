@@ -1,6 +1,7 @@
 """Tests for pointtorch.dataloading.PanopticSegmentationLoader."""  # pylint: disable=too-many-lines
 
 from contextlib import nullcontext
+import gc
 from pathlib import Path
 import shutil
 from typing import cast, Dict, List, Literal, Optional
@@ -370,6 +371,106 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
 
         np.testing.assert_array_equal(np.array([0, 1], dtype=np.int64), tile["indices"][tile_sort_indices])
         np.testing.assert_almost_equal(expected_points, tile["points"][tile_sort_indices])
+
+    @pytest.mark.parametrize(
+        "stage, train_transforms, expected_scale",
+        [
+            # in training, the train transforms replace the transforms
+            ("train", [RandomScaleConfig(mean=2.0, scale=0.0, clip=0.0)], 2.0),
+            # without train transforms, the transforms are also applied in training
+            ("train", None, 4.0),
+            # the train transforms are only applied in training
+            ("predict", [RandomScaleConfig(mean=2.0, scale=0.0, clip=0.0)], 4.0),
+        ],
+    )
+    def test_train_transforms(  # pylint: disable=too-many-positional-arguments
+        self,
+        point_cloud_files: List[Path],
+        file_ids: List[str],
+        cache_dir: Path,
+        stage: str,
+        train_transforms: Optional[List[DataTransformConfig]],
+        expected_scale: float,
+    ):
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            file_ids,
+            task="panoptic_segmentation",
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            stage=stage,  # type: ignore[arg-type]
+            cache_dir=cache_dir,
+            class_distribution=np.array([10, 20]),
+            id_to_class={0: "test_0", 1: "test_1"},
+            instance_segmentation_target_column="instance_id",
+            semantic_segmentation_target_column="classification",
+            apply_random_shift=False,
+            transforms=[RandomScaleConfig(mean=4.0, scale=0.0, clip=0.0)],
+            train_transforms=train_transforms,
+        )
+
+        tile = loader[0]
+        tile_sort_indices = np.argsort(tile["indices"])
+
+        np.testing.assert_array_equal(np.array([0, 1], dtype=np.int64), tile["indices"][tile_sort_indices])
+        # the two points of the tile have a distance of 1.1 before scaling
+        points = tile["points"][tile_sort_indices]
+        np.testing.assert_almost_equal(np.linalg.norm(points[1, :3] - points[0, :3]), expected_scale * 1.1, decimal=5)
+
+    @pytest.mark.parametrize("stage", ["val", "test"])
+    def test_no_empty_tiles_outside_training(self, cache_dir: Path, stage: str):
+        # tiles along the x-axis (tile width 2, buffer width 0.5):
+        # [0, 2): model input point in the center
+        # [2, 4): only non-input points in the center, model input point at x = 1.8 in the buffer
+        # [4, 6): model input point in the center
+        # [6, 8): only non-input points, no model input points within the tile including its buffer
+        columns = ["x", "y", "z", "classification", "instance_id", "is_in_downsampled", "voxel_index"]
+        points = np.array(
+            [
+                [0.0, 0.5, 0, 0, 0, 0, 0],
+                [1.8, 0.5, 0, 0, 0, 1, 0],
+                [3.0, 0.5, 0, 0, 0, 0, 0],
+                [5.0, 0.5, 0, 1, 1, 1, 1],
+                [7.5, 0.5, 0, 1, 1, 0, 1],
+            ],
+            dtype=np.float64,
+        )
+        file_path = cache_dir / "point_cloud_0.h5"
+        point_cloud = PointCloud(points, columns=columns, identifier="point_cloud_0")
+        for column in ["classification", "instance_id", "voxel_index"]:
+            point_cloud[column] = point_cloud[column].astype(int)
+        point_cloud["is_in_downsampled"] = point_cloud["is_in_downsampled"].astype(bool)
+        point_cloud.to(file_path)
+
+        loader = PanopticSegmentationLoader(
+            [file_path],
+            ["point_cloud_0"],
+            task="instance_segmentation",
+            input_tile_width=2.0,
+            input_buffer_width=0.5,
+            batch_size=1,
+            stage=stage,  # type: ignore[arg-type]
+            cache_dir=cache_dir,
+            mask_column="is_in_downsampled",
+            instance_segmentation_target_column="instance_id",
+        )
+
+        tiles = []
+        while True:
+            try:
+                tiles.append(loader[len(tiles)])
+            except KeyError:
+                break
+
+        # only the tiles with model input points in their center are created
+        assert len(tiles) == 2
+        np.testing.assert_almost_equal([tile["tile_center"][0, 0] for tile in tiles], [1.0, 5.0])
+        assert all(len(tile["points"]) > 0 for tile in tiles)
+        assert [bool(tile["is_last_tile_of_dataset"].item()) for tile in tiles] == [False, True]
+
+        del loader
+        gc.collect()
 
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
     @pytest.mark.parametrize("stage", ["train", "predict"])
@@ -1075,6 +1176,50 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             with pytest.raises(FileNotFoundError):
                 _ = loader[1]
 
+    @pytest.mark.parametrize("in_memory", [True, False])
+    def test_tile_unloading_without_first_query_point(
+        self,
+        point_cloud_files: List[Path],
+        file_ids: List[str],
+        cache_dir: Path,
+        in_memory: bool,
+        mocker,
+    ):
+        loader = PanopticSegmentationLoader(
+            point_cloud_files,
+            file_ids,
+            task="panoptic_segmentation",
+            input_tile_width=2.0,
+            input_buffer_width=1.0,
+            batch_size=2,
+            stage="predict",
+            cache_dir=cache_dir,
+            id_to_class={0: "test_0", 1: "test_1"},
+            in_memory=in_memory,
+            instance_segmentation_target_column="instance_id",
+            semantic_segmentation_target_column="classification",
+        )
+        load_tiles_spy = mocker.spy(PanopticSegmentationDataset, "load_tiles")
+        unload_tiles_spy = mocker.spy(PanopticSegmentationDataset, "unload_tiles")
+
+        # with multiple data loading workers, the query points are distributed across the workers, so a worker may not
+        # receive the first query point of a point cloud; the following calls mimic the query points that the first of
+        # three workers would receive (0 and 3), although the second point cloud starts at query point 2
+        # (no worker processes are used here, since the loader is indexed directly)
+        assert loader[0]["dataset_id"] == "point_cloud_0"
+        assert loader[3]["dataset_id"] == "point_cloud_1"
+
+        # the tiles of the first point cloud are unloaded when the worker switches to the second point cloud
+        assert [call.args[0].dataset_id for call in unload_tiles_spy.call_args_list] == ["point_cloud_0"]
+        expected_loaded = ["point_cloud_0", "point_cloud_1"] if in_memory else []
+        assert [call.args[0].dataset_id for call in load_tiles_spy.call_args_list] == expected_loaded
+
+        # the spies keep references to the datasets, which hold open tile cache files
+        load_tiles_spy.reset_mock()
+        unload_tiles_spy.reset_mock()
+        del loader
+        gc.collect()
+
     @pytest.mark.parametrize("task", ["panoptic_segmentation", "instance_segmentation", "semantic_segmentation"])
     @pytest.mark.parametrize("stage", ["train", "val", "test", "predict"])
     def test_semantic_class_distribution(
@@ -1732,3 +1877,70 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         np.testing.assert_array_equal(
             np.array([0, 1]), tile["downsampled_indices_not_selected"][sort_indices_not_selected]
         )
+
+    def test_datasets_without_instances_are_not_tree_mixing_targets(self, cache_dir: Path):
+        # the first point cloud contains no instance labels at all, the second one contains two instances
+        columns = ["x", "y", "z", "intensity", "classification", "instance_id"]
+        point_clouds = {
+            "no_instances": np.array(
+                [
+                    [0, 0, 0, 1, 0, -2],
+                    [0, 1.1, 0, 2, 1, -2],
+                ],
+                dtype=np.float64,
+            ),
+            "multi_instance": np.array(
+                [
+                    [0, 0, 0, 1, 0, 0],
+                    [0, 1.1, 0, 2, 0, 0],
+                    [10.1, 10.9, 0, 1, 1, -1],
+                    [10.1, 11.1, 0, 2, 1, 1],
+                ],
+                dtype=np.float64,
+            ),
+        }
+
+        file_paths = []
+        for name, data in point_clouds.items():
+            point_cloud = PointCloud(data, columns=columns, identifier=name)
+            point_cloud["classification"] = point_cloud["classification"].astype(int)
+            point_cloud["instance_id"] = point_cloud["instance_id"].astype(int)
+            file_path = cache_dir / f"{name}.h5"
+            point_cloud.to(file_path)
+            file_paths.append(file_path)
+        file_ids = list(point_clouds.keys())
+
+        loader = PanopticSegmentationLoader(
+            file_paths,
+            file_ids,
+            task="panoptic_segmentation",
+            input_tile_width=30,
+            input_buffer_width=0,
+            batch_size=1,
+            stage="train",
+            cache_dir=cache_dir,
+            class_distribution=np.array([4, 4], dtype=np.int64),
+            id_to_class={0: "background", 1: "tree"},
+            unlabeled_instance_id=-2,
+            tree_mixing_config=TreeMixingConfig(replace_probability_per_instance=1),
+        )
+
+        # the tree mixer is only applied to the point cloud with instances
+        dataset_has_tree_mixer = {
+            dataset.dataset_id: dataset.tree_mixer is not None
+            for dataset in loader._datasets  # pylint: disable=protected-access
+        }
+        assert dataset_has_tree_mixer == {"no_instances": False, "multi_instance": True}
+
+        # loading tiles from the point cloud without instances must not fail, i.e., it must not be a tree mixing target
+        index = 0
+        while True:
+            try:
+                loader[index]
+            except KeyError:
+                break
+            index += 1
+        assert index > 0
+
+        del loader
+        gc.collect()

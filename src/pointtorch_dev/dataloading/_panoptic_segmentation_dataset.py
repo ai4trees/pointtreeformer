@@ -156,6 +156,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         transforms: Optional[List[Callable]] = None,
         tree_mixer: Optional[TreeMixer] = None,
     ):
+        # maximum size of the HDF5 chunks in the tile cache file
+        self._max_chunk_bytes = 4 * 1024 * 1024
+
         if center_width is not None and (center_width <= 0 or center_width > tile_width):
             raise ValueError(f"center_width must be in range (0, tile_width], but was set to {center_width}.")
 
@@ -587,7 +590,9 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
 
             with h5py.File(self._tiles_path, "w") as h5file:
                 h5file.attrs["complete"] = False
+                # the chunk size is capped since very large chunks can crash HDF5's filter pipeline
                 chunk_rows = max(1, int(np.median(tile_sizes)))
+                chunk_rows = min(chunk_rows, max(1, self._max_chunk_bytes // tile_point_dtype.itemsize))
                 chunk_rows = min(chunk_rows, max(total_num_tile_points, 1))
                 tile_points_dataset = h5file.create_dataset(
                     "tile_points",
@@ -1115,19 +1120,13 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
         """
         query_point = query_point.reshape(1, -1).astype(np.float32)
 
-        # The voxel grid used for point cloud downsampling is not guaranteed to align
-        # with tile boundaries. As a result, a voxel may contain points both inside
-        # and outside a tile's center region, while the selected representative point
-        # lies outside the center region.
-        #
-        # Consequently, after downsampling, some tiles may contain no points in their
-        # center region even though relevant points existed before downsampling.
-        #
-        # During inference, such tiles must still be processed to ensure predictions
-        # cover the full-resolution point cloud.
-        is_empty_tile = mask.sum() == 0
-        if self._stage == "train" and is_in_buffer is not None:
-            is_empty_tile = is_empty_tile or mask[~is_in_buffer].sum() == 0
+        # Tiles without model input points outside their buffer are returned as empty tiles and are skipped by the data
+        # loader. Such tiles can occur because the voxel grid used for downsampling is not aligned with the tile
+        # boundaries. With the current implementation of the PanopticSegmentationLoader, such cases should only occur in
+        # training, since, during inference, query points are only created for tiles with model input points in their
+        # center
+        non_buffer_mask = mask if is_in_buffer is None else mask[~is_in_buffer]
+        is_empty_tile = non_buffer_mask.sum() == 0
 
         if is_empty_tile:
             empty_tile: Dict[str, Union[str, npt.NDArray, Dict[int, float]]] = {

@@ -1,6 +1,6 @@
 """Tests for the pointtorch.losses.FocalLoss class."""
 
-from typing import Literal
+from typing import Literal, Optional
 
 import hypothesis
 from hypothesis.extra.numpy import arrays
@@ -357,6 +357,27 @@ class TestFocalLoss:
         numpy.testing.assert_allclose(expected_loss, focal_loss, atol=1e-07)
 
         numpy.testing.assert_allclose(expected_loss, focal_loss, atol=1e-07)
+
+    @pytest.mark.parametrize("reduction", ("none", "mean", "sum"))
+    @pytest.mark.parametrize("weight", (None, torch.tensor([1.0, 2.0, 3.0])))
+    @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_all_ignored_targets(
+        self, reduction: Literal["none", "mean", "sum"], weight: Optional[torch.Tensor], device: str
+    ):
+        prediction = torch.randn((3, 3), device=device, requires_grad=True)
+        target = torch.tensor([-1, -1, -1], device=device, dtype=torch.long)
+
+        focal_loss_module = FocalLoss(ignore_index=-1, reduction=reduction, weight=weight)
+        focal_loss_module.to(device)
+
+        focal_loss = focal_loss_module(prediction, target)
+
+        if reduction == "none":
+            assert focal_loss.numel() == 0
+        else:
+            numpy.testing.assert_equal(numpy.array(0.0), focal_loss.detach().cpu().numpy())
+            focal_loss.backward()
+            numpy.testing.assert_equal(numpy.zeros((3, 3)), prediction.grad.cpu().numpy())
 
     @pytest.mark.parametrize(
         "reduction, label_smoothing, gamma, expected_loss",

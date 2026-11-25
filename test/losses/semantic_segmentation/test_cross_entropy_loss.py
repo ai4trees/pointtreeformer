@@ -1,6 +1,6 @@
 """Tests for the pointtorch.losses.CrossEntropyLoss class."""
 
-from typing import Literal
+from typing import Literal, Optional
 
 import numpy
 import pytest
@@ -229,6 +229,27 @@ class TestCrossEntropyLoss:
         actual_loss = loss_module(prediction, target, point_weight=point_weight).detach().cpu().numpy()
 
         numpy.testing.assert_allclose(expected_loss, actual_loss, atol=1e-07)
+
+    @pytest.mark.parametrize("reduction", ("none", "mean", "sum"))
+    @pytest.mark.parametrize("weight", (None, torch.tensor([1.0, 2.0, 3.0])))
+    @pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
+    def test_all_ignored_targets(
+        self, reduction: Literal["none", "mean", "sum"], weight: Optional[torch.Tensor], device: str
+    ):
+        prediction = torch.randn((3, 3), device=device, requires_grad=True)
+        target = torch.tensor([-1, -1, -1], device=device, dtype=torch.long)
+
+        loss_module = CrossEntropyLoss(ignore_index=-1, reduction=reduction, weight=weight)
+        loss_module.to(device)
+
+        actual_loss = loss_module(prediction, target)
+
+        if reduction == "none":
+            assert actual_loss.numel() == 0
+        else:
+            numpy.testing.assert_equal(numpy.array(0.0), actual_loss.detach().cpu().numpy())
+            actual_loss.backward()
+            numpy.testing.assert_equal(numpy.zeros((3, 3)), prediction.grad.cpu().numpy())
 
     # the formula for cross-entropy loss with label smoothing is -log(prediction) * smooth_target
     # where smooth_target = 1 / label_smoothing + (1 - label_smoothing)

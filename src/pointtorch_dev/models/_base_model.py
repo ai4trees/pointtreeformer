@@ -379,6 +379,22 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
         else:
             scheduler.step()
 
+    def _limits_evaluation_batches(self) -> bool:
+        """
+        Returns:
+            Whether the trainer evaluates only a limited number of batches of each validation dataloader, which is the
+            case during sanity checking and when :code:`limit_val_batches` or :code:`fast_dev_run` is set.
+        """
+
+        trainer = getattr(self, "_trainer", None)
+        if trainer is None:
+            return False
+        if trainer.sanity_checking:
+            return True
+        # Lightning interprets integers as number of batches and floats as fraction of batches
+        limit_val_batches = trainer.limit_val_batches
+        return not (isinstance(limit_val_batches, float) and limit_val_batches == 1.0)
+
     def forward(  # pylint: disable=arguments-differ, too-many-positional-arguments
         self,
         points: torch.Tensor,
@@ -755,7 +771,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
 
         Raises:
             RuntimeError: If a state array with incomplete predictions is encountered for a dataset whose processing
-                should already be completed.
+                should already be completed. Incomplete predictions are permitted during sanity checking and when the
+                number of validation batches is limited, since the trainer then stops processing a subset before all
+                tiles of its point clouds have been processed.
         """
 
         for dataset_partition in ["train", "val", "test", "predict"]:  # pylint: disable=too-many-nested-blocks
@@ -773,7 +791,10 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                                 state_object.pop(dataset_id)
                     else:
                         for dataset_id in state_object:
-                            if not self.prediction_finished[dataset_partition][dataset_id]:
+                            if (
+                                not self.prediction_finished[dataset_partition][dataset_id]
+                                and not self._limits_evaluation_batches()
+                            ):
                                 raise RuntimeError(f"Encountered incomplete prediction state for {dataset_id}.")
 
                         state_partition[dataset_partition] = {}
@@ -1172,28 +1193,29 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                 if dataset_partition == "predict" and config["is_target"]:
                     continue
 
-                # targets are merged at the full resolution, while predictions are merged using the downsampled
-                # point clouds and merged later
-                # by only using downsampled point indices, the non-selected tile merger are basically "invisible" to the
-                # tile merger when merging predictions
-                state_tile_dict = tile_dict.copy()
-                if config["is_target"]:
-                    state_tile_dict["indices"] = tile_dict["indices_full"]
-                    state_tile_dict["is_in_center"] = tile_dict["is_in_center_full"]
-                    for optional_key in ["is_in_overlap", "is_in_buffer", "instance_is_swapped"]:
-                        full_key = f"{optional_key}_full"
-                        if full_key in tile_dict:
-                            state_tile_dict[optional_key] = tile_dict[full_key]
-                    state_tile_dict[key] = tile_dict[f"{key}_full"]
-
-                else:
-                    state_tile_dict["indices"] = tile_dict["downsampled_indices"]
-                    if "is_in_overlap" in state_tile_dict:
-                        state_tile_dict["is_in_overlap"] = torch.from_numpy(is_in_overlap_with_previous_tiles).to(
-                            cast(torch.Tensor, state_tile_dict["is_in_overlap"]).device
-                        )
-
                 state_array = getattr(self, f"state_array_{key}")
+
+                if config["is_target"]:
+                    # targets are stored at the full resolution and are not merged by the tile merger: target state
+                    # arrays are only used outside of training, where the tiles are not augmented and each point has the
+                    # same target in all tiles that contain it, so the targets of all tile points can be written
+                    # directly; this also ensures that points in the buffer of a tile receive their targets, even if
+                    # no tile is centered on them
+                    full_resolution_indices = cast(torch.Tensor, tile_dict["indices_full"]).detach().cpu().numpy()
+                    targets = cast(torch.Tensor, tile_dict[f"{key}_full"]).detach().cpu().numpy()
+                    state_array[dataset_partition][dataset_id][full_resolution_indices] = targets
+                    continue
+
+                # predictions are merged using the downsampled point clouds and upsampled to the full resolution later
+                # by only using downsampled point indices, the non-selected points are basically "invisible" to the
+                # tile merger
+                state_tile_dict = tile_dict.copy()
+                state_tile_dict["indices"] = tile_dict["downsampled_indices"]
+                if "is_in_overlap" in state_tile_dict:
+                    state_tile_dict["is_in_overlap"] = torch.from_numpy(is_in_overlap_with_previous_tiles).to(
+                        cast(torch.Tensor, state_tile_dict["is_in_overlap"]).device
+                    )
+
                 with self._profiler.profile("tile_merging"):
                     state_array[dataset_partition][dataset_id] = self._tile_merger(
                         key,

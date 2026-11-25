@@ -404,7 +404,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
         train_file_name = ".".join(file_path.split(".")[:-1]) + f"_train_{train_size_str}." + file_path.split(".")[-1]
         val_file_name = ".".join(file_path.split(".")[:-1]) + f"_val_{val_size_str}." + file_path.split(".")[-1]
 
-        if (self._unprocessed_dir / train_file_name).exists() and (self._unprocessed_dir / train_file_name).exists():
+        if (self._unprocessed_dir / train_file_name).exists() and (self._unprocessed_dir / val_file_name).exists():
             return train_file_name, val_file_name
 
         point_cloud = read(self._unprocessed_dir / file_path)

@@ -57,7 +57,7 @@ class UNetEncoder(nn.Module):
                         in_channels,
                         current_out_channels,
                         kernel_size,
-                        indice_key=f"sumb{indice_key_id}",
+                        indice_key=f"subm{indice_key_id}",
                         norm_fn=norm_fn,
                     ),
                 )

@@ -123,7 +123,8 @@ class SemanticSegmentationLoss(torch.nn.Module, ABC):
         Args:
             loss: Loss to be aggregated.
         Returns:
-            Aggregated loss value.
+            Aggregated loss value. If :attr:`loss` is empty (e.g., because all targets of the batch are ignored), the
+            mean and the sum are zero.
 
         Shape:
             - | :attr:`loss`: :math:`(N, C)`
@@ -136,6 +137,9 @@ class SemanticSegmentationLoss(torch.nn.Module, ABC):
         """
 
         if self.reduction == "mean":
+            if loss.numel() == 0:
+                # the mean of an empty tensor is NaN, while its sum is zero and still connected to the computation graph
+                return loss.sum()
             return loss.mean()
         if self.reduction == "sum":
             return loss.sum()

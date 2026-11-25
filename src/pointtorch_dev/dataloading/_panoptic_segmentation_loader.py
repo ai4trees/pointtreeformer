@@ -63,8 +63,9 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         task: Task for which the loader is to be used: :code:`"panoptic_segmentation"` | :code:`"semantic_segmentation"`
             | :code:`"instance_segmentation"`.
         input_tile_width: Width of the tiles that serve as model input. If :code:`stage` != :code:`"train"`, also used
-            as the width of the grid from which to determine query points, which are located at the computed grid cells'
-            center positions.
+            as the width of the grid from which to determine query points, which are located at the center positions of
+            the grid cells that contain model input points (i.e., points selected by :code:`mask_column`, if
+            specified).
         input_buffer_width: Width of the buffer region to add to each model input tile.
         batch_size: How many input tiles should be sampled for one batch. If :code:`max_points_per_tile` is not
             :code:`None`, the actual batch size may differ from this value, as, in this case, tiles are added to a batch
@@ -134,10 +135,14 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             Defaults to :code:`None`, which means that random processes are not seeded.
         semantic_segmentation_target_column: Name of the point cloud column containing the ground truth class IDs for
             semantic segmentation. Defaults to `"classification"`.
-        transforms: List of transform configs or callabale transforms to apply to each model-input tile. If set to
-            :code:`None`, the following transforms are used with their default parameters: :code:`TranslateToOrigin`,
-            and during training, :code:`RandomRotate`, :code:`RandomShift`, :code:`RandomJitter`,
-            and :code:`RandomScale`.
+        train_transforms: List of transform configs or callable transforms to apply to each model-input tile if
+            :code:`stage` is :code:`"train"`. Defaults to :code:`None`, which means that :code:`transforms` are also
+            used in training. Setting this argument allows to use data augmentation in training without applying it in
+            the other stages.
+        transforms: List of transform configs or callable transforms to apply to each model-input tile. In training,
+            :code:`train_transforms` are applied instead if they are set. If set to :code:`None`, the following
+            transforms are used with their default parameters: :code:`TranslateToOrigin`, and during training,
+            :code:`RandomRotate`, :code:`RandomShift`, :code:`RandomJitter`, and :code:`RandomScale`.
         tree_mixing_config: Configuration of a :code:`TreeMixer` object that is passed to each point cloud's
             :code:`PanopticSegmentationDataset`. It is used for data augmentation by probabilistically switching tree
             instances from across the instances of all point clouds. Only relevant, if :code:`train` is :code:`True` and
@@ -241,6 +246,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         sampling_tile_width: Optional[float] = None,
         seed: Optional[int] = None,
         semantic_segmentation_target_column: str = "classification",
+        train_transforms: Optional[Sequence[Union[DataTransformConfig, Callable[[PointCloud], PointCloud]]]] = None,
         transforms: Optional[Sequence[Union[DataTransformConfig, Callable[[PointCloud], PointCloud]]]] = None,
         tree_mixing_config: Optional[TreeMixingConfig] = None,
         labeling_types: Optional[Dict[str, str]] = None,
@@ -387,6 +393,9 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             else:
                 raise ValueError("View generator must be specified for unsupervised pretraining task.")
 
+        if stage == "train" and train_transforms is not None:
+            transforms = train_transforms
+
         with multiprocessing.Pool(processes=self._num_workers) as mp_pool:
             results = mp_pool.starmap(
                 partial(
@@ -422,6 +431,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
 
         self._datasets: List[PanopticSegmentationDataset] = cast(List[PanopticSegmentationDataset], datasets)
         self._dataset_end_indices = np.cumsum([len(x) for x in query_points_per_dataset])
+        self._active_dataset_idx: Optional[int] = None
         self._dataset_sizes = {dataset.dataset_id: len(dataset) for dataset in datasets}
         self._num_samples = int(np.sum(num_samples_per_dataset))
 
@@ -480,7 +490,10 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 labeling_types_list = [labeling_types[file_id] for file_id in file_ids]
             tree_mixer.set_datasets(self._datasets, labeling_types=labeling_types_list)
             for dataset in self._datasets:  # set explicitly, since multiprocessing would create copies of the mixer
-                dataset.tree_mixer = tree_mixer
+                # datasets without instance labels are excluded from tree mixing by the tree mixer, so the tree mixer
+                # must not be applied to their tiles
+                if dataset.instance_data()[0] is not None:
+                    dataset.tree_mixer = tree_mixer
 
     def _create_label_remappers(
         self,
@@ -687,8 +700,14 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
                 **dataset_kwargs,
             )
 
+        query_point_candidates = xyz
+        if self._stage != "train" and mask_column is not None:
+            # outside of training, query points are only created for tiles containing model input points in their
+            # center region, which ensures that no empty tiles are produced
+            query_point_candidates = xyz[point_cloud[mask_column].to_numpy(dtype=bool)]
+
         tile_indices, query_points, _ = tile_point_cloud(
-            xyz,
+            query_point_candidates,
             input_tile_width,
             dim=2,
             point_origin=dataset.tile_origin,
@@ -902,17 +921,30 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             - :code:`sampling_tile_weights`: Normalized sampling probability for each query tile.
             - :code:`expected_class_distributions`: Dictionary containing the expected class distribution under the key
               :code:`"full"` after sampling according to :code:`sampling_tile_weights`.
+
+        Raises:
+            ValueError: If no sampling tile contains labeled points.
         """
         class_weights = sampling_class_weights(
             self._sampling_class_weight,
             global_class_distribution,
         )
 
-        class_fractions_per_tile = class_distribution_per_tile / class_distribution_per_tile.sum(axis=-1, keepdims=True)
+        # tiles that only contain unlabeled points have no labeled points and therefore receive a weight of zero
+        class_distribution_per_tile_sums = class_distribution_per_tile.sum(axis=-1, keepdims=True)
+        class_fractions_per_tile = np.divide(
+            class_distribution_per_tile,
+            class_distribution_per_tile_sums,
+            out=np.zeros_like(class_distribution_per_tile, dtype=np.float64),
+            where=class_distribution_per_tile_sums > 0,
+        )
 
         sampling_tile_weights = (class_fractions_per_tile * class_weights).sum(axis=-1)
 
-        sampling_tile_weights = sampling_tile_weights / sampling_tile_weights.sum()
+        sampling_tile_weight_sum = sampling_tile_weights.sum()
+        if sampling_tile_weight_sum <= 0:
+            raise ValueError("No sampling tile has a positive weight.")
+        sampling_tile_weights = sampling_tile_weights / sampling_tile_weight_sum
 
         expected_class_distribution = (class_distribution_per_tile * sampling_tile_weights.reshape(-1, 1)).sum(axis=0)
 
@@ -1099,9 +1131,9 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         point inferred from the specified global query point index. If :code:`self._apply_random_shift` is :code:`True`,
         a freshly sampled offset is added per original query point coordinate.
 
-        Also, if :code:`self._stage` != :code:`"train"` and :code:`self._in_memory` is :code:`True`, loads all internal
-        point cloud tiles of the respective dataset into memory, in case the requested query point is the first
-        belonging to the dataset.
+        Also, if :code:`self._stage` != :code:`"train"`, unloads the tiles of the previously used dataset when the
+        requested query point belongs to a different dataset than the previous one requested in the same process, and,
+        if :code:`self._in_memory` is :code:`True`, loads all internal point cloud tiles of the new dataset into memory.
 
         Args:
             index: The global index of the original query point to be used as the model input tile's center, which might
@@ -1115,20 +1147,26 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             KeyError: If :code:`index` is negative or if it is larger than or equal to the number of precomputed query
                 points, which is based on :code:`self._sampling_tile_width` in the training stage and
                 :code:`input_tile_width` (constructor argument) in any other stage.
+            RuntimeError: If :code:`self._stage` != :code:`"train"`, :code:`task` != :code:`"unsupervised_pretraining"`,
+                and the requested tile does not contain any model input points. This should not occur, since outside of
+                training, query points are only created for tiles containing model input points in their center region.
         """
 
         if index < 0 or index >= len(self._query_points):
             raise KeyError(f"Index is out of range [0, number of query points), got {index}.")
 
-        dataset_idx = np.argmax(self._dataset_end_indices > index)
-        if self._stage != "train" and self._in_memory:
-            if dataset_idx == 0:
-                if index == 0:
-                    self._datasets[dataset_idx].load_tiles()
-            else:
-                if index == self._dataset_end_indices[dataset_idx - 1]:
-                    self._datasets[dataset_idx - 1].unload_tiles()
-                    self._datasets[dataset_idx].load_tiles()
+        dataset_idx = int(np.argmax(self._dataset_end_indices > index))
+        if self._stage != "train" and dataset_idx != self._active_dataset_idx:
+            # outside of training, the point clouds are processed sequentially, so each process (i.e., each data
+            # loading worker, which has its own copy of the datasets) only needs to keep the tiles of the point cloud
+            # it currently processes. When switching to the next point cloud, the previous one is unloaded, which also
+            # closes its HDF5 tile cache handle. This is tracked per process, since with multiple workers, the query
+            # points of a point cloud are distributed across the workers.
+            if self._active_dataset_idx is not None:
+                self._datasets[self._active_dataset_idx].unload_tiles()
+            if self._in_memory:
+                self._datasets[dataset_idx].load_tiles()
+            self._active_dataset_idx = dataset_idx
 
         query_point = self._query_points[index]
         if self._apply_random_shift:
@@ -1136,6 +1174,13 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
             query_point = query_point + offset
 
         tile = self._datasets[dataset_idx][query_point]
+
+        if self._stage != "train" and self._task != "unsupervised_pretraining" and len(tile["points"]) == 0:
+            raise RuntimeError(
+                f"Tile at query point {query_point.tolist()} of point cloud '{self._datasets[dataset_idx].dataset_id}' "
+                "does not contain any model input points."
+            )
+
         tile["is_last_tile_of_dataset"] = np.asarray([index == self._dataset_end_indices[dataset_idx] - 1], dtype=bool)
 
         return tile

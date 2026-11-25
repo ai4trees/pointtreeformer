@@ -783,7 +783,10 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
     ) -> None:
         """
         Merges the predictions and targets for the point cloud tiles in the current batch with those for the previously
-        processed point cloud tiles and stores them in the corresponding state arrays.
+        processed point cloud tiles and stores them in the corresponding state arrays. Once all tiles of a point cloud
+        have been processed, instances with fewer than :code:`self.oneformer_3d_head.min_points_per_instance` points
+        are discarded, the remaining instance IDs are made consecutive, and the instance scores are remapped to the new
+        instance IDs.
 
         Args:
             batch_interpolated: Batch for which the predictions and targets are to be stored.
@@ -802,18 +805,30 @@ class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixi
                 state_array_instance_segmentation = cast(
                     Dict[str, Dict[str, npt.NDArray]], self.state_array_instance_segmentation
                 )
+                state_dict_instance_scores = cast(
+                    Dict[str, Dict[str, Dict[int, float]]], self.state_dict_instance_scores
+                )
 
-                state_array_instance_segmentation[dataset_partition][dataset_id] = self.discard_small_instances(
+                instance_ids = self.discard_small_instances(
                     state_array_instance_segmentation[dataset_partition][dataset_id]
                 )
-
-                state_array_instance_segmentation[dataset_partition][dataset_id] = (
-                    make_labels_consecutive(  # type: ignore[assignment]
-                        state_array_instance_segmentation[dataset_partition][dataset_id],
-                        start_id=invalid_instance_id + 1,
-                        ignore_id=invalid_instance_id,
-                    )
+                consecutive_instance_ids: npt.NDArray = make_labels_consecutive(  # type: ignore[assignment]
+                    instance_ids, start_id=invalid_instance_id + 1, ignore_id=invalid_instance_id
                 )
+
+                # the instance scores are keyed by instance ID, so they have to be remapped to the new instance IDs and
+                # the scores of instances that are no longer contained in the instance IDs have to be removed
+                valid_instance_mask = instance_ids != invalid_instance_id
+                old_instance_ids, first_point_indices = np.unique(instance_ids[valid_instance_mask], return_index=True)
+                new_instance_ids = consecutive_instance_ids[valid_instance_mask][first_point_indices]
+                instance_scores = state_dict_instance_scores[dataset_partition][dataset_id]
+                state_dict_instance_scores[dataset_partition][dataset_id] = {
+                    int(new_instance_id): instance_scores[int(old_instance_id)]
+                    for old_instance_id, new_instance_id in zip(old_instance_ids, new_instance_ids)
+                    if int(old_instance_id) in instance_scores
+                }
+
+                state_array_instance_segmentation[dataset_partition][dataset_id] = consecutive_instance_ids
 
     def discard_small_instances(
         self,

@@ -28,7 +28,7 @@ The project is released under a [Creative Commons Attribution-NonCommercial-Shar
 
 ## Branches
 
-The `inference` branch of this repository contains the code that was used for the evaluation inference runs whose results are reported in the paper. Model training was done with an earlier version of the code, which is provided on the `training` branch.
+The `main` branch of this repository contains the code from the `inference` branch with some minor bug fixes applied. We recommend using the `main` branch for applying or training our model. To reproduce the results reported in the paper exactly, please use the `inference` branch, which contains the code that was used for the evaluation inference runs whose results are reported in the paper. Model training was done with an earlier version of the code, which is provided on the `training` branch.
 
 ## Additional Repositories
 
