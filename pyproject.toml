@@ -6,12 +6,40 @@ build-backend = "scikit_build_core.build"
 name = "pointtorch-dev"
 version = "1.0.0"
 authors = [
-    {name = "Josafat-Mattias Burmeister", email = "burmeister@uni-potsdam.de"},
+    {
+        name = "Josafat-Mattias Burmeister"
+    },
+    {
+        name = "Stefan Reder Koithahn"
+    },
+    {
+        name = "Rico Richter"
+    },
+    {
+        name = "Konstantin Spieß"
+    },
+    {
+        name = "Gordon Nossack"
+    },
+    {
+        name = "Adrian Ziupka"
+    },
+    {
+        name = "Stefano Puliti"
+    },
+    {
+        name = "Rasmus Astrup"
+    },
+    {
+        name = "Jan-Peter Mund"
+    },
+    {
+        name = "Jürgen Döllner"
+    },
 ]
 description = "A library for individual tree segmentation in 3D point clouds."
 license = { file = "LICENSE" }
 classifiers = [
-    "License :: OSI Approved :: GPL License",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
 ]
@@ -75,7 +103,7 @@ docs = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/ai4trees/pointtorch_dev"
+Homepage = "https://github.com/ai4trees/pointtreeformer"
 
 [tool.bumpver]
 current_version = "1.0.0"

@@ -1,0 +1,66 @@
+defaults:
+  - /testing
+  - /dataset: ForInstanceV2
+  - /model: OneFormer3D
+  - /model.tile_merger: OverlapBased
+  - _self_
+
+project_name: pointtorch_ablation
+run_name: tiling_32_m
+task: panoptic_segmentation
+ckpt_path: /workspace/data-2/wacv/checkpoints/baseline_v1-2999.ckpt
+output_dir: /workspace/data-2/wacv/block_merging_v2/2_instance_segmentation/for_ai_net_20_m_12_m_stride_1_0
+cache_dir: /workspace/data-2/wacv/block_merging_v2/2_instance_segmentation/for_ai_net_20_m_12_m_stride_1_0/pointtorch_cache
+log_dir: /workspace/data-2/wacv/block_merging_v2/2_instance_segmentation/for_ai_net_20_m_12_m_stride_1_0/pointtorch_logs
+
+num_sanity_val_steps: 0
+output_format: ply
+subset: val
+precision: 16-mixed
+seed: 42
+deterministic: True
+
+dataset:
+  directory: /workspace/data-2/pointtorch/for_instance_v2
+  downsampling_voxel_size: 0.2
+  num_processes: 1
+  overwrite_cache: False
+
+dataloading:
+  batch_size: 8
+  input_tile_width: 20 
+  input_buffer_width: 0
+  input_tile_stride: 12
+  max_points_per_tile: 250000
+  use_variable_batching: True
+  num_workers: 32
+
+model:
+  save_intermediate_results_dir: /workspace/data-2/wacv/block_merging_v2/1_intermediate_results/for_ai_net_20_m_12_m_stride_1_0/
+  discard_instance_fragment_threshold: 0.7
+  mask_write_resolution: point_probability
+  oneformer_3d_head:
+    max_instances: 117
+    min_instance_score: 0.4
+    instance_mask_score_normalization_threshold: 0.15
+    point_score_threshold: 0.15
+    query_initializers:
+      - type: "forest_former_3d"
+        num_instance_queries: 117
+        semantic_masking_head: binary
+        target_classes:
+          - tree
+  tile_merger:
+    merging_criterion: overlap_smaller
+    merging_threshold_iou: 0.5
+    merging_threshold_overlap_smaller: 0.3
+    allow_multiple_matches: False
+    compute_overlap_only_for_overlapping_area: False
+    discard_buffer_threshold: -1
+    discard_fragment_threshold: null
+    min_points_per_instance: null
+    instance_write_resolution: preserve_existing
+    overlap_smaller_containment_attenuation: False
+    use_soft_overlap: False
+    overlap_smaller_containment_threshold: null
+    overlap_smaller_use_global_size: False

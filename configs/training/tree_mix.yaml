@@ -1,0 +1,159 @@
+defaults:
+  - /training
+  - /dataset: ForInstanceV2
+  - /model: OneFormer3D
+  - /model.backbone_model: UNet
+  - /model.tile_merger: OverlapBased
+  - /model.oneformer_3d_head.matcher_config: One2ManyMatcher
+  - _self_
+
+
+project_name: wacv-2026
+run_name: tree_mix_v1
+task: panoptic_segmentation
+checkpoint_dir: /workspace/data/pointtorch/checkpoints/wacv/tree_mix_v1
+cache_dir: /workspace/data/pointtorch/cache-v2
+log_dir: /workspace/data/pointtorch/logs/wacv/tree_mix_v1
+seed: 42
+epochs: 3000
+fast_dev_run: 0
+deterministic: full
+num_sanity_val_steps: 0
+check_val_every_n_epoch: 100
+checkpoint_monitor: "val/total/instance_segmentation_m_iou"
+checkpoint_mode: "max"
+save_checkpoint_every_n_epochs: 1
+keep_all_checkpoints: True
+gradient_clip_val: 10
+wandb_init_timeout: 240
+
+dataset:
+  directory: /workspace/data/pointtorch/for_instance_v2
+  downsampling_voxel_size: 0.2
+  num_processes: 1
+
+dataloading:
+  batch_size: 2
+  input_tile_width: 30
+  input_buffer_width: 1
+  input_tile_stride: 24
+  max_points_per_tile: 640000
+  transforms:
+    - type: translate_to_origin
+    - type: random_mirror
+      axes:
+        - x
+      mirror_probability: 0.5
+    - type: random_rotate
+      axis: z
+      angle_interval: [-3.14, 3.14]
+    - type: random_scale
+      mean: 1.0
+      scale: 0.2
+    - type: random_shift
+      scale: 0.1
+  num_workers: 8
+  sampling_class_weight: unweighted
+  sampling_mode: random
+  sampling_tile_width: 8
+  in_memory: True
+
+tree_mixing:
+  max_shape_deviation_to_replaced_instance: null
+  randomly_rotate_replacements: True
+  replace_probability_per_instance: 0.3
+  rescale_to_replaced_instance: True
+  max_overlap: 0.1
+  max_dist_overlap: 0.3
+
+model:
+  learning_rate: 0.001
+  learning_rate_scheduler: polynomial
+  learning_rate_scheduler_power: 0.9
+  weight_decay: 0.05
+  compute_train_metrics: False
+  metrics_voxel_size: 0.01
+  discard_instance_fragment_threshold: 0.5
+  mask_write_resolution: point_probability
+  tile_merger:
+    merging_criterion: overlap_smaller
+    merging_threshold_iou: 0.5
+    merging_threshold_overlap_smaller: 0.5
+    allow_multiple_matches: False
+    compute_overlap_only_for_overlapping_area: True
+    discard_buffer_threshold: 0.5
+    discard_fragment_threshold: 0.5
+    min_points_per_instance: 10
+    instance_write_resolution: probability
+    overlap_smaller_containment_attenuation: False
+    use_soft_overlap: False
+    overlap_smaller_containment_threshold: 0.1
+    overlap_smaller_use_global_size: True
+  backbone_model:
+    input_columns:
+      - x
+      - y
+      - z
+    voxel_size: 0.2
+    kernel_size: 3
+    min_spatial_shape: 128
+    encoder_layers:
+      - 2
+      - 2
+      - 2
+      - 2
+      - 2
+    encoder_channels:
+      - 32
+      - 64
+      - 96
+      - 128
+      - 160
+  oneformer_3d_head:
+    decoder_config:
+      embedding_dim: 256
+      mlp_hidden_dim: 1024
+      num_layers: 6
+      num_heads: 8
+      p_dropout: 0.0
+      activation_fn: "gelu"
+      use_masked_cross_attention: True
+      use_iterative_prediction: True
+      use_normalization: True
+    voxel_size: 0.2
+    max_instances: 300
+    min_points_per_instance: 10
+    warmup_epochs: 1000
+    min_instance_score: 0.4
+    instance_mask_score_normalization_threshold: 0.15
+    point_score_threshold: 0.15
+    non_maximum_supression: True
+    matrix_nms_kernel: "linear"
+    semantic_loss_weight: 0.2
+    instance_bce_loss_weight: 1.0
+    instance_dice_loss_weight: 1.0
+    instance_score_loss_weight: 0.5
+    rematch_auxiliary_layers: False
+    semantic_loss_class_weight: "linear"
+    score_loss_iou_threshold: 0.5
+    use_voxel_coordinates: False  
+    query_initializers:
+      - type: "forest_former_3d"
+        num_instance_queries: 300
+        semantic_masking_head: binary
+        target_classes:
+          - tree
+    matcher_config:
+      type: one2many
+  instance_embedding_head:
+    embedding_dim: 5
+  coarse_semantic_segmentation_heads:
+    - name: binary
+      loss: cross_entropy
+      loss_class_weight: linear
+      classes_to_aggregate:
+        non-tree:
+          - Ground
+        tree:
+          - Wood
+          - Leaf

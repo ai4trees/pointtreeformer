@@ -1,0 +1,79 @@
+defaults:
+  - /testing
+  - /dataset: ForInstanceV2
+  - /model: OneFormer3D
+  - /model.tile_merger: OverlapBased
+  - _self_
+
+project_name: pointtorch_ablation-val
+run_name: understory_min_queries_50_max_queries_300
+task: panoptic_segmentation
+ckpt_path: /workspace/data-2/wacv/checkpoints/detailed_head_v1-2899.ckpt
+output_dir: /workspace/data-2/wacv/ablation_query_filtering_camera_ready/2_instance_segmentation/understory_min_queries_50_max_queries_300
+cache_dir: /workspace/data-2/wacv/ablation_query_filtering_camera_ready/2_instance_segmentation/pointtorch_cache
+log_dir: /workspace/data-2/wacv/ablation_query_filtering_camera_ready/2_instance_segmentation/understory_min_queries_50_max_queries_300/pointtorch_logs
+
+num_sanity_val_steps: 0
+output_format: ply
+subset: val
+precision: 16-mixed
+seed: 42
+deterministic: True
+
+dataset:
+  directory: /workspace/data-2/pointtorch/for_instance_v2
+  downsampling_voxel_size: 0.2
+  num_processes: 1
+  overwrite_cache: False
+
+dataloading:
+  batch_size: 2
+  input_tile_width: 30 
+  input_buffer_width: 1
+  input_tile_stride: 24
+  max_points_per_tile: 640000
+  use_variable_batching: True
+  num_workers: 32
+
+model:
+  metrics_voxel_size: 0.01
+  mask_write_resolution: point_probability
+  discard_instance_fragment_threshold: 0.7
+  save_input_dir: /workspace/data-2/wacv/ablation_query_filtering_camera_ready/inputs/understory_min_queries_50_max_queries_300
+  save_intermediate_results_dir: /workspace/data-2/wacv/ablation_query_filtering_camera_ready/intermediate_results/understory_min_queries_50_max_queries_300
+  oneformer_3d_head:
+    max_instances: 300
+    min_instance_score: 0.4
+    instance_mask_score_normalization_threshold: 0.15
+    point_score_threshold: 0.15
+    query_initializers:
+      - type: "forest_former_3d"
+        num_instance_queries: 300
+        semantic_masking_head: detailed
+        target_classes:
+          - wood
+          - leaf
+        terrain_classes:
+          - terrain
+        understory_classes:
+          - leaf
+        min_num_understory_queries: 50
+        max_num_understory_queries: 300
+        understory_density_min_height: 1
+        understory_density_max_height: 3
+        understory_density_grid_size: 1
+  tile_merger:
+    merging_criterion: overlap_smaller
+    merging_threshold_iou: 0.5
+    merging_threshold_overlap_smaller: 0.7
+    allow_multiple_matches: True
+    multiple_matches_max_containment: 0.7
+    compute_overlap_only_for_overlapping_area: True
+    discard_buffer_threshold: 0.5
+    discard_fragment_threshold: 0.7
+    min_points_per_instance: null
+    instance_write_resolution: probability
+    overlap_smaller_containment_attenuation: False
+    use_soft_overlap: False
+    overlap_smaller_containment_threshold: 0.2
+    overlap_smaller_use_global_size: True
