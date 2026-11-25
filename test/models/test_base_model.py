@@ -135,12 +135,14 @@ class TestBaseModel:
                 [0.85, 0.15, 0.80, True, 1],
                 [0.25, 0.75, 0.10, True, 2],
                 [0.51, 0.5, 0.5, True, 3],
-                [0.57, 0.5, 0.5, True, 3],
+                [0.57, 0.5, 0.5, True, 4],
                 [0.11, 0.9, 0.2, False, 0],
                 [0.51, 0.5, 0.5, False, 3],
             ],
             columns=["x", "y", "z", "is_in_downsampled", "voxel_index"],
         )
+        point_cloud["is_in_downsampled"] = point_cloud["is_in_downsampled"].astype(bool)
+        point_cloud["voxel_index"] = point_cloud["voxel_index"].astype(np.int64)
         point_cloud.id = "point_cloud_1"
         point_cloud_path = cache_dir / "point_cloud_1.ply"
         point_cloud.to(point_cloud_path)
@@ -166,6 +168,9 @@ class TestBaseModel:
                 "instance_segmentation_target_not_selected": torch.tensor([11, 12], dtype=torch.long, device=device),
                 "indices": torch.arange(5, dtype=torch.long, device=device),
                 "indices_not_selected": torch.arange(5, 7, dtype=torch.long, device=device),
+                "downsampled_indices": torch.tensor(
+                    point_cloud["voxel_index"].to_numpy()[selected_mask], dtype=torch.long, device=device
+                ),
                 "batch_indices": torch.zeros(5, dtype=torch.long, device=device),
                 "batch_indices_not_selected": torch.zeros(2, dtype=torch.long, device=device),
                 "point_cloud_sizes": torch.tensor([5], dtype=torch.long, device=device),
@@ -176,6 +181,7 @@ class TestBaseModel:
                 "is_in_overlap_not_selected": torch.zeros(2, dtype=torch.bool, device=device),
                 "is_in_buffer": torch.zeros(5, dtype=torch.bool, device=device),
                 "is_in_buffer_not_selected": torch.zeros(2, dtype=torch.bool, device=device),
+                "is_last_tile_of_dataset": torch.tensor([True], device=device),
             }
         ]
         dataloader = PassthroughDataloader(data, {0: "terrain", 1: "trunk", 2: "crown"}, device)

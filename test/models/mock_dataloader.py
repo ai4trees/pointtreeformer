@@ -112,6 +112,9 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                         "voxel_index",
                     ],
                 )
+                point_cloud["is_in_downsampled"] = point_cloud["is_in_downsampled"].astype(bool)
+                for column in ["classification", "instance_id", "voxel_index"]:
+                    point_cloud[column] = point_cloud[column].astype(np.int64)
                 output_file_path = output_folder / f"test_{idx}.h5"
                 point_cloud.to(output_file_path)
                 self._file_paths.append(output_file_path)
@@ -141,6 +144,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                             instance_offsets[mask],
                             intensities[mask],
                             is_in_downsampled[mask],
+                            voxel_index[mask],
                             instance_size_ratios,
                             class_to_id,
                             id_to_class,
@@ -160,6 +164,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                         instance_offsets,
                         intensities,
                         is_in_downsampled,
+                        voxel_index,
                         instance_size_ratios,
                         class_to_id,
                         id_to_class,
@@ -217,6 +222,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                 instance_offsets,
                 intensities,
                 is_in_downsampled,
+                voxel_index,
                 instance_size_ratios,
                 _,
                 _,
@@ -238,6 +244,10 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
             not_selected_indices = np.setdiff1d(np.arange(len(xyz), dtype=np.int64), selected_indices)
             not_selected_indices = not_selected_indices[np.logical_not(is_in_overlap[not_selected_indices])]
 
+            is_last_tile_of_dataset = (tile_idx == len(self._dataset_idx) - 1) or (
+                self._dataset_idx[tile_idx + 1] != self._dataset_idx[tile_idx]
+            )
+
             tiles.append(
                 {
                     "dataset_id": f"test_{int(self._dataset_idx[tile_idx])}",
@@ -252,6 +262,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                     "tile_center": xyz.mean(axis=0),
                     "indices": indices[selected_indices],
                     "indices_not_selected": indices[not_selected_indices],
+                    "downsampled_indices": voxel_index[selected_indices],
                     "is_in_center": is_in_center[selected_indices],
                     "is_in_center_not_selected": is_in_center[not_selected_indices],
                     "is_in_overlap": is_in_overlap[selected_indices],
@@ -265,6 +276,7 @@ class DummyTreesDataloader:  # pylint: disable=too-many-instance-attributes
                     "instance_segmentation_offset_target": instance_offsets[selected_indices],
                     "instance_segmentation_offset_target_not_selected": instance_offsets[not_selected_indices],
                     "instance_size_ratios": instance_size_ratios,
+                    "is_last_tile_of_dataset": np.array([is_last_tile_of_dataset]),
                 }
             )
 
