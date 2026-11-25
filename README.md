@@ -95,6 +95,8 @@ The configurations used for training the models in our paper are included in the
 - `enlarged_dataset.yaml`: Training on the enlarged dataset (FOR-instance V2, Litchfield, Ofental, Robson Creek, Wytham Woods).
 - `combined_model.yaml`: Our final model, which combines all of the previous settings.
 
+These configuration files are compatible with the `inference` branch and they specify the data augmentations in `dataloading.transforms`. With this setting, the augmentations are applied not only to the training data but also to the validation data. On the `main` branch, augmentations can be restricted to training by specifying them in `dataloading.train_transforms` instead, as done in `./configs/training/custom_dataset.yaml`. In this case, `dataloading.transforms` should only contain the transforms that are to be applied in all stages (e.g., `translate_to_origin`).
+
 Trained model checkpoints are available on Zenodo. <!-- TODO: add Zenodo link once the record is published -->
 
 ## Evaluation
