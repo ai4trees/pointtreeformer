@@ -8,7 +8,7 @@ defaults:
   - _self_
 
 
-project_name: "<insert>""
+project_name: "<insert>"
 run_name: "<insert>"
 task: panoptic_segmentation
 checkpoint_dir: "<insert>"

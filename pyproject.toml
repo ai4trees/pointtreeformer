@@ -6,36 +6,16 @@ build-backend = "scikit_build_core.build"
 name = "pointtorch-dev"
 version = "1.0.0"
 authors = [
-    {
-        name = "Josafat-Mattias Burmeister"
-    },
-    {
-        name = "Stefan Reder Koithahn"
-    },
-    {
-        name = "Rico Richter"
-    },
-    {
-        name = "Konstantin Spieß"
-    },
-    {
-        name = "Gordon Nossack"
-    },
-    {
-        name = "Adrian Ziupka"
-    },
-    {
-        name = "Stefano Puliti"
-    },
-    {
-        name = "Rasmus Astrup"
-    },
-    {
-        name = "Jan-Peter Mund"
-    },
-    {
-        name = "Jürgen Döllner"
-    },
+    { name = "Josafat-Mattias Burmeister" },
+    { name = "Stefan Reder Koithahn" },
+    { name = "Rico Richter" },
+    { name = "Konstantin Spieß" },
+    { name = "Gordon Nossack" },
+    { name = "Adrian Ziupka" },
+    { name = "Stefano Puliti" },
+    { name = "Rasmus Astrup" },
+    { name = "Jan-Peter Mund" },
+    { name = "Jürgen Döllner" },
 ]
 description = "A library for individual tree segmentation in 3D point clouds."
 license = { file = "LICENSE" }
@@ -60,8 +40,8 @@ dependencies = [
     "numpy>=2.3.0",
     "omegaconf",
     "pandas",
-    "pointtorch>=1.0.3",
-    "pointtree>=1.0.0",
+    "pointtorch>=2.0.0",
+    "pointtree>=1.0.1",
     "rich",
     "scikit-image",
     "tabulate",
@@ -69,6 +49,7 @@ dependencies = [
     "tqdm",
     "wandb"
 ]
+
 [project.optional-dependencies]
 dev = [
     "black",
@@ -81,12 +62,13 @@ dev = [
     "parameterized",
     "pylint",
     "pytest",
-    "pytest-coverage",
+    "pytest-cov",
     "pytest-httpserver",
     "pytest-mock",
     "setuptools<82.0.0",
     "scipy-stubs",
     "types-mock",
+    "types-tabulate",
     "types-tqdm",
     "werkzeug"
 ]
@@ -98,8 +80,7 @@ docs = [
     "sphinx-sitemap",
     "sphinxcontrib-jsmath",
     "sphinxcontrib-katex",
-    "sphinxcontrib-napoleon",
-    "types-tabulate"
+    "sphinxcontrib-napoleon"
 ]
 
 [project.urls]
@@ -114,5 +95,5 @@ tag             = true
 push            = false
 
 [tool.bumpver.file_patterns]
-"pyproject.toml" = ['current_version = "{version}"', 'version = "{version}"']
-"src/segtree/__init__.py" = ["""{version}"""]
+"pyproject.toml" = ['^current_version = "{version}"', '^version = "{version}"']
+"src/pointtorch_dev/__init__.py" = ['__version__ = "{version}"']
