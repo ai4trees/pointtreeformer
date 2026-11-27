@@ -1,6 +1,7 @@
 """Tests for pointtorch.dataloading.PanopticSegmentationDataset"""  # pylint: disable=too-many-lines
 
 from pathlib import Path
+import gc
 import shutil
 from typing import cast, Any, Dict, List, Literal, Optional, Union
 
@@ -51,6 +52,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
         cache_dir = Path("./tmp/test/io/TestPanopticSegmentationDataset")
         cache_dir.mkdir(parents=True, exist_ok=True)
         yield cache_dir
+        gc.collect()
         shutil.rmtree(cache_dir)
 
     @pytest.mark.parametrize("stage", ["train", "predict"])
@@ -155,7 +157,16 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
             query_point = np.array([0.0, 1.4])
             tiles = dataset._fetch_tiles(query_point)  # pylint: disable=protected-access
 
-            expected_tile_columns = ["x", "y", "z", "intensity", "classification", "instance_id", "point_indices"]
+            expected_tile_columns = [
+                "x",
+                "y",
+                "z",
+                "intensity",
+                "classification",
+                "instance_id",
+                "point_indices",
+                "downsampled_point_indices",
+            ]
             assert isinstance(tiles, PointCloud) and expected_tile_columns == tiles.columns.tolist()
 
             # Train mode: All indices being part of the result verifies that the search for tiles in reach (here of
@@ -701,6 +712,7 @@ class TestPanopticSegmentationDataset:  # pylint: disable=too-many-public-method
                 "classification",
                 "instance_id",
                 "point_indices",
+                "downsampled_point_indices",
             ]
 
             sorting_indices = np.argsort(instance["point_indices"])

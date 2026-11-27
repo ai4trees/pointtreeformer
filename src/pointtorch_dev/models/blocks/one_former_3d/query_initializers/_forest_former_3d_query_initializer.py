@@ -156,9 +156,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
 
         self.num_instance_queries = num_instance_queries
         self._use_height_stratification = (
-            num_understory_queries is not None
-            or num_overstory_queries is not None
-            or understory_max_height is not None
+            num_understory_queries is not None or num_overstory_queries is not None or understory_max_height is not None
         )
         self._fps_distance_metric = fps_distance_metric
         self._min_num_understory_queries = min_num_understory_queries

@@ -31,6 +31,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         cache_dir = Path("./tmp/test/io/TestPanopticSegmentationLoader")
         cache_dir.mkdir(exist_ok=True, parents=True)
         yield cache_dir
+        gc.collect()
         shutil.rmtree(cache_dir)
 
     @pytest.fixture
@@ -483,6 +484,7 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
         stage,
         max_shift: Optional[float],
         cache_dir: Path,
+        mocker,
     ):
         input_tile_width = 2.0
         loader = PanopticSegmentationLoader(
@@ -513,22 +515,27 @@ class TestPanopticSegmentationLoader:  # pylint: disable=too-many-public-methods
             original_query_point = np.array([1.0, 1.0], dtype=np.float64)
 
         max_expected_shift = max_shift if max_shift is not None else input_tile_width / 2
-        with mock.patch.object(PanopticSegmentationDataset, "__getitem__") as patched_getitem:
-            for idx in range(max_num_iter):
-                tile = loader[0]  # internally shifts query point with index 0
-                num_points = len(tile["indices"])
-                num_points_in_tile.append(num_points)
-                if idx > 0 and num_points != num_points_in_tile[0]:
-                    break
+        getitem_spy = mocker.spy(PanopticSegmentationDataset, "__getitem__")
+        for idx in range(max_num_iter):
+            tile = loader[0]  # internally shifts query point with index 0
+            num_points = len(tile["indices"])
+            num_points_in_tile.append(num_points)
+            if idx > 0 and num_points != num_points_in_tile[0]:
+                break
 
-                offset_query_point = patched_getitem.call_args[0][0]
+            # the first positional argument of the spied method is the dataset object itself
+            offset_query_point = getitem_spy.call_args[0][1]
 
-                assert (np.abs(original_query_point - offset_query_point) <= max_expected_shift).all()
+            assert (np.abs(original_query_point - offset_query_point) <= max_expected_shift).all()
 
         # randomly offsetting query points from their original location occasionally yields a different number of points
         # in the tile, but it is only applied in train mode
         if len(np.unique(num_points_in_tile)) > 1:
             assert stage == "train" and max_shift != 0
+
+        getitem_spy.reset_mock()
+        del loader
+        gc.collect()
 
     @pytest.mark.parametrize("sampling_class_weight", ["unweighted", "linear", "square_root"])
     def test_train_mode_random_sampling_class_weighted(  # pylint: disable=too-many-locals

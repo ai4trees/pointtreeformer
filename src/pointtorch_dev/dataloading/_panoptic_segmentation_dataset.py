@@ -613,9 +613,14 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
                     if "full_resolution_index" in tile.columns:
                         tile["point_indices"] = tile["full_resolution_index"].to_numpy(dtype=np.int64)
                         tile["downsampled_point_indices"] = point_indices
-                    else:  # "downsampled_index" should be in tile columns
+                    elif "voxel_index" in tile.columns:
                         tile["point_indices"] = point_indices
                         tile["downsampled_point_indices"] = tile["voxel_index"].to_numpy(dtype=np.int64)
+                    else:
+                        # during training, no index columns are loaded, so the point indices also serve as indices into
+                        # the downsampled point cloud
+                        tile["point_indices"] = point_indices
+                        tile["downsampled_point_indices"] = point_indices
                     tile.identifier = self._point_cloud_identifier("tile", (tile_idx[0], tile_idx[1]))
 
                     tile_array = tile.to_structured_array(dtype=tile_point_dtype)
