@@ -16,7 +16,7 @@ from pointtorch_dev.config import (
     SimpleProfilerConfig,
     TrainingConfig,
 )
-from lightning.pytorch.profilers import AdvancedProfiler, PyTorchProfiler, SimpleProfiler
+from lightning.pytorch.profilers import AdvancedProfiler, PassThroughProfiler, PyTorchProfiler, SimpleProfiler
 from pointtorch_dev.config.backbone_models import UNetConfig
 from pointtorch_dev.config.datasets import ForInstanceV1DataModuleConfig
 from pointtorch_dev.config.models import OneFormer3DModelConfig
@@ -123,7 +123,7 @@ class TestPipelineCommon:
     @pytest.mark.parametrize(
         "profiler_config, expected_type",
         [
-            (None, type(None)),
+            (None, PassThroughProfiler),
             (SimpleProfilerConfig(), SimpleProfiler),
             (AdvancedProfilerConfig(), AdvancedProfiler),
             (PyTorchProfilerConfig(), PyTorchProfiler),

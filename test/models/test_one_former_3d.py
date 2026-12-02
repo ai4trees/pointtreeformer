@@ -382,6 +382,12 @@ class TestOneformer3d:
             ),
         )
 
+        input_files = []
+        for point_cloud in val_dataloader.point_clouds():
+            file_path = cache_dir / f"{point_cloud.identifier}.h5"
+            point_cloud.to(file_path)
+            input_files.append(file_path)
+
         model = Oneformer3D(
             backbone_model=UNetConfig(input_columns=["x", "y", "z"], voxel_size=0.01),
             class_distribution=train_dataloader.class_distribution(),
@@ -394,6 +400,7 @@ class TestOneformer3d:
             class_aggregation_per_labeling_type=train_dataloader.class_aggregation_per_labeling_type(),
             class_to_id_per_labeling_type=train_dataloader.class_to_id_per_labeling_type(),
             compute_train_metrics=False,
+            input_files=input_files,
         ).to(device)
         model.backbone_model = MockBackboneModel(3, 32).to(device)
 

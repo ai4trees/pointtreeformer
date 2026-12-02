@@ -376,6 +376,8 @@ class HeterogeneousLabelsDataloader(PassthroughDataloader):
         if instance_size_ratios is None:
             instance_size_ratios = [{}, {}]
 
+        self._instance_segmentation_target = instance_segmentation_target.cpu().numpy()
+
         id_to_class = {0: "terrain", 1: "stem", 2: "crown"}
 
         super().__init__(
@@ -411,6 +413,42 @@ class HeterogeneousLabelsDataloader(PassthroughDataloader):
     def expected_remapped_binary_target(self) -> npt.NDArray:
         return np.array([0, -1, 0], dtype=np.int64)
 
+    def point_clouds(self) -> List[PointCloud]:
+        """
+        Returns the full-resolution point clouds from which the batch is created. They are needed by the model to
+        initialize its state arrays during validation.
+        """
+
+        detailed_point_cloud = PointCloud(
+            [
+                [0.00, 0.00, 0.00],
+                [0.03, 0.00, 0.00],
+                [0.06, 0.00, 0.00],
+                [0.09, 0.00, 0.00],
+            ],
+            columns=["x", "y", "z"],
+        )
+        detailed_point_cloud["semantic_segmentation_target"] = [0, 1, 2, 1]
+        detailed_point_cloud["instance_segmentation_target"] = self._instance_segmentation_target[:4]
+        detailed_point_cloud["voxel_index"] = np.arange(len(detailed_point_cloud), dtype=np.int64)
+        detailed_point_cloud["is_in_downsampled"] = True
+        detailed_point_cloud.identifier = "detailed_dataset"
+
+        binary_point_cloud = PointCloud(
+            [
+                [0.00, 0.03, 0.00],
+                [0.03, 0.03, 0.00],
+                [0.06, 0.03, 0.00],
+            ],
+            columns=["x", "y", "z"],
+        )
+        binary_point_cloud["semantic_segmentation_target"] = [0, 1, 0]
+        binary_point_cloud["instance_segmentation_target"] = self._instance_segmentation_target[4:]
+        binary_point_cloud["voxel_index"] = np.arange(len(binary_point_cloud), dtype=np.int64)
+        binary_point_cloud["is_in_downsampled"] = True
+        binary_point_cloud.identifier = "binary_dataset"
+        return [detailed_point_cloud, binary_point_cloud]
+
     def _batch_data(
         self, instance_segmentation_target: torch.Tensor, instance_size_ratios: List[Dict[int, float]]
     ) -> Dict[str, Any]:
@@ -442,10 +480,13 @@ class HeterogeneousLabelsDataloader(PassthroughDataloader):
             "instance_size_ratios": instance_size_ratios,
             "indices": torch.tensor([0, 1, 2, 3, 0, 1, 2], dtype=torch.long, device=self._device),
             "indices_not_selected": torch.empty((0,), dtype=torch.long, device=self._device),
+            "downsampled_indices": torch.tensor([0, 1, 2, 3, 0, 1, 2], dtype=torch.long, device=self._device),
+            "downsampled_indices_not_selected": torch.empty((0,), dtype=torch.long, device=self._device),
             "is_in_center": torch.ones((7,), dtype=torch.bool, device=self._device),
             "is_in_center_not_selected": torch.empty((0,), dtype=torch.bool, device=self._device),
             "is_in_overlap": torch.zeros((7,), dtype=torch.bool, device=self._device),
             "is_in_overlap_not_selected": torch.empty((0,), dtype=torch.bool, device=self._device),
             "is_in_buffer": torch.zeros((7,), dtype=torch.bool, device=self._device),
             "is_in_buffer_not_selected": torch.empty((0,), dtype=torch.bool, device=self._device),
+            "is_last_tile_of_dataset": torch.tensor([True, True], dtype=torch.bool, device=self._device),
         }
