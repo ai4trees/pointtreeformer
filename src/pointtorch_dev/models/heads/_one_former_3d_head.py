@@ -1040,7 +1040,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
 
         return total_loss
 
-    def get_instance_proposals(  # pylint: disable=too-many-locals
+    def get_instance_proposals(  # pylint: disable=too-many-locals, unused-argument
         self,
         oneformer_3d_output: Dict[
             str,
@@ -1053,7 +1053,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         batch_indices: torch.Tensor,
         return_mask_probabilities: bool = False,
         return_query_scores: bool = False,
-        **kwargs,  # pylint: disable=unused-argument
+        **kwargs,
     ) -> Tuple[
         List[torch.Tensor],
         List[torch.Tensor],
