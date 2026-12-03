@@ -20,7 +20,7 @@ __all__ = [
 # pylint: disable=too-many-instance-attributes
 
 from dataclasses import dataclass, field
-from typing import Any, List, Literal, Optional
+from typing import Any, List, Optional
 
 from omegaconf import MISSING
 

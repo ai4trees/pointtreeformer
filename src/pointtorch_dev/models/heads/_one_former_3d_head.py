@@ -3,7 +3,7 @@
 __all__ = ["OneFormer3DHead"]
 
 from dataclasses import asdict
-from typing import cast, Dict, List, Literal, Optional, Tuple, Union
+from typing import Any, cast, Dict, List, Literal, Optional, Tuple, Union
 
 import numpy.typing as npt
 from pointtorch.operations.torch import (
@@ -260,6 +260,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
             elif query_initializer_type == "treeiso_net":
                 raise ValueError("coarse_class_to_id must be specified for TreeisoNet query initializer.")
 
+            query_initializer: Any
             if query_initializer_type == "learned_queries":
                 query_initializer = LearnedQueriesInitializer(
                     embedding_dim=decoder_config_dict["embedding_dim"],
@@ -768,7 +769,7 @@ class OneFormer3DHead(nn.Module):  # pylint: disable=too-many-instance-attribute
         queries_list: List[List[torch.Tensor]] = []
         voxel_query_indices_list: List[Optional[List[torch.Tensor]]] = []
 
-        num_queries_per_initializer = [{} for _ in range(batch_size)]
+        num_queries_per_initializer: List[Dict[str, int]] = [{} for _ in range(batch_size)]
 
         for query_initializer_type, query_initializer, semantic_masking_head in zip(
             self.query_initializer_types, self.query_initializers, self.query_initializer_semantic_masking

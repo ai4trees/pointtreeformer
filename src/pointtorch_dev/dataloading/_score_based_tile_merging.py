@@ -15,7 +15,7 @@ from pointtorch_dev.operations.torch import mask_matrix_nms
 logger = logging.getLogger(__name__)
 
 
-def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, too-many-locals, too-many-statements
+def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, too-many-locals, too-many-statements, too-many-branches
     full_instance_ids: npt.NDArray,
     tile_instance_ids: npt.NDArray,
     point_indices: npt.NDArray,
@@ -76,20 +76,21 @@ def score_based_tile_merging(  # pylint: disable=too-many-positional-arguments, 
     non_buffer_valid_mask = np.logical_and(np.logical_not(is_in_buffer), valid_mask)
     instance_ids_in_tile = np.unique(tile_instance_ids[non_buffer_valid_mask])
 
-    instance_sizes = np.bincount(tile_instance_ids[non_buffer_valid_mask])
+    instance_sizes_np = np.bincount(tile_instance_ids[non_buffer_valid_mask])
 
     # consider only new instances that do not overlap with the tile buffer
     instance_ids_in_tile = instance_ids_in_tile[np.logical_not(np.isin(instance_ids_in_tile, instance_ids_in_buffer))]
-    instance_sizes = instance_sizes[instance_ids_in_tile]
+    instance_sizes_np = instance_sizes_np[instance_ids_in_tile]
 
     filter_mask = np.isin(tile_instance_ids, instance_ids_in_tile)
     point_indices_filtered = point_indices[filter_mask]
     tile_instance_ids_filtered = tile_instance_ids[filter_mask]
     original_instance_sizes = {
-        int(instance_id): int(size) for instance_id, size in zip(instance_ids_in_tile.tolist(), instance_sizes.tolist())
+        int(instance_id): int(size)
+        for instance_id, size in zip(instance_ids_in_tile.tolist(), instance_sizes_np.tolist())
     }
 
-    del filter_mask, valid_mask, non_buffer_valid_mask, instance_ids_in_buffer, instance_sizes
+    del filter_mask, valid_mask, non_buffer_valid_mask, instance_ids_in_buffer, instance_sizes_np
 
     new_instance_scores = existing_instance_scores.copy()
 

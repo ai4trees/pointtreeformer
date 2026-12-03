@@ -34,7 +34,9 @@ from .heads import CoarseClassificationHead, InstanceEmbeddingHead, OneFormer3DH
 from .tile_mergers import ForAiNetOverlapBasedTileMerger, ScoreBasedTileMerger, OverlapBasedTileMerger
 
 
-class Oneformer3D(BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin):
+class Oneformer3D(  # pylint: disable=too-many-instance-attributes
+    BaseModel, InstanceSegmentationMixin, SemanticSegmentationMixin
+):
     r"""
     OneFormer3D model for panoptic segmentation.
 

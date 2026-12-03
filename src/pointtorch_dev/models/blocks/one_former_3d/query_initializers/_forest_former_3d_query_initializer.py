@@ -2,7 +2,7 @@
 
 __all__ = ["ForestFormer3DQueryInitializer"]
 
-from typing import Any, cast, Dict, List, Literal, Optional, Tuple
+from typing import cast, Dict, List, Literal, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -12,8 +12,9 @@ from torch import nn
 from torch_cluster import fps
 
 from pointtorch.operations.torch import make_labels_consecutive
-from ._crown_top_query_initializer import CrownTopQueryInitializer
+
 from pointtorch_dev.operations.torch import farthest_point_sampling
+from ._crown_top_query_initializer import CrownTopQueryInitializer
 
 
 class ForestFormer3DQueryInitializer(nn.Module):  # pylint: disable=too-many-instance-attributes
@@ -299,7 +300,7 @@ class ForestFormer3DQueryInitializer(nn.Module):  # pylint: disable=too-many-ins
         min_z = xyz[:, 2].min()
         return np.asarray(xyz[:, 2] - min_z, dtype=np.float32)
 
-    def _compute_understory_density(
+    def _compute_understory_density(  # pylint: disable=too-many-locals
         self,
         xyz: npt.NDArray[np.float32],
         semantic_labels: npt.NDArray[np.int64],

@@ -2,6 +2,8 @@
 Variant of the base model that upsamples predictions tile-wise before tile merging.
 """
 
+# pylint: disable=duplicate-code
+
 __all__ = [
     "TileUpsamplingBaseModel",
     "Oneformer3DTileUpsampling",

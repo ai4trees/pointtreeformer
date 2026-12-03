@@ -887,7 +887,7 @@ class PanopticSegmentationLoader(Dataset):  # pylint: disable=too-many-instance-
         sampling_tile_weights = sampling_tile_weights / sampling_tile_weight_sum
 
         expected_class_distributions = {}
-        total_weight = 0
+        total_weight = 0.0
 
         for labeling_type, label_remapper in cast(Dict[str, RemapClasses], self._label_remappers).items():
             expected_class_distribution = (

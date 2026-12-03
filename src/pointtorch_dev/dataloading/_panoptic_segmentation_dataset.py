@@ -785,15 +785,15 @@ class PanopticSegmentationDataset(Dataset):  # pylint: disable=too-many-instance
             intersects = circles_intersect_rectangles(
                 np.expand_dims(query_point, 0), np.expand_dims(search_radius, 0), tile_starts, tile_widths
             )
-            tile_indices_to_load = tile_idx + offsets[intersects.reshape(-1)]
+            tile_indices_to_load_np = tile_idx + offsets[intersects.reshape(-1)]
         else:
             # no max_offset needed in this case, since non-training tiles contain full buffer
             offsets = np.array([[0, 0], [1, 0], [0, 1], [1, 1]])
             offsets = np.unique(offsets * ((query_point - tile_center) != 0), axis=0)
             offsets = offsets * np.where((query_point - tile_center) < 0, -1, 1)
-            tile_indices_to_load = tile_idx + offsets
+            tile_indices_to_load_np = tile_idx + offsets
 
-        tile_indices_to_load = [(int(tile_idx[0]), int(tile_idx[1])) for tile_idx in tile_indices_to_load]
+        tile_indices_to_load = [(int(tile_idx[0]), int(tile_idx[1])) for tile_idx in tile_indices_to_load_np]
         return self._get_tiles_by_index(tile_indices_to_load)
 
     def __getitem__(  # pylint: disable=too-many-locals, too-many-branches, too-many-statements

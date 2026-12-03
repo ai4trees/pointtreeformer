@@ -3,7 +3,7 @@
 __all__ = ["MultiViewGenerator"]
 
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple, Union
+from typing import Callable, cast, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
@@ -269,7 +269,7 @@ class MultiViewGenerator:  # pylint: disable=too-many-instance-attributes
         global_views = []
 
         for _ in range(self.num_global_views - 1):
-            global_center_point = self._generator.choice(principal_view_xyz)
+            global_center_point = cast(npt.NDArray, self._generator.choice(principal_view_xyz))
 
             global_view, _ = self._get_view(point_cloud, original_point_cloud, global_center_point, is_global=True)
             global_views.append(global_view)

@@ -36,7 +36,8 @@ def predict(config: PredictConfig):
             seed=config.seed,
         )
 
-        # add dummy class distribution to avoid errors in model constructor when model used class weighting during training
+        # add dummy class distribution to avoid errors in model constructor when model used class weighting during
+        # training
         class_distribution = np.ones(len(data_module.class_map()))
 
     with profiler.profile("model_loading"):

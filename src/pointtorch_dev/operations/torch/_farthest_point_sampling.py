@@ -10,7 +10,7 @@ import torch.nn.functional as F
 from pointtorch.operations.torch import knn_search
 
 
-def farthest_point_sampling(
+def farthest_point_sampling(  # pylint: disable=too-many-locals
     points: torch.Tensor,
     k: int,
     initialization: Optional[torch.Tensor] = None,
