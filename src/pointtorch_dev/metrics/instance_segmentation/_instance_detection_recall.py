@@ -7,7 +7,7 @@ import torch
 from ._instance_detection_metric import InstanceDetectionMetric
 
 
-class InstanceDetectionRecall(InstanceDetectionMetric):
+class InstanceDetectionRecall(InstanceDetectionMetric):  # pylint: disable=abstract-method
     """
     Computes the instance detection recall on the instance level.
     """

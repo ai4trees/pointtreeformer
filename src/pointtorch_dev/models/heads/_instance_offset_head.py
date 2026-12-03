@@ -119,13 +119,13 @@ class InstanceOffsetHead(PointMLP):
 
         return self._loss_weight * (regression_loss + direction_loss)
 
-    def get_instance_proposals(
+    def get_instance_proposals(  # pylint: disable=unused-argument
         self,
         coords: torch.Tensor,
         offsets: torch.Tensor,
         batch_indices: torch.Tensor,
         semantic_segmentation_labels: Optional[torch.Tensor] = None,
-        **kwargs,  # pylint: disable=unused-argument
+        **kwargs,
     ) -> List[torch.Tensor]:
         r"""
         Generates instance proposals using a region growing algorithm.

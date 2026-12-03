@@ -7,7 +7,7 @@ import torch
 from ._instance_detection_metric import InstanceDetectionMetric
 
 
-class InstanceDetectionF1Score(InstanceDetectionMetric):
+class InstanceDetectionF1Score(InstanceDetectionMetric):  # pylint: disable=abstract-method
     """
     Computes the instance detection F1-score on the instance level.
     """

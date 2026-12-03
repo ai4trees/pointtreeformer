@@ -7,7 +7,7 @@ import torch
 from ._instance_segmentation_metric import InstanceSegmentationMetric
 
 
-class InstanceSegmentationMeanRecall(InstanceSegmentationMetric):
+class InstanceSegmentationMeanRecall(InstanceSegmentationMetric):  # pylint: disable=abstract-method
     """
     Computes the pointwise mean recall of target instances.
 

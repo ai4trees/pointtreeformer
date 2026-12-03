@@ -64,7 +64,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
         url: Url from which the dataset can be downloaded.
     """
 
-    def __init__(  # pylint: disable=too-many-arguments, too-many-locals
+    def __init__(  # pylint: disable=too-many-arguments, too-many-locals, unused-argument
         self,
         unprocessed_dir: Union[str, Path],
         preprocessed_dir: Union[str, Path],
@@ -90,7 +90,7 @@ class ForInstanceV1DataModule(PointCloudDataModule):
         val_size: float = 0.25,
         drop_unlabeled_instances: bool = True,
         url: str = "https://zenodo.org/records/8287792/files/FORinstance_dataset.zip",
-        **kwargs,  # pylint: disable=unused-argument
+        **kwargs,
     ) -> None:
         super().__init__(
             unprocessed_dir,

@@ -7,7 +7,7 @@ import torch
 from ._instance_segmentation_metric import InstanceSegmentationMetric
 
 
-class InstanceSegmentationMeanIoU(InstanceSegmentationMetric):
+class InstanceSegmentationMeanIoU(InstanceSegmentationMetric):  # pylint: disable=abstract-method
     """
     Computes the pointwise mean Intersection over Union (mIoU) of target instances.
 

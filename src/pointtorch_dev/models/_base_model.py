@@ -549,9 +549,9 @@ class BaseModel(LightningModule):  # pylint: disable=too-many-public-methods, to
                     downsampled_dataset_size = cast(int, dataloader.dataset_size(dataset_id))
                 else:
                     full_resolution_dataset_size = cast(int, dataloader.dataset_size(dataset_id))
-                    downsampled_dataset_size = self.load_point_cloud(dataset_partition, dataset_id)[
-                        "is_in_downsampled"
-                    ].sum()
+                    downsampled_dataset_size = int(
+                        self.load_point_cloud(dataset_partition, dataset_id)["is_in_downsampled"].sum()
+                    )
 
                 if dataset_id not in self._has_prediction[dataset_partition]:
                     # initialize state and metrics if new dataset ID is encountered

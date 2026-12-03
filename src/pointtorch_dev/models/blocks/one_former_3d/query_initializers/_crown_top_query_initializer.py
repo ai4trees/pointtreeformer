@@ -2,7 +2,7 @@
 
 __all__ = ["CrownTopQueryInitializer"]
 
-from typing import Dict, List, Optional, Tuple, Union, cast
+from typing import Dict, List, Optional, Tuple, TypeAlias, Union, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -15,8 +15,8 @@ from skimage.feature import peak_local_max  # pylint: disable=no-name-in-module
 
 from pointtorch_dev.models.blocks import PointMLP
 
-FloatArray = npt.NDArray[Union[np.float32, np.float64]]
-LongArray = npt.NDArray[np.int64]
+FloatArray: TypeAlias = npt.NDArray[Union[np.float32, np.float64]]
+LongArray: TypeAlias = npt.NDArray[np.int64]
 
 
 class CrownTopQueryInitializer(nn.Module):

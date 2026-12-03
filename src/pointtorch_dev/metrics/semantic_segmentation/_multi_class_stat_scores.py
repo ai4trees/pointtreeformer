@@ -131,7 +131,7 @@ def _multiclass_stat_scores_update(  # pylint: disable=too-many-positional-argum
     return tp, fp, tn, fn
 
 
-class MultiClassStatScores(MulticlassStatScoresTorchMetrics):
+class MultiClassStatScores(MulticlassStatScoresTorchMetrics):  # pylint: disable=abstract-method
     r"""
     Computes true positives, false positives, true negatives, false negatives and the support for multiclass tasks.
 

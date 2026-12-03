@@ -7,7 +7,7 @@ import torch
 from ._instance_segmentation_metric import InstanceSegmentationMetric
 
 
-class InstanceSegmentationMeanPrecision(InstanceSegmentationMetric):
+class InstanceSegmentationMeanPrecision(InstanceSegmentationMetric):  # pylint: disable=abstract-method
     """
     Computes the pointwise mean precision of target instances.
 

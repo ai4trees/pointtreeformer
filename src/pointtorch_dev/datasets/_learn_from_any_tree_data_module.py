@@ -80,7 +80,7 @@ class LearnFromAnyTreeDataModule(PointCloudDataModule):
         ValueError: If :code:`local_datasets` contains datasets with invalid labeling types.
     """
 
-    def __init__(  # pylint: disable=too-many-locals, too-many-branches
+    def __init__(  # pylint: disable=too-many-locals, too-many-branches, unused-argument
         self,
         unprocessed_dir: Union[str, Path],
         preprocessed_dir: Union[str, Path],
@@ -99,7 +99,7 @@ class LearnFromAnyTreeDataModule(PointCloudDataModule):
             List[Literal["for_instance_v1", "for_instance_v2", "nibio_mls", "benchmarking", "evo"]]
         ] = None,
         local_datasets: Optional[List[LearnFromAnyTreeLocalDataModuleConfig]] = None,
-        **kwargs,  # pylint: disable=unused-argument
+        **kwargs,
     ):
         super().__init__(unprocessed_dir=unprocessed_dir, preprocessed_dir=preprocessed_dir)
         dataset_kwargs = {

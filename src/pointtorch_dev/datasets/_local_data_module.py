@@ -67,7 +67,7 @@ class LocalDataModule(PointCloudDataModule):
             not seeded.
     """
 
-    def __init__(  # pylint: disable=too-many-arguments, too-many-locals
+    def __init__(  # pylint: disable=too-many-arguments, too-many-locals, unused-argument
         self,
         unprocessed_dir: Union[str, Path],
         preprocessed_dir: Union[str, Path],
@@ -95,7 +95,7 @@ class LocalDataModule(PointCloudDataModule):
         overwrite_cache: bool = False,
         remap_classes: Optional[Dict[str, List[str]]] = None,
         seed: Optional[int] = None,
-        **kwargs,  # pylint: disable=unused-argument
+        **kwargs,
     ) -> None:
         self.unprocessed_id_to_class = id_to_class if id_to_class is not None else {}
         self.unprocessed_classes_with_instance_labels = (

@@ -29,7 +29,7 @@ class ScoreNetLoss(InstanceSegmentationLoss):
         epsilon: Smoothing term to avoid divisions by zero. Defaults to `1e-8`.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=unused-argument
         self,
         *,
         invalid_instance_id: int = -1,
@@ -38,7 +38,7 @@ class ScoreNetLoss(InstanceSegmentationLoss):
         lower_threshold: float = 0.25,
         upper_threshold: float = 0.75,
         epsilon: float = 1e-8,
-        **kwargs,  # pylint: disable=unused-argument
+        **kwargs,
     ):
         super().__init__(reduction=reduction)
 

@@ -7,7 +7,7 @@ import torch
 from ._instance_detection_metric import InstanceDetectionMetric
 
 
-class InstanceDetectionPrecision(InstanceDetectionMetric):
+class InstanceDetectionPrecision(InstanceDetectionMetric):  # pylint: disable=abstract-method
     """
     Computes the instance detection precision on the instance level.
     """
