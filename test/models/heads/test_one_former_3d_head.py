@@ -1303,7 +1303,7 @@ class TestOneFormer3DHead:
         ),
     )
     def test_missing_coarse_class_to_id(self, query_initializer_config, device: str, model_config):
-        with pytest.raises(KeyError):
+        with pytest.raises(ValueError):
             OneFormer3DHead(
                 query_initializers=[query_initializer_config],
                 **model_config,

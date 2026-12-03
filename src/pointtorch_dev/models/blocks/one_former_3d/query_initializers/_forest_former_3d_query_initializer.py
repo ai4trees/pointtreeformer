@@ -16,7 +16,7 @@ from ._crown_top_query_initializer import CrownTopQueryInitializer
 from pointtorch_dev.operations.torch import farthest_point_sampling
 
 
-class ForestFormer3DQueryInitializer(nn.Module):
+class ForestFormer3DQueryInitializer(nn.Module):  # pylint: disable=too-many-instance-attributes
     """
     Query initializer used in the Forestformer3D architecture proposed in `Xiang, Binbin, et al. "ForestFormer3D: A \
     Unified Framework for End-to-End Segmentation of Forest LiDAR 3D Point Clouds." arXiv preprint arXiv:2506.16991 \
@@ -46,10 +46,10 @@ class ForestFormer3DQueryInitializer(nn.Module):
         terrain_classes: Names of semantic classes whose points are used to construct the terrain model.
         understory_classes: Optional semantic classes to consider when computing understory density. If omitted,
             :code:`target_classes` are used when available and otherwise all points are considered.
-        min_num_understory_queries: Minimum number of instance/understory queries when adaptive query allocation based on
-            understory density is enabled.
-        max_num_understory_queries: Maximum number of instance/understory queries when adaptive query allocation based on
-            understory density is enabled.
+        min_num_understory_queries: Minimum number of instance/understory queries when adaptive query allocation based
+            on understory density is enabled.
+        max_num_understory_queries: Maximum number of instance/understory queries when adaptive query allocation based
+            on understory density is enabled.
         num_understory_queries: Fixed number of queries to sample below :code:`understory_max_height`. Ignored when
             adaptive understory query counts are enabled.
         num_overstory_queries: Fixed number of queries to sample at or above :code:`understory_max_height`.
@@ -79,7 +79,7 @@ class ForestFormer3DQueryInitializer(nn.Module):
         ValueError: If the stratified understory/overstory configuration is incomplete or invalid.
     """
 
-    def __init__(  # pylint: disable=too-many-positional-arguments, too-many-locals, too-many-branches
+    def __init__(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals, too-many-branches, too-many-statements
         self,
         input_channels: int,
         embedding_dim: int,
@@ -466,6 +466,8 @@ class ForestFormer3DQueryInitializer(nn.Module):
         if initialization is not None and len(initialization) > 0:
             initialization_mask = torch.isin(candidate_indices, initialization)
             candidate_initialization = torch.nonzero(initialization_mask, as_tuple=False).flatten()
+            if len(candidate_initialization) == 0:
+                candidate_initialization = None
 
         num_queries = min(
             num_queries,

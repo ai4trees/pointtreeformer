@@ -557,7 +557,7 @@ class TestOneformer3d:
             id_to_class={0: "class_a", 1: "class_b"},
             oneformer_3d_head=oneformer_3d_head,
             task="panoptic_segmentation",
-            discard_instance_fragment_threshold=0.6,
+            discard_instance_fragment_threshold=0.3,
         )
         model.training = False
         model._trainer = SimpleNamespace(  # pylint: disable=protected-access

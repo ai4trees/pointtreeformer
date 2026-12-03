@@ -192,11 +192,10 @@ class TestForestFormer3DQueryInitializer:
             embedding_dim=64,
             num_classes=num_classes,
             num_instance_queries=2,
-            adaptive_num_instance_queries=True,
             class_to_id={"ground": 0, "tree": 1},
             terrain_classes=["ground"],
-            min_num_instance_queries=0,
-            max_num_instance_queries=max_num_instance_queries,
+            min_num_understory_queries=0,
+            max_num_understory_queries=max_num_instance_queries,
             understory_density_min_height=0.5,
             understory_density_max_height=3.0,
             understory_density_grid_size=1.0,
@@ -241,7 +240,9 @@ class TestForestFormer3DQueryInitializer:
         if empty_xyz or empty_terrain or empty_understory:
             expected_num_instance_queries = 0
         else:
-            expected_num_instance_queries = int(np.ceil(0.25 * max_num_instance_queries))
+            # the understory covers 25 % of the grid cells and the understory density is normalized by its maximum
+            # considered value of 0.5
+            expected_num_instance_queries = int(np.ceil(0.25 / 0.5 * max_num_instance_queries))
 
         queries, selected_indices = query_initializer(
             backbone_features,
@@ -272,10 +273,10 @@ class TestForestFormer3DQueryInitializer:
         (
             {"class_to_id": None},
             {"terrain_classes": None},
-            {"min_num_instance_queries": -1},
-            {"min_num_instance_queries": None},
-            {"max_num_instance_queries": None},
-            {"min_num_instance_queries": 2, "max_num_instance_queries": 1},
+            {"min_num_understory_queries": -1},
+            {"min_num_understory_queries": None},
+            {"max_num_understory_queries": None},
+            {"min_num_understory_queries": 2, "max_num_understory_queries": 1},
             {"understory_density_min_height": -1},
             {"understory_density_min_height": None},
             {"understory_density_max_height": None},
@@ -289,8 +290,8 @@ class TestForestFormer3DQueryInitializer:
         kwargs = {
             "class_to_id": {"ground": 0, "tree": 1},
             "terrain_classes": ["ground"],
-            "min_num_instance_queries": 2,
-            "max_num_instance_queries": 10,
+            "min_num_understory_queries": 2,
+            "max_num_understory_queries": 10,
             "understory_density_min_height": 0.5,
             "understory_density_max_height": 3.0,
             "understory_density_grid_size": 1.0,
@@ -303,7 +304,6 @@ class TestForestFormer3DQueryInitializer:
                 embedding_dim=64,
                 num_classes=3,
                 num_instance_queries=2,
-                adaptive_num_instance_queries=True,
                 **kwargs,
             )
 
@@ -313,30 +313,24 @@ class TestForestFormer3DQueryInitializer:
             ({"target_classes": ["tree"]}, False, False),
             (
                 {
-                    "adaptive_num_instance_queries": True,
                     "terrain_classes": ["non-tree"],
-                    "min_num_instance_queries": 1,
-                    "max_num_instance_queries": 10,
+                    "min_num_understory_queries": 1,
+                    "max_num_understory_queries": 10,
                     "understory_density_min_height": 1.0,
                     "understory_density_max_height": 3.0,
                     "understory_density_grid_size": 1.0,
-                    "provide_semantic_labels": False,
-                    "provide_xyz": True,
                 },
                 False,
                 True,
             ),
             (
                 {
-                    "adaptive_num_instance_queries": True,
                     "terrain_classes": ["non-tree"],
-                    "min_num_instance_queries": 1,
-                    "max_num_instance_queries": 10,
+                    "min_num_understory_queries": 1,
+                    "max_num_understory_queries": 10,
                     "understory_density_min_height": 1.0,
                     "understory_density_max_height": 3.0,
                     "understory_density_grid_size": 1.0,
-                    "provide_semantic_labels": True,
-                    "provide_xyz": False,
                 },
                 True,
                 False,
