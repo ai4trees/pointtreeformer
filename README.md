@@ -8,17 +8,20 @@ Gordon Nossack, Adrian Ziupka,
 Stefano Puliti, Rasmus Astrup,
 Jan-Peter Mund, Jürgen Döllner
 
+[[Paper]](https://openaccess.thecvf.com/content/WACV2027/papers/Burmeister_PointTreeFormer_Towards_Efficient_and_Generalizable_Tree_Segmentation_in_3D_Point_WACV_2027_paper.pdf)
+
 ## Citation
 
 If you find this project helpful, please cite our paper:
 
 ```bibtex
-@inproceedings{burmeister-2027,
-  author = {Josafat-Mattias Burmeister and Stefan Reder Koithahn and Rico Richter and Konstantin Spie{\ss} and Gordon Nossack and Adrian Ziupka and Stefano Puliti and Rasmus Astrup and Jan-Peter Mund and J{\"u}rgen D{\"o}llner},
-  booktitle = {{IEEE}/{CVF} Winter Conference on Applications of Computer Vision},
-  publisher = {{IEEE}},
-  title = {{PointTreeFormer}: Towards Efficient and Generalizable Tree Segmentation in {3D} Point Clouds},
-  year = {2027},
+@InProceedings{Burmeister_2027_WACV,
+    author    = {Burmeister, Josafat-Mattias and Koithahn, Stefan Reder and Richter, Rico and Spie{\ss}, Konstantin and Nossack, Gordon and Ziupka, Adrian and Puliti, Stefano and Astrup, Rasmus and Mund, Jan-Peter and D\"ollner, J\"urgen},
+    title     = {PointTreeFormer: Towards Efficient and Generalizable Tree Segmentation in 3D Point Clouds},
+    booktitle = {Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision (WACV)},
+    month     = {January},
+    year      = {2027},
+    pages     = {10618-10627}
 }
 ```
 
@@ -97,7 +100,7 @@ The configurations used for training the models in our paper are included in the
 
 These configuration files are compatible with the `inference` branch and they specify the data augmentations in `dataloading.transforms`. With this setting, the augmentations are applied not only to the training data but also to the validation data. On the `main` branch, augmentations can be restricted to training by specifying them in `dataloading.train_transforms` instead, as done in `./configs/training/custom_dataset.yaml`. In this case, `dataloading.transforms` should only contain the transforms that are to be applied in all stages (e.g., `translate_to_origin`).
 
-Trained model checkpoints are available on Zenodo. <!-- TODO: add Zenodo link once the record is published -->
+Trained model checkpoints will be published on Zenodo (coming soon). <!-- TODO: add Zenodo link once the record is published -->
 
 ## Evaluation
 
