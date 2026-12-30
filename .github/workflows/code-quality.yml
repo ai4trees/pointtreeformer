@@ -120,7 +120,9 @@ jobs:
           # coverage-badge still imports pkg_resources, which was removed in setuptools v82
           python -m pip install "setuptools<82.0.0"
           coverage erase
-          coverage run --source=src/pointtorch_dev -m pytest test
+          # measure the installed package by import name: the package is installed non-editable into site-packages,
+          # so a path-based source (src/pointtorch_dev) would never be executed and coverage would be reported as 0%
+          coverage run --source=pointtorch_dev -m pytest test
           coverage-badge -f -o coverage.svg
       - name: Commit coverage badge
         if: ${{ inputs.update-coverage-badge == true && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
