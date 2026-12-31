@@ -1265,9 +1265,9 @@ class PointCloudDataModule(abc.ABC):  # pylint: disable=too-many-instance-attrib
             String representation of the data module.
         """
 
-        return tabulate(
-            self.statistics(), headers=list(self.statistics().columns), tablefmt="psql"  # type: ignore[arg-type]
-        )
+        statistics = self.statistics()
+        # tabulate supports pandas data frames, but the type stubs do not reflect this consistently across versions
+        return tabulate(cast(Any, statistics), headers=list(statistics.columns), tablefmt="psql")
 
     def class_distribution(
         self,

@@ -352,19 +352,21 @@ class TreeMixer:  # pylint: disable=too-many-instance-attributes
         if labeling_types is not None and len(labeling_types) != len(datasets):
             raise ValueError("If specified, exactly one labeling type must be provided for each dataset.")
 
-        instance_data = [
-            (origins, shapes, sizes) for (origins, shapes, sizes), use in zip(instance_data, has_instances_mask) if use
-        ]
+        filtered_instance_data: List[Tuple[npt.NDArray, npt.NDArray, npt.NDArray]] = []
+        for (origins, shapes, sizes), use in zip(instance_data, has_instances_mask):
+            if use:
+                assert origins is not None and shapes is not None and sizes is not None
+                filtered_instance_data.append((origins, shapes, sizes))
         self._datasets = [dataset for dataset, use in zip(datasets, has_instances_mask) if use]
         self._dataset_ids = [dataset.dataset_id for dataset in self._datasets]
         num_instances_per_dataset = np.array(
-            [len(origins) for (origins, _, _) in instance_data], dtype=np.int64  # type: ignore[arg-type]
+            [len(origins) for (origins, _, _) in filtered_instance_data], dtype=np.int64
         )
         self._dataset_end_indices = np.cumsum(num_instances_per_dataset)
         self._dataset_start_indices = np.concatenate((np.array([0], dtype=np.int64), self._dataset_end_indices[:-1]))
-        self._instance_sizes = np.concatenate([sizes for (_, _, sizes) in instance_data], axis=0)
-        self._instance_origins = np.concatenate([origins for (origins, _, _) in instance_data], axis=0)
-        self._instance_shapes = np.concatenate([shapes for (_, shapes, _) in instance_data], axis=0)
+        self._instance_sizes = np.concatenate([sizes for (_, _, sizes) in filtered_instance_data], axis=0)
+        self._instance_origins = np.concatenate([origins for (origins, _, _) in filtered_instance_data], axis=0)
+        self._instance_shapes = np.concatenate([shapes for (_, shapes, _) in filtered_instance_data], axis=0)
         if labeling_types is not None:
             self._labeling_types = [
                 labeling_type for labeling_type, use in zip(labeling_types, has_instances_mask) if use

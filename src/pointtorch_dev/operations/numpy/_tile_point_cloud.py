@@ -114,7 +114,8 @@ def tile_point_cloud(  # pylint: disable=too-many-locals, too-many-branches, too
 
     kd_tree = KDTree(points)
 
-    neighbor_distances, _ = kd_tree.query(possible_tile_centers, k=1, p=np.inf)
+    distances, _ = kd_tree.query(possible_tile_centers, k=1, p=np.inf)
+    neighbor_distances: npt.NDArray[np.float64] = np.asarray(distances, dtype=np.float64)
 
     occupied_indices = np.flatnonzero(neighbor_distances <= tile_width / 2)
     tile_indices = possible_tile_indices[occupied_indices]
@@ -122,7 +123,7 @@ def tile_point_cloud(  # pylint: disable=too-many-locals, too-many-branches, too
 
     # when the closest point is exactly on the tile border, we have to check on which border the point is located
     # to see if the tile is filled
-    refine_indices = np.flatnonzero(neighbor_distances[occupied_indices] == (tile_width / 2))  # type: ignore[index]
+    refine_indices = np.flatnonzero(neighbor_distances[occupied_indices] == (tile_width / 2))
 
     if len(refine_indices) > 0:
         point_indices_per_tile_lists = kd_tree.query_ball_point(
