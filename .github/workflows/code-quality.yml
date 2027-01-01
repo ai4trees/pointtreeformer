@@ -125,8 +125,11 @@ jobs:
           coverage run --source=pointtorch_dev -m pytest test
           coverage-badge -f -o coverage.svg
       - name: Commit coverage badge
-        if: ${{ inputs.update-coverage-badge == true && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        # pushes made with the GITHUB_TOKEN do not trigger new workflow runs, so committing to main does not cause a loop
+        if: ${{ inputs.update-coverage-badge == true && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
         shell: bash
+        env:
+          TARGET_BRANCH: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
         run: |
           cd /github/workspace
           git config --global --add safe.directory $(realpath .)
@@ -135,7 +138,9 @@ jobs:
           git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
           if [[ -n "$(git diff --name-only coverage.svg)" ]]; then
             git add coverage.svg
-            git pull
-            git commit -m "docs: update coverage badge [${{ github.event.pull_request.title }}] [skip-ci]"
-            git push
+            git commit -m "docs: update coverage badge"
+            # the checkout is a detached HEAD, so the target branch has to be named explicitly
+            git fetch origin "$TARGET_BRANCH"
+            git rebase --autostash FETCH_HEAD
+            git push origin "HEAD:refs/heads/$TARGET_BRANCH"
           fi
