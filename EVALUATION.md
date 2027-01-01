@@ -1,6 +1,6 @@
 # Evaluation
 
-The configuration files used for our evaluation are provided in the `./configs/evaluation` and `./configs/ablation_studies` folders. Missing configuration options, such as the model checkpoint path and the dataset directory, must be filled in before use.
+The configuration files used for our evaluation are provided in the `./configs/evaluation` and `./configs/ablation_studies` folders. Missing configuration options, such as the model checkpoint path and the dataset directory, must be filled in before use. The model checkpoints are listed in the [README](README.md#model-training).
 
 ## Main Evaluation and Ablation Study
 
@@ -11,9 +11,22 @@ The configurations used for our main model evaluation (Tabs. 1-3 in the paper an
 - `3_overlap_based_merging.yaml`: Same as `1_score_based_merging_per_tile_sampling.yaml` but with score-based block merging replaced by our overlap-based block merging (used for the "OM", "TM", "DH", and "ED" settings in Tab. 4 of the paper).
 - `4_query_filtering.yaml`: Same as `3_overlap_based_merging.yaml` but with our dynamic query allocation added (used for the main evaluation of our final model in Tabs. 1-3 of the paper and Tabs. 11-15 of the supplementary material, for the "DQ" setting in Tab. 4 of the paper, and for the detailed runtime measurements in Fig. 5 of the supplementary material).
 
+The following table lists the configuration file and model checkpoint used for each setting:
+
+| Setting | Configuration file | Checkpoint |
+| --- | --- | --- |
+| Final model (Tabs. 1-3 in the paper, Tabs. 11-15 and Fig. 5 in the supplementary material) | `4_query_filtering.yaml` | `combined_model_v1-2999.ckpt` |
+| Baseline (Tab. 4) | `1_score_based_merging_per_tile_sampling.yaml` | `baseline_v1-2999.ckpt` |
+| GS (Tab. 4) | `2_score_based_merging_global_sampling.yaml` | `baseline_v1-2999.ckpt` |
+| OM (Tab. 4) | `3_overlap_based_merging.yaml` | `baseline_v1-2999.ckpt` |
+| TM (Tab. 4) | `3_overlap_based_merging.yaml` | `tree_mix_v1-2999.ckpt` |
+| DH (Tab. 4) | `3_overlap_based_merging.yaml` | `detailed_head_v1-2899.ckpt` |
+| ED (Tab. 4) | `3_overlap_based_merging.yaml` | `enlarged_dataset_v1-2999.ckpt` |
+| DQ (Tab. 4) | `4_query_filtering.yaml` | `detailed_head_v1-2899.ckpt` |
+
 ## Ablation Study on Inference Pipeline Runtime
 
-The configurations used for the additional runtime evaluation of our inference pipeline (Tabs. 16-17 in the supplementary material) are included in the `./configs/ablation_studies/runtime` folder:
+The configurations used for the additional runtime evaluation of our inference pipeline (Tabs. 16-17 in the supplementary material) are included in the `./configs/ablation_studies/runtime` folder. All of them use the `combined_model_v1-2999.ckpt` checkpoint:
 
 - `1_baseline.yaml`: Baseline setting of our runtime ablation study, where PointTreeFormer is configured with score-based block merging, per-tile down- and upsampling, and a batch size of 1 ("BS=1" in Tab. 17 of the supplementary material).
 - `2_global_upsampling.yaml`: Same as `1_baseline.yaml` but with global instead of per-tile down- and upsampling (used for the "GS" setting with BS=1 in Tab. 17 of the supplementary material).
@@ -24,7 +37,7 @@ The configurations used for the additional runtime evaluation of our inference p
 
 ## Ablation Study on Overlap-Based Block Merging
 
-The configuration files used in our ablation study on overlap-based block merging are provided in the `./configs/ablation_studies/block_merging` folder:
+The configuration files used in our ablation study on overlap-based block merging are provided in the `./configs/ablation_studies/block_merging` folder. All of them use the `baseline_v1-2999.ckpt` checkpoint:
 
 - `tiling_20_m_<X>_<Y>.yaml`: Used to generate per-block predictions for all ablation studies with a block width of 20 m (Tab. 5 in the paper, Figs. 10-15 in the supplementary material).
 - `tiling_32_m_<X>_<Y>.yaml`: Used to generate per-block predictions for all ablation studies with a block width of 32 m (Tab. 5 in the paper, Figs. 9-10 in the supplementary material).
@@ -37,7 +50,7 @@ self.tile_origin = point_cloud.xyz()[:, :2].min(axis=0)
 
 ## Ablation Study on Dynamic Query Allocation
 
-The configuration files used in our ablation study on dynamic query allocation are provided in the `./configs/ablation_studies/dynamic_query_allocation` folder.
+The configuration files used in our ablation study on dynamic query allocation are provided in the `./configs/ablation_studies/dynamic_query_allocation` folder. All of them use the `detailed_head_v1-2899.ckpt` checkpoint.
 
 ### Ablation Overview
 

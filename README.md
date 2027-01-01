@@ -8,7 +8,7 @@ Gordon Nossack, Adrian Ziupka,
 Stefano Puliti, Rasmus Astrup,
 Jan-Peter Mund, Jürgen Döllner
 
-[[Paper]](https://openaccess.thecvf.com/content/WACV2027/papers/Burmeister_PointTreeFormer_Towards_Efficient_and_Generalizable_Tree_Segmentation_in_3D_Point_WACV_2027_paper.pdf)
+[[Paper]](https://openaccess.thecvf.com/content/WACV2027/papers/Burmeister_PointTreeFormer_Towards_Efficient_and_Generalizable_Tree_Segmentation_in_3D_Point_WACV_2027_paper.pdf) [[Checkpoints]](https://zenodo.org/records/25834667)
 
 ## Citation
 
@@ -100,7 +100,17 @@ The configurations used for training the models in our paper are included in the
 
 These configuration files are compatible with the `inference` branch and they specify the data augmentations in `dataloading.transforms`. With this setting, the augmentations are applied not only to the training data but also to the validation data. On the `main` branch, augmentations can be restricted to training by specifying them in `dataloading.train_transforms` instead, as done in `./configs/training/custom_dataset.yaml`. In this case, `dataloading.transforms` should only contain the transforms that are to be applied in all stages (e.g., `translate_to_origin`).
 
-Trained model checkpoints will be published on Zenodo (coming soon). <!-- TODO: add Zenodo link once the record is published -->
+The trained model checkpoints are available on [Zenodo](https://zenodo.org/records/25834667). Each checkpoint is named after the configuration file it was trained with (`<configuration name>_v1-<epoch>.ckpt`):
+
+| Checkpoint | Training configuration |
+| --- | --- |
+| `baseline_v1-2999.ckpt` | `baseline.yaml` |
+| `tree_mix_v1-2999.ckpt` | `tree_mix.yaml` |
+| `detailed_head_v1-2899.ckpt` | `detailed_head.yaml` |
+| `enlarged_dataset_v1-2999.ckpt` | `enlarged_dataset.yaml` |
+| `combined_model_v1-2999.ckpt` | `combined_model.yaml` (our final model) |
+
+For inference on your own data, we recommend `combined_model_v1-2999.ckpt`. To use a checkpoint, set `ckpt_path` in the inference or evaluation configuration to the path of the downloaded file.
 
 ## Evaluation
 

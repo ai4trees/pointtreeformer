@@ -8,7 +8,7 @@ defaults:
 project_name: pointtorch_ablation-val
 run_name: crown_top_grid_size_0_75
 task: panoptic_segmentation
-ckpt_path: /workspace/data-2/wacv/checkpoints/detailed_head_v1-2899.ckpt
+ckpt_path: "<insert checkpoint path>"
 output_dir: /workspace/data-2/wacv/ablation_query_filtering_camera_ready/2_instance_segmentation/crown_top_grid_size_0_75
 cache_dir: /workspace/data-2/wacv/ablation_query_filtering_camera_ready/2_instance_segmentation/pointtorch_cache
 log_dir: /workspace/data-2/wacv/ablation_query_filtering_camera_ready/2_instance_segmentation/crown_top_grid_size_0_75/pointtorch_logs

@@ -8,7 +8,7 @@ defaults:
 project_name: pointtorch_ablation
 run_name: tiling_32_m
 task: panoptic_segmentation
-ckpt_path: /workspace/data-2/wacv/checkpoints/baseline_v1-2999.ckpt
+ckpt_path: "<insert checkpoint path>"
 output_dir: /workspace/data-2/wacv/block_merging_v2/2_instance_segmentation/for_ai_net_32_m_24_m_stride_0_1
 cache_dir: /workspace/data-2/wacv/block_merging_v2/2_instance_segmentation/for_ai_net_32_m_24_m_stride_0_1/pointtorch_cache
 log_dir: /workspace/data-2/wacv/block_merging_v2/2_instance_segmentation/for_ai_net_32_m_24_m_stride_0_1/pointtorch_logs
